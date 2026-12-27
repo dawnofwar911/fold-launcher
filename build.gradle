@@ -231,7 +231,7 @@ android {
 
         debug {
             applicationIdSuffix = ".debug"
-            resValue("string", "derived_app_name", "Lawnchair (Debug)")
+            resValue("string", "derived_app_name", "Fold Launcher (Debug)")
 
             manifestPlaceholders.quickstepMinSdk = "0"
             manifestPlaceholders.quickstepMaxSdk = "100000"
@@ -240,7 +240,7 @@ android {
         }
 
         release {
-            resValue("string", "derived_app_name", "Lawnchair")
+            resValue("string", "derived_app_name", "Fold Launcher")
             minifyEnabled = true
             shrinkResources = true
             pseudoLocalesEnabled = false
@@ -277,6 +277,12 @@ android {
 
         nightly {
             applicationId = 'app.lawnchair.nightly'
+            dimension = "channel"
+        }
+
+        fold {
+            // Fold Launcher: own package so it installs beside Lawnchair
+            applicationId = "dev.dawnofwar911.foldlauncher"
             dimension = "channel"
         }
 
@@ -333,6 +339,15 @@ android {
         }
 
         lawnWithQuickstepNightly {
+            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
+        }
+
+        // Fold Launcher channel: same manifests as the GitHub channel
+        fold {
+            manifest.srcFile "github/AndroidManifest.xml"
+        }
+
+        lawnWithQuickstepFold {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 

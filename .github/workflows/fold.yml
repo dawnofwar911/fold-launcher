@@ -1,0 +1,100 @@
+name: Fold Launcher build
+
+# Builds the signed Fold Launcher APK (package dev.dawnofwar911.foldlauncher).
+# - Every push and pull request: APK attached to the run as an artifact.
+# - Every push to 16-dev: APK also published to the rolling "fold-nightly" pre-release,
+#   so the phone (or Obtainium) can always grab the latest build from one link.
+
+on:
+  push:
+    branches:
+      - '16-dev'
+      - 'fold/**'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: fold-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Write signing config
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 --decode > "$GITHUB_WORKSPACE/key.jks"
+            {
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+              echo "storeFile=$GITHUB_WORKSPACE/key.jks"
+            } > keystore.properties
+            echo "Signing with the private key from repository secrets"
+          else
+            {
+              echo "storePassword=foldlauncher"
+              echo "keyAlias=fold"
+              echo "keyPassword=foldlauncher"
+              echo "storeFile=$GITHUB_WORKSPACE/fold/signing/fold-ci.p12"
+            } > keystore.properties
+            echo "Signing with the committed CI key (fold/signing)"
+          fi
+
+      - name: Build APK
+        run: ./gradlew assembleLawnWithQuickstepFoldRelease
+
+      - name: Name APK
+        run: |
+          APK_NAME="FoldLauncher-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
+          mkdir -p out
+          cp build/outputs/apk/lawnWithQuickstepFold/release/*.apk "out/$APK_NAME"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APK_NAME }}
+          path: out/*.apk
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/16-dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish rolling fold-nightly release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view fold-nightly >/dev/null 2>&1 && gh release delete fold-nightly -y --cleanup-tag
+          gh release create fold-nightly out/*.apk --prerelease \
+            --title "Fold Launcher (latest build)" \
+            --notes "Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::7}. Download the APK on your phone and install it over the previous build."
