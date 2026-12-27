@@ -556,6 +556,33 @@
     <string name="smartspace_calendar_now_until">Now · until %1$s</string>
     <string name="smartspace_calendar_untitled">Event</string>
     <string name="smartspace_calendar_permission_title">Calendar access</string>
+    <string name="smartspace_phone_timers">Timers</string>
+    <string name="smartspace_google_home_timers">Google Home speaker timers</string>
+    <string name="smartspace_timer">Timer</string>
+    <!-- "Timer · 4:32 left" -->
+    <string name="smartspace_timer_left">%1$s · %2$s left</string>
+    <!-- "Timer · Paused · 4:32" -->
+    <string name="smartspace_timer_paused">%1$s · Paused · %2$s</string>
+    <!-- "Timer · Time's up" -->
+    <string name="smartspace_timer_done">%1$s · Time\'s up</string>
+    <!-- "Kitchen timer" -->
+    <string name="smartspace_speaker_timer">%1$s timer</string>
+    <!-- "Kitchen · Pasta" -->
+    <string name="smartspace_speaker_timer_labelled">%1$s · %2$s</string>
+    <!-- "Kitchen timer · 4:32" -->
+    <string name="smartspace_speaker_timer_running">%1$s · %2$s</string>
+    <string name="google_home_speakers">Google Home speakers</string>
+    <string name="google_home_sign_in">Sign in to Google Home</string>
+    <string name="google_home_sign_in_description">Show timers from your Google Home and Nest speakers. Works on home Wi-Fi only and uses an unofficial Google API.</string>
+    <string name="google_home_signed_in">Signed in to Google Home</string>
+    <string name="google_home_signed_in_description">Speaker timers show on At a Glance while you\'re on home Wi-Fi</string>
+    <string name="google_home_sign_out">Sign out</string>
+    <string name="google_home_sign_out_description">Deletes the Google token stored on this phone</string>
+    <string name="google_home_sign_out_confirm">Sign out of Google Home? Speaker timers will stop showing.</string>
+    <string name="google_home_signing_in">Connecting to Google Home…</string>
+    <string name="google_home_finding_speakers">Finding your speakers…</string>
+    <string name="google_home_sign_in_failed">Couldn\'t sign in to Google Home</string>
+    <string name="google_home_signed_in_toast">Signed in to Google Home</string>
     <string name="smartspace_calendar_permission_message">Allow Calendar access in app settings so At a Glance can count down to your next event.</string>
 
     <!-- Torch strings -->

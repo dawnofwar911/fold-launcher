@@ -1,5 +1,6 @@
 package app.lawnchair.smartspace.glance
 
+import app.lawnchair.smartspace.model.SmartspaceScores
 import app.lawnchair.smartspace.model.SmartspaceTarget
 
 /**
@@ -18,7 +19,11 @@ class GlanceRanker(private val margin: Float = 0.75f) {
             return emptyList()
         }
         val current = currentId?.let { id -> targets.firstOrNull { it.id == id } }
-        val winner = if (current != null && best.score < current.score + margin) current else best
+        // A timer, low battery or the torch takes over straight away; everything else waits out the margin.
+        val urgent = best.featureType == SmartspaceTarget.FeatureType.FEATURE_TIMER ||
+            best.score >= SmartspaceScores.SCORE_LOW_BATTERY
+        val needed = if (urgent) 0f else margin
+        val winner = if (current != null && best.score <= current.score + needed) current else best
         currentId = winner.id
         return listOf(winner)
     }

@@ -21,6 +21,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Fold Launcher: Google Home speaker timers (home Wi-Fi only) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -129,6 +132,12 @@
         <activity
             android:name="app.lawnchair.BlankActivity"
             android:theme="@style/Theme.Transparent" />
+
+        <activity
+            android:name="app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity"
+            android:exported="false"
+            android:label="@string/google_home_speakers"
+            android:theme="@style/Theme.Lawnchair" />
 
         <activity
             android:name="app.lawnchair.smartspace.SmartspacePreferencesShortcut"

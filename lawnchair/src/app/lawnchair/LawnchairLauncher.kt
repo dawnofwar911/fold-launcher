@@ -60,6 +60,7 @@ import app.lawnchair.util.restartLauncher
 import app.lawnchair.util.unsafeLazy
 import app.lawnchair.views.HomeBackdropView
 import app.lawnchair.views.LawnchairFloatingSurfaceView
+import app.lawnchair.smartspace.glance.LauncherVisibility
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.BubbleTextView
@@ -515,6 +516,7 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun onResume() {
         super.onResume()
+        LauncherVisibility.setVisible(true)
         restartIfPending()
         refreshPredictionContainersFromModel()
         // Wallpaper access may have been granted in settings since.
@@ -548,6 +550,7 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun onPause() {
         super.onPause()
+        LauncherVisibility.setVisible(false)
         homeBackdrop?.onPause()
     }
 
