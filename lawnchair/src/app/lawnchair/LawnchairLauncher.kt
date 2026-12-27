@@ -49,6 +49,7 @@ import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.root.RootHelperManager
 import app.lawnchair.root.RootNotAvailableException
+import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.theme.blur.ContentBackdrop
 import app.lawnchair.theme.blur.HomeBackdrop
@@ -60,7 +61,6 @@ import app.lawnchair.util.restartLauncher
 import app.lawnchair.util.unsafeLazy
 import app.lawnchair.views.HomeBackdropView
 import app.lawnchair.views.LawnchairFloatingSurfaceView
-import app.lawnchair.smartspace.glance.LauncherVisibility
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.BubbleTextView

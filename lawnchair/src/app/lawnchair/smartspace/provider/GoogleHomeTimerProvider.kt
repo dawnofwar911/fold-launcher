@@ -9,9 +9,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
-import androidx.core.os.bundleOf
 import app.lawnchair.BlankActivity
 import app.lawnchair.smartspace.glance.GlanceTimers
 import app.lawnchair.smartspace.glance.LauncherVisibility
@@ -152,10 +152,10 @@ class GoogleHomeTimerProvider(context: Context) :
                 icon = icon,
                 title = title,
                 intent = homeAppIntent(),
-                extras = bundleOf(
-                    GlanceTimers.EXTRA_ENDS_AT to (timer.endsAt ?: -1L),
-                    GlanceTimers.EXTRA_FROM_SPEAKER to true,
-                ),
+                extras = Bundle().apply {
+                    putLong(GlanceTimers.EXTRA_ENDS_AT, timer.endsAt ?: -1L)
+                    putBoolean(GlanceTimers.EXTRA_FROM_SPEAKER, true)
+                },
             ),
             score = GlanceTimers.SCORE,
             featureType = SmartspaceTarget.FeatureType.FEATURE_TIMER,

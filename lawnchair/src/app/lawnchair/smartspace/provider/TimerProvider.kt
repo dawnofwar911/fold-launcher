@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.drawable.Icon
+import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -12,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
-import androidx.core.os.bundleOf
 import app.lawnchair.BlankActivity
 import app.lawnchair.NotificationManager
 import app.lawnchair.smartspace.glance.GlanceTimers
@@ -231,7 +231,7 @@ class TimerProvider(context: Context) :
                 icon = icon,
                 title = title,
                 pendingIntent = phoneTimer.contentIntent,
-                extras = bundleOf(GlanceTimers.EXTRA_ENDS_AT to (timer.endsAt ?: -1L)),
+                extras = Bundle().apply { putLong(GlanceTimers.EXTRA_ENDS_AT, timer.endsAt ?: -1L) },
             ),
             score = GlanceTimers.SCORE,
             featureType = SmartspaceTarget.FeatureType.FEATURE_TIMER,
