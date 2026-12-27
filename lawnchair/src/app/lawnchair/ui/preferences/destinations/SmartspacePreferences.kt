@@ -140,6 +140,11 @@ private fun LawnchairSmartspaceSettings(
                         )
                     }
                 }
+            SwitchPreference(
+                adapter = preferenceManager2().smartspaceSingleLine.getAdapter(),
+                label = stringResource(id = R.string.smartspace_single_line),
+                description = stringResource(id = R.string.smartspace_single_line_description),
+            )
         }
         SmartspaceDateAndTimePreferences()
     }

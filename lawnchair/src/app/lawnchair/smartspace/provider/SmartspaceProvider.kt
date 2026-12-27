@@ -2,6 +2,8 @@ package app.lawnchair.smartspace.provider
 
 import android.app.Activity
 import android.content.Context
+import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceRanker
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.ui.preferences.PreferenceActivity
@@ -30,6 +32,7 @@ class SmartspaceProvider @Inject constructor(
         BatteryStatusProvider(context),
         TorchProvider(context),
         NowPlayingProvider(context),
+        CalendarEventProvider(context),
         OnboardingProvider(context),
     )
 
@@ -41,12 +44,16 @@ class SmartspaceProvider @Inject constructor(
             SharingStarted.WhileSubscribed(),
             replay = 1,
         )
+    private val ranker = GlanceRanker()
+    private val singleLine = PreferenceManager2.getInstance(context).smartspaceSingleLine.get()
+
     val targets = state
-        .map {
-            if (it.requiresSetup.isNotEmpty()) {
-                listOf(setupTarget) + it.targets
+        .combine(singleLine) { current, oneCard ->
+            val shown = if (oneCard) ranker.pick(current.targets) else current.targets
+            if (current.requiresSetup.isNotEmpty()) {
+                listOf(setupTarget) + shown
             } else {
-                it.targets
+                shown
             }
         }
     val previewTargets = state
