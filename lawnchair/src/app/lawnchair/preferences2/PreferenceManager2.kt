@@ -787,6 +787,18 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
+    // Fold Launcher: next calendar event on At a Glance
+    val smartspaceCalendarEvents = preference(
+        key = booleanPreferencesKey("enable_smartspace_calendar_events"),
+        defaultValue = true,
+    )
+
+    // Fold Launcher: show only the one card that matters right now (Pixel-style)
+    val smartspaceSingleLine = preference(
+        key = booleanPreferencesKey("smartspace_single_line"),
+        defaultValue = true,
+    )
+
     val smartspaceOnboarding = preference(
         key = booleanPreferencesKey("enable_smartspace_onboarding"),
         defaultValue = true,

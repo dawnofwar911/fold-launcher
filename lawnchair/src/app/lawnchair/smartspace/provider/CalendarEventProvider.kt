@@ -1,0 +1,168 @@
+package app.lawnchair.smartspace.provider
+
+import android.Manifest
+import android.app.Activity
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.CalendarContract
+import android.provider.Settings
+import android.text.format.DateFormat
+import android.util.Log
+import androidx.core.content.ContextCompat
+import app.lawnchair.BlankActivity
+import app.lawnchair.smartspace.glance.GlanceTiming
+import app.lawnchair.smartspace.model.SmartspaceAction
+import app.lawnchair.smartspace.model.SmartspaceTarget
+import com.android.launcher3.R
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+
+/**
+ * Fold Launcher: next calendar event on At a Glance.
+ * "Standup · In 12 min · Room 3", then "Standup · Now · until 10:15".
+ * Re-evaluated on every minute boundary and whenever the calendar changes.
+ */
+class CalendarEventProvider(context: Context) :
+    SmartspaceDataSource(
+        context,
+        R.string.smartspace_calendar_events,
+        { smartspaceCalendarEvents },
+    ) {
+
+    private val icon = Icon.createWithResource(context, R.drawable.ic_smartspace_event)
+
+    private val calendarChanges: Flow<Unit> = callbackFlow {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        context.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, observer)
+        trySend(Unit)
+        awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+
+    private val minuteTicks: Flow<Long> = flow {
+        while (true) {
+            val now = System.currentTimeMillis()
+            emit(now)
+            delay(MINUTE - now % MINUTE + 50)
+        }
+    }
+
+    override val internalTargets: Flow<List<SmartspaceTarget>> =
+        combine(calendarChanges, minuteTicks) { _, _ -> System.currentTimeMillis() }
+            .map { now -> listOfNotNull(buildTarget(now)) }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
+
+    private fun buildTarget(now: Long): SmartspaceTarget? {
+        val phase = GlanceTiming.pick(queryEvents(now), now) ?: return null
+        val event = phase.event
+        val timeFormat = DateFormat.getTimeFormat(context)
+        val whenText = when (phase) {
+            is GlanceTiming.Phase.Upcoming -> context.getString(R.string.smartspace_calendar_in_minutes, phase.minutesUntil)
+            is GlanceTiming.Phase.Now -> context.getString(
+                R.string.smartspace_calendar_now_until,
+                timeFormat.format(Date(event.end)),
+            )
+        }
+        val subtitle = listOfNotNull(whenText, event.location?.takeIf { it.isNotBlank() })
+            .joinToString(" · ")
+        val openEvent = Intent(Intent.ACTION_VIEW)
+            .setData(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id))
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return SmartspaceTarget(
+            id = "calendarEvent-${event.id}-${event.begin}",
+            headerAction = SmartspaceAction(
+                id = "calendarEventAction-${event.id}-${event.begin}",
+                icon = icon,
+                title = event.title,
+                subtitle = subtitle,
+                intent = openEvent,
+            ),
+            score = GlanceTiming.score(phase),
+            featureType = SmartspaceTarget.FeatureType.FEATURE_CALENDAR,
+        )
+    }
+
+    private fun queryEvents(now: Long): List<GlanceTiming.Event> {
+        if (!hasPermission()) return emptyList()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            ContentUris.appendId(it, now - GlanceTiming.NOW_MINUTES * MINUTE)
+            ContentUris.appendId(it, now + GlanceTiming.LEAD_MINUTES * MINUTE)
+        }.build()
+        val projection = arrayOf(
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.EVENT_LOCATION,
+        )
+        val selection = "${CalendarContract.Instances.ALL_DAY} = 0" +
+            " AND ${CalendarContract.Instances.VISIBLE} = 1" +
+            " AND ${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != ${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED}"
+        return try {
+            context.contentResolver.query(uri, projection, selection, null, "${CalendarContract.Instances.BEGIN} ASC")
+                ?.use { c ->
+                    buildList {
+                        while (c.moveToNext()) {
+                            add(
+                                GlanceTiming.Event(
+                                    id = c.getLong(0),
+                                    title = c.getString(1)?.takeIf { it.isNotBlank() }
+                                        ?: context.getString(R.string.smartspace_calendar_untitled),
+                                    begin = c.getLong(2),
+                                    end = c.getLong(3),
+                                    location = c.getString(4),
+                                ),
+                            )
+                        }
+                    }
+                } ?: emptyList()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Calendar permission revoked", e)
+            emptyList()
+        }
+    }
+
+    private fun hasPermission() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+    override suspend fun requiresSetup(): Boolean = !hasPermission()
+
+    override suspend fun startSetup(activity: Activity) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.fromParts("package", activity.packageName, null))
+        BlankActivity.startBlankActivityDialog(
+            activity,
+            intent,
+            activity.getString(R.string.smartspace_calendar_permission_title),
+            activity.getString(R.string.smartspace_calendar_permission_message),
+            activity.getString(R.string.title_change_settings),
+        )
+    }
+
+    companion object {
+        private const val TAG = "CalendarEventProvider"
+        private const val MINUTE = 60_000L
+    }
+}
