@@ -90,6 +90,8 @@ class TimerProvider(context: Context) :
         }
         sbns.filter { it.packageName in CLOCK_PACKAGES || it.packageName.contains("clock", ignoreCase = true) }
             .filter { parsedCache[it.key]?.second.let { t -> t == null || t.untimed } }
+            // Group summaries (Samsung's "Timer" header) hold nothing; their children do.
+            .filter { it.notification?.let { n -> !isGroupSummary(n) } ?: false }
             .forEach { sbn ->
                 val n = sbn.notification ?: return@forEach
                 val e = n.extras
@@ -116,6 +118,13 @@ class TimerProvider(context: Context) :
                         "${k.removePrefix("android.")}=$shown"
                     }
             }
+        val clock = sbns.filter { it.packageName in CLOCK_PACKAGES }
+        if (clock.isNotEmpty()) {
+            lines += "Timer debug 0: clock notifications=" + clock.joinToString(";") { c ->
+                "${c.packageName.substringAfterLast('.')}#${c.id} summary=${c.notification?.let { isGroupSummary(it) }} " +
+                    "parsed=${parsedCache[c.key]?.second?.let { if (it.untimed) "untimed" else "timed" } ?: "no"}"
+            }
+        }
         if (lines.isEmpty() && sbns.none { it.packageName in CLOCK_PACKAGES }) {
             lines += "Timer debug: ${sbns.size} notifications seen, none from a clock app"
         }
@@ -155,6 +164,14 @@ class TimerProvider(context: Context) :
             "pub=${dump(n.publicVersion?.extras)} bundles=$bundles n=${n.toString().take(300)}"
     }
 
+    private fun isGroupSummary(n: Notification) = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+
+    private var lastSeen: List<StatusBarNotification> = emptyList()
+
+    private fun hasGroupChildren(sbn: StatusBarNotification) = lastSeen.any {
+        it.key != sbn.key && it.packageName == sbn.packageName && it.groupKey == sbn.groupKey
+    }
+
     private fun tick(timers: List<PhoneTimer>, debug: List<SmartspaceTarget>): Flow<List<SmartspaceTarget>> = flow {
         if (timers.isEmpty()) {
             emit(debug)
@@ -173,6 +190,7 @@ class TimerProvider(context: Context) :
     }.flowOn(Dispatchers.Default)
 
     private fun parseAll(sbns: List<StatusBarNotification>): List<PhoneTimer> {
+        lastSeen = sbns
         val live = sbns.mapTo(mutableSetOf()) { it.key }
         parsedCache.keys.retainAll(live)
         return sbns.mapNotNull { sbn ->
@@ -231,7 +249,7 @@ class TimerProvider(context: Context) :
         if (remaining == null) {
             // Samsung Clock (One UI 9) posts a bare "Timer" live notification with no time in it
             // anywhere a listener can read, so all we can honestly say is that one is running.
-            if (sbn.packageName == SAMSUNG_CLOCK) {
+            if (sbn.packageName == SAMSUNG_CLOCK && !isGroupSummary(n) && !hasGroupChildren(sbn)) {
                 return PhoneTimer(GlanceTimers.Timer(key, label, endsAt = null), n.contentIntent, untimed = true)
             }
             return null
