@@ -82,6 +82,16 @@ object FoldFolderStyle {
     // Fold: open folders shrink their column count to the number of apps (Pixel / upstream);
     // off keeps the configured columns for every folder (One UI)
     const val KEY_FIT_CONTENTS = "fit_to_contents"
+    // Fold: the preset the style was last set from; kept when a later change makes it "Custom",
+    // so One UI's look (dark plate, title, thin type) holds through small edits
+    const val KEY_BASE_PRESET = "base_preset"
+    // Fold: draw the open panel and closed plate as a solid tinted plate (One UI): the colour at
+    // the set opacity with a light blur behind, never capped or frosted by Glass & blur / Liquid glass
+    const val KEY_SOLID_PLATE = "solid_plate"
+    // Fold: folder name size in sp (0 = the grid's folder label size times the name size setting)
+    const val KEY_TITLE_SIZE_SP = "title_size_sp"
+    // Fold: folder name weight (100-900; 0 = Launcher3's, bold when the name is on top)
+    const val KEY_TITLE_WEIGHT = "title_weight"
 
     /** Set in a folder's options when it has its own colour; the RGB sits in bits 8-31. */
     const val FLAG_FOLD_COLOR = 0x00000040
@@ -105,6 +115,12 @@ object FoldFolderStyle {
     )
 
     private const val ONE_UI_DARK = 0xFF1F1F1F.toInt()
+
+    /** One UI's open folder plate: dark charcoal, drawn at about 88% over a light blur. */
+    const val ONE_UI_PANEL = 0xFF262626.toInt()
+
+    /** Blur radius, in dp, behind a solid plate: a light blur, so the plate stays a plate. */
+    const val SOLID_PLATE_BLUR_DP = 16
 
     /** Bumped on every change, so settings screens recompose. */
     private val versionFlow = MutableStateFlow(0)
@@ -142,6 +158,51 @@ object FoldFolderStyle {
 
     @JvmStatic fun preset(): String = string(KEY_PRESET, PRESET_LAWNCHAIR)
 
+    /**
+     * The preset the style comes from, even after a change made it "Custom". Before this was
+     * stored, a custom style with the name on top and the 2x2 mini-icon grid counts as One UI.
+     */
+    @JvmStatic fun basePreset(): String = cached(KEY_BASE_PRESET) {
+        val p = prefs()
+        val stored = p?.getString(KEY_BASE_PRESET, null)
+        when {
+            stored != null -> stored
+            preset() != PRESET_CUSTOM -> preset()
+            p != null && p.getString(KEY_TITLE_POSITION, TITLE_BOTTOM) == TITLE_TOP &&
+                p.getInt(KEY_PREVIEW_GRID, PREVIEW_PIXEL) == PREVIEW_GRID_2 -> PRESET_ONE_UI
+            else -> PRESET_CUSTOM
+        }
+    }
+
+    /** The style is One UI's (picked as the preset, or a custom style made from it). */
+    @JvmStatic fun isOneUiLook(): Boolean = basePreset() == PRESET_ONE_UI
+
+    /** Panel and plate are solid tinted plates (One UI), not frosted glass. On for One UI until set. */
+    @JvmStatic fun solidPlate(): Boolean = cached(KEY_SOLID_PLATE) {
+        val p = prefs()
+        if (p != null && p.contains(KEY_SOLID_PLATE)) p.getBoolean(KEY_SOLID_PLATE, false) else isOneUiLook()
+    }
+
+    /** Folder name size in sp, or 0 for the grid's folder label size (times [titleScale]). */
+    @JvmStatic fun titleSizeSp(): Float = cached(KEY_TITLE_SIZE_SP) {
+        val p = prefs()
+        when {
+            p != null && p.contains(KEY_TITLE_SIZE_SP) -> p.getFloat(KEY_TITLE_SIZE_SP, 0f)
+            isOneUiLook() -> 20f
+            else -> 0f
+        }
+    }.coerceIn(0f, 40f)
+
+    /** Folder name weight (100-900), or 0 for Launcher3's (bold when on top). One UI: light (300). */
+    @JvmStatic fun titleWeight(): Int = cached(KEY_TITLE_WEIGHT) {
+        val p = prefs()
+        when {
+            p != null && p.contains(KEY_TITLE_WEIGHT) -> p.getInt(KEY_TITLE_WEIGHT, 0)
+            isOneUiLook() -> 300
+            else -> 0
+        }
+    }.let { if (it <= 0) 0 else it.coerceIn(100, 900) }
+
     /** Closed folder shape follows the app icon shape. Until set, it does when the folder shape is "system". */
     @JvmStatic fun shapeFollowsIcon(context: Context): Boolean {
         val p = prefs(context) ?: return false
@@ -178,7 +239,15 @@ object FoldFolderStyle {
     @JvmStatic fun addButton(): Boolean = bool(KEY_ADD_BUTTON, false)
     @JvmStatic fun colorButton(): Boolean = bool(KEY_COLOR_BUTTON, false)
     /** Open folder width as a share of the home screen's width inside its padding; 0 = automatic. */
-    @JvmStatic fun panelWidthFactor(): Float = float(KEY_PANEL_WIDTH, 0f).let { if (it <= 0f) 0f else it.coerceIn(0.6f, 1f) }
+    @JvmStatic fun panelWidthFactor(): Float = cached(KEY_PANEL_WIDTH) {
+        // Fold: until set, One UI's style uses its wide panel (92%), others the automatic width
+        val p = prefs()
+        when {
+            p != null && p.contains(KEY_PANEL_WIDTH) -> p.getFloat(KEY_PANEL_WIDTH, 0f)
+            isOneUiLook() -> 0.92f
+            else -> 0f
+        }
+    }.let { if (it <= 0f) 0f else it.coerceIn(0.6f, 1f) }
 
     /** Gap between icons across, in dp; -1 = the grid's own. */
     @JvmStatic fun iconSpacingHDp(): Int = int(KEY_ICON_SPACING_H, -1).coerceAtMost(64)
@@ -197,7 +266,7 @@ object FoldFolderStyle {
         when {
             p == null -> true
             p.contains(KEY_FIT_CONTENTS) -> p.getBoolean(KEY_FIT_CONTENTS, true)
-            else -> !(preset() == PRESET_ONE_UI || panelWidthFactor() > 0f)
+            else -> !(isOneUiLook() || panelWidthFactor() > 0f)
         }
     }
 
@@ -229,7 +298,8 @@ object FoldFolderStyle {
      */
     @JvmStatic
     fun plateColorFor(info: FolderInfo?, themeColor: Int, opacity: Float): Int {
-        val own = folderColor(info).takeIf { it != 0 } ?: plateColor()
+        val own = folderColor(info).takeIf { it != 0 } ?: plateColor().takeIf { it != 0 }
+            ?: (if (isOneUiLook()) ONE_UI_DARK else 0) // Fold: One UI's plate is dark whatever the theme
         if (own == 0) return themeColor
         return ColorUtils.setAlphaComponent(own, (opacity.coerceIn(0f, 1f) * 255).toInt())
     }
@@ -237,9 +307,18 @@ object FoldFolderStyle {
     /** The open panel's fill for [info] (opacity is applied on the drawable): folder colour, panel colour, or [themeColor]. */
     @JvmStatic
     fun panelColorFor(info: FolderInfo?, themeColor: Int): Int {
-        val own = folderColor(info).takeIf { it != 0 } ?: panelColor()
+        val own = ownPanelColor(info)
         return if (own == 0) themeColor else own
     }
+
+    /**
+     * The panel colour Folder style sets for [info] (its own, the panel colour, or One UI's dark
+     * plate when the style is One UI's and the panel colour follows the theme), or 0 for the theme's.
+     */
+    @JvmStatic
+    fun ownPanelColor(info: FolderInfo?): Int =
+        folderColor(info).takeIf { it != 0 } ?: panelColor().takeIf { it != 0 }
+            ?: if (isOneUiLook()) ONE_UI_PANEL else 0
 
     /**
      * A readable text colour over a panel of [fill] at [alpha] (0-255). Over a mostly see-through
@@ -274,9 +353,13 @@ object FoldFolderStyle {
 
     private fun edit(context: Context, effect: Effect, custom: Boolean, block: SharedPreferences.Editor.() -> Unit) {
         val p = prefs(context) ?: return
+        val base = basePreset()
         p.edit().apply {
             block()
-            if (custom) putString(KEY_PRESET, PRESET_CUSTOM)
+            if (custom) {
+                putString(KEY_PRESET, PRESET_CUSTOM)
+                if (!p.contains(KEY_BASE_PRESET)) putString(KEY_BASE_PRESET, base)
+            }
         }.apply()
         cache.clear()
         versionFlow.value++
@@ -285,7 +368,11 @@ object FoldFolderStyle {
 
     /** Marks the style as custom (a Lawnchair folder setting was changed by hand). */
     fun markCustom(context: Context) {
-        prefs(context)?.edit()?.putString(KEY_PRESET, PRESET_CUSTOM)?.apply()
+        val p = prefs(context) ?: return
+        val base = basePreset()
+        p.edit().putString(KEY_PRESET, PRESET_CUSTOM).apply {
+            if (!p.contains(KEY_BASE_PRESET)) putString(KEY_BASE_PRESET, base)
+        }.apply()
         cache.clear()
         versionFlow.value++
     }
@@ -325,7 +412,12 @@ object FoldFolderStyle {
 
     /** Sets the closed folder shape (and stops it following the icon shape). */
     fun setFolderShape(context: Context, shape: IconShape) {
-        prefs(context)?.edit()?.putBoolean(KEY_SHAPE_FOLLOWS_ICON, false)?.putString(KEY_PRESET, PRESET_CUSTOM)?.apply()
+        val base = basePreset()
+        prefs(context)?.let { p ->
+            p.edit().putBoolean(KEY_SHAPE_FOLLOWS_ICON, false).putString(KEY_PRESET, PRESET_CUSTOM).apply {
+                if (!p.contains(KEY_BASE_PRESET)) putString(KEY_BASE_PRESET, base)
+            }.apply()
+        }
         cache.clear()
         runCatching { PreferenceManager2.getInstance(context).folderShape.setBlocking(shape) }
         versionFlow.value++
@@ -368,6 +460,10 @@ object FoldFolderStyle {
             putInt(KEY_ICON_SPACING_H, p.iconSpacingHDp)
             putInt(KEY_ICON_SPACING_V, p.iconSpacingVDp)
             putBoolean(KEY_FIT_CONTENTS, p.fitToContents)
+            putString(KEY_BASE_PRESET, preset)
+            putBoolean(KEY_SOLID_PLATE, p.solidPlate)
+            putFloat(KEY_TITLE_SIZE_SP, p.titleSizeSp)
+            putInt(KEY_TITLE_WEIGHT, p.titleWeight)
         }.apply()
         cache.clear()
         val prefs2 = PreferenceManager2.getInstance(context)
@@ -406,6 +502,12 @@ object FoldFolderStyle {
         val iconSpacingVDp: Int = -1,
         /** Open folders shrink their columns to the apps in them (off = always the set columns). */
         val fitToContents: Boolean = true,
+        /** Solid tinted panel and plate instead of frosted glass (One UI). */
+        val solidPlate: Boolean = false,
+        /** Folder name size in sp; 0 = the grid's folder label size times [titleScale]. */
+        val titleSizeSp: Float = 0f,
+        /** Folder name weight; 0 = Launcher3's. */
+        val titleWeight: Int = 0,
     )
 
     fun presetValues(preset: String): Preset = when (preset) {
@@ -417,11 +519,15 @@ object FoldFolderStyle {
             previewGrid = PREVIEW_GRID_2,
             miniIconScale = 1f,
             miniIconSpacing = 1f,
-            panelColor = ONE_UI_DARK,
-            panelOpacity = 0.9f,
+            panelColor = ONE_UI_PANEL,
+            panelOpacity = 0.88f,
             panelRadiusDp = 28,
             titlePosition = TITLE_TOP,
-            titleScale = 1.45f,
+            // One UI's folder name: about 20sp, light, left aligned, one line
+            titleScale = 1f,
+            titleSizeSp = 20f,
+            titleWeight = 300,
+            solidPlate = true,
             headerButtons = true,
             columns = 4,
             rows = 4,

@@ -148,6 +148,10 @@ public class ClippedFolderIconLayoutRule {
 
         if (numItemsInPage <= maxPreviewItems()) {
             getPosition(index, numItemsInPage, mTmpPoint);
+        } else if (mGrid && page == 0 && index < maxPreviewItems()) {
+            // Fold: grid previews show the first apps in reading order, so the first ones start
+            // from their own preview cell (the rest keep coming from the extended grid)
+            gridPoint(index / mGridSide, index % mGridSide, mTmpPoint);
         } else {
             getGridPosition(index / mNumFolderColumns, index % mNumFolderColumns, mTmpPoint);
         }

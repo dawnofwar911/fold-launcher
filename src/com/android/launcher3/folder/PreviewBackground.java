@@ -214,6 +214,9 @@ public class PreviewBackground extends DelegatedCellDrawing {
         if (!app.lawnchair.folderstyle.FoldFolderStyle.plateBlur()) {
             if (glass instanceof GlassDrawable) ((GlassDrawable) glass).release();
             glass = null;
+        } else {
+            // Fold: One UI's plate is a solid dark squircle at its opacity, not frosted glass
+            glass = app.lawnchair.folderstyle.FoldFolderChrome.plateBackground(context, glass);
         }
         // The old glass still holds blur regions and listeners on its host; drop them first.
         if (mGlass != null) mGlass.release();
@@ -363,7 +366,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
     @Nullable
     GlassDrawable createGlassDragBackground() {
         if (mGlass == null) return null;
-        GradientDrawable d = BlurTokens.FolderPreviewBackground.resolve(mContext);
+        GradientDrawable d = app.lawnchair.folderstyle.FoldFolderChrome.plateBackground(mContext,
+                BlurTokens.FolderPreviewBackground.resolve(mContext)); // Fold: solid plate
         if (!(d instanceof GlassDrawable)) return null;
         GlassDrawable glass = (GlassDrawable) d;
         // The drag view moves without redrawing, so a backdrop slice would stay behind.

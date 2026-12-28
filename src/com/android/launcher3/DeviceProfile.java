@@ -1730,16 +1730,24 @@ public class DeviceProfile {
             }
             return;
         }
+        int cellWidth;
+        int padding;
         if (hDp < 0) {
             // The grid's own spacing: spread the icons evenly across the panel
-            folderCellWidthPx = Math.max(folderChildIconSizePx, fitCellWidth);
-            return;
+            cellWidth = Math.max(folderChildIconSizePx, fitCellWidth);
+            padding = sidePadding;
+        } else {
+            cellWidth = Math.max(folderChildIconSizePx, Math.min(folderCellWidthPx, fitCellWidth));
+            int used = columns * cellWidth + (columns - 1) * gapX;
+            // The panel is always the full set width (target), whatever the folder holds
+            padding = Math.max(sidePadding, (target - used) / 2);
         }
-        int cellWidth = Math.max(folderChildIconSizePx, Math.min(folderCellWidthPx, fitCellWidth));
-        folderCellWidthPx = cellWidth;
-        int used = columns * cellWidth + (columns - 1) * gapX;
-        // The panel is always the full set width (target), whatever the folder holds
-        folderContentPaddingLeftRight = Math.max(sidePadding, (target - used) / 2);
+        // Fold: the gap between icons goes into the cells (icons stay centred in them, so they
+        // sit exactly where they did): a label can then use the whole distance between icons
+        // instead of only the icon's cell, so "Paramount+" and "Gaming Hub" fit like on One UI.
+        folderCellWidthPx = cellWidth + gapX;
+        folderCellLayoutBorderSpacePx = new Point(0, gapY);
+        folderContentPaddingLeftRight = Math.max(0, padding - gapX / 2);
     }
 
     /** Fold: Folder style's icon size inside open folders (1 = the grid's own). */
