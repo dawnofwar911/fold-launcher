@@ -43,6 +43,9 @@ object FoldSettingsIndex {
         val actions: List<String>,
     )
 
+    /** Shortest query that matches settings by prefix and keyword. */
+    const val MIN_QUERY_LENGTH = 2
+
     private fun e(id: String, title: String, keywords: String, vararg actions: String) =
         Entry(id, title, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, actions.toList())
 
@@ -110,6 +113,12 @@ object FoldSettingsIndex {
         if (q.isEmpty()) return null
         val t = FoldSearch.normalize(title)
         val qCompact = q.replace("-", "").replace(" ", "")
+        // A one-letter query matches far too many pages ("t" found Hotspot & tethering, Dark
+        // theme and Date & time), so it only finds a page with a title word that is exactly
+        // that letter. Pixel shows apps for one letter and settings from the second.
+        if (q.length < MIN_QUERY_LENGTH) {
+            return if (t == q || FoldSearch.words(title).any { it == q }) 2 else null
+        }
         return when {
             t == q -> 0
             t.startsWith(q) || t.replace("-", "").startsWith(qCompact) -> 1
