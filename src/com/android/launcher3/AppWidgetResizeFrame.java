@@ -616,9 +616,15 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         // different location for the widget and cause a jump.
         if (!(mWidgetView instanceof PendingAppWidgetHostView) && mCellLayout.createAreaForResize(
                 cellX, cellY, spanX, spanY, mWidgetView, mDirectionVector, onDismiss)) {
-            if (mStateAnnouncer != null && (lp.cellHSpan != spanX || lp.cellVSpan != spanY) ) {
+            // Fold: DIY fine grid - announce whole cells, and only when they change.
+            InvariantDeviceProfile foldIdp = mLauncher.getDeviceProfile().inv;
+            int shownX = app.lawnchair.diy.FineGrid.displaySpan(spanX, foldIdp);
+            int shownY = app.lawnchair.diy.FineGrid.displaySpan(spanY, foldIdp);
+            if (mStateAnnouncer != null
+                    && (app.lawnchair.diy.FineGrid.displaySpan(lp.cellHSpan, foldIdp) != shownX
+                    || app.lawnchair.diy.FineGrid.displaySpan(lp.cellVSpan, foldIdp) != shownY)) {
                 mStateAnnouncer.announce(
-                        mLauncher.getString(R.string.widget_resized, spanX, spanY));
+                        mLauncher.getString(R.string.widget_resized, shownX, shownY));
             }
 
             if (lp.cellHSpan != spanX || lp.cellVSpan != spanY) {

@@ -261,8 +261,9 @@ public class WidgetCell extends LinearLayout {
         initPreviewContainerSizeAndScale();
 
         mWidgetName.setText(mItem.label);
+        // Fold: DIY fine grid - provider spans count sub-cells; show whole cells.
         mWidgetDims.setText(context.getString(R.string.widget_dims_format,
-                mItem.spanX, mItem.spanY));
+                displaySpanX(), displaySpanY()));
         if (!TextUtils.isEmpty(mItem.description)) {
             mWidgetDescription.setText(mItem.description);
             mWidgetDescription.setVisibility(VISIBLE);
@@ -318,10 +319,22 @@ public class WidgetCell extends LinearLayout {
         mPreviewContainerScale = Math.min(scaleX, scaleY);
     }
 
+    /** Fold: DIY fine grid - the widget's width in whole cells, as the user sees the grid. */
+    private int displaySpanX() {
+        return app.lawnchair.diy.FineGrid.displaySpan(mItem.spanX,
+                mActivity.getDeviceProfile().inv);
+    }
+
+    /** Fold: DIY fine grid - the widget's height in whole cells, as the user sees the grid. */
+    private int displaySpanY() {
+        return app.lawnchair.diy.FineGrid.displaySpan(mItem.spanY,
+                mActivity.getDeviceProfile().inv);
+    }
+
     private String createContentDescription(Context context) {
         String contentDescription =
                 context.getString(R.string.widget_preview_name_and_dims_content_description,
-                        mItem.label, mItem.spanX, mItem.spanY);
+                        mItem.label, displaySpanX(), displaySpanY());
         if (!TextUtils.isEmpty(mItem.description)) {
             contentDescription += " " + mItem.description;
         }

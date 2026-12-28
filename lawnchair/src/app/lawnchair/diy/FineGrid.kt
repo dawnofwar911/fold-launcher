@@ -51,6 +51,20 @@ object FineGrid {
     @JvmStatic
     fun isOn(context: Context): Boolean = multiplier(context) > 1
 
+    /**
+     * A span in sub-cells as the whole cells the user sees (rounded up, at least 1), for every
+     * size shown to the user: the widget picker, resize announcements, the layout import list.
+     * With the fine grid off the span is returned as it is.
+     */
+    @JvmStatic
+    fun displaySpan(span: Int, m: Int): Int {
+        if (m <= 1) return span
+        return ((span + m - 1) / m).coerceAtLeast(1)
+    }
+
+    @JvmStatic
+    fun displaySpan(span: Int, idp: InvariantDeviceProfile): Int = displaySpan(span, multiplier(idp))
+
     /** Whether [type] takes one cell like an app icon (not a widget). */
     @JvmStatic
     fun isIconType(type: Int): Boolean = when (type) {

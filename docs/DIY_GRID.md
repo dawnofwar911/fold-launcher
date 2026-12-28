@@ -77,6 +77,15 @@ N×N. New folders take the footprint of the icon they replace. `ModelWriter.move
 now also writes spans (icons in the dock/folders are written 1×1). Folder-creation radius and
 visual centre are measured on the icon's whole footprint.
 
+## Sizes shown to the user
+
+The grid counts sub-cells, so widget provider spans and resize spans are in sub-cells too. Every
+size the user reads is shown in whole cells (`FineGrid.displaySpan`: sub-cells ÷ N, rounded up,
+at least 1): the widget picker and its "Add" sheet (`WidgetCell`, text and content description),
+the resize frame's spoken "resized to" announcement (only when the whole-cell size changes) and
+the widget list of Import layout. The widget stack edit sheet shows no sizes. The only place
+sub-cells are shown is the **Resize** sheet's footprint slider, where that is the point.
+
 ## Per-item size
 
 Stored per favorites id in `fold_item_style`, cached in memory (`FoldItemStyles`), pruned for
