@@ -83,14 +83,16 @@
     <dimen name="smartspaceAmbientShadowBlur">1.5dp</dimen>
     <dimen name="smartspaceKeyShadowBlur">2dp</dimen>
     <dimen name="smartspaceKeyShadowOffset">0.5dp</dimen>
-    <dimen name="smartspaceLetterSpacing">0.02</dimen>
+    <!-- Fold: Pixel uses 0.01 -->
+    <dimen name="smartspaceLetterSpacing">0.01</dimen>
 
     <dimen name="ambient_text_shadow_radius">1.5dp</dimen>
     <dimen name="enhanced_smartspace_combination_card_padding">8dp</dimen>
     <dimen name="enhanced_smartspace_combination_sub_card_corner_radius">20dp</dimen>
     <dimen name="enhanced_smartspace_dismiss_margin">16dp</dimen>
     <dimen name="enhanced_smartspace_height">104dp</dimen>
-    <dimen name="enhanced_smartspace_icon_margin">6dp</dimen>
+    <!-- Fold: Pixel (Android 16 QPR2+) uses 4dp between the card icon and its text -->
+    <dimen name="enhanced_smartspace_icon_margin">4dp</dimen>
     <dimen name="enhanced_smartspace_icon_size">20dp</dimen>
     <dimen name="enhanced_smartspace_margin_start_launcher">10dp</dimen>
     <dimen name="enhanced_smartspace_padding_start">16dp</dimen>

@@ -1,8 +1,11 @@
 package app.lawnchair.smartspace
 
 import android.content.Context
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.text.TextUtils
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -28,6 +31,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var dndImageView: ImageView? = null
     private var extrasGroup: ViewGroup? = null
     private var iconDrawable: DoubleShadowIconDrawable? = null
+    private var iconSource: Icon? = null
     private var iconTintColor = 0
     private var nextAlarmImageView: ImageView? = null
     private var nextAlarmTextView: TextView? = null
@@ -59,8 +63,13 @@ class BcSmartspaceCard @JvmOverloads constructor(
         usePageIndicatorUi = multipleCards
 
         if (headerAction != null) {
-            iconDrawable = BcSmartSpaceUtil.getIconDrawable(headerAction.icon, context)
-                ?.let { DoubleShadowIconDrawable(it, context) }
+            // Fold: keep the same drawable while the icon is unchanged, so a text-only update
+            // (a ticking timer, a new temperature) doesn't reload the icon and flicker.
+            if (iconDrawable == null || !isSameIcon(iconSource, headerAction.icon)) {
+                iconDrawable = BcSmartSpaceUtil.getIconDrawable(headerAction.icon, context)
+                    ?.let { DoubleShadowIconDrawable(it, context) }
+                iconSource = headerAction.icon
+            }
 
             var title: CharSequence? = headerAction.title
             var subtitle = headerAction.subtitle
@@ -134,7 +143,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
         val titleView = titleTextView ?: return
         val isRTL = Locale.getDefault().layoutDirection == View.LAYOUT_DIRECTION_RTL
         titleView.textAlignment = if (isRTL) TEXT_ALIGNMENT_TEXT_END else TEXT_ALIGNMENT_TEXT_START
-        titleView.text = title
+        // Fold: only touch the text when it changed, so same-card updates don't relayout.
+        if (!TextUtils.equals(titleView.text, title)) titleView.text = title
         titleView.setCompoundDrawablesRelative(
             if (hasIcon) iconDrawable else null,
             null,
@@ -155,7 +165,17 @@ class BcSmartspaceCard @JvmOverloads constructor(
 
     private fun setSubtitle(subtitle: CharSequence?, charSequence2: CharSequence?) {
         val subtitleView = subtitleTextView ?: return
-        subtitleView.text = subtitle
+        // Fold: only touch the text when it changed, so same-card updates don't relayout.
+        if (!TextUtils.equals(subtitleView.text, subtitle)) subtitleView.text = subtitle
+        // Fold: Pixel shows the temperature beside the date at its medium size (16sp), larger
+        // than other subtitles (14sp).
+        val subtitleSize = if (target.featureType == SmartspaceTarget.FeatureType.FEATURE_WEATHER) {
+            R.dimen.glance_weather_text_size
+        } else {
+            R.dimen.enhanced_smartspace_subtitle_size
+        }
+        val subtitlePx = resources.getDimension(subtitleSize)
+        if (subtitleView.textSize != subtitlePx) subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_PX, subtitlePx)
         subtitleTextView!!.setCompoundDrawablesRelative(
             if (subtitle.isNullOrEmpty()) null else iconDrawable,
             null,
@@ -164,6 +184,19 @@ class BcSmartspaceCard @JvmOverloads constructor(
         )
         subtitleTextView!!.maxLines = if (target.featureType == SmartspaceTarget.FeatureType.FEATURE_TIPS && !usePageIndicatorUi) 2 else 1
         setFormattedContentDescription(subtitleTextView!!, subtitle, charSequence2)
+    }
+
+    // Fold: Icon has no equals(); compare what it points at.
+    private fun isSameIcon(a: Icon?, b: Icon?): Boolean {
+        if (a === b) return true
+        if (a == null || b == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (a.type != b.type) return false
+        return when (a.type) {
+            Icon.TYPE_RESOURCE -> a.resPackage == b.resPackage && a.resId == b.resId
+            Icon.TYPE_URI, Icon.TYPE_URI_ADAPTIVE_BITMAP -> a.uri == b.uri
+            // Bitmap icons can't be compared through the public API, so they reload as before.
+            else -> false
+        }
     }
 
     private fun setFormattedContentDescription(
