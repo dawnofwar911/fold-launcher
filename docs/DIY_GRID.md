@@ -1,8 +1,10 @@
 # DIY fine grid (Good Lock "Home Up" style)
 
 Settings → Home screen → Layout → **Fine grid (DIY)**, with **Precision** Free, 2×, 3× or 4×
-(default 4× from Settings; DIY mode defaults to Free). Home screen long-press → **DIY mode** is
-the Good Lock style free canvas described in [DIY mode: free canvas](#diy-mode-free-canvas).
+(default 4× from Settings; DIY mode defaults to Free). **DIY Home** (home screen long-press menu,
+the button in the home screen edit mode, or an item's long-press popup) is the Good Lock Home Up
+style editor described in [DIY Home editor](#diy-home-editor-dec-2026), on the free canvas
+described in [DIY mode: free canvas](#diy-mode-free-canvas).
 
 With it on, every cell of the home screen grid is split into N × N invisible sub-cells. Apps,
 folders and widgets snap to sub-cells while dragging, widgets resize one sub-cell at a time, and a
@@ -25,7 +27,9 @@ fragile (drag between pages, two-panel pairs, grid migration all assume one grid
 | Grid in use | `InvariantDeviceProfile.numColumns/numRows` = logical × N (sub-cells); `foldGridMultiplier` = N; `getLogicalColumns()/getLogicalRows()` = the grid set in Settings |
 | Item positions | the normal `favorites` table, `cellX/cellY/spanX/spanY` in sub-cells for desktop items |
 | Multiplier the rows were written with | table `fold_meta` (`grid_multiplier`) in the **same database file** |
-| Per-item size and z order | table `fold_item_style(item_id, icon_scale, hide_label, widget_scale, z_order)` in the same file (`z_order` is added with `ALTER TABLE` to older tables) |
+| Per-item size, z order, rotation, lock, group | table `fold_item_style(item_id, icon_scale, hide_label, widget_scale, z_order, widget_aspect, rotation, locked, group_id)` in the same file (columns after `widget_scale` are added with `ALTER TABLE` to older tables) |
+| DIY Home stickers | table `fold_stickers(_id, page, x, y, w, h, rotation, z, type, payload, action_component, locked, group_id)` in the same file; place and size in whole cells (REAL) |
+| DIY Home toggles | shared prefs `fold_diy_mode`: `joystick_x`/`joystick_y` (joystick position, fraction of the screen); `pref_foldDiyOverlapAnimation` (Animate overlapping items on launch) |
 
 The database **file name** (`launcher_<rows>_<cols>_<hotseat>.db`) and the grid-migration state
 (`migration_src_workspace_size`, `DeviceGridState`) use the **logical** grid only, so turning the
@@ -277,3 +281,142 @@ favorites table).
   (`foldOnDispatchTouch`), the pre-drag starts from that position, and the popup's pre-drag hands
   the gesture back to the drag layer.
 - **The every-page Glance fades out while the DIY bar shows** (`GlanceOverlay`).
+
+## DIY Home editor (Dec 2026)
+
+Alex's ask: DIY mode rebuilt as a faithful replica of Good Lock Home Up's **DIY Home** editor
+(sources: sammyguru.com "How to master DIY Home in Home Up", Good Lock Terrace tip 224), as far
+as a Launcher3 fork allows. It replaces the old top bar and the tap-to-resize icon frame.
+
+### Entry
+
+- Home screen long-press menu → **DIY Home** (was "DIY mode").
+- **Home screen edit mode** (long-press menu → Edit home screen, or a **two-finger pinch in** on
+  the home screen, `FoldDiyEntry`) shows a white **DIY Home** pill at the top right.
+- **DIY Home** in the long-press popup of apps (`FoldDiyHomeShortcut`), folders
+  (`FolderLongPress`) and widgets/stacks (`FoldWidgetLongPress`): enters and selects that item.
+- Entering saves the pre-DIY backup (Restore stays in Settings), switches to the DIY precision
+  (Free by default) and shows a dashed outline on every item, the bottom toolbar and the joystick.
+
+### Touch (`FoldDiyTouch`, from `DragLayer.dispatchTouchEvent` via `FoldDiyGestures`)
+
+While DIY Home is on, a touch that starts on a desktop item of a free-canvas page (hit-tested top
+to bottom with each item's rotation, `FoldDiyItems.itemAt`) or on a selection handle is taken
+before any child sees it. **That is the widget/stack fix**: before, a widget's RemoteViews got the
+tap and opened its app, because only icons went through `ItemClickHandler`. Nothing launches in
+DIY Home; touches on empty space still reach the workspace (page swipes, long-press menu); the
+dock is untouched.
+
+- **Tap** an item: add it (and its group) to the selection, or take it out. **Tap empty space**:
+  clear the selection.
+- **Drag** an item: moves the whole selection (a drag on an unselected item first selects only
+  it, as in Good Lock). The selection's bounds snap to the alignment guides (`FoldSnap`, as
+  before, incl. multi-selection bounds); positions are clamped to the page (no leaving the top or
+  bottom, below the Glance rows) and the outline turns **red** while clamped. A single item held
+  at the screen's left/right edge for 0.65 s moves to the next page and the drag carries on there.
+- **Corner handles** scale the selection about the opposite corner (snapping edges to guides when
+  unrotated); the **rotate handle** on a stem above the box turns it; **two fingers** on the
+  selection (or anywhere once something is selected) pinch-scale and rotate about its centre.
+  Rotation clicks to multiples of 45° within 4° with a tick.
+- **Edge handles** (one widget, stack or sticker): resize without scaling the contents (the widget
+  relayouts at its new cells, stopping at the provider's minimum), red at a limit.
+- Scaling: apps and folders scale their icon (40–250 %) and footprint; widgets and stacks keep
+  their layout box and scale their contents (30–300 %, the existing scale-to-fit); stickers scale
+  freely. A limit or the page edge turns the outline red. Locked items flash red and don't move.
+
+Every gesture is one Undo step.
+
+### Selection and outlines (`FoldDiySelection`, drawn in `CellLayout.dispatchDraw`)
+
+Ids (stickers negative), one page at a time. Dashed white outline (with a faint dark shadow for
+contrast) on every visible item; solid white outline on selected items; the selection box (one
+item: its rotated footprint; several: the dashed bounds of all) with four corner handles and the
+rotate handle; widget edge handles; a padlock badge on locked items. Drawn by the page itself, so
+outlines follow page swipes with no overlay to keep in step.
+
+### Rotation
+
+`fold_item_style.rotation` (degrees, -180..180], applied with `View.setRotation` in
+`FoldItemStyles.apply` (called from `CellLayout.addViewToCellLayout` for every desktop child,
+widgets and stacks included). The pivot is the footprint's centre: the default view pivot for
+icons and widgets (a scaled-to-fit widget's centring translation puts its pivot on the cells'
+centre), and `FolderIcon.updateFoldPivot` uses the centre for a rotated folder. Outlines and
+hit-testing rotate the footprint about its centre; guides and alignment use rotated bounds.
+Items moved to the dock or a folder are drawn unrotated (`apply(view, false)`).
+
+### Floating joystick (`FoldDiyJoystick`)
+
+A white circle, draggable (position kept); tap cycles **none → D-pad → actions → none**.
+
+- **D-pad**: nudges the selection by one sub-cell per tap (≈3–4 dp at Free; 1 sub-cell at
+  2×–4×), repeating every 70 ms after 380 ms held; one Undo step per burst.
+- **Actions**: **Lock/Unlock** (locked items can't be moved, resized or turned; padlock badge),
+  **Remove**; with several selected also **Group/Ungroup** (same `group_id`: always selected and
+  moved together) and **Match size** (all take the largest one's size about their centres).
+- **Layer up/down** (shown in both sets when the selection overlaps an unselected item): one step
+  past the next overlapping item above/below; long press goes to the top/bottom. Z orders on the
+  page are renumbered 1..n in drawing order.
+
+Only the circle and visible buttons take touches (`FoldDiyMode.chromeHit`).
+
+### Bottom toolbar
+
+**Sticker**, **Arrange**, **Group**, **Remove**, **Undo**, **Redo**, **⋯**, **Done**
+(long-press a button for its name). Arrange opens a panel:
+
+- **Align** left / centre / right / top / middle / bottom - to each other when several units are
+  selected, to the canvas (the page's item area) when one is. Grouped items count as one unit.
+- **Position on page**: a 3 × 3 grid (top-left … bottom-right, centre) moving the selection as a
+  block.
+- **Distribute** horizontally / vertically (3+ units, ends stay), **Tidy into a grid**
+  (√n columns, 8 dp gaps, from the selection's top-left), **Match size**, **Reset size** (apps
+  and folders back to one cell at 100 %, widgets unscaled), **Reset rotation**.
+
+**⋯** holds what the old bar had: precision Free / 2× / 3× / 4×, **Snap** and **Grid** (dots, now
+off by default). **Done** deletes removed items for real and leaves.
+
+### Undo / Redo (`FoldDiyUndo`)
+
+50 steps each way. An entry is every touched item's `FoldDiyItems.State` (page, cell, spans,
+style incl. rotation/lock/group/z) from before the operation plus the items it hid or showed;
+applying it captures the current states as its inverse, so Redo is the same code. Covers moves,
+nudges, scale, rotate, edge resize, align/distribute/tidy, match/reset size, reset rotation,
+layers, lock, group, remove, sticker add, and the launcher's own drag and widget resize frame.
+**Remove hides** the item (`View.GONE`, cells freed) until Done, so Undo brings back even a
+widget; a precision change or leaving DIY Home deletes them. Not undoable: changing a sticker's
+action.
+
+### Stickers (`FoldStickers`, `FoldStickerView`, `FoldStickerInfo`)
+
+Sticker → a panel with **Emoji** (32), **Text** (typed label, white with a shadow, fitted to its
+box), **Shape** (rounded square or circle; 8 colours; opacity) and **Image** (gallery via
+`ACTION_GET_CONTENT`, copied to `files/fold_stickers/` at most 1024 px). A new sticker lands in
+the middle of the current page, on top, selected. With one sticker selected the panel shows
+**Sticker action**: pick an app (`ACTION_PICK_ACTIVITY`) it opens when tapped outside DIY Home
+(with a small press bounce), or clear it.
+
+A sticker is a `FoldStickerView` in the page's item container (so it layers with apps and widgets)
+tagged with a `FoldStickerInfo` (an `ItemInfo` with id = -row id, container desktop, item type
+1001 that no launcher code acts on). It takes no cells (`markCells` false), never reorders
+(`canReorder` false) and is bound after every workspace bind (`Launcher.finishBindingItems`).
+Its style (rotation, z, lock, group) lives in its row; `FoldItemStyles` holds it in memory and
+saves it through `foreignSaver`.
+
+### Animate overlapping items on launch
+
+Settings → Home screen → Layout → **Animate overlapping items on launch** (off by default, One UI 8
+Home Up). Opening an app from a free-canvas page makes the items drawn above its icon that overlap
+it slide 14 dp away and fade (160 ms), coming back after 0.9 s (`FoldDiyLaunchAnim`, from
+`ItemClickHandler`).
+
+### Limits and risks
+
+- Not run on a device (CI build only). Riskiest: touch routing in `FoldDiyTouch` (a touch taken
+  on DOWN never reaches `BaseDragLayer`, which then cancels its stale state on the next DOWN),
+  rotated widgets (RemoteViews hosts under `setRotation`), and the edge-dwell page move.
+- The finest nudge is one sub-cell (≈3–4 dp at Free), not 1 dp: positions are sub-cells.
+- Stickers on a page that only has stickers keep the page while the launcher runs, but the model
+  drops empty pages on reload; such stickers stay in the table and aren't shown.
+- Long-press on an item in DIY Home doesn't start the launcher's drag (folders, dock and other
+  pages: drag with the edge dwell, or leave DIY Home).
+- The sticker action row reflects the selection when the Sticker panel opened.
