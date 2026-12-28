@@ -201,8 +201,10 @@ public class QuickstepModelDelegate extends ModelDelegate {
             }
             InstanceId instanceId = new InstanceIdSequence().newInstanceId();
             for (ItemInfo info : itemsIdMap) {
-                CollectionInfo parent = getContainer(info, itemsIdMap);
-                StatsLogCompatManager.writeSnapshot(info.buildProto(parent, mContext), instanceId);
+                // Fold: a widget stack parent is not a CollectionInfo
+                ItemInfo parent = getContainer(info, itemsIdMap);
+                StatsLogCompatManager.writeSnapshot(
+                        info.buildProtoWithParent(parent, mContext), instanceId);
             }
             additionalSnapshotEvents(instanceId);
             prefs.put(LAST_SNAPSHOT_TIME_MILLIS, now);
@@ -235,8 +237,10 @@ public class QuickstepModelDelegate extends ModelDelegate {
                         }
 
                         for (ItemInfo info : itemsIdMap) {
-                            CollectionInfo parent = getContainer(info, itemsIdMap);
-                            LauncherAtom.ItemInfo itemInfo = info.buildProto(parent, mContext);
+                            // Fold: a widget stack parent is not a CollectionInfo
+                            ItemInfo parent = getContainer(info, itemsIdMap);
+                            LauncherAtom.ItemInfo itemInfo =
+                                    info.buildProtoWithParent(parent, mContext);
                             Log.d(TAG, itemInfo.toString());
                             StatsEvent statsEvent = StatsLogCompatManager.buildStatsEvent(itemInfo,
                                     instanceId);
@@ -258,19 +262,17 @@ public class QuickstepModelDelegate extends ModelDelegate {
         }
     }
 
-    private static CollectionInfo getContainer(
+    // Fold: returns the parent as a plain ItemInfo; widget stacks are parents too but are not
+    // collections, so the old "allow crash" cast is gone (buildProtoWithParent handles both).
+    private static ItemInfo getContainer(
             ItemInfo info, WorkspaceData itemsIdMap) {
         if (info.container > 0) {
             ItemInfo containerInfo = itemsIdMap.get(info.container);
-
-            if (!(containerInfo instanceof CollectionInfo)) {
+            if (containerInfo == null) {
                 Log.e(TAG, String.format(
-                        "Item info: %s found with invalid container: %s",
-                        info,
-                        containerInfo));
+                        "Item info: %s found with missing container", info));
             }
-            // Allow crash to help debug b/173838775
-            return (CollectionInfo) containerInfo;
+            return containerInfo;
         }
         return null;
     }
