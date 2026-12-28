@@ -119,6 +119,9 @@ object FoldFolderStyle {
     /** One UI's open folder plate: dark charcoal, drawn at about 88% over a light blur. */
     const val ONE_UI_PANEL = 0xFF262626.toInt()
 
+    /** One UI's open folder width: about 70% of the screen (measured from One UI 8 screenshots). */
+    const val ONE_UI_PANEL_WIDTH = 0.70f
+
     /** Blur radius, in dp, behind a solid plate: a light blur, so the plate stays a plate. */
     const val SOLID_PLATE_BLUR_DP = 16
 
@@ -193,12 +196,12 @@ object FoldFolderStyle {
         }
     }.coerceIn(0f, 40f)
 
-    /** Folder name weight (100-900), or 0 for Launcher3's (bold when on top). One UI: light (300). */
+    /** Folder name weight (100-900), or 0 for Launcher3's (bold when on top). One UI: regular (400). */
     @JvmStatic fun titleWeight(): Int = cached(KEY_TITLE_WEIGHT) {
         val p = prefs()
         when {
             p != null && p.contains(KEY_TITLE_WEIGHT) -> p.getInt(KEY_TITLE_WEIGHT, 0)
-            isOneUiLook() -> 300
+            isOneUiLook() -> 400
             else -> 0
         }
     }.let { if (it <= 0) 0 else it.coerceIn(100, 900) }
@@ -244,7 +247,7 @@ object FoldFolderStyle {
         val p = prefs()
         when {
             p != null && p.contains(KEY_PANEL_WIDTH) -> p.getFloat(KEY_PANEL_WIDTH, 0f)
-            isOneUiLook() -> 0.92f
+            isOneUiLook() -> ONE_UI_PANEL_WIDTH
             else -> 0f
         }
     }.let { if (it <= 0f) 0f else it.coerceIn(0.6f, 1f) }
@@ -523,18 +526,19 @@ object FoldFolderStyle {
             panelOpacity = 0.88f,
             panelRadiusDp = 28,
             titlePosition = TITLE_TOP,
-            // One UI's folder name: about 20sp, light, left aligned, one line
+            // One UI's folder name: about 20sp, regular weight, left aligned, one line
             titleScale = 1f,
             titleSizeSp = 20f,
-            titleWeight = 300,
+            titleWeight = 400,
             solidPlate = true,
             headerButtons = true,
             columns = 4,
             rows = 4,
-            // One UI's open folder spans nearly the whole width with roomy gaps between icons
-            panelWidth = 0.92f,
+            // One UI's open folder is about 70% of the screen, opens next to the folder, 4 columns
+            // with 8dp between icons and 16dp between rows
+            panelWidth = ONE_UI_PANEL_WIDTH,
             iconSpacingHDp = 8,
-            iconSpacingVDp = 20,
+            iconSpacingVDp = 16,
             // One UI: every folder is 4 wide, a 3-app folder is one row of 3
             fitToContents = false,
         )

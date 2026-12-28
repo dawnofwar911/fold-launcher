@@ -1524,18 +1524,27 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
         left = inOutPosition[0];
         top = inOutPosition[1];
-        // Fold: a fixed panel width (Folder style, "Fit folder to contents" off, One UI) is the
-        // same for every folder: centred across the screen, at least 16dp from its edges, so a
-        // 3-app folder isn't shifted towards its icon
-        if (!isInAppDrawer() && app.lawnchair.folderstyle.FoldFolderStyle.panelWidthFactor() > 0f
+        // Fold: a fixed panel width (Folder style, "Fit folder to contents" off, One UI) opens
+        // next to its folder like One UI: from the folder's side nearest the screen edge (folder
+        // in the left half: the panel's first app sits over the folder, the panel runs right;
+        // right half: mirrored), kept 12dp inside the screen. Launcher3 would centre it on the
+        // icon and its bounding box / "nearly centred" rule then pushed it to the middle.
+        if (!isInAppDrawer() && !app.lawnchair.folderstyle.FoldFolderStyle.openCentered()
+                && app.lawnchair.folderstyle.FoldFolderStyle.panelWidthFactor() > 0f
                 && !app.lawnchair.folderstyle.FoldFolderStyle.fitFolderToContents()) {
+            DeviceProfile foldDp = mActivityContext.getDeviceProfile();
             int screenWidth = parent.getWidth() > 0 ? parent.getWidth()
-                    : mActivityContext.getDeviceProfile().getDeviceProperties().getWidthPx();
-            int inset = Math.round(16 * getResources().getDisplayMetrics().density);
-            left = (screenWidth - width) / 2;
-            if (width + 2 * inset <= screenWidth) {
-                left = Utilities.boundToRange(left, inset, screenWidth - inset - width);
-            }
+                    : foldDp.getDeviceProperties().getWidthPx();
+            int margin = Math.round(12 * getResources().getDisplayMetrics().density);
+            int iconHalf = foldDp.folderIconSizePx / 2;
+            int firstAppInset = getPaddingLeft() + foldDp.folderContentPaddingLeftRight
+                    + Math.max(0, (foldDp.folderCellWidthPx - foldDp.folderChildIconSizePx) / 2);
+            left = centerX <= screenWidth / 2
+                    ? centerX - iconHalf - firstAppInset
+                    : centerX + iconHalf + firstAppInset - width;
+            left = width + 2 * margin <= screenWidth
+                    ? Utilities.boundToRange(left, margin, screenWidth - margin - width)
+                    : (screenWidth - width) / 2;
         }
 
         int folderPivotX = width / 2 + (centeredLeft - left);
