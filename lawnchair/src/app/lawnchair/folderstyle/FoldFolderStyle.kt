@@ -110,16 +110,30 @@ object FoldFolderStyle {
     @Volatile
     private var sp: SharedPreferences? = null
 
+    // Fold: values read from views while they draw (closed folder previews, the open animation)
+    // are kept in memory, so a frame never takes SharedPreferences' lock; cleared on any change.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val cacheListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> cache.clear() }
+
     private fun prefs(context: Context? = null): SharedPreferences? {
         sp?.let { return it }
         val ctx = context?.applicationContext ?: runCatching { LawnchairApp.instance }.getOrNull() ?: return null
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { sp = it }
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also {
+            it.registerOnSharedPreferenceChangeListener(cacheListener)
+            sp = it
+        }
     }
 
-    private fun bool(key: String, def: Boolean) = prefs()?.getBoolean(key, def) ?: def
-    private fun int(key: String, def: Int) = prefs()?.getInt(key, def) ?: def
-    private fun float(key: String, def: Float) = prefs()?.getFloat(key, def) ?: def
-    private fun string(key: String, def: String) = prefs()?.getString(key, def) ?: def
+    private inline fun <reified T : Any> cached(key: String, read: () -> T): T {
+        val hit = cache[key]
+        if (hit is T) return hit
+        return read().also { cache[key] = it }
+    }
+
+    private fun bool(key: String, def: Boolean): Boolean = cached(key) { prefs()?.getBoolean(key, def) ?: def }
+    private fun int(key: String, def: Int): Int = cached(key) { prefs()?.getInt(key, def) ?: def }
+    private fun float(key: String, def: Float): Float = cached(key) { prefs()?.getFloat(key, def) ?: def }
+    private fun string(key: String, def: String): String = cached(key) { prefs()?.getString(key, def) ?: def }
 
     // ---- Reads (cheap; safe from views) ----
 
@@ -246,6 +260,7 @@ object FoldFolderStyle {
             block()
             if (custom) putString(KEY_PRESET, PRESET_CUSTOM)
         }.apply()
+        cache.clear()
         versionFlow.value++
         applyEffect(context, effect)
     }
@@ -253,6 +268,7 @@ object FoldFolderStyle {
     /** Marks the style as custom (a Lawnchair folder setting was changed by hand). */
     fun markCustom(context: Context) {
         prefs(context)?.edit()?.putString(KEY_PRESET, PRESET_CUSTOM)?.apply()
+        cache.clear()
         versionFlow.value++
     }
 
@@ -292,6 +308,7 @@ object FoldFolderStyle {
     /** Sets the closed folder shape (and stops it following the icon shape). */
     fun setFolderShape(context: Context, shape: IconShape) {
         prefs(context)?.edit()?.putBoolean(KEY_SHAPE_FOLLOWS_ICON, false)?.putString(KEY_PRESET, PRESET_CUSTOM)?.apply()
+        cache.clear()
         runCatching { PreferenceManager2.getInstance(context).folderShape.setBlocking(shape) }
         versionFlow.value++
         applyEffect(context, Effect.VISUAL)
@@ -333,6 +350,7 @@ object FoldFolderStyle {
             putInt(KEY_ICON_SPACING_H, p.iconSpacingHDp)
             putInt(KEY_ICON_SPACING_V, p.iconSpacingVDp)
         }.apply()
+        cache.clear()
         val prefs2 = PreferenceManager2.getInstance(context)
         runCatching {
             p.folderShape?.let { prefs2.folderShape.setBlocking(it) }
