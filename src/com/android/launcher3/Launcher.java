@@ -1369,7 +1369,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mWorkspace.getPageIndicator().setPaintColor(Themes.getAttrBoolean(
                 this, R.attr.isWorkspaceDarkText) ? Color.BLACK : Color.WHITE);
 
-        mDepthBlurTargets = List.of(mWorkspace, mHotseat);
+        mDepthBlurTargets = new ArrayList<>(List.of(mWorkspace, mHotseat));
     }
 
     /**
@@ -2761,6 +2761,19 @@ public class Launcher extends StatefulActivity<LauncherState>
     @NonNull
     public List<View> getDepthBlurTargets() {
         return mDepthBlurTargets == null ? Collections.emptyList() : mDepthBlurTargets;
+    }
+
+    /**
+     * Fold: adds a view that sits beside the workspace (such as the floating Glance) so it is
+     * blurred together with the workspace and hotseat whenever depth blurs them.
+     */
+    public void addDepthBlurTarget(@NonNull View target) {
+        if (mDepthBlurTargets == null) {
+            mDepthBlurTargets = new ArrayList<>();
+        }
+        if (!mDepthBlurTargets.contains(target)) {
+            mDepthBlurTargets.add(target);
+        }
     }
 
     /**
