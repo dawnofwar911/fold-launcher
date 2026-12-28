@@ -268,7 +268,7 @@ internal fun OpenFolderStylePreferences() {
     SwitchPreference(
         checked = panelWidth <= 0f,
         onCheckedChange = { auto ->
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, if (auto) 0f else 0.92f, Effect.GRID)
+            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, if (auto) 0f else FoldFolderStyle.ONE_UI_PANEL_WIDTH, Effect.GRID)
         },
         label = stringResource(R.string.fold_folder_panel_width_auto),
         description = stringResource(R.string.fold_folder_panel_width_auto_desc),
@@ -276,7 +276,7 @@ internal fun OpenFolderStylePreferences() {
     ExpandAndShrink(visible = panelWidth > 0f) {
         SliderPreference(
             label = stringResource(R.string.fold_folder_panel_width),
-            adapter = floatAdapter(if (panelWidth > 0f) panelWidth else 0.92f) {
+            adapter = floatAdapter(if (panelWidth > 0f) panelWidth else FoldFolderStyle.ONE_UI_PANEL_WIDTH) {
                 FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, it, Effect.GRID)
             },
             valueRange = 0.6f..1f,

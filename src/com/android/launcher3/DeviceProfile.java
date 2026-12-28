@@ -1709,7 +1709,12 @@ public class DeviceProfile {
                 : folderCellLayoutBorderSpacePx.y;
         int columns = Math.max(1, numFolderColumns);
         int area = mDeviceProperties.getAvailableWidthPx() - getTotalWorkspacePadding().x;
-        int target = widthFactor > 0f ? Math.round(area * widthFactor) : area;
+        // Fold: a set panel width is a share of the screen's width (not of the home grid's,
+        // which made 100% stop at the workspace padding), up to the screen less 8dp a side
+        int screen = mDeviceProperties.getAvailableWidthPx();
+        int target = widthFactor > 0f
+                ? Math.min(Math.round(screen * widthFactor), screen - 2 * pxFromDp(8, mMetrics))
+                : area;
         int sidePadding = folderContentPaddingLeftRight;
         int inner = Math.max(columns, target - 2 * sidePadding);
         // The column count is never reduced to fit: if the icons and gaps are wider than the
