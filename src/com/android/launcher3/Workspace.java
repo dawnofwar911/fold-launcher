@@ -2074,8 +2074,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     + "View: " + child + "  tag: " + child.getTag();
             throw new IllegalStateException(msg);
         }
-        beginDragShared(child, null, source, (ItemInfo) dragObject,
-                new DragPreviewProvider(child), options);
+        // Fold: a widget stack is lifted as a bitmap of itself (see WidgetStackDragPreview)
+        DragPreviewProvider previewProvider = child instanceof WidgetStackView
+                ? new app.lawnchair.widgetstack.WidgetStackDragPreview(child)
+                : new DragPreviewProvider(child);
+        beginDragShared(child, null, source, (ItemInfo) dragObject, previewProvider, options);
     }
 
     /**
@@ -2147,6 +2150,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (!dragOptions.isAccessibleDrag) {
                 dragOptions.preDragCondition = ((FolderIcon) child).startLongPressAction();
             }
+        } else if (child instanceof WidgetStackView stackView && !dragOptions.isAccessibleDrag
+                && dragOptions.preDragCondition == null) {
+            // Fold: long press and let go shows the stack menu without the spring-loaded zoom;
+            // the drag (and spring-loaded state) starts only once the finger moves.
+            dragOptions.preDragCondition = app.lawnchair.widgetstack.WidgetStackDragPreview
+                    .createPreDragCondition(mLauncher, stackView);
         }
 
         boolean lockHomeScreen = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getLockHomeScreen());

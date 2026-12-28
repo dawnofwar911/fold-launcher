@@ -520,6 +520,15 @@ public final class WidgetStackController {
         if (items.isEmpty()) return;
         Rect bounds = new Rect();
         launcher.getDragLayer().getDescendantRectRelativeToSelf(view, bounds);
+        // Fold: anchor the popup to the widget's leading edge like an app icon's popup (above the
+        // widget when there's room, else below), instead of hanging it off the widget's middle.
+        int anchor = Math.min(bounds.width(), launcher.getDeviceProfile().iconSizePx);
+        boolean rtl = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        if (rtl) {
+            bounds.left = bounds.right - anchor;
+        } else {
+            bounds.right = bounds.left + anchor;
+        }
         OptionsPopupView.show(launcher, new RectF(bounds), items, true);
     }
 
