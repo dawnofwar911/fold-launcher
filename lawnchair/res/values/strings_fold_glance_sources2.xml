@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold Launcher: At a Glance sources, part 2 (F1, football, Octopus Energy, birthdays, Met Office warnings) -->
+<resources>
+    <!-- Source names in At a Glance settings -->
+    <string name="smartspace_f1">Formula 1</string>
+    <string name="smartspace_football">Football</string>
+    <string name="smartspace_octopus">Octopus Energy</string>
+    <string name="smartspace_birthdays">Birthdays</string>
+    <string name="smartspace_weather_warnings">Met Office weather warnings</string>
+
+    <!-- Shared countdowns. "in 25 min" -->
+    <string name="smartspace_glance_in_minutes">in %1$d min</string>
+    <!-- "in 2 h 15 min" -->
+    <string name="smartspace_glance_in_hours_minutes">in %1$d h %2$d min</string>
+    <!-- "in 1 h 20 min", the duration already formatted -->
+    <string name="smartspace_glance_in">in %1$s</string>
+
+    <!-- F1. "Qualifying · Abu Dhabi GP" -->
+    <string name="smartspace_f1_session">%1$s · %2$s</string>
+    <!-- "Race live · Abu Dhabi GP" -->
+    <string name="smartspace_f1_live">%1$s live · %2$s</string>
+    <string name="smartspace_f1_lap_data_soon">Lap data soon</string>
+    <!-- "Lap 34/58" -->
+    <string name="smartspace_f1_lap_of">Lap %1$d/%2$d</string>
+    <string name="smartspace_f1_lap">Lap %1$d</string>
+    <string name="smartspace_f1_fp1">Practice 1</string>
+    <string name="smartspace_f1_fp2">Practice 2</string>
+    <string name="smartspace_f1_fp3">Practice 3</string>
+    <string name="smartspace_f1_sprint_qualifying">Sprint Qualifying</string>
+    <string name="smartspace_f1_sprint">Sprint</string>
+    <string name="smartspace_f1_qualifying">Qualifying</string>
+    <string name="smartspace_f1_race">Race</string>
+
+    <!-- Football. "Spurs v Arsenal · 17:30" -->
+    <string name="smartspace_football_fixture">%1$s v %2$s · %3$s</string>
+    <!-- "Spurs 2–1 Arsenal" -->
+    <string name="smartspace_football_score">%1$s %2$s–%3$s %4$s</string>
+    <!-- "Spurs 2–1 Arsenal · 67'" -->
+    <string name="smartspace_football_live">%1$s · %2$s</string>
+    <!-- "FT Spurs 2–1 Arsenal" -->
+    <string name="smartspace_football_full_time">FT %1$s</string>
+    <string name="smartspace_sample_football_home">Spurs</string>
+    <string name="smartspace_sample_football_away">Arsenal</string>
+    <string name="smartspace_sample_football_competition">Premier League</string>
+
+    <!-- Octopus Energy. "Saving Session 17:30–18:30" -->
+    <string name="smartspace_octopus_saving_session">Saving Session %1$s–%2$s</string>
+    <!-- "ends in 20 min" -->
+    <string name="smartspace_octopus_ends_in">ends in %1$s</string>
+    <string name="smartspace_octopus_joined">Joined</string>
+    <string name="smartspace_octopus_not_joined">Join in the Octopus app</string>
+    <!-- "Cheap power now · 7.5p until 05:30" -->
+    <string name="smartspace_octopus_cheap_now">Cheap power now · %1$sp until %2$s</string>
+    <!-- "Peak price 16:00–19:00" -->
+    <string name="smartspace_octopus_peak">Peak price %1$s–%2$s</string>
+    <!-- "now 35.2p" -->
+    <string name="smartspace_octopus_peak_now">now %1$sp</string>
+    <!-- "up to 35.2p" -->
+    <string name="smartspace_octopus_peak_up_to">up to %1$sp</string>
+
+    <!-- Birthdays. "Emma's birthday · turns 31" -->
+    <string name="smartspace_birthday_today_age">%1$s\'s birthday · turns %2$d</string>
+    <string name="smartspace_birthday_today">%1$s\'s birthday</string>
+    <!-- "Tomorrow: Clara's birthday" -->
+    <string name="smartspace_birthday_tomorrow">Tomorrow: %1$s\'s birthday</string>
+    <string name="smartspace_sample_birthday">Emma</string>
+    <string name="smartspace_sample_birthday_tomorrow">Clara</string>
+
+    <!-- Met Office warnings. "Yellow warning · Wind until 18:00" -->
+    <string name="smartspace_warning_until">%1$s · %2$s until %3$s</string>
+    <!-- "Amber warning · Snow from Sun 06:00" -->
+    <string name="smartspace_warning_from">%1$s · %2$s from %3$s</string>
+    <string name="smartspace_warning">%1$s · %2$s</string>
+    <string name="smartspace_warning_yellow">Yellow warning</string>
+    <string name="smartspace_warning_amber">Amber warning</string>
+    <string name="smartspace_warning_red">Red warning</string>
+    <plurals name="smartspace_warning_more">
+        <item quantity="one">%1$d more warning</item>
+        <item quantity="other">%1$d more warnings</item>
+    </plurals>
+    <string name="smartspace_sample_warning_type">Wind</string>
+
+    <!-- Settings -->
+    <string name="glance_sources2_heading">Football, Octopus and weather warnings</string>
+    <string name="glance_football_team_id">ESPN team id (Tottenham Hotspur is 367)</string>
+    <string name="glance_football_league">ESPN league (all, eng.1, uefa.champions…)</string>
+    <string name="glance_octopus_api_key">Octopus API key</string>
+    <string name="glance_octopus_account">Octopus account number</string>
+    <string name="glance_octopus_not_set">Not set · octopus.energy → Personal details → API access</string>
+    <string name="glance_octopus_cheap_threshold">Cheap power below</string>
+    <string name="glance_octopus_peak_threshold">Peak price from</string>
+    <string name="glance_octopus_forget">Forget Octopus details</string>
+    <string name="glance_octopus_forget_confirm">Remove your Octopus API key and account number from this phone?</string>
+    <string name="metoffice_region">Met Office region</string>
+    <string name="metoffice_region_auto">Automatic</string>
+    <string name="metoffice_region_auto_description">From your approximate location</string>
+    <string name="metoffice_region_os">Orkney &amp; Shetland</string>
+    <string name="metoffice_region_he">Highlands &amp; Eilean Siar</string>
+    <string name="metoffice_region_gr">Grampian</string>
+    <string name="metoffice_region_st">Strathclyde</string>
+    <string name="metoffice_region_ta">Central, Tayside &amp; Fife</string>
+    <string name="metoffice_region_dg">Dumfries, Galloway, Lothian &amp; Borders</string>
+    <string name="metoffice_region_ni">Northern Ireland</string>
+    <string name="metoffice_region_wl">Wales</string>
+    <string name="metoffice_region_nw">North West England</string>
+    <string name="metoffice_region_ne">North East England</string>
+    <string name="metoffice_region_yh">Yorkshire &amp; Humber</string>
+    <string name="metoffice_region_wm">West Midlands</string>
+    <string name="metoffice_region_em">East Midlands</string>
+    <string name="metoffice_region_ee">East of England</string>
+    <string name="metoffice_region_sw">South West England</string>
+    <string name="metoffice_region_se">London &amp; South East England</string>
+</resources>

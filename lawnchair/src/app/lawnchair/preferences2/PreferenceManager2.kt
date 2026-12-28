@@ -843,6 +843,65 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
+    // Fold: next F1 session (Jolpica schedule), off until turned on
+    val smartspaceF1 = preference(
+        key = booleanPreferencesKey("enable_smartspace_f1"),
+        defaultValue = false,
+    )
+
+    // Fold: football team's next match and live score (ESPN), off until turned on
+    val smartspaceFootball = preference(
+        key = booleanPreferencesKey("enable_smartspace_football"),
+        defaultValue = false,
+    )
+
+    // Fold: ESPN team id (Tottenham Hotspur = 367) and league slug ("all" = every competition)
+    val smartspaceFootballTeamId = preference(
+        key = stringPreferencesKey("smartspace_football_team_id"),
+        defaultValue = "367",
+    )
+
+    val smartspaceFootballLeague = preference(
+        key = stringPreferencesKey("smartspace_football_league"),
+        defaultValue = "all",
+    )
+
+    // Fold: Octopus Energy Saving Sessions and cheap / peak prices (key kept in OctopusCredentials)
+    val smartspaceOctopus = preference(
+        key = booleanPreferencesKey("enable_smartspace_octopus"),
+        defaultValue = false,
+    )
+
+    // Fold: "Cheap power now" below this many pence per kWh
+    val smartspaceOctopusCheapPence = preference(
+        key = floatPreferencesKey("smartspace_octopus_cheap_pence"),
+        defaultValue = 10f,
+    )
+
+    // Fold: "Peak price" from this many pence per kWh
+    val smartspaceOctopusPeakPence = preference(
+        key = floatPreferencesKey("smartspace_octopus_peak_pence"),
+        defaultValue = 30f,
+    )
+
+    // Fold: birthdays from contacts (needs Contacts access, so off until asked)
+    val smartspaceBirthdays = preference(
+        key = booleanPreferencesKey("enable_smartspace_birthdays"),
+        defaultValue = false,
+    )
+
+    // Fold: Met Office severe weather warnings, off until turned on
+    val smartspaceWeatherWarnings = preference(
+        key = booleanPreferencesKey("enable_smartspace_weather_warnings"),
+        defaultValue = false,
+    )
+
+    // Fold: Met Office region code ("se", "wm"…), or "auto" for the phone's coarse location
+    val smartspaceWeatherWarningRegion = preference(
+        key = stringPreferencesKey("smartspace_weather_warning_region"),
+        defaultValue = "auto",
+    )
+
     // Fold Launcher: show only the one card that matters right now (Pixel-style)
     val smartspaceSingleLine = preference(
         key = booleanPreferencesKey("smartspace_single_line"),
