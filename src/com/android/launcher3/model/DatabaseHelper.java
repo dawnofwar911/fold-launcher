@@ -35,6 +35,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.smartspace.glance.GlancePlacement;
 import com.android.launcher3.AutoInstallsLayout;
 import com.android.launcher3.AutoInstallsLayout.LayoutParserCallback;
 import com.android.launcher3.BuildConfig;
@@ -260,8 +261,8 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
                         Favorites.SCREEN, IntArray.wrap(-777, -778)), null);
             }
             case 30: {
-                PreferenceManager2 prefs = PreferenceManager2.INSTANCE.get(mContext);
-                if (PreferenceCacheExtensionsKt.firstCached(prefs.getEnableSmartspace())) {
+                // Fold: only while the Glance is pinned in the grid
+                if (GlancePlacement.isPinned(mContext)) {
                     // Clean up first row in screen 0 as it might contain junk data.
                     Log.d(TAG, "Cleaning up first row");
                     db.delete(Favorites.TABLE_NAME,

@@ -112,6 +112,7 @@ fun <T> ListPreference(
                                 PreferenceTemplate(
                                     enabled = item.enabled,
                                     title = { Text(item.label()) },
+                                    description = item.description?.let { { Text(it()) } }, // Fold
                                     onClick = {
                                         mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
                                         if (item.enabled) {
@@ -147,6 +148,8 @@ class ListPreferenceEntry<T>(
     val value: T,
     val enabled: Boolean = true,
     val endWidget: (@Composable () -> Unit)? = null,
+    // Fold: optional second line under the option in the picker
+    val description: (@Composable () -> String)? = null,
     val label: @Composable () -> String,
 )
 

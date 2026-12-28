@@ -43,6 +43,7 @@ import app.lawnchair.preferences.PreferenceManager as LawnchairPreferenceManager
 import app.lawnchair.qsb.providers.QsbSearchProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
 import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
+import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.smartspace.model.SmartspaceTimeFormat
@@ -705,7 +706,8 @@ class PreferenceManager2 @Inject constructor(
     val enableSmartspace = preference(
         key = booleanPreferencesKey(name = "enable_smartspace"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_enable_smartspace),
-        onSet = { reloadHelper.restart() },
+        // Fold: reload from the DB too, so the Glance widget/row 0 follow the switch
+        onSet = { reloadHelper.reloadWorkspace() },
     )
 
     val twoLineAllApps = preference(
@@ -805,10 +807,55 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = false,
     )
 
+    // Fold: flights from calendar events (replaces their plain calendar card)
+    val smartspaceFlights = preference(
+        key = booleanPreferencesKey("enable_smartspace_flights"),
+        defaultValue = true,
+    )
+
+    // Fold: boarding passes and tickets from Google / Samsung Wallet notifications
+    val smartspaceWalletPasses = preference(
+        key = booleanPreferencesKey("enable_smartspace_wallet_passes"),
+        defaultValue = true,
+    )
+
+    // Fold: parcels out for delivery / delivered, from delivery apps' notifications
+    val smartspaceParcels = preference(
+        key = booleanPreferencesKey("enable_smartspace_parcels"),
+        defaultValue = true,
+    )
+
+    // Fold: next alarm, the evening before
+    val smartspaceNextAlarm = preference(
+        key = booleanPreferencesKey("enable_smartspace_next_alarm"),
+        defaultValue = true,
+    )
+
+    // Fold: earbud battery when they connect (needs Nearby devices, so off until asked)
+    val smartspaceHeadphoneBattery = preference(
+        key = booleanPreferencesKey("enable_smartspace_headphone_battery"),
+        defaultValue = false,
+    )
+
+    // Fold: cards other apps post through the At a Glance API (docs/GLANCE_API.md)
+    val smartspaceAppCards = preference(
+        key = booleanPreferencesKey("enable_smartspace_app_cards"),
+        defaultValue = true,
+    )
+
     // Fold Launcher: show only the one card that matters right now (Pixel-style)
     val smartspaceSingleLine = preference(
         key = booleanPreferencesKey("smartspace_single_line"),
         defaultValue = true,
+    )
+
+    // Fold: where At a Glance sits on the home screen (top of first page, a widget, every page)
+    val glancePlacement = preference(
+        key = stringPreferencesKey("glance_placement"),
+        defaultValue = GlancePlacement.PINNED,
+        parse = { GlancePlacement.fromString(it) },
+        save = { it.toString() },
+        onSet = { reloadHelper.reloadWorkspace() },
     )
 
     val smartspaceOnboarding = preference(

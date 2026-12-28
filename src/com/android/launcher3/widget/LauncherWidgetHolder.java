@@ -468,7 +468,11 @@ public class LauncherWidgetHolder {
         // attaching such widgets
         boolean isRealWidget = (!(view instanceof PendingAppWidgetHostView pw)
                 || pw.isDeferredWidget())
-                && view.getAppWidgetInfo() != null;
+                && view.getAppWidgetInfo() != null
+                // Fold: custom widgets (the built-in Glance) live in-process; recycling them
+                // through AppWidgetHost turns them into "Can't load widget"
+                && !(view.getAppWidgetInfo() instanceof LauncherAppWidgetProviderInfo lawpi
+                        && lawpi.isCustomWidget());
         if (isRealWidget && mViews.get(view.getAppWidgetId()) != view) {
             LauncherAppWidgetHostView original = view;
             view = recycleExistingView(view);

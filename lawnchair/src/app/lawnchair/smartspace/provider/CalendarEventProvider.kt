@@ -17,6 +17,8 @@ import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.lawnchair.BlankActivity
+import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceFlights
 import app.lawnchair.smartspace.glance.GlanceTiming
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -66,14 +68,37 @@ class CalendarEventProvider(context: Context) :
         }
     }
 
+    // Flights get their own card (FlightProvider); leave them out here while it's on.
+    private val flightsShownElsewhere = PreferenceManager2.getInstance(context).smartspaceFlights.get()
+
     override val internalTargets: Flow<List<SmartspaceTarget>> =
-        combine(calendarChanges, minuteTicks) { _, _ -> System.currentTimeMillis() }
-            .map { now -> listOfNotNull(buildTarget(now)) }
+        combine(calendarChanges, minuteTicks, flightsShownElsewhere) { _, _, skipFlights ->
+            System.currentTimeMillis() to skipFlights
+        }
+            .map { (now, skipFlights) -> listOfNotNull(buildTarget(now, skipFlights)) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.IO)
 
-    private fun buildTarget(now: Long): SmartspaceTarget? {
-        val phase = GlanceTiming.pick(queryEvents(now), now) ?: return null
+    private fun buildTarget(now: Long, skipFlights: Boolean): SmartspaceTarget? {
+        val events = queryEvents(now).let { all ->
+            if (skipFlights) all.filter { GlanceFlights.parse(it.title, it.location) == null } else all
+        }
+        val phase = GlanceTiming.pick(events, now) ?: return null
+        return toTarget(phase)
+    }
+
+    override fun sample(now: Long): List<SmartspaceTarget> {
+        val event = GlanceTiming.Event(
+            id = -1,
+            title = context.getString(R.string.smartspace_sample_event),
+            begin = now + 12 * MINUTE,
+            end = now + 42 * MINUTE,
+            location = context.getString(R.string.smartspace_sample_event_room),
+        )
+        return listOfNotNull(GlanceTiming.phaseOf(event, now)?.let { toTarget(it) })
+    }
+
+    private fun toTarget(phase: GlanceTiming.Phase): SmartspaceTarget {
         val event = phase.event
         val timeFormat = DateFormat.getTimeFormat(context)
         val whenText = when (phase) {
