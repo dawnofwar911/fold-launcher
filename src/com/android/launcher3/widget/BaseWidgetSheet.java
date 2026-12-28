@@ -213,6 +213,11 @@ public abstract class BaseWidgetSheet extends AbstractSlideInView<BaseActivity>
             // Going to NORMAL state will also dismiss the All Apps view if it is showing.
             Launcher launcher = Launcher.getLauncher(mActivityContext);
             launcher.getStateManager().goToState(NORMAL, forSuccessCallback(() -> {
+                // Fold: a widget picked for a widget stack ("Create stack") joins the stack
+                if (app.lawnchair.widgetstack.WidgetStackController.onPickerAdd(
+                        launcher, info)) {
+                    return;
+                }
                 launcher.getAccessibilityDelegate().addToWorkspace(info,
                         /*accessibility=*/ false,
                         /*finishCallback=*/ (success) -> {

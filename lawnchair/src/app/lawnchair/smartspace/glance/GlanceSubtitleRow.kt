@@ -21,7 +21,34 @@ class GlanceSubtitleRow @JvmOverloads constructor(
 
     private val gap = resources.getDimensionPixelSize(R.dimen.glance_button_gap)
     private val rowGap = resources.getDimensionPixelSize(R.dimen.glance_button_row_gap)
+    // Fold: more air between the subtitle and the buttons in the 2-row Glance
+    private val tallRowGap = resources.getDimensionPixelSize(R.dimen.glance_tall_button_row_gap)
+    private val currentRowGap get() = if (tallSubtitleSlot > 0) tallRowGap else rowGap
+
+    /** Fold: 2-row Glance: the subtitle line's fixed height (it is centred in it); 0 = off. */
+    var tallSubtitleSlot = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** Fold: 2-row Glance: the row's fixed height (subtitle slot + any reserved buttons row). */
+    var tallFixedHeight = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
     private var stacked = false
+
+    /** Fold: always put the buttons on their own line below the subtitle (2-row Glance). */
+    var forceStacked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthMode = MeasureSpec.getMode(widthMeasureSpec)
@@ -58,18 +85,20 @@ class GlanceSubtitleRow @JvmOverloads constructor(
             contentH = subtitleH
         } else {
             val inlineGap = if (subtitleW > 0) gap else 0
-            stacked = subtitleW + inlineGap + buttonsW > available
+            stacked = (forceStacked && subtitleW > 0) || subtitleW + inlineGap + buttonsW > available
             if (stacked) {
                 contentW = max(subtitleW, buttonsW)
-                contentH = subtitleH + rowGap + buttonsH
+                contentH = max(subtitleH, tallSubtitleSlot) + currentRowGap + buttonsH
             } else {
                 contentW = subtitleW + inlineGap + buttonsW
                 contentH = max(subtitleH, buttonsH)
             }
         }
+        // Fold: a fixed height in the 2-row Glance, so every card's block is the same height
+        val fixedH = if (tallFixedHeight > 0) max(tallFixedHeight, contentH) else contentH
         setMeasuredDimension(
             resolveSize(contentW + paddingLeft + paddingRight, widthMeasureSpec),
-            resolveSize(contentH + paddingTop + paddingBottom, heightMeasureSpec),
+            resolveSize(fixedH + paddingTop + paddingBottom, heightMeasureSpec),
         )
     }
 
@@ -89,8 +118,10 @@ class GlanceSubtitleRow @JvmOverloads constructor(
         }
 
         if (buttons == null || stacked) {
-            subtitle?.let { place(it, 0, paddingTop) }
-            buttons?.let { place(it, 0, paddingTop + subtitleH + rowGap) }
+            // Fold: centred in its fixed slot in the 2-row Glance
+            val slot = max(subtitleH, tallSubtitleSlot)
+            subtitle?.let { place(it, 0, paddingTop + (slot - subtitleH) / 2) }
+            buttons?.let { place(it, 0, paddingTop + slot + currentRowGap) }
         } else {
             val lineH = max(subtitleH, buttonsH)
             subtitle?.let { place(it, 0, paddingTop + (lineH - subtitleH) / 2) }

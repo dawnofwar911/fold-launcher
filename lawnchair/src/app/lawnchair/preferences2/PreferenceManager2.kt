@@ -972,6 +972,36 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadWorkspace() },
     )
 
+    // Fold: how many grid rows At a Glance takes (1, or 2 like One UI/Pixel's large Glance)
+    val glanceHeight = preference(
+        key = intPreferencesKey("glance_height_rows"),
+        defaultValue = 1,
+        onSet = { reloadHelper.reloadWorkspace() },
+    )
+
+    // Fold: the dock's search bar below the dock icons (Pixel) or above them (One UI)
+    val dockSearchAboveDock = preference(
+        key = booleanPreferencesKey("dock_search_above_dock"),
+        defaultValue = false,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    // Fold: dock width as a share of the home grid's width; 100% puts the dock icons on the
+    // workspace columns (when the dock has as many icons as the grid has columns)
+    val dockWidthFactor = preference(
+        key = floatPreferencesKey("fold_dock_width_factor"),
+        defaultValue = 1f,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    // Fold: dock search bar width as a share of the width inside the home screen's side padding;
+    // below 0 means "match the home grid" (same edges as the outer icons)
+    val dockSearchWidthFactor = preference(
+        key = floatPreferencesKey("fold_dock_search_width_factor"),
+        defaultValue = -1f,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val smartspaceOnboarding = preference(
         key = booleanPreferencesKey("enable_smartspace_onboarding"),
         defaultValue = true,

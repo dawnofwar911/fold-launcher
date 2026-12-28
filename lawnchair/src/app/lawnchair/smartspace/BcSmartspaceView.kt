@@ -13,6 +13,7 @@ import android.view.View.MeasureSpec.makeMeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.viewpager.widget.ViewPager
+import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.provider.SmartspaceProvider
 import app.lawnchair.util.repeatOnAttached
@@ -20,6 +21,9 @@ import com.android.app.animation.Interpolators
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.ShortcutAndWidgetContainer
+import com.android.launcher3.celllayout.CellLayoutLayoutParams
+import androidx.core.view.isVisible
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -38,6 +42,9 @@ class BcSmartspaceView @JvmOverloads constructor(
     private var scrollState = ViewPager.SCROLL_STATE_IDLE
     private var pendingTargets: List<SmartspaceTarget>? = null
     private var runningAnimation: Animator? = null
+
+    // Fold: laid out for a 2-row Glance (bigger title, subtitle and buttons stacked, centred)
+    private var tall = false
 
     override fun onFinishInflate() {
         super.onFinishInflate()
@@ -81,6 +88,28 @@ class BcSmartspaceView @JvmOverloads constructor(
         val height = MeasureSpec.getSize(heightMeasureSpec)
         val smartspaceHeight =
             context.resources.getDimensionPixelSize(R.dimen.enhanced_smartspace_height)
+        // Fold: a Glance 2 rows tall fills them, Pixel-style, instead of a 1-row card plus space
+        val wantTall = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+            height >= (smartspaceHeight * TALL_MIN_HEIGHT_FACTOR).roundToInt() &&
+            glanceRowSpan() >= 2
+        if (wantTall != tall) {
+            tall = wantTall
+            adapter.setTall(wantTall)
+            applyTallChrome(wantTall)
+        }
+        val pagerLp = viewPager.layoutParams
+        val pagerHeight = if (tall) height else smartspaceHeight
+        if (pagerLp.height != pagerHeight) pagerLp.height = pagerHeight
+        if (tall) {
+            // Fold: the cards keep the dots' height free under their block, so block + dots are
+            // centred together in the 2 rows
+            measureChild(indicator, widthMeasureSpec, makeMeasureSpec(height, MeasureSpec.AT_MOST))
+            adapter.setTallBottomInset(if (indicator.isVisible) indicator.measuredHeight else 0)
+            super.onMeasure(widthMeasureSpec, makeMeasureSpec(height, EXACTLY))
+            scaleX = 1f
+            scaleY = 1f
+            return
+        }
         if (height <= 0 || height >= smartspaceHeight) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             scaleX = 1f
@@ -103,6 +132,60 @@ class BcSmartspaceView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         alignToWorkspaceGrid()
+        // Fold: 2-row Glance: the dots sit just under the card's block, not at the very bottom
+        if (!tall || !indicator.isVisible) return
+        val card = adapter.getCardAtPosition(viewPager.currentItem) ?: return
+        val block = card.getChildAt(0) ?: return
+        val indicatorTop = viewPager.top + card.top + block.bottom
+        indicator.layout(indicator.left, indicatorTop, indicator.right, indicatorTop + indicator.measuredHeight)
+    }
+
+    // Fold: original indicator paddings, restored when leaving the 2-row Glance
+    private var indicatorPaddingTop = -1
+    private var indicatorPaddingBottom = -1
+
+    /**
+     * Fold: 2-row Glance chrome: cards slide with a fade (no text running off the edge while
+     * paging), the dots are condensed to 5 like Pixel's and sit close under the block.
+     */
+    private fun applyTallChrome(tall: Boolean) {
+        if (indicatorPaddingTop < 0) {
+            indicatorPaddingTop = indicator.paddingTop
+            indicatorPaddingBottom = indicator.paddingBottom
+        }
+        indicator.setPadding(
+            indicator.paddingLeft,
+            if (tall) resources.getDimensionPixelSize(R.dimen.glance_tall_indicator_gap) else indicatorPaddingTop,
+            indicator.paddingRight,
+            if (tall) 0 else indicatorPaddingBottom,
+        )
+        indicator.maxVisibleDots = if (tall) TALL_MAX_VISIBLE_DOTS else 0
+        if (tall) {
+            viewPager.setPageTransformer(false) { page, position ->
+                page.alpha = (1f - abs(position) * TALL_PAGE_FADE).coerceIn(0f, 1f)
+            }
+        } else {
+            viewPager.setPageTransformer(false, null)
+            for (i in 0 until viewPager.childCount) viewPager.getChildAt(i).alpha = 1f
+            adapter.setTallBottomInset(0)
+        }
+    }
+
+    /**
+     * Fold: how many grid rows this Glance spans: its cell's span in the workspace grid (pinned,
+     * or the "Move anywhere" widget), or the Glance height when it floats above every page.
+     */
+    private fun glanceRowSpan(): Int {
+        if (previewMode) return 1
+        var view: View = this
+        while (true) {
+            val parent = view.parent as? View
+                ?: return if (GlancePlacement.isOnEveryPage(context)) GlancePlacement.rows(context) else 1
+            if (parent is ShortcutAndWidgetContainer) {
+                return (view.layoutParams as? CellLayoutLayoutParams)?.cellVSpan ?: 1
+            }
+            view = parent
+        }
     }
 
     // Fold: like Pixel, start the text where the app icons below start (the icon's left edge
@@ -231,5 +314,13 @@ class BcSmartspaceView @JvmOverloads constructor(
         const val TRANSITION_OUT_MS = 150L
         const val TRANSITION_IN_DELAY_MS = 100L
         const val TRANSITION_IN_MS = 250L
+
+        // Fold: the height (x the 1-row card's) from which a 2-row Glance uses the tall layout
+        const val TALL_MIN_HEIGHT_FACTOR = 1.3f
+
+        // Fold: 2-row Glance: dots shown at most (Pixel's condensed indicator), and how fast a
+        // sliding card fades (fully gone at 1 / TALL_PAGE_FADE of the way across)
+        const val TALL_MAX_VISIBLE_DOTS = 5
+        const val TALL_PAGE_FADE = 1.6f
     }
 }

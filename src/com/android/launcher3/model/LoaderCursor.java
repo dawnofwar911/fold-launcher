@@ -665,13 +665,14 @@ public class LoaderCursor extends CursorWrapper {
 
         if (!mOccupied.containsKey(item.screenId)) {
             GridOccupancy screen = new GridOccupancy(countX + 1, countY + 1);
-            // Fold: row 0 is kept for the Glance on the first page, every page, or none
-            if (GlancePlacement.reservesTopRow(mContext, item.screenId)) {
+            // Fold: the top row(s) are kept for the Glance on the first page, every page, or none
+            int glanceRows = GlancePlacement.reservedRows(mContext, item.screenId);
+            if (glanceRows > 0) {
                 // Mark the first X columns (X is width of the search container) in the first row as
                 // occupied (if the feature is enabled) in order to account for the search
                 // container.
                 int spanX = mIDP.numSearchContainerColumns;
-                int spanY = 1;
+                int spanY = glanceRows; // Fold: 1 or 2 rows (Glance height)
                 screen.markCells(0, 0, spanX, spanY, true);
             }
             mOccupied.put(item.screenId, screen);

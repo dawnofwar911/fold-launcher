@@ -160,10 +160,13 @@ object GlanceWidget : CustomWidgetPlugin {
                     AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE).inv()
         }
 
-        /** Full width x 1 row by default; can shrink to 2 columns and grow to the whole page. */
+        /**
+         * Full width x 1 row by default (2 rows with "Glance height: 2 rows"); can shrink to 2
+         * columns and 1 row, and grow to the whole page.
+         */
         override fun initSpans(context: Context, idp: InvariantDeviceProfile) {
             spanX = idp.numColumns
-            spanY = 1
+            spanY = GlancePlacement.rows(context, idp.numRows) // Fold: Glance height
             minSpanX = minOf(2, idp.numColumns)
             minSpanY = 1
             maxSpanX = idp.numColumns

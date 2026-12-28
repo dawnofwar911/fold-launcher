@@ -570,8 +570,11 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
 
         int width;
+        int foldQsbWidth = dp.getFoldHotseatQsbWidthPx(); // Fold: Search bar width setting
         if (dp.isQsbInline) {
             width = dp.hotseatQsbWidth;
+        } else if (foldQsbWidth > 0) {
+            width = foldQsbWidth; // Fold: independent of the dock's width
         } else {
             width = mPagedView.getMeasuredWidth();
         }

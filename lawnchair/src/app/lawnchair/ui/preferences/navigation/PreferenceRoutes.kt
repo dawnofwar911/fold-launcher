@@ -237,3 +237,7 @@ data class RestoreBackup(val base64Uri: String) : PreferenceRoute
 
 @Serializable
 data class RestoreNovaBackup(val base64Uri: String) : PreferenceRoute
+
+// Fold: import a home screen layout file
+@Serializable
+data class ImportLayout(val base64Uri: String) : PreferenceRoute

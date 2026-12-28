@@ -11,6 +11,7 @@ import android.os.Build
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.TouchDelegate
@@ -25,6 +26,7 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceButtons
+import app.lawnchair.smartspace.glance.GlanceSubtitleRow
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.model.hasIntent
@@ -57,6 +59,16 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var glanceButtons: List<GlanceButton> = emptyList()
     private var glanceTextColor = Color.WHITE
 
+    // Fold: the 2-row Glance layout (see setTall)
+    private var tall = false
+    private var childHeights: IntArray? = null
+    private var subtitleMarginTop = -1
+    private var titleLineHeight = 0
+    private var titleGravity = -1
+    private var reserveButtons = false
+    private var tallBottomInset = 0
+    private var bottomPadding = 0
+
     override fun onFinishInflate() {
         super.onFinishInflate()
         dateView = findViewById(R.id.date)
@@ -65,12 +77,151 @@ class BcSmartspaceCard @JvmOverloads constructor(
         baseActionIconSubtitleView = findViewById(R.id.base_action_icon_subtitle)
         extrasGroup = findViewById(R.id.smartspace_extras_group)
         topPadding = paddingTop
+        bottomPadding = paddingBottom // Fold
         glanceButtonsGroup = findViewById(R.id.glance_buttons) // Fold
+        titleLineHeight = (titleTextView ?: dateView)?.lineHeight ?: 0 // Fold
         extrasGroup?.let {
             dndImageView = it.findViewById(R.id.dnd_icon)
             nextAlarmImageView = it.findViewById(R.id.alarm_icon)
             nextAlarmTextView = it.findViewById(R.id.alarm_text)
         }
+    }
+
+    /**
+     * Fold: lays the card out for a Glance 2 grid rows tall, like Pixel's large At a Glance: a
+     * fixed block of a one-line title (or date) that shrinks from 28sp to 20sp to fit and then
+     * ellipsizes, a one-line subtitle, and room for a posted card's buttons (reserved on every card
+     * while any card has buttons). The block is the same height on every card and centred in the
+     * space above the page dots, so nothing moves when the cards change.
+     */
+    fun setTall(tall: Boolean) {
+        if (this.tall == tall) return
+        this.tall = tall
+        gravity = if (tall) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.TOP or Gravity.START
+        updateTallPadding()
+        // The content wraps so the card's gravity can centre it.
+        val heights = childHeights ?: IntArray(childCount) { getChildAt(it).layoutParams.height }
+            .also { childHeights = it }
+        for (i in 0 until minOf(childCount, heights.size)) {
+            val child = getChildAt(i)
+            val lp = child.layoutParams
+            lp.height = if (tall) ViewGroup.LayoutParams.WRAP_CONTENT else heights[i]
+            child.layoutParams = lp
+        }
+        findViewById<View>(R.id.top_padding)?.visibility = if (tall) View.GONE else View.VISIBLE
+        extrasGroup?.visibility = if (tall) View.GONE else View.INVISIBLE
+        val subtitleRow = findViewById<View>(R.id.glance_subtitle_row)
+            ?: findViewById(R.id.smartspace_subtitle_group)
+        (subtitleRow as? GlanceSubtitleRow)?.forceStacked = tall
+        (subtitleRow?.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            if (subtitleMarginTop < 0) subtitleMarginTop = lp.topMargin
+            lp.topMargin = if (tall) {
+                resources.getDimensionPixelSize(R.dimen.glance_tall_subtitle_margin_top)
+            } else {
+                subtitleMarginTop
+            }
+            subtitleRow.layoutParams = lp
+        }
+
+        val lineHeight = if (tall) {
+            resources.getDimensionPixelSize(R.dimen.glance_tall_title_line_height)
+        } else {
+            titleLineHeight
+        }
+        listOfNotNull(titleTextView, dateView).forEach { view ->
+            if (!tall) {
+                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.enhanced_smartspace_title_size))
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && lineHeight > 0) view.lineHeight = lineHeight
+            // Fold: one line in a fixed slot, centred in it, so a smaller (fitted) title or a
+            // card without an icon keeps the block the same height
+            if (titleGravity < 0) titleGravity = view.gravity
+            view.gravity = if (tall) (titleGravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL else titleGravity
+            if (tall || view === titleTextView) view.maxLines = 1
+            if (tall) view.ellipsize = TextUtils.TruncateAt.END
+            val lp = view.layoutParams
+            lp.height = if (tall) resources.getDimensionPixelSize(R.dimen.glance_tall_title_slot) else ViewGroup.LayoutParams.WRAP_CONTENT
+            view.layoutParams = lp
+        }
+        baseActionIconSubtitleView?.setTextSize(
+            TypedValue.COMPLEX_UNIT_PX,
+            resources.getDimension(if (tall) R.dimen.glance_tall_subtitle_size else R.dimen.enhanced_smartspace_subtitle_size),
+        )
+        updateTallSubtitleSlot()
+        if (::target.isInitialized) setSmartspaceTarget(target, usePageIndicatorUi)
+        requestLayout()
+    }
+
+    /** Fold: reserve the buttons' row on this card (2-row Glance) because some card has buttons. */
+    fun setTallReserveButtons(reserve: Boolean) {
+        if (reserveButtons == reserve) return
+        reserveButtons = reserve
+        updateTallSubtitleSlot()
+    }
+
+    /** Fold: space kept free below the block for the page dots (2-row Glance). */
+    fun setTallBottomInset(inset: Int) {
+        if (tallBottomInset == inset) return
+        tallBottomInset = inset
+        updateTallPadding()
+    }
+
+    private fun updateTallPadding() {
+        setPadding(
+            paddingLeft,
+            if (tall) 0 else topPadding,
+            paddingRight,
+            if (tall) tallBottomInset else bottomPadding,
+        )
+    }
+
+    /** Fold: the subtitle (and buttons) area takes a fixed height in the 2-row Glance. */
+    private fun updateTallSubtitleSlot() {
+        val subtitleSlot = resources.getDimensionPixelSize(R.dimen.glance_tall_subtitle_slot)
+        val buttonsSlot = if (reserveButtons) {
+            resources.getDimensionPixelSize(R.dimen.glance_tall_button_row_gap) +
+                resources.getDimensionPixelSize(R.dimen.glance_button_height)
+        } else {
+            0
+        }
+        val row = findViewById<View>(R.id.glance_subtitle_row)
+        if (row is GlanceSubtitleRow) {
+            row.tallSubtitleSlot = if (tall) subtitleSlot else 0
+            row.tallFixedHeight = if (tall) subtitleSlot + buttonsSlot else 0
+            return
+        }
+        // The date card: no buttons of its own, but the same block height as the others.
+        val group = findViewById<View>(R.id.smartspace_subtitle_group) ?: return
+        val lp = group.layoutParams
+        lp.height = if (tall) subtitleSlot + buttonsSlot else ViewGroup.LayoutParams.WRAP_CONTENT
+        group.layoutParams = lp
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Fold: 2-row Glance: the title shrinks (28sp down to 20sp) to fit on its line, then
+        // ellipsizes; it never wraps.
+        if (tall && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            listOfNotNull(titleTextView, dateView).forEach { fitTallTitle(it, MeasureSpec.getSize(widthMeasureSpec)) }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun fitTallTitle(view: TextView, cardWidth: Int) {
+        val available = cardWidth - paddingLeft - paddingRight -
+            view.compoundPaddingLeft - view.compoundPaddingRight
+        if (available <= 0) return
+        val maxSize = resources.getDimension(R.dimen.glance_tall_title_size)
+        val minSize = resources.getDimension(R.dimen.glance_tall_title_min_size)
+        val step = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics).coerceAtLeast(1f)
+        val text = view.text?.toString().orEmpty()
+        val paint = android.text.TextPaint(view.paint)
+        var size = maxSize
+        while (size > minSize) {
+            paint.textSize = size
+            if (paint.measureText(text) <= available) break
+            size = (size - step).coerceAtLeast(minSize)
+        }
+        if (view.textSize != size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
     fun setSmartspaceTarget(target: SmartspaceTarget, multipleCards: Boolean) {
@@ -260,7 +411,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
             null,
             null,
         )
-        titleView.ellipsize = if (target.featureType == SmartspaceTarget.FeatureType.FEATURE_CALENDAR &&
+        // Fold: the fitted one-line title (2-row Glance) ellipsizes at the end
+        titleView.ellipsize = if (!tall && target.featureType == SmartspaceTarget.FeatureType.FEATURE_CALENDAR &&
             Locale.ENGLISH.language == context.resources.configuration.locale.language
         ) {
             TextUtils.TruncateAt.MIDDLE
@@ -278,10 +430,13 @@ class BcSmartspaceCard @JvmOverloads constructor(
         if (!TextUtils.equals(subtitleView.text, subtitle)) subtitleView.text = subtitle
         // Fold: Pixel shows the temperature beside the date at its medium size (16sp), larger
         // than other subtitles (14sp).
-        val subtitleSize = if (target.featureType == SmartspaceTarget.FeatureType.FEATURE_WEATHER) {
-            R.dimen.glance_weather_text_size
-        } else {
-            R.dimen.enhanced_smartspace_subtitle_size
+        // Fold: larger again in the 2-row Glance
+        val isWeather = target.featureType == SmartspaceTarget.FeatureType.FEATURE_WEATHER
+        val subtitleSize = when {
+            tall && isWeather -> R.dimen.glance_tall_weather_text_size
+            tall -> R.dimen.glance_tall_subtitle_size
+            isWeather -> R.dimen.glance_weather_text_size
+            else -> R.dimen.enhanced_smartspace_subtitle_size
         }
         val subtitlePx = resources.getDimension(subtitleSize)
         if (subtitleView.textSize != subtitlePx) subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_PX, subtitlePx)
@@ -291,7 +446,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
             null,
             null,
         )
-        subtitleTextView!!.maxLines = if (target.featureType == SmartspaceTarget.FeatureType.FEATURE_TIPS && !usePageIndicatorUi) 2 else 1
+        // Fold: one subtitle line in the 2-row Glance (fixed block height)
+        subtitleTextView!!.maxLines = if (!tall && target.featureType == SmartspaceTarget.FeatureType.FEATURE_TIPS && !usePageIndicatorUi) 2 else 1
         setFormattedContentDescription(subtitleTextView!!, subtitle, charSequence2)
     }
 

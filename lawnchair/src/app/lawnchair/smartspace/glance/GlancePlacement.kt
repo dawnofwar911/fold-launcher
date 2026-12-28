@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.WorkspaceLayoutManager
 
@@ -14,6 +15,9 @@ import com.android.launcher3.WorkspaceLayoutManager
  * - [FREE]: a built-in widget ([GlanceWidget]) the user can move and resize; no row is reserved.
  * - [EVERY_PAGE]: row 0 is kept free on every page and one Glance floats above them
  *   ([GlanceOverlay]), so it stays put while the pages scroll.
+ *
+ * With "Glance height: 2 rows" ([rows]), the pinned Glance takes rows 0-1 instead of row 0, and
+ * the "Move anywhere" widget starts 2 rows tall.
  */
 enum class GlancePlacement(
     private val key: String,
@@ -56,5 +60,33 @@ enum class GlancePlacement(
             EVERY_PAGE -> true
             else -> false
         }
+
+        /** The smallest grid that can give the Glance 2 rows and still hold icons below it. */
+        private const val MIN_ROWS_FOR_TALL = 4
+
+        /**
+         * How many grid rows the Glance takes: the "Glance height" setting (1 or 2), dropped to 1
+         * on a grid too short to spare a second row. Independent of the placement.
+         */
+        @JvmStatic
+        fun rows(context: Context): Int {
+            if (wantedRows(context) == 1) return 1
+            return rows(context, InvariantDeviceProfile.INSTANCE.get(context).numRows)
+        }
+
+        /** [rows] for a grid of [numRows] rows. */
+        @JvmStatic
+        fun rows(context: Context, numRows: Int): Int =
+            if (wantedRows(context) == 2 && numRows >= MIN_ROWS_FOR_TALL) 2 else 1
+
+        private fun wantedRows(context: Context): Int {
+            val prefs = PreferenceManager2.INSTANCE.get(context)
+            return prefs.glanceHeight.firstCached(prefs).coerceIn(1, 2)
+        }
+
+        /** How many top rows of the desktop page [screenId] are kept free for the Glance (0-2). */
+        @JvmStatic
+        fun reservedRows(context: Context, screenId: Int): Int =
+            if (reservesTopRow(context, screenId)) rows(context) else 0
     }
 }

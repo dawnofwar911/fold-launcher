@@ -43,6 +43,9 @@ object FoldSettingsIndex {
         val actions: List<String>,
     )
 
+    /** Shortest query that matches settings by prefix and keyword. */
+    const val MIN_QUERY_LENGTH = 2
+
     private fun e(id: String, title: String, keywords: String, vararg actions: String) =
         Entry(id, title, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, actions.toList())
 
@@ -92,14 +95,14 @@ object FoldSettingsIndex {
 
     private val launcherPages = listOf(
         LauncherPage("root", "Launcher settings", "launcher settings, home settings, fold launcher", Root),
-        LauncherPage("home", "Home screen", "home screen, launcher, layout", HomeScreen),
+        LauncherPage("home", "Home screen", "home screen, launcher, layout, search bar position, glance height, dock width, search bar width", HomeScreen), // Fold: + new layout options
         LauncherPage("grid", "Home screen grid", "grid, columns, rows, icon size", HomeScreenGrid),
         LauncherPage("dock", "Dock", "dock, hotseat, search bar", Dock),
         LauncherPage("drawer", "App drawer", "app drawer, drawer, hidden apps", AppDrawer),
         LauncherPage("search", "Search", "search, keyboard, search bar", Search()),
         LauncherPage("glass", "Glass & blur", "glass, blur, liquid glass, transparency", GlassBlur),
         LauncherPage("gestures", "Gestures", "gestures, swipe, double tap", Gestures),
-        LauncherPage("glance", "At a Glance", "at a glance, glance, smartspace", Smartspace),
+        LauncherPage("glance", "At a Glance", "at a glance, glance, smartspace, glance height", Smartspace),
         LauncherPage("feed", "Feed", "feed, discover, news, minus one", FoldFeedSettings),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
     )
@@ -110,6 +113,12 @@ object FoldSettingsIndex {
         if (q.isEmpty()) return null
         val t = FoldSearch.normalize(title)
         val qCompact = q.replace("-", "").replace(" ", "")
+        // A one-letter query matches far too many pages ("t" found Hotspot & tethering, Dark
+        // theme and Date & time), so it only finds a page with a title word that is exactly
+        // that letter. Pixel shows apps for one letter and settings from the second.
+        if (q.length < MIN_QUERY_LENGTH) {
+            return if (t == q || FoldSearch.words(title).any { it == q }) 2 else null
+        }
         return when {
             t == q -> 0
             t.startsWith(q) || t.replace("-", "").startsWith(qCompact) -> 1

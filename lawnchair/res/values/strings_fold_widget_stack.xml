@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: One UI style widget stacks -->
+<resources>
+    <string name="fold_widget_stack_create">Create stack</string>
+    <string name="fold_widget_stack_edit">Edit stack</string>
+    <string name="fold_widget_stack_edit_hint">Drag to reorder. Swipe across the stack on your Home screen to switch widgets.</string>
+    <string name="fold_widget_stack_add">Add widget</string>
+    <string name="fold_widget_stack_remove_current">Remove from stack</string>
+    <string name="fold_widget_stack_remove">Remove</string>
+    <string name="fold_widget_stack_move_out">Move to Home screen</string>
+    <string name="fold_widget_stack_auto_rotate">Auto-rotate</string>
+    <string name="fold_widget_stack_auto_rotate_summary">Show the next widget every few minutes</string>
+    <string name="fold_widget_stack_auto_rotate_on">Auto-rotate: On</string>
+    <string name="fold_widget_stack_auto_rotate_off">Auto-rotate: Off</string>
+    <string name="fold_widget_stack_smart">Smart order</string>
+    <string name="fold_widget_stack_smart_summary">Open on the widget you use most at this time of day</string>
+    <string name="fold_widget_stack_smart_on">Smart order: On</string>
+    <string name="fold_widget_stack_smart_off">Smart order: Off</string>
+    <string name="fold_widget_stack_minutes">%1$d min</string>
+    <string name="fold_widget_stack_widget">Widget</string>
+    <string name="fold_widget_stack_pick_hint">Tap Add on a widget to put it in the stack</string>
+    <string name="fold_widget_stack_gone">The widget stack is gone, so the widget wasn\'t added</string>
+    <string name="fold_widget_stack_page_announce">Widget %1$d of %2$d</string>
+</resources>

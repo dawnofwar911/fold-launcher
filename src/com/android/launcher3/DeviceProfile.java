@@ -231,6 +231,16 @@ public class DeviceProfile {
     public int hotseatBarBottomSpacePx;
     public int hotseatQsbSpace;
     public int hotseatQsbWidth; // only used when isQsbInline
+    // Fold: "Search bar position: Above dock (One UI)": the QSB sits between the workspace and the
+    // dock icons, using the layout Lawnchair already has for foldables/tablets (isQsbOnTop()).
+    private boolean mFoldQsbAboveDock;
+    // Fold: space under the dock icons with the QSB above them, kept clear of the nav inset
+    private int mFoldDockBottomSpacePx;
+    // Fold: "Dock width": share of the home grid width the dock spans (1 = icons on the columns)
+    private float mFoldDockWidthFactor = 1f;
+    // Fold: "Search bar width": share of the width inside the workspace side padding; < 0 = match
+    // the home grid (same edges as the outer icons)
+    private float mFoldQsbWidthFactor = -1f;
     public int hotseatBorderSpace;
     // Space required for the bubble bar between the hotseat and the edge of the screen. If there's
     // not enough space, the hotseat will adjust itself for the bubble bar.
@@ -576,6 +586,21 @@ public class DeviceProfile {
                 mIsScalableGrid
         );
 
+        // Fold: only where the QSB would otherwise sit below the icons (not inline, not the
+        // landscape side bar), and only with a QSB and a dock to put it above.
+        mFoldQsbAboveDock = PreferenceCacheExtensionsKt.firstCached(
+                        preferenceManager2.getDockSearchAboveDock())
+                && isQsbEnable
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.isHotseatEnabled())
+                && !isQsbInline
+                && !inv.isFixedLandscape
+                && !isVerticalBarLayout();
+        // Fold: Dock width / Search bar width (Settings > Home screen > Layout)
+        mFoldDockWidthFactor = PreferenceCacheExtensionsKt.firstCached(
+                preferenceManager2.getDockWidthFactor());
+        mFoldQsbWidthFactor = PreferenceCacheExtensionsKt.firstCached(
+                preferenceManager2.getDockSearchWidthFactor());
+
         if (!isVerticalBarLayout()) {
             // Have a little space between the inset and the QSB
             if (!isQsbEnable && mInsets.bottom + minQsbMargin > hotseatBarBottomSpace) {
@@ -914,6 +939,13 @@ public class DeviceProfile {
         // Extra height needed for additional dock rows
         int extraRowsHeight = (numHotseatRows - 1) * hotseatCellHeightPx;
 
+        // Fold: with the QSB above the dock, the icons (and their labels, if shown) are the
+        // bottom-most thing, so keep them above the gesture/nav bar inset.
+        int iconCellSlack = Math.max(0, (hotseatCellHeightPx - hotseatIconSizePx) / 2);
+        mFoldDockBottomSpacePx = mFoldQsbAboveDock
+                ? Math.max(hotseatBarBottomSpacePx, mInsets.bottom + (isLabelInDock ? iconCellSlack : 0))
+                : hotseatBarBottomSpacePx;
+
         if (isVerticalBarLayout()) {
             hotseatBarSizePx = hotseatIconSizePx + getHotseatProfile().getBarEdgePaddingPx()
                     + getHotseatProfile().getBarWorkspaceSpacePx()
@@ -926,7 +958,7 @@ public class DeviceProfile {
             hotseatBarSizePx = hotseatIconSizePx
                     + hotseatQsbSpace
                     + getHotseatProfile().getQsbVisualHeight()
-                    + hotseatBarBottomSpacePx
+                    + mFoldDockBottomSpacePx // Fold: hotseatBarBottomSpacePx unless above dock
                     + extraRowsHeight;
         } else {
             hotseatBarSizePx = hotseatIconSizePx
@@ -1979,7 +2011,93 @@ public class DeviceProfile {
                             + mInsets.right,
                     getHotseatBarBottomPadding());
         }
+        // Fold: Dock width setting replaces the side padding (single panel, bar along the bottom)
+        if (isFoldDockWidthApplied()) {
+            applyFoldDockWidth(hotseatBarPadding);
+        }
         return hotseatBarPadding;
+    }
+
+    /**
+     * Fold: whether the Dock width / Search bar width settings drive the hotseat: one panel, the
+     * dock along the bottom, the QSB not inline (the landscape side bar, fixed landscape, inline
+     * QSB, taskbar and two-panel layouts keep Launcher3's own geometry).
+     */
+    private boolean isFoldDockWidthApplied() {
+        return !isVerticalBarLayout()
+                && !inv.isFixedLandscape
+                && !isQsbInline
+                && !isTaskbarPresent
+                && !mDeviceProperties.isTwoPanels()
+                && getPanelCount() == 1;
+    }
+
+    /** Fold: left edge of the workspace's cell area, in hotseat (screen) coordinates. */
+    private int getFoldGridLeftPx() {
+        return workspacePadding.left + cellLayoutPaddingPx.left + mInsets.left;
+    }
+
+    /** Fold: width of the workspace's cell area (all columns and the gutters between them). */
+    private int getFoldGridWidthPx() {
+        return getCellLayoutWidth() - cellLayoutPaddingPx.left - cellLayoutPaddingPx.right;
+    }
+
+    /**
+     * Fold: lays the dock out as {@code numShownHotseatIcons} virtual columns over the chosen share
+     * of the home grid, with the workspace's gutter, centred on the grid. At 100% with as many dock
+     * icons as grid columns, each dock cell centre is exactly a workspace column centre, whatever
+     * {@link #hotseatBorderSpace} the hotseat's CellLayout uses between its cells.
+     */
+    private void applyFoldDockWidth(Rect padding) {
+        int gridWidth = getFoldGridWidthPx();
+        if (gridWidth <= 0) return;
+        int columns = Math.max(1, numShownHotseatIcons);
+        float factor = Math.max(0.5f, Math.min(1f, mFoldDockWidthFactor));
+        float pitch = (gridWidth * factor + cellLayoutBorderSpacePx.x) / columns;
+        // Each hotseat cell is pitch - hotseatBorderSpace wide; keep it at least an icon wide.
+        pitch = Math.max(pitch, iconSizePx + hotseatBorderSpace);
+        int contentWidth = Math.round(pitch * columns - hotseatBorderSpace);
+        float centre = getFoldGridLeftPx() + gridWidth / 2f;
+        int left = Math.max(0, Math.round(centre - contentWidth / 2f));
+        int right = Math.max(0, mDeviceProperties.getWidthPx() - left - contentWidth);
+        padding.left = left;
+        padding.right = right;
+    }
+
+    /**
+     * Fold: width of the dock's search bar from the Search bar width setting, or -1 to keep the
+     * QSB at the dock's width (layouts the setting does not apply to).
+     */
+    public int getFoldHotseatQsbWidthPx() {
+        if (!isFoldDockWidthApplied()) return -1;
+        int available = getFoldQsbAvailableWidthPx();
+        if (available <= 0) return -1;
+        if (mFoldQsbWidthFactor < 0) {
+            return Math.min(available, getFoldQsbMatchGridWidthPx());
+        }
+        float factor = Math.max(0.6f, Math.min(1f, mFoldQsbWidthFactor));
+        return Math.round(available * factor);
+    }
+
+    /** Fold: the Search bar width slider's 100%: the width inside the workspace side padding. */
+    private int getFoldQsbAvailableWidthPx() {
+        return mDeviceProperties.getWidthPx() - workspacePadding.left - workspacePadding.right
+                - mInsets.left - mInsets.right;
+    }
+
+    /** Fold: from the left edge of the first column's icon to the right edge of the last's. */
+    private int getFoldQsbMatchGridWidthPx() {
+        return getFoldGridWidthPx() - getCellSize().x + getIconVisibleSizePx(iconSizePx);
+    }
+
+    /**
+     * Fold: the "match home grid" search bar width as a share of the slider's range, so turning the
+     * match off starts the slider where the bar already is.
+     */
+    public float getFoldQsbMatchGridFactor() {
+        int available = getFoldQsbAvailableWidthPx();
+        if (available <= 0) return 0.9f;
+        return Math.max(0.6f, Math.min(1f, (float) getFoldQsbMatchGridWidthPx() / available));
     }
 
     /** The margin between the edge of all apps and the edge of the first icon. */
@@ -2031,9 +2149,15 @@ public class DeviceProfile {
                 + additionalQsbSpace;
     }
 
+    /** Fold: whether the dock's search bar sits above the dock icons (One UI) by the user's choice. */
+    public boolean isFoldQsbAboveDock() {
+        return mFoldQsbAboveDock;
+    }
+
     /** LC-Note: For ID'ing tablet/foldable mode */
     private boolean isQsbOnTop() {
-        return isTaskbarPresent || mDeviceProperties.isTwoPanels();
+        // Fold: or the user put the dock's search bar above the dock (One UI)
+        return isTaskbarPresent || mDeviceProperties.isTwoPanels() || mFoldQsbAboveDock;
     }
 
     /**
@@ -2056,7 +2180,9 @@ public class DeviceProfile {
      */
     private int getHotseatBarBottomPadding() {
         if (isQsbOnTop() || isQsbInline) { // LC-Note: isQsbOnTop
-            return hotseatBarBottomSpacePx - (Math.abs(hotseatCellHeightPx - iconSizePx) / 2);
+            // Fold: mFoldDockBottomSpacePx is hotseatBarBottomSpacePx unless the QSB is above dock
+            int bottomSpace = mFoldQsbAboveDock ? mFoldDockBottomSpacePx : hotseatBarBottomSpacePx;
+            return bottomSpace - (Math.abs(hotseatCellHeightPx - iconSizePx) / 2);
         } else {
             return hotseatBarSizePx - hotseatCellHeightPx * numHotseatRows;
         }

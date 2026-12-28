@@ -140,6 +140,10 @@ public class StaggeredWorkspaceAnim {
                         qsbRow = grid.inv.numRows + 1;
                         hotseatRow = grid.inv.numRows + 2;
                     }
+                } else if (grid.isFoldQsbAboveDock()) {
+                    // Fold: the QSB sits above the dock icons (One UI), so it comes first
+                    qsbRow = grid.inv.numRows + 1;
+                    hotseatRow = grid.inv.numRows + 2;
                 } else {
                     hotseatRow = grid.inv.numRows + 1;
                     qsbRow = grid.inv.numRows + 2;

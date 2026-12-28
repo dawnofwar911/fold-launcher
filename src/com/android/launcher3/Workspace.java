@@ -155,6 +155,8 @@ import app.lawnchair.preferences2.PreferenceManager2;
 import app.lawnchair.theme.blur.BlurTokens;
 import app.lawnchair.smartspace.SmartspaceAppWidgetProvider;
 import app.lawnchair.smartspace.glance.GlanceOverlay;
+import app.lawnchair.widgetstack.WidgetStackDropHelper;
+import app.lawnchair.widgetstack.WidgetStackView;
 import app.lawnchair.smartspace.glance.GlancePlacement;
 import app.lawnchair.smartspace.glance.GlanceWidget;
 import app.lawnchair.smartspace.model.LawnchairSmartspace;
@@ -300,7 +302,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private static final int DRAG_MODE_CREATE_FOLDER = 1;
     private static final int DRAG_MODE_ADD_TO_FOLDER = 2;
     private static final int DRAG_MODE_REORDER = 3;
+    // Fold: a widget held over another widget or a widget stack drops into a stack
+    private static final int DRAG_MODE_CREATE_STACK = 4;
     protected int mDragMode = DRAG_MODE_NONE;
+    private WidgetStackDropHelper mStackDropHelper; // Fold
     @Thunk
     int mLastReorderX = -1;
     @Thunk
@@ -527,6 +532,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (ENFORCE_DRAG_EVENT_ORDER) {
             enforceDragParity("onDragStart", 0, 0);
         }
+        getStackDropHelper().onDragStart(dragObject); // Fold: widget stacks
 
         if (mDragInfo != null && mDragInfo.cell != null) {
             CellLayout layout = (CellLayout) (mDragInfo.cell instanceof LauncherAppWidgetHostView
@@ -595,6 +601,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (ENFORCE_DRAG_EVENT_ORDER) {
             enforceDragParity("onDragEnd", 0, 0);
         }
+        getStackDropHelper().onDragEnd(); // Fold: widget stacks
 
         updateChildrenLayersEnabled();
         StateManager<LauncherState, Launcher> stateManager = mLauncher.getStateManager();
@@ -720,7 +727,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         int cellHSpan = mLauncher.getDeviceProfile().inv.numColumns;
-        CellLayoutLayoutParams lp = new CellLayoutLayoutParams(0, 0, cellHSpan, 1);
+        // Fold: 1 or 2 rows tall (Glance height)
+        CellLayoutLayoutParams lp = new CellLayoutLayoutParams(0, 0, cellHSpan,
+                GlancePlacement.rows(getContext()));
         lp.canReorder = false;
         if (!firstPage.addViewToCellLayout(
                 mFirstPagePinnedItem, 0, R.id.search_container_workspace, lp, true)) {
@@ -728,11 +737,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
-    /** Fold: adds an empty, fixed view holding row 0 of {@code page} for the floating Glance. */
+    /**
+     * Fold: adds an empty, fixed view holding the top row(s) of {@code page} (1 or 2, the Glance
+     * height) for the floating Glance.
+     */
     private View addGlanceSlot(CellLayout page) {
         View slot = new View(getContext());
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
-                0, 0, mLauncher.getDeviceProfile().inv.numColumns, 1);
+                0, 0, mLauncher.getDeviceProfile().inv.numColumns,
+                GlancePlacement.rows(getContext()));
         lp.canReorder = false;
         page.addViewToCellLayout(slot, 0, GLANCE_SLOT_ID, lp, true);
         return slot;
@@ -804,6 +817,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     R.layout.workspace_screen, this, false /* attachToRoot */);
         }
         newScreen.setCellLayoutContainer(this);
+        // Fold: the Glance rows stay occupied for drops, resizes, reorders and auto-placement
+        newScreen.setFoldReservedRows(GlancePlacement.reservedRows(getContext(), screenId));
         // Fold: with the Glance on every page, row 0 of each page keeps an empty slot for it
         if (screenId != FIRST_SCREEN_ID && GlancePlacement.isOnEveryPage(getContext())) {
             addGlanceSlot(newScreen);
@@ -1985,7 +2000,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                                 }
                             }
                             if (enable && dragObject != null
-                                    && dragObject.dragInfo instanceof LauncherAppWidgetInfo) {
+                                    && (dragObject.dragInfo instanceof LauncherAppWidgetInfo
+                                    // Fold: widget stacks can't go in the dock either
+                                    || dragObject.dragInfo
+                                            instanceof app.lawnchair.widgetstack.WidgetStackInfo)) {
                                 mLauncher.getHotseat().setImportantForAccessibility(
                                         IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
                             }
@@ -2142,6 +2160,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public boolean acceptDrop(DragObject d) {
         // If it's an external drop (e.g. from All Apps), check if it should be accepted
         CellLayout dropTargetLayout = mDropToLayout;
+        // Fold: a widget stack can't live in the dock; refuse it so it springs back
+        if (isDragWidgetStack(d) && dropTargetLayout != null
+                && mLauncher.isHotseatLayout(dropTargetLayout)) {
+            return false;
+        }
         if (d.dragSource != this) {
             // Don't accept the drop if we're not over a valid drop target at time of drop
             if (dropTargetLayout == null) {
@@ -2376,6 +2399,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         } else {
             final View cell = mDragInfo.cell;
             boolean droppedOnOriginalCellDuringTransition = false;
+
+            // Fold: dropped onto a widget or widget stack: stack them
+            if (dropTargetLayout != null && !d.cancelled
+                    && getStackDropHelper().onDrop(d, cell)) {
+                if (!mLauncher.isInState(EDIT_MODE)) {
+                    mLauncher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
+                }
+                return;
+            }
 
             if (dropTargetLayout != null && !d.cancelled) {
                 // Move internally
@@ -2682,6 +2714,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         // Here we store the final page that will be dropped to, if the workspace in fact
         // receives the drop
         mDropToLayout = mDragTargetLayout;
+        getStackDropHelper().onDragExit(mDragMode == DRAG_MODE_CREATE_STACK); // Fold
         if (mDragMode == DRAG_MODE_CREATE_FOLDER) {
             mCreateUserFolderOnDrop = true;
         } else if (mDragMode == DRAG_MODE_ADD_TO_FOLDER) {
@@ -2819,6 +2852,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
+    /** Fold: whether a widget stack is being dragged (stacks never go in the dock). */
+    private boolean isDragWidgetStack(DragObject d) {
+        return d.dragInfo instanceof app.lawnchair.widgetstack.WidgetStackInfo;
+    }
+
     /** LC-Note: isDragWidget() being unused is intended to make placing widget on dock possible */
     private boolean isDragWidget(DragObject d) {
         return (d.dragInfo instanceof LauncherAppWidgetInfo ||
@@ -2854,6 +2892,36 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mDragTargetLayout != null) {
             // We want the point to be mapped to the dragTarget.
             mapPointFromDropLayout(mDragTargetLayout, mDragViewVisualCenter);
+
+            // Fold: widget over a widget or stack: offer to stack instead of reordering
+            if (getStackDropHelper().onDragOver(
+                    mLauncher.isHotseatLayout(mDragTargetLayout) ? null : mDragTargetLayout,
+                    mDragViewVisualCenter, item, child)) {
+                if (mDragMode != DRAG_MODE_CREATE_STACK) {
+                    setDragMode(DRAG_MODE_NONE);
+                    mReorderAlarm.cancelAlarm();
+                    mDragTargetLayout.revertTempState();
+                    mDragTargetLayout.clearDragOutlines();
+                    mDragMode = DRAG_MODE_CREATE_STACK;
+                }
+                return;
+            } else if (mDragMode == DRAG_MODE_CREATE_STACK) {
+                mDragMode = DRAG_MODE_NONE;
+                mLastReorderX = -1;
+                mLastReorderY = -1;
+            }
+
+            // Fold: a widget stack over the dock: no reorder or outline, the drop is refused
+            if (item instanceof app.lawnchair.widgetstack.WidgetStackInfo
+                    && mLauncher.isHotseatLayout(mDragTargetLayout)) {
+                mReorderAlarm.cancelAlarm();
+                mDragTargetLayout.revertTempState();
+                mDragTargetLayout.clearDragOutlines();
+                setDragMode(DRAG_MODE_NONE);
+                mLastReorderX = -1;
+                mLastReorderY = -1;
+                return;
+            }
 
             int minSpanX = item.spanX;
             int minSpanY = item.spanY;
@@ -3885,6 +3953,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     /**
      * Returns a specific CellLayout
      */
+    /** Fold: widget stack drag and drop and long-press menu glue. */
+    public WidgetStackDropHelper getStackDropHelper() {
+        if (mStackDropHelper == null) mStackDropHelper = new WidgetStackDropHelper(mLauncher);
+        return mStackDropHelper;
+    }
+
     CellLayout getParentCellLayoutForView(View v) {
         for (CellLayout layout : getWorkspaceAndHotseatCellLayouts()) {
             if (layout.getShortcutsAndWidgets().indexOfChild(v) > -1) {
@@ -3964,6 +4038,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     if (api.anyMatch(matcher)) {
                         mLauncher.removeItem(child, info, persistChanges);
                     }
+                } else if (child instanceof WidgetStackView stackView) {
+                    // Fold: widgets of a removed app leave their stack
+                    app.lawnchair.widgetstack.WidgetStackController.removeMatching(
+                            mLauncher, stackView, matcher);
                 }
             }
         }

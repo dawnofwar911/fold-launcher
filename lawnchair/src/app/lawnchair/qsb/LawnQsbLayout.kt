@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
@@ -39,6 +40,7 @@ import app.lawnchair.util.ProvideLifecycleState
 import app.lawnchair.util.repeatOnAttached
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.DeviceProfile
+import com.android.launcher3.Hotseat
 import com.android.launcher3.R
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.views.ActivityContext
@@ -156,10 +158,20 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
                                 composeView.background = glassBackground
                             }
                         }
+                        // Fold: Pixel-style "Search" hint in the dock bar. Dark text only on a
+                        // mostly opaque light fill; otherwise light text (with a soft shadow) that
+                        // reads over the glass and the wallpaper behind it.
+                        val pixelSearch by prefs2.foldPixelSearch.asState()
+                        val hintColor = remember(qsbBackgroundColor, qsbAlpha) {
+                            val lightFill = qsbAlpha >= 60 && ColorUtils.calculateLuminance(qsbBackgroundColor) > 0.5
+                            if (lightFill) 0xB3202124.toInt() else 0xE6FFFFFF.toInt()
+                        }
                         LawnQsbUi(
                             state = state,
                             style = style,
                             actions = actions,
+                            hint = if (pixelSearch) stringResource(R.string.label_search) else null,
+                            hintColor = hintColor,
                         )
                     }
                 }
@@ -256,7 +268,12 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
             dp.numShownHotseatIcons,
         )
         val iconSize = (dp.iconSizePx * 0.92f).toInt()
-        val widthReduction = cellWidth - iconSize
+        // Fold: in the dock, the Search bar width setting already gave the exact width
+        val widthReduction = if (parent is Hotseat && dp.foldHotseatQsbWidthPx > 0) {
+            0
+        } else {
+            cellWidth - iconSize
+        }
         val width = requestedWidth - widthReduction
         setMeasuredDimension(width, height)
 

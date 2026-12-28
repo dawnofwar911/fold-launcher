@@ -26,6 +26,10 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.rememberTextMeasurer
 import kotlin.math.max
 import kotlin.math.min
 import android.provider.ContactsContract
@@ -627,6 +631,33 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                     }
                 }
             }
+            // Fold: once the list scrolls, a band matching the feed background backs the status
+            // bar and fades out below it, so the status icons stay readable and cards slide
+            // softly under them instead of being cut at the top edge (like Discover).
+            val scrolled by remember(gridState) {
+                derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 }
+            }
+            val scrimAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "statusScrim")
+            if (scrimAlpha > 0f && top > 0.dp) {
+                val band = palette.scrim?.let { it.copy(alpha = maxOf(it.alpha, 0.9f)) } ?: palette.page
+                val fade = 20.dp
+                val solidStop = top / (top + fade)
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(top + fade)
+                        .graphicsLayer { alpha = scrimAlpha }
+                        .background(
+                            Brush.verticalGradient(
+                                0f to band,
+                                solidStop * 0.7f to band,
+                                solidStop to band.copy(alpha = band.alpha * 0.75f),
+                                1f to band.copy(alpha = 0f),
+                            ),
+                        ),
+                )
+            }
             // Stories that arrived while you were reading wait here instead of reshuffling the list.
             AnimatedVisibility(
                 visible = state.newStories,
@@ -1081,7 +1112,26 @@ private fun SourceStack(sources: List<FeedItem>, expanded: Boolean, onToggle: ()
         room >= 100.dp -> 2
         else -> 1
     }
-    val showLabel = room >= 72.dp
+    // Fold: the label is "+9 sources" when it fits, else just "+9", else nothing; never an
+    // ellipsised word ("+9 so…").
+    val icon = 20.dp
+    val step = 13.dp
+    val shownCount = minOf(iconCount, sources.size)
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val shortLabel = stringResource(R.string.fold_feed_more_sources_short, sources.size)
+    val labelRoom = room - 12.dp - (icon + step * (shownCount - 1)) - 6.dp - 1.dp
+    val shownLabel = remember(label, shortLabel, labelStyle, labelRoom, density) {
+        fun widthOf(text: String) = with(density) {
+            textMeasurer.measure(text, style = labelStyle, maxLines = 1, softWrap = false).size.width.toDp()
+        }
+        when {
+            widthOf(label) <= labelRoom -> label
+            widthOf(shortLabel) <= labelRoom -> shortLabel
+            else -> null
+        }
+    }
     Row(
         modifier = Modifier
             .clip(PillShape)
@@ -1089,9 +1139,7 @@ private fun SourceStack(sources: List<FeedItem>, expanded: Boolean, onToggle: ()
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shown = sources.take(iconCount)
-        val icon = 20.dp
-        val step = 13.dp
+        val shown = sources.take(shownCount)
         Box(Modifier.width(icon + step * (shown.size - 1)).height(icon)) {
             shown.forEachIndexed { i, source ->
                 val favicon = remember(source.publisherSite) { FeedParser.faviconUrl(source.publisherSite) }
@@ -1122,15 +1170,15 @@ private fun SourceStack(sources: List<FeedItem>, expanded: Boolean, onToggle: ()
                 }
             }
         }
-        if (showLabel) {
+        if (shownLabel != null) {
             Spacer(Modifier.width(6.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
+                text = shownLabel,
+                style = labelStyle,
                 color = palette.textSecondary,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.Clip,
             )
         }
     }

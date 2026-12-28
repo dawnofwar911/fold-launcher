@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: Dock width and Search bar width (Settings > Home screen > Layout). -->
+<resources>
+    <string name="fold_dock_width">Dock width</string>
+    <string name="fold_dock_width_description">100% lines the dock icons up with the home screen columns</string>
+    <string name="fold_dock_search_width_match">Search bar matches home grid</string>
+    <string name="fold_dock_search_width_match_description">Same edges as the outer home screen icons</string>
+    <string name="fold_dock_search_width">Search bar width</string>
+</resources>

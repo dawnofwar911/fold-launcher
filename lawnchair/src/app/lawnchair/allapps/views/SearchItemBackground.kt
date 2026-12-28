@@ -2,10 +2,12 @@ package app.lawnchair.allapps.views
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
+import android.view.ViewGroup
 import androidx.core.graphics.ColorUtils
 import app.lawnchair.blur.GlassSurface
 import app.lawnchair.blur.glassConfigFor
@@ -75,13 +77,26 @@ class SearchItemBackground(
     fun draw(c: Canvas, child: View, isFocused: Boolean) {
         val color = if (isFocused) focusHighlight else groupHighlight
         if (color == 0) return
+        // Fold: the card is drawn by the list's decoration, not by the row, so it ignored the
+        // row's fade. When results animate in (first letter typed, rows fading in one by one)
+        // that left empty cards on screen before their text and icons appeared. Follow the
+        // row's alpha and offset so card and content always appear together.
+        if (child.visibility != View.VISIBLE) return
+        val alpha = (Color.alpha(color) * contentAlpha(child)).toInt()
+        if (alpha <= 0) return
 
         paint.color = color
+        paint.alpha = alpha
 
-        var left = child.left.toFloat() + searchDecorationPadding
-        var top = child.top.toFloat() + searchDecorationPadding
-        var right = child.right.toFloat() - searchDecorationPadding
-        var bottom = child.bottom.toFloat() - searchDecorationPadding
+        // The search transition moves rows with translationY and shrinks them with scaleY
+        // (pivot at the top), so the card follows the row's drawn bounds, not its layout.
+        val drawnTop = child.top.toFloat() + child.translationY
+        val drawnHeight = child.height * child.scaleY
+        var left = child.left.toFloat() + child.translationX + searchDecorationPadding
+        var top = drawnTop + searchDecorationPadding
+        var right = child.right.toFloat() + child.translationX - searchDecorationPadding
+        var bottom = drawnTop + drawnHeight - searchDecorationPadding
+        if (bottom <= top) return
 
         if (child is SearchResultIcon) {
             val iconSize = child.iconSize.toFloat()
@@ -105,5 +120,23 @@ class SearchItemBackground(
         tmpPath.addRoundRect(tmpRect, cornerRadii, Path.Direction.CW)
 
         c.drawPath(tmpPath, paint)
+    }
+
+    /**
+     * Fold: how visible the row's content is. The search transition fades a row either through
+     * its own alpha or, for rows with a ripple background, through each of its children while
+     * the row itself stays opaque (see RecyclerViewAnimationController.onProgressUpdated).
+     */
+    private fun contentAlpha(child: View): Float {
+        var alpha = child.alpha.coerceIn(0f, 1f)
+        if (child is ViewGroup && child.childCount > 0 && child.background != null) {
+            var childMax = -1f
+            for (i in 0 until child.childCount) {
+                val c = child.getChildAt(i)
+                if (c.visibility == View.VISIBLE) childMax = maxOf(childMax, c.alpha)
+            }
+            if (childMax >= 0f) alpha *= childMax.coerceIn(0f, 1f)
+        }
+        return alpha
     }
 }

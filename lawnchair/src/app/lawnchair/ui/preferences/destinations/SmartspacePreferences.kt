@@ -104,6 +104,7 @@ fun SmartspacePreferences(
                         adapter = smartspaceModeAdapter,
                     )
                     GlancePlacementPreference()
+                    GlanceHeightPreference() // Fold
                     GlanceAlarmAppPreference() // Fold
                 }
 
@@ -266,6 +267,50 @@ fun GlancePlacementPreference(
         adapter = preferenceManager2().glancePlacement.getAdapter(),
         entries = entries,
         label = stringResource(id = R.string.glance_placement),
+        modifier = modifier,
+    )
+}
+
+/** Fold Launcher: At a Glance 1 or 2 grid rows tall. */
+@Composable
+fun GlanceHeightPreference(
+    modifier: Modifier = Modifier,
+) {
+    val entries = remember {
+        listOf(
+            ListPreferenceEntry(value = 1, label = { stringResource(id = R.string.glance_height_one_row) }),
+            ListPreferenceEntry(
+                value = 2,
+                description = { stringResource(id = R.string.glance_height_two_rows_description) },
+                label = { stringResource(id = R.string.glance_height_two_rows) },
+            ),
+        )
+    }
+
+    ListPreference(
+        adapter = preferenceManager2().glanceHeight.getAdapter(),
+        entries = entries,
+        label = stringResource(id = R.string.glance_height),
+        modifier = modifier,
+    )
+}
+
+/** Fold Launcher: the dock's search bar below the dock icons (Pixel) or above them (One UI). */
+@Composable
+fun DockSearchPositionPreference(
+    modifier: Modifier = Modifier,
+) {
+    val entries = remember {
+        listOf(
+            ListPreferenceEntry(value = false, label = { stringResource(id = R.string.dock_search_position_below) }),
+            ListPreferenceEntry(value = true, label = { stringResource(id = R.string.dock_search_position_above) }),
+        )
+    }
+
+    ListPreference(
+        adapter = preferenceManager2().dockSearchAboveDock.getAdapter(),
+        entries = entries,
+        label = stringResource(id = R.string.dock_search_position),
         modifier = modifier,
     )
 }
