@@ -9,6 +9,8 @@ import android.os.Parcel
 import android.os.Process
 import android.util.Log
 import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -68,9 +70,27 @@ object GlanceWidget : CustomWidgetPlugin {
         parent.addView(Frame(parent.context), MATCH_PARENT, MATCH_PARENT)
     }
 
+    /**
+     * Holds the live Glance inside the widget host. The host (AppWidgetHostView) only knows
+     * RemoteViews: whenever it is asked to refresh a widget it has no RemoteViews for, or a child
+     * throws while laying out, it adds its "Can't load widget" view. This frame removes any view
+     * the host adds beside it, and catches its own child's measure/layout errors so the host never
+     * sees them, showing the error text instead.
+     */
     private class Frame(context: Context) : FrameLayout(context) {
+        private var failed = false
+
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
+            (parent as? ViewGroup)?.let { host ->
+                removeStrays(host)
+                host.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+                    override fun onChildViewAdded(p: View, child: View) {
+                        if (child !== this@Frame) host.post { removeStrays(host) }
+                    }
+                    override fun onChildViewRemoved(p: View, child: View) = Unit
+                })
+            }
             if (childCount > 0) return
             val prefs = PreferenceManager2.INSTANCE.get(context)
             val mode = prefs.smartspaceMode.firstCached(prefs).takeIf { it.isAvailable(context) }
@@ -78,12 +98,53 @@ object GlanceWidget : CustomWidgetPlugin {
             val view = try {
                 LayoutInflater.from(context).inflate(mode.layoutResourceId, this, false)
             } catch (e: RuntimeException) {
-                Log.e("GlanceWidget", "Couldn't inflate the Glance", e)
-                TextView(context).apply { text = "Glance error: ${e.javaClass.simpleName}: ${e.message}" }
+                errorView(e)
             }
             // The host widget view handles long-press (drag, resize, remove).
             (view as? SmartspaceViewContainer)?.hostedAsWidget = true
             addView(view, MATCH_PARENT, MATCH_PARENT)
+        }
+
+        private fun removeStrays(host: ViewGroup) {
+            for (i in host.childCount - 1 downTo 0) {
+                val child = host.getChildAt(i)
+                if (child !== this) host.removeViewAt(i)
+            }
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            try {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            } catch (e: RuntimeException) {
+                fail(e)
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            try {
+                super.onLayout(changed, left, top, right, bottom)
+            } catch (e: RuntimeException) {
+                fail(e)
+                super.onLayout(changed, left, top, right, bottom)
+            }
+        }
+
+        private fun fail(e: RuntimeException) {
+            if (failed) throw e
+            failed = true
+            removeAllViews()
+            addView(errorView(e), MATCH_PARENT, MATCH_PARENT)
+        }
+
+        private fun errorView(e: Throwable): View {
+            Log.e("GlanceWidget", "Glance widget failed", e)
+            val where = e.stackTrace.firstOrNull { it.className.startsWith("app.lawnchair") }
+                ?: e.stackTrace.firstOrNull()
+            return TextView(context).apply {
+                text = "Glance error: ${e.javaClass.simpleName}: ${e.message} at ${where?.className?.substringAfterLast('.')}.${where?.methodName}:${where?.lineNumber}"
+                textSize = 11f
+            }
         }
     }
 
