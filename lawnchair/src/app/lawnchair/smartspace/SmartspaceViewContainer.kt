@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.launcher
@@ -68,15 +69,34 @@ class SmartspaceViewContainer @JvmOverloads constructor(
         true
     }
 
+    // Fold: a swipe (cards, or pages under the floating Glance) is never a long-press
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+
+    private fun trackLongPress(ev: MotionEvent) {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+            }
+            MotionEvent.ACTION_MOVE -> if (Math.hypot((ev.x - downX).toDouble(), (ev.y - downY).toDouble()) > touchSlop) {
+                longPressHelper.cancelLongPress()
+                return
+            }
+        }
+        longPressHelper.onTouchEvent(ev)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (hostedAsWidget) return false // Fold
-        longPressHelper.onTouchEvent(ev)
+        trackLongPress(ev) // Fold
         return longPressHelper.hasPerformedLongPress()
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (hostedAsWidget) return super.onTouchEvent(ev) // Fold
-        longPressHelper.onTouchEvent(ev)
+        trackLongPress(ev) // Fold
         return true
     }
 

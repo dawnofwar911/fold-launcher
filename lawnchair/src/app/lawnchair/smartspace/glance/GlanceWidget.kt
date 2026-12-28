@@ -7,8 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Parcel
 import android.os.Process
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import android.widget.TextView
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.smartspace.SmartspaceAppWidgetProvider
@@ -60,14 +63,28 @@ object GlanceWidget : CustomWidgetPlugin {
     }
 
     override fun onViewCreated(parent: AppWidgetHostView) {
-        val context = parent.context
-        val prefs = PreferenceManager2.INSTANCE.get(context)
-        val mode = prefs.smartspaceMode.firstCached(prefs).takeIf { it.isAvailable(context) }
-            ?: LawnchairSmartspace
-        val view = LayoutInflater.from(context).inflate(mode.layoutResourceId, parent, false)
-        // The host widget view handles long-press (drag, resize, remove).
-        (view as? SmartspaceViewContainer)?.hostedAsWidget = true
-        parent.addView(view, MATCH_PARENT, MATCH_PARENT)
+        // The host may be created on the workspace-inflation thread; the live Glance must be
+        // built on the main thread, so it is inflated once the frame is attached.
+        parent.addView(Frame(parent.context), MATCH_PARENT, MATCH_PARENT)
+    }
+
+    private class Frame(context: Context) : FrameLayout(context) {
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (childCount > 0) return
+            val prefs = PreferenceManager2.INSTANCE.get(context)
+            val mode = prefs.smartspaceMode.firstCached(prefs).takeIf { it.isAvailable(context) }
+                ?: LawnchairSmartspace
+            val view = try {
+                LayoutInflater.from(context).inflate(mode.layoutResourceId, this, false)
+            } catch (e: RuntimeException) {
+                Log.e("GlanceWidget", "Couldn't inflate the Glance", e)
+                TextView(context).apply { text = "Glance error: ${e.javaClass.simpleName}: ${e.message}" }
+            }
+            // The host widget view handles long-press (drag, resize, remove).
+            (view as? SmartspaceViewContainer)?.hostedAsWidget = true
+            addView(view, MATCH_PARENT, MATCH_PARENT)
+        }
     }
 
     private class Info(parcel: Parcel, label: String) : CustomAppWidgetProviderInfo(parcel, false) {
