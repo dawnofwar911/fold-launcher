@@ -27,6 +27,21 @@ object FineGrid {
     const val MAX = 4
     const val DEFAULT = 4
 
+    /**
+     * "Free" precision (DIY mode's default): 24 x 24 sub-cells per cell. On the cover screen a
+     * cell is about 80-110 dp, so a sub-cell is about 3-4.5 dp and moves show no visible
+     * snapping. 24 divides by 2, 3, 4, 6 and 8, so 2x / 3x / 4x layouts convert up exactly.
+     */
+    const val FREE = 24
+
+    /** Every precision the settings and DIY bar offer, Free first. */
+    @JvmField
+    val PRECISIONS = intArrayOf(FREE, 2, 3, 4)
+
+    /** Whether [m] is a valid stored precision (2-4 or Free). */
+    @JvmStatic
+    fun isPrecision(m: Int): Boolean = m == FREE || m in MIN..MAX
+
     /** The multiplier of the grid built last (for code without a context). */
     @JvmField
     @Volatile
@@ -36,7 +51,7 @@ object FineGrid {
     @JvmStatic
     fun desiredMultiplier(context: Context): Int = runCatching {
         PreferenceManager.getInstance(context).foldFineGrid.get()
-    }.getOrDefault(OFF).let { if (it < MIN) OFF else it.coerceAtMost(MAX) }
+    }.getOrDefault(OFF).let { if (it == FREE) FREE else if (it < MIN) OFF else it.coerceAtMost(MAX) }
 
     /** The multiplier in effect for [idp] (1 = off). */
     @JvmStatic
@@ -50,6 +65,13 @@ object FineGrid {
 
     @JvmStatic
     fun isOn(context: Context): Boolean = multiplier(context) > 1
+
+    /** The Free precision is in use: a free canvas, items never push each other and may overlap. */
+    @JvmStatic
+    fun isFree(idp: InvariantDeviceProfile): Boolean = multiplier(idp) == FREE
+
+    @JvmStatic
+    fun isFree(context: Context): Boolean = multiplier(context) == FREE
 
     /**
      * A span in sub-cells as the whole cells the user sees (rounded up, at least 1), for every

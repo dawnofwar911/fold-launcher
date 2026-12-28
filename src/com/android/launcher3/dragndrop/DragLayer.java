@@ -230,6 +230,18 @@ public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverla
     public boolean dispatchTouchEvent(MotionEvent ev) {
         ev.offsetLocation(getTranslationX(), 0);
         try {
+            // Fold: DIY mode - second finger (snap off) and pinch to resize an icon
+            int fold = mContainer == null ? app.lawnchair.diy.FoldDiyGestures.PASS
+                    : app.lawnchair.diy.FoldDiyGestures.onTouch(mContainer, this, ev);
+            if (fold != app.lawnchair.diy.FoldDiyGestures.PASS) {
+                if (fold == app.lawnchair.diy.FoldDiyGestures.CONSUME_AND_CANCEL) {
+                    MotionEvent cancel = MotionEvent.obtain(ev);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                }
+                return true;
+            }
             return super.dispatchTouchEvent(ev);
         } finally {
             ev.offsetLocation(-getTranslationX(), 0);

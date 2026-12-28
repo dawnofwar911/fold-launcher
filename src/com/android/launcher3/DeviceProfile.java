@@ -1793,6 +1793,22 @@ public class DeviceProfile {
         return getCellSize(null, inv.getLogicalColumns(), inv.getLogicalRows());
     }
 
+    /**
+     * Fold: DIY fine grid. The exact distance from one sub-cell to the next (sub-cell + border),
+     * unrounded. With N sub-cells per cell, N x pitch - border = one cell, so positions and sizes
+     * computed as {@code x * pitch} and {@code span * pitch - border} match the whole-cell grid
+     * exactly at every precision (an int sub-cell width drifts by up to a pixel per sub-cell,
+     * which at 24x is more than 100 px across the screen). The int sub-cell width can be 0 or
+     * negative at 24x (the border is wider than a sub-cell); only the pitch is meaningful.
+     */
+    public android.graphics.PointF getFoldPitch() {
+        int w = getCellLayoutWidth() - (cellLayoutPaddingPx.left + cellLayoutPaddingPx.right);
+        int h = getCellLayoutHeight() - (cellLayoutPaddingPx.top + cellLayoutPaddingPx.bottom);
+        return new android.graphics.PointF(
+                (w + cellLayoutBorderSpacePx.x) / (float) Math.max(1, inv.numColumns),
+                (h + cellLayoutBorderSpacePx.y) / (float) Math.max(1, inv.numRows));
+    }
+
     private Point getCellSize(Point result, int columns, int rows) {
         if (result == null) {
             result = new Point();

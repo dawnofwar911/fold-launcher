@@ -63,18 +63,32 @@ public final class FoldWidgetLongPress {
                 && info.container == Favorites.CONTAINER_DESKTOP;
     }
 
-    /** The pre-drag: popup at once, the drag only once the finger has moved. */
+    /**
+     * The pre-drag: popup at once, the drag only once the finger has deliberately moved away
+     * from the long-press position, like an app icon's popup ({@code PopupContainerWithArrow}).
+     *
+     * <p>Fold (Dec 2026): the drag controller's distance adds up every small move of the finger,
+     * so natural jitter while holding still crossed the threshold after a moment and the popup
+     * vanished, the workspace went spring-loaded and the widget was dropped elsewhere. The
+     * straight-line distance from the long-press position is used instead, with the deep
+     * shortcut drag threshold (16dp) or 2.5 x touch slop, whichever is larger.
+     */
     @NonNull
     public static DragOptions.PreDragCondition createPreDragCondition(@NonNull Launcher launcher,
             @NonNull LauncherAppWidgetHostView widget) {
         Resources res = launcher.getResources();
-        float threshold = res.getDimensionPixelSize(R.dimen.deep_shortcuts_start_drag_threshold);
+        float threshold = Math.max(
+                res.getDimensionPixelSize(R.dimen.deep_shortcuts_start_drag_threshold),
+                2.5f * android.view.ViewConfiguration.get(launcher).getScaledTouchSlop());
         return new DragOptions.PreDragCondition() {
             private OptionsPopupView<?> mPopup;
 
             @Override
             public boolean shouldStartDrag(double distanceDragged) {
-                return distanceDragged > threshold;
+                // Called with 0 when the pre-drag begins: never a drag on its own (the long-press
+                // timeout, or a second long-press callback, only ever opens the popup).
+                if (distanceDragged <= 0) return false;
+                return launcher.getDragController().getFoldDistanceFromPreDragOrigin() > threshold;
             }
 
             @Override
@@ -94,7 +108,7 @@ public final class FoldWidgetLongPress {
                     widget.setVisibility(View.INVISIBLE);
                     return;
                 }
-                // Let go in place: the popup stays open for a tap.
+                // Let go in place: the popup stays open for a tap; a tap outside closes it.
                 widget.setVisibility(View.VISIBLE);
                 mPopup = null;
             }
@@ -135,6 +149,7 @@ public final class FoldWidgetLongPress {
                 return true;
             }));
             items.add(resizeItem(launcher, widget));
+            addZOrderItems(launcher, view, items); // Fold: DIY free canvas
             items.add(removeItem(launcher, widget, info));
             return items;
         }
@@ -170,8 +185,25 @@ public final class FoldWidgetLongPress {
                         return true;
                     }));
         }
+        addZOrderItems(launcher, view, items); // Fold: DIY free canvas
         items.add(removeItem(launcher, widget, info));
         return items;
+    }
+
+    /** Fold: Bring to front / Send to back, on a DIY free-canvas page. */
+    private static void addZOrderItems(Launcher launcher, View view,
+            List<OptionsPopupView.OptionItem> items) {
+        if (!app.lawnchair.diy.FoldZOrder.offers(view)) return;
+        items.add(item(launcher, R.string.fold_diy_bring_front, R.drawable.ic_fold_bring_front,
+                v -> {
+                    app.lawnchair.diy.FoldZOrder.bringToFront(launcher, view);
+                    return true;
+                }));
+        items.add(item(launcher, R.string.fold_diy_send_back, R.drawable.ic_fold_send_back,
+                v -> {
+                    app.lawnchair.diy.FoldZOrder.sendToBack(launcher, view);
+                    return true;
+                }));
     }
 
     private static boolean isResizable(Launcher launcher, LauncherAppWidgetHostView widget) {

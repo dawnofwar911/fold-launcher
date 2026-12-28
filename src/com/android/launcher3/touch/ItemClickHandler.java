@@ -104,6 +104,9 @@ public class ItemClickHandler {
         Launcher launcher = Launcher.getLauncher(v.getContext());
         if (!launcher.getWorkspace().isFinishedSwitchingState()) return;
 
+        // Fold: DIY mode, a tap on a desktop app or folder selects it (resize handles)
+        if (app.lawnchair.diy.FoldDiyMode.onItemClick(launcher, v)) return;
+
         Object tag = v.getTag();
         if (tag instanceof WorkspaceItemInfo) {
             onClickAppShortcut(v, (WorkspaceItemInfo) tag, launcher);

@@ -516,8 +516,20 @@ public abstract class DragView<T extends Context & ActivityContext> extends Fram
     }
 
     private void applyTranslation() {
-        setTranslationX(mLastTouchX - mRegistrationX + mAnimatedShiftX);
-        setTranslationY(mLastTouchY - mRegistrationY + mAnimatedShiftY);
+        setTranslationX(mLastTouchX - mRegistrationX + mAnimatedShiftX + mFoldSnapX);
+        setTranslationY(mLastTouchY - mRegistrationY + mAnimatedShiftY + mFoldSnapY);
+    }
+
+    // Fold: DIY free canvas, the lifted item jumps onto the alignment guide it snapped to
+    private float mFoldSnapX = 0f;
+    private float mFoldSnapY = 0f;
+
+    /** Fold: offsets the drag view from the finger by the alignment snap (drag layer px). */
+    public void setFoldSnapOffset(float dx, float dy) {
+        if (dx == mFoldSnapX && dy == mFoldSnapY) return;
+        mFoldSnapX = dx;
+        mFoldSnapY = dy;
+        applyTranslation();
     }
 
     /**

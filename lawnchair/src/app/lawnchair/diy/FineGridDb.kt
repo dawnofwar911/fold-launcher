@@ -27,7 +27,8 @@ import kotlin.math.roundToInt
  * Conversion rules (from multiplier a to b, positions and spans scaled by b / a):
  * - Up (1 -> N): exact, x * N, span * N. Nothing can collide.
  * - Down (N -> 1, or N -> M): rounded to the nearest cell, spans at least 1, clamped to the grid
- *   and below the Glance rows; an item whose spot is taken moves to the nearest free spot of the
+ *   and below the Glance rows. Between fine precisions (Free 24x -> 4x...) overlapping items stay
+ *   overlapped. To whole cells, an item whose spot is taken moves to the nearest free spot of the
  *   same size on its page, or to a new page. With "Allow widget overlap" on, widgets keep their
  *   spot and icons only avoid other icons (the overlap the user built is kept).
  * - Widget stack members take their stack's new span.
@@ -147,7 +148,7 @@ object FineGridDb {
     private fun sourceMultiplier(items: List<Row>, stored: Int?, columns: Int, rows: Int): Int {
         val assumed = stored ?: 1
         if (fits(items, columns * assumed, rows * assumed)) return assumed
-        for (m in 1..FineGrid.MAX) {
+        for (m in intArrayOf(1, 2, 3, 4, FineGrid.FREE)) {
             if (fits(items, columns * m, rows * m)) {
                 Log.w(TAG, "Rows don't fit x$assumed; treating them as x$m")
                 return m
@@ -229,7 +230,10 @@ object FineGridDb {
         }
 
         // Rounding (or clamping) can make items collide; place them again, biggest first.
-        if (down || clamped) {
+        // Fold: between fine precisions (say Free -> 4x) overlaps are kept: the loader accepts
+        // them with the fine grid on, and the user built them. Only whole cells de-overlap.
+        val keepOverlaps = to > 1
+        if ((down || clamped) && !keepOverlaps) {
             var nextScreen = (items.maxOfOrNull { it.screen } ?: 0) + 1
             val grids = HashMap<Int, GridOccupancy>()
             fun grid(screen: Int) = grids.getOrPut(screen) {

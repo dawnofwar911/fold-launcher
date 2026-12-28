@@ -122,31 +122,39 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
 
             dp.getCellSize(cellSize);
             Rect widgetPadding = dp.widgetPadding;
+            // Fold: DIY fine grid, the exact sub-cell (pitch - border), which can be <= 0 at 24x
+            float cellW = cellSize.x;
+            float cellH = cellSize.y;
+            if (idp.foldGridMultiplier > 1) {
+                android.graphics.PointF pitch = dp.getFoldPitch();
+                cellW = pitch.x - dp.cellLayoutBorderSpacePx.x;
+                cellH = pitch.y - dp.cellLayoutBorderSpacePx.y;
+            }
 
             minSpanX = Math.max(minSpanX,
                     getSpanX(widgetPadding, minResizeWidth, dp.cellLayoutBorderSpacePx.x,
-                            cellSize.x));
+                            cellW));
             minSpanY = Math.max(minSpanY,
                     getSpanY(widgetPadding, minResizeHeight, dp.cellLayoutBorderSpacePx.y,
-                            cellSize.y));
+                            cellH));
 
             if (Utilities.ATLEAST_S) {
                 if (maxResizeWidth > 0) {
                     maxSpanX = Math.min(maxSpanX, getSpanX(widgetPadding, maxResizeWidth,
-                        dp.cellLayoutBorderSpacePx.x, cellSize.x));
+                        dp.cellLayoutBorderSpacePx.x, cellW));
                 }
                 if (maxResizeHeight > 0) {
                     maxSpanY = Math.min(maxSpanY, getSpanY(widgetPadding, maxResizeHeight,
-                        dp.cellLayoutBorderSpacePx.y, cellSize.y));
+                        dp.cellLayoutBorderSpacePx.y, cellH));
                 }
             }
 
             spanX = Math.max(spanX,
                     getSpanX(widgetPadding, minWidth, dp.cellLayoutBorderSpacePx.x,
-                            cellSize.x));
+                            cellW));
             spanY = Math.max(spanY,
                     getSpanY(widgetPadding, minHeight, dp.cellLayoutBorderSpacePx.y,
-                            cellSize.y));
+                            cellH));
         }
 
         // Fold: DIY fine grid. Spans here count sub-cells (N per visible cell). The default size
@@ -227,8 +235,9 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
      *   n * cellSize + (n - 1) * cellSpacing - widgetPadding = widgetSize
      */
     private int getSpan(int widgetPadding, int widgetSize, int cellSpacing, float cellSize) {
+        // Fold: a hair of tolerance so float sub-cell pitches don't round 24.0001 up to 25
         return Math.max(1, (int) Math.ceil(
-                (widgetSize + widgetPadding + cellSpacing) / (cellSize + cellSpacing)));
+                (widgetSize + widgetPadding + cellSpacing) / (cellSize + cellSpacing) - 1e-3f));
     }
 
     @Override

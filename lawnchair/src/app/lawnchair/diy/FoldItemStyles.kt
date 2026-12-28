@@ -17,9 +17,12 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Fold Launcher: per-item size on the desktop (DIY grid), like Good Lock's Home Up.
  *
- * - App icons and folders: icon size 60-160 % and label on/off.
- * - Widgets: "scale contents" 70-130 %: the widget is laid out at its cell size divided by the
- *   scale and drawn scaled, so its contents get smaller or bigger inside the same cells.
+ * - App icons and folders: icon size 40-250 % and label on/off.
+ * - Widgets and stacks: "scale contents" 30-300 %: the widget is laid out at its cell size
+ *   divided by the scale and drawn scaled, so its contents get smaller or bigger inside the same
+ *   cells. DIY resizing sets it on its own when a widget is made smaller than its provider's
+ *   minimum or bigger than its maximum.
+ * - Z order (DIY free canvas): higher is drawn on top; 0 = load order.
  *
  * Stored in a side table of the launcher database keyed by the favorites row id
  * ([TABLE]), so the favorites schema is unchanged and the styles travel with the database file
@@ -30,27 +33,47 @@ object FoldItemStyles {
     private const val TAG = "FoldItemStyles"
     const val TABLE = "fold_item_style"
 
-    const val MIN_ICON_SCALE = 0.6f
-    const val MAX_ICON_SCALE = 1.6f
-    const val MIN_WIDGET_SCALE = 0.7f
-    const val MAX_WIDGET_SCALE = 1.3f
+    const val MIN_ICON_SCALE = 0.4f
+    const val MAX_ICON_SCALE = 2.5f
+    const val MIN_WIDGET_SCALE = 0.3f
+    const val MAX_WIDGET_SCALE = 3f
+
+    /** The Scale contents sheet keeps its gentler range; DIY resizing may go further. */
+    const val SHEET_MIN_WIDGET_SCALE = 0.7f
+    const val SHEET_MAX_WIDGET_SCALE = 1.3f
 
     data class Style(
         val iconScale: Float = 1f,
         val hideLabel: Boolean = false,
         val widgetScale: Float = 1f,
+        val z: Int = 0,
     ) {
-        val isDefault get() = iconScale == 1f && !hideLabel && widgetScale == 1f
+        val isDefault get() = iconScale == 1f && !hideLabel && widgetScale == 1f && z == 0
     }
 
     private val styles = ConcurrentHashMap<Int, Style>()
+
+    @Volatile
+    private var maxZ = 0
+
+    @Volatile
+    private var minZ = 0
 
     private fun create(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS $TABLE (" +
                 "item_id INTEGER PRIMARY KEY, icon_scale REAL NOT NULL DEFAULT 1, " +
-                "hide_label INTEGER NOT NULL DEFAULT 0, widget_scale REAL NOT NULL DEFAULT 1)",
+                "hide_label INTEGER NOT NULL DEFAULT 0, widget_scale REAL NOT NULL DEFAULT 1, " +
+                "z_order INTEGER NOT NULL DEFAULT 0)",
         )
+        // Tables made before the free canvas lack the z column.
+        val hasZ = db.rawQuery("PRAGMA table_info($TABLE)", null).use { c ->
+            var found = false
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) if (c.getString(nameIdx) == "z_order") found = true
+            found
+        }
+        if (!hasZ) db.execSQL("ALTER TABLE $TABLE ADD COLUMN z_order INTEGER NOT NULL DEFAULT 0")
     }
 
     /** Reads the styles of the current database (model thread, every load). */
@@ -63,17 +86,20 @@ object FoldItemStyles {
                 "DELETE FROM $TABLE WHERE item_id NOT IN (SELECT _id FROM ${Favorites.TABLE_NAME})",
             )
             val loaded = HashMap<Int, Style>()
-            db.rawQuery("SELECT item_id, icon_scale, hide_label, widget_scale FROM $TABLE", null).use { c ->
+            db.rawQuery("SELECT item_id, icon_scale, hide_label, widget_scale, z_order FROM $TABLE", null).use { c ->
                 while (c.moveToNext()) {
                     loaded[c.getInt(0)] = Style(
                         iconScale = c.getFloat(1).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
                         hideLabel = c.getInt(2) != 0,
                         widgetScale = c.getFloat(3).coerceIn(MIN_WIDGET_SCALE, MAX_WIDGET_SCALE),
+                        z = c.getInt(4),
                     )
                 }
             }
             styles.clear()
             styles.putAll(loaded)
+            maxZ = loaded.values.maxOfOrNull { it.z }?.coerceAtLeast(0) ?: 0
+            minZ = loaded.values.minOfOrNull { it.z }?.coerceAtMost(0) ?: 0
         } catch (e: RuntimeException) {
             Log.e(TAG, "Couldn't load item styles", e)
         }
@@ -81,6 +107,33 @@ object FoldItemStyles {
 
     @JvmStatic
     fun get(id: Int): Style? = styles[id]
+
+    /** The item's stored z order (0 when it has none). */
+    @JvmStatic
+    fun z(id: Int): Int = styles[id]?.z ?: 0
+
+    /** Puts the item on top of every other item (DIY: last moved on top, Bring to front). */
+    @JvmStatic
+    fun bringToFront(context: Context, id: Int) {
+        val cur = styles[id] ?: Style()
+        if (cur.z == maxZ && maxZ > 0 && styles.values.count { it.z == maxZ } == 1) return
+        maxZ += 1
+        set(context, id, cur.copy(z = maxZ))
+    }
+
+    /** Puts the item below every other item (DIY: Send to back). */
+    @JvmStatic
+    fun sendToBack(context: Context, id: Int) {
+        val cur = styles[id] ?: Style()
+        minZ -= 1
+        set(context, id, cur.copy(z = minZ))
+    }
+
+    /** Changes the in-memory style only (live preview while resizing); [set] saves it. */
+    @JvmStatic
+    fun setLive(id: Int, style: Style) {
+        if (style.isDefault) styles.remove(id) else styles[id] = style
+    }
 
     @JvmStatic
     fun iconScale(info: ItemInfo?): Float =
@@ -114,6 +167,7 @@ object FoldItemStyles {
                             put("icon_scale", style.iconScale)
                             put("hide_label", if (style.hideLabel) 1 else 0)
                             put("widget_scale", style.widgetScale)
+                            put("z_order", style.z)
                         },
                         SQLiteDatabase.CONFLICT_REPLACE,
                     )

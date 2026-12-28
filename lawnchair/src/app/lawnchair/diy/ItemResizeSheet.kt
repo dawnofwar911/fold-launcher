@@ -107,7 +107,7 @@ object ItemResizeSheet {
                         label = stringResource(R.string.fold_resize_icon_size, (scale * 100).roundToInt()),
                         value = scale,
                         range = FoldItemStyles.MIN_ICON_SCALE..FoldItemStyles.MAX_ICON_SCALE,
-                        steps = 19, // 5 % steps
+                        steps = 41, // 5 % steps
                         onChange = { scale = (it * 20).roundToInt() / 20f },
                         onDone = { save() },
                     )
@@ -173,11 +173,14 @@ object ItemResizeSheet {
                     TextButton(onClick = { close(true) }) { Text(stringResource(android.R.string.ok)) }
                 },
             ) {
+                // Fold: 70-130 %, widened to a scale DIY resizing set beyond it
+                val lo = minOf(FoldItemStyles.SHEET_MIN_WIDGET_SCALE, (start.widgetScale * 20).roundToInt() / 20f)
+                val hi = maxOf(FoldItemStyles.SHEET_MAX_WIDGET_SCALE, (start.widgetScale * 20).roundToInt() / 20f)
                 LabeledSlider(
                     label = stringResource(R.string.fold_widget_scale_value, (scale * 100).roundToInt()),
                     value = scale,
-                    range = FoldItemStyles.MIN_WIDGET_SCALE..FoldItemStyles.MAX_WIDGET_SCALE,
-                    steps = 11, // 5 % steps
+                    range = lo..hi,
+                    steps = (((hi - lo) / 0.05f).roundToInt() - 1).coerceAtLeast(0), // 5 % steps
                     onChange = { scale = (it * 20).roundToInt() / 20f },
                     onDone = { save() },
                 )

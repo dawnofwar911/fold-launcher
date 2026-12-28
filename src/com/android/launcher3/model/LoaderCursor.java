@@ -663,11 +663,11 @@ public class LoaderCursor extends CursorWrapper {
             return false;
         }
 
+        int foldM = Math.max(1, mIDP.foldGridMultiplier); // Fold: DIY fine grid
         if (!mOccupied.containsKey(item.screenId)) {
             GridOccupancy screen = new GridOccupancy(countX + 1, countY + 1);
             // Fold: the top row(s) are kept for the Glance on the first page, every page, or none
             // Fold: DIY fine grid, Glance rows in sub-cells
-            int foldM = Math.max(1, mIDP.foldGridMultiplier);
             int glanceRows = GlancePlacement.reservedRows(mContext, item.screenId) * foldM;
             if (glanceRows > 0) {
                 // Mark the first X columns (X is width of the search container) in the first row as
@@ -690,6 +690,8 @@ public class LoaderCursor extends CursorWrapper {
                     + " into cell (" + containerIndex + "-" + item.screenId + ":"
                     + item.cellX + "," + item.cellX + "," + item.spanX + "," + item.spanY
                     + ") already occupied");
+            // Fold: DIY fine grid / free canvas, items may overlap where the user put them
+            if (foldM > 1) return true;
             return PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getAllowWidgetOverlap());
         }
     }
