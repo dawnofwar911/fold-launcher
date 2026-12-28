@@ -75,6 +75,8 @@ class GlanceBoldView @JvmOverloads constructor(
     private var supportIconSource: Icon? = null
     private var supportIcon: Drawable? = null
     private var visualSources: List<Icon> = emptyList()
+    private var visualStyle: GlanceBold.VisualStyle? = null
+    private var colorsApplied = false
 
     private val eyebrowSlot = resources.getDimensionPixelSize(R.dimen.glance_bold_eyebrow_slot)
     private val headlineGap = resources.getDimensionPixelSize(R.dimen.glance_bold_headline_gap)
@@ -107,46 +109,86 @@ class GlanceBoldView @JvmOverloads constructor(
     /**
      * Shows [content]. [sameCard] is true when this is an update to the card already shown (a
      * ticking countdown, a new score): changes then animate in place.
+     *
+     * Fold: a re-post that changes nothing touches nothing (no text, drawable, colour or layout
+     * is set again), so a source posting every second doesn't redraw the card. A running
+     * countdown is counted down here, from its end time, rolling only the digits that change.
      */
     fun bind(content: GlanceBold.Content, buttons: List<GlanceButton>, sameCard: Boolean) {
         val old = this.content
         this.content = content
         val animate = sameCard && old != null && ValueAnimator.areAnimatorsEnabled() && isShown
+        var layoutChanged = false
 
         // 1. eyebrow
         val eyebrowText = eyebrowText(content)
         eyebrow.isVisible = eyebrowText != null
-        if (!TextUtils.equals(eyebrow.text, eyebrowText)) eyebrow.text = eyebrowText
+        if (!TextUtils.equals(eyebrow.text, eyebrowText)) {
+            eyebrow.text = eyebrowText
+            layoutChanged = true
+        }
         if (content.eyebrowIcon == null) {
             eyebrowIcon = null
             eyebrowIconSource = null
         } else if (eyebrowIcon == null || !GlanceBoldIcons.same(eyebrowIconSource, content.eyebrowIcon)) {
             eyebrowIcon = GlanceBoldIcons.load(context, content.eyebrowIcon, R.dimen.glance_bold_eyebrow_icon)
             eyebrowIconSource = content.eyebrowIcon
+            eyebrowIcon?.setTint(accentColor)
         }
-        eyebrow.setCompoundDrawablesRelative(eyebrowIcon, null, null, null)
-        eyebrow.contentDescription = content.eyebrow
+        if (eyebrow.compoundDrawablesRelative[0] !== eyebrowIcon) {
+            eyebrow.setCompoundDrawablesRelative(eyebrowIcon, null, null, null)
+            layoutChanged = true
+        }
+        if (!TextUtils.equals(eyebrow.contentDescription, content.eyebrow)) eyebrow.contentDescription = content.eyebrow
 
         // 2. headline (or the live date)
         date.isVisible = content.headlineIsDate
         headline.isVisible = !content.headlineIsDate
-        headline.maxLines = content.headlineMaxLines
-        date.maxLines = 1
-        val headlineChanged = !TextUtils.equals(headline.text?.toString(), content.headline.toString())
-        if (!TextUtils.equals(headline.text, content.headline)) headline.text = content.headline
-        headline.fontFeatureSettings = if (content.numeric) "tnum" else null
-        if (animate && headlineChanged && !content.headlineIsDate) tick(headline)
+        if (headline.maxLines != content.headlineMaxLines) headline.maxLines = content.headlineMaxLines
+        if (date.maxLines != 1) date.maxLines = 1
+        val features = if (content.numeric) "tnum" else null
+        if (headline.fontFeatureSettings != features) headline.fontFeatureSettings = features
+        if (content.countdownEndsAt != null && !content.headlineIsDate) {
+            // Fold: counted down here; a post of the same second changes nothing
+            if (headline.translationY != 0f || headline.alpha != 1f) {
+                headline.animate().cancel()
+                headline.translationY = 0f
+                headline.alpha = 1f
+            }
+            if (updateCountdown(animate)) layoutChanged = true
+        } else {
+            stopCountdown()
+            val headlineChanged = !TextUtils.equals(headline.text?.toString(), content.headline.toString())
+            if (!TextUtils.equals(headline.text, content.headline)) {
+                headline.text = content.headline
+                layoutChanged = true
+            }
+            if (animate && headlineChanged && !content.headlineIsDate) tick(headline)
+        }
 
         // progress
         val p = content.progress
-        progress.isVisible = p != null
-        if (p != null) progress.setProgress(p, animate && old?.progress != null)
+        val start = content.progressStartAt
+        val end = content.progressEndAt
+        if (progress.isVisible != (p != null || start != null)) {
+            progress.isVisible = p != null || start != null
+            layoutChanged = true
+        }
+        if (start != null && end != null) {
+            // Fold: fills smoothly by itself; the same timeline again is a no-op
+            progress.setTimeline(start, end)
+        } else if (p != null) {
+            progress.setProgress(p, animate && (old?.progress != null || old?.progressStartAt != null))
+        }
 
         // 3. supporting line
         val supportText = content.support
         support.isVisible = !supportText.isNullOrEmpty()
         val supportChanged = !TextUtils.equals(support.text, supportText)
-        if (supportChanged) support.text = supportText
+        if (supportChanged) {
+            support.text = supportText
+            layoutChanged = true
+        }
         if (content.supportIcon == null) {
             supportIcon = null
             supportIconSource = null
@@ -154,13 +196,97 @@ class GlanceBoldView @JvmOverloads constructor(
             supportIcon = GlanceBoldIcons.load(context, content.supportIcon, R.dimen.glance_bold_support_icon)
             supportIconSource = content.supportIcon
         }
-        support.setCompoundDrawablesRelative(supportIcon, null, null, null)
-        if (animate && supportChanged && !headlineChanged) fade(support)
+        if (support.compoundDrawablesRelative[0] !== supportIcon) {
+            support.setCompoundDrawablesRelative(supportIcon, null, null, null)
+            layoutChanged = true
+        }
+        if (animate && supportChanged && old?.support != null) fade(support)
 
-        bindVisuals(content)
-        setButtons(buttons)
-        applyColors()
-        requestLayout()
+        val visualsChanged = bindVisuals(content)
+        val buttonsChanged = setButtons(buttons)
+        if (visualsChanged || buttonsChanged) layoutChanged = true
+        if (!colorsApplied || visualsChanged || buttonsChanged) applyColors()
+        if (layoutChanged) requestLayout()
+    }
+
+    // ---- Fold: the countdown, counted here from its end time (Chronometer-style) ----
+
+    private val roll = GlanceRollingDigits.Roll()
+    private var rollAnimator: ValueAnimator? = null
+    private var countdownText: String? = null
+    private val countdownTick = Runnable { onCountdownTick() }
+
+    /**
+     * Shows the time left now. Only the characters that changed roll, briefly; the digits keep
+     * one width so nothing shifts. Returns true when the text's length changed (it needs
+     * fitting again).
+     */
+    private fun updateCountdown(animate: Boolean): Boolean {
+        val endsAt = content?.countdownEndsAt ?: return false
+        val now = System.currentTimeMillis()
+        val text = GlanceTimers.formatRemaining(endsAt - now)
+        val previous = countdownText
+        scheduleCountdown(endsAt, now)
+        if (previous == text && headline.text is android.text.Spanned) return false
+        countdownText = text
+        val rolls = animate && previous != null && previous.length == text.length
+        rollAnimator?.cancel()
+        roll.fraction = if (rolls) 0f else 1f
+        headline.text = GlanceRollingDigits.build(text, if (rolls) previous else null, roll)
+        headline.contentDescription = text
+        if (rolls) {
+            rollAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = ROLL_MS
+                interpolator = Interpolators.EMPHASIZED_DECELERATE
+                addUpdateListener {
+                    roll.fraction = it.animatedValue as Float
+                    headline.invalidate()
+                }
+                start()
+            }
+        }
+        return previous?.length != text.length
+    }
+
+    private fun onCountdownTick() {
+        val c = content ?: return
+        if (c.countdownEndsAt == null || c.headlineIsDate) return
+        val animate = ValueAnimator.areAnimatorsEnabled() && isShown
+        if (updateCountdown(animate)) requestLayout()
+    }
+
+    /** Next tick just after the shown second changes, while there's time left and we're on screen. */
+    private fun scheduleCountdown(endsAt: Long, now: Long) {
+        removeCallbacks(countdownTick)
+        val remaining = endsAt - now
+        if (remaining <= 0 || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        val intoSecond = remaining % 1000
+        postDelayed(countdownTick, (if (intoSecond == 0L) 1000L else intoSecond) + TICK_LATE_MS)
+    }
+
+    private fun stopCountdown() {
+        removeCallbacks(countdownTick)
+        rollAnimator?.cancel()
+        rollAnimator = null
+        roll.fraction = 1f
+        countdownText = null
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        onCountdownTick()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(countdownTick)
+        rollAnimator?.end()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // Catch up at once when the home screen comes back (no roll), and stop ticking unseen
+        if (visibility == VISIBLE) onCountdownTick() else removeCallbacks(countdownTick)
     }
 
     private fun eyebrowText(content: GlanceBold.Content): CharSequence? {
@@ -184,21 +310,27 @@ class GlanceBoldView @JvmOverloads constructor(
         }
     }
 
-    private fun bindVisuals(content: GlanceBold.Content) {
+    /** Returns true when the visuals were rebuilt or restyled. */
+    private fun bindVisuals(content: GlanceBold.Content): Boolean {
         val icons = content.visuals
         if (icons.isEmpty()) {
+            if (visual.childCount == 0 && !visual.isVisible) return false
             visual.isVisible = false
             visual.removeAllViews()
             visualSources = emptyList()
-            return
+            return true
         }
         visual.isVisible = true
         if (icons.size == visualSources.size && icons.indices.all { GlanceBoldIcons.same(icons[it], visualSources[it]) } &&
             visual.childCount == icons.size
         ) {
+            // Fold: unchanged visuals are left alone unless their style changed
+            if (visualStyle == content.visualStyle) return false
+            visualStyle = content.visualStyle
             (0 until visual.childCount).forEach { styleVisual(visual.getChildAt(it) as ImageView, content.visualStyle) }
-            return
+            return true
         }
+        visualStyle = content.visualStyle
         visualSources = icons
         visual.removeAllViews()
         val size = if (icons.size > 1) visualPairSize else visualSize
@@ -212,6 +344,7 @@ class GlanceBoldView @JvmOverloads constructor(
             styleVisual(view, content.visualStyle)
             visual.addView(view, lp)
         }
+        return true
     }
 
     private fun styleVisual(view: ImageView, style: GlanceBold.VisualStyle) {
@@ -288,8 +421,9 @@ class GlanceBoldView @JvmOverloads constructor(
         }
     }
 
-    private fun setButtons(list: List<GlanceButton>) {
-        if (list == buttons && buttonsGroup.childCount == list.size) return
+    /** Returns true when the buttons were rebuilt. */
+    private fun setButtons(list: List<GlanceButton>): Boolean {
+        if (list == buttons && buttonsGroup.childCount == list.size) return false
         buttons = list
         buttonsGroup.removeAllViews()
         val gap = resources.getDimensionPixelSize(R.dimen.glance_bold_button_gap)
@@ -302,6 +436,7 @@ class GlanceBoldView @JvmOverloads constructor(
             buttonsGroup.addView(view)
         }
         buttonsGroup.isVisible = list.isNotEmpty()
+        return true
     }
 
     /** Some card has buttons: every card keeps their row free, so none jumps. */
@@ -331,6 +466,7 @@ class GlanceBoldView @JvmOverloads constructor(
     }
 
     private fun applyColors() {
+        colorsApplied = true
         eyebrow.setTextColor(accentColor)
         eyebrowIcon?.setTint(accentColor)
         headline.setTextColor(textColor)
@@ -450,6 +586,10 @@ class GlanceBoldView @JvmOverloads constructor(
         private const val TONAL_ALPHA = 0x47
         private const val TICK_FROM_ALPHA = 0.25f
         private const val TICK_MS = 280L
+
+        // Fold: a countdown's changed digits roll for this long; ticks land just after the second
+        private const val ROLL_MS = 240L
+        private const val TICK_LATE_MS = 8L
         private const val LINE_FACTOR = 1.2f
         private const val PLATE_DARK = 0x33000000
         private const val PLATE_LIGHT = 0x40FFFFFF

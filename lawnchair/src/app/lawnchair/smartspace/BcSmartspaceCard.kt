@@ -351,12 +351,14 @@ class BcSmartspaceCard @JvmOverloads constructor(
         titleView.textAlignment = if (isRTL) TEXT_ALIGNMENT_TEXT_END else TEXT_ALIGNMENT_TEXT_START
         // Fold: only touch the text when it changed, so same-card updates don't relayout.
         if (!TextUtils.equals(titleView.text, title)) titleView.text = title
-        titleView.setCompoundDrawablesRelative(
-            if (hasIcon) iconDrawable else null,
-            null,
-            null,
-            null,
-        )
+        // Fold: a ticking timer's digits keep one width (the 1-row title doesn't shimmy), and an
+        // unchanged icon isn't set again (that relaid the title out every second)
+        val features = if (target.featureType == SmartspaceTarget.FeatureType.FEATURE_TIMER) "tnum" else null
+        if (titleView.fontFeatureSettings != features) titleView.fontFeatureSettings = features
+        val titleIcon = if (hasIcon) iconDrawable else null
+        if (titleView.compoundDrawablesRelative[0] !== titleIcon) {
+            titleView.setCompoundDrawablesRelative(titleIcon, null, null, null)
+        }
         // Fold: the fitted one-line title (2-row Glance) ellipsizes at the end
         titleView.ellipsize = if (!tall && target.featureType == SmartspaceTarget.FeatureType.FEATURE_CALENDAR &&
             Locale.ENGLISH.language == context.resources.configuration.locale.language
@@ -386,14 +388,14 @@ class BcSmartspaceCard @JvmOverloads constructor(
         }
         val subtitlePx = resources.getDimension(subtitleSize)
         if (subtitleView.textSize != subtitlePx) subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_PX, subtitlePx)
-        subtitleTextView!!.setCompoundDrawablesRelative(
-            if (subtitle.isNullOrEmpty()) null else iconDrawable,
-            null,
-            null,
-            null,
-        )
+        // Fold: only when it changed, so a same-card update doesn't relayout the subtitle
+        val subtitleIcon = if (subtitle.isNullOrEmpty()) null else iconDrawable
+        if (subtitleView.compoundDrawablesRelative[0] !== subtitleIcon) {
+            subtitleView.setCompoundDrawablesRelative(subtitleIcon, null, null, null)
+        }
         // Fold: one subtitle line in the 2-row Glance (fixed block height)
-        subtitleTextView!!.maxLines = if (!tall && target.featureType == SmartspaceTarget.FeatureType.FEATURE_TIPS && !usePageIndicatorUi) 2 else 1
+        val subtitleLines = if (!tall && target.featureType == SmartspaceTarget.FeatureType.FEATURE_TIPS && !usePageIndicatorUi) 2 else 1
+        if (subtitleView.maxLines != subtitleLines) subtitleView.maxLines = subtitleLines
         setFormattedContentDescription(subtitleTextView!!, subtitle, charSequence2)
     }
 

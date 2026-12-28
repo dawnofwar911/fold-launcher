@@ -56,6 +56,15 @@ object GlanceBold {
         val numeric: Boolean = false,
         /** "Sample" while previewing cards; shown after the eyebrow. Set by GlancePreview only. */
         val sample: CharSequence? = null,
+        /**
+         * Epoch millis a running countdown ends at. The view then counts the headline down by
+         * itself, second by second, rolling only the digits that change, so the source needn't
+         * post every second and a post that changes nothing redraws nothing.
+         */
+        val countdownEndsAt: Long? = null,
+        /** Epoch millis the track starts and ends filling: it then advances smoothly by itself. */
+        val progressStartAt: Long? = null,
+        val progressEndAt: Long? = null,
     )
 
     /** Everything the bold layout shows for one card. */
@@ -74,6 +83,11 @@ object GlanceBold {
         val visualStyle: VisualStyle,
         val numeric: Boolean,
         val sample: CharSequence?,
+        /** See [Info.countdownEndsAt]. */
+        val countdownEndsAt: Long? = null,
+        /** See [Info.progressStartAt]; both set or neither. */
+        val progressStartAt: Long? = null,
+        val progressEndAt: Long? = null,
     )
 
     fun contentOf(context: Context, target: SmartspaceTarget): Content {
@@ -135,6 +149,9 @@ object GlanceBold {
             visualStyle = info.visualStyle,
             numeric = numeric,
             sample = info.sample,
+            countdownEndsAt = info.countdownEndsAt,
+            progressStartAt = info.progressStartAt?.takeIf { info.progressEndAt != null && info.progressEndAt > it },
+            progressEndAt = info.progressEndAt?.takeIf { info.progressStartAt != null && it > info.progressStartAt },
         )
     }
 
@@ -217,6 +234,10 @@ object GlanceBold {
             support = listOfNotNull(timer.label, where, stateText).joinToString(SEPARATOR),
             progress = if (length > 0) 1f - remaining.toFloat() / length else 1f,
             numeric = true,
+            // Fold: while it runs, the view counts down and fills the track by itself
+            countdownEndsAt = if (state is GlanceTimers.State.Running) ends else null,
+            progressStartAt = if (state is GlanceTimers.State.Running && ends != null && length > 0) ends - length else null,
+            progressEndAt = if (state is GlanceTimers.State.Running && ends != null && length > 0) ends else null,
         )
     }
 
