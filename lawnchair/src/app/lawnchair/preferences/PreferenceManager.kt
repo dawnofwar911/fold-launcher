@@ -209,6 +209,10 @@ class PreferenceManager @Inject constructor(
     val glassSurfaceSheets = BoolPref("pref_glassSurfaceSheets", true, recreate)
     val glassSurfaceFolders = BoolPref("pref_glassSurfaceFolders", true, recreate)
     val glassSurfaceDock = BoolPref("pref_glassSurfaceDock", true, recreate)
+
+    // Fold: a soft plate behind the 2-row At a Glance. Off by default: on a busy wallpaper even a
+    // faint plate read as a box around Glance, so it is opt-in (At a Glance settings).
+    val glanceBoldPlate = BoolPref("pref_foldGlanceBoldPlate", false, recreate)
     val glassSurfaceSearch = BoolPref("pref_glassSurfaceSearch", true, recreate)
     val glassSurfaceDrawer = BoolPref("pref_glassSurfaceDrawer", true, recreate)
     val glassSurfacePopups = BoolPref("pref_glassSurfacePopups", true, recreate)

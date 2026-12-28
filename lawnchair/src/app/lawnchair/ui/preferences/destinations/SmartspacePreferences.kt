@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.getAdapter
+import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
 import app.lawnchair.smartspace.glance.GlancePlacement
@@ -105,6 +106,7 @@ fun SmartspacePreferences(
                     )
                     GlancePlacementPreference()
                     GlanceHeightPreference() // Fold
+                    GlanceBoldPlatePreference() // Fold
                     GlanceAlarmAppPreference() // Fold
                 }
 
@@ -293,6 +295,22 @@ fun GlanceHeightPreference(
         label = stringResource(id = R.string.glance_height),
         modifier = modifier,
     )
+}
+
+/** Fold Launcher: opt-in soft plate behind the 2-row At a Glance (off by default). */
+@Composable
+fun GlanceBoldPlatePreference(
+    modifier: Modifier = Modifier,
+) {
+    val twoRows = preferenceManager2().glanceHeight.getAdapter().state.value >= 2
+    ExpandAndShrink(visible = twoRows) {
+        SwitchPreference(
+            adapter = preferenceManager().glanceBoldPlate.getAdapter(),
+            label = stringResource(id = R.string.glance_bold_plate),
+            description = stringResource(id = R.string.glance_bold_plate_description),
+            modifier = modifier,
+        )
+    }
 }
 
 /** Fold Launcher: the dock's search bar below the dock icons (Pixel) or above them (One UI). */

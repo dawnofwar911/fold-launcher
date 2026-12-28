@@ -35,9 +35,11 @@
     <dimen name="glance_bold_visual_gap">16dp</dimen>
     <dimen name="glance_bold_visual_corner">16dp</dimen>
     <!-- the optional soft glass plate (Glass and blur on for widgets) -->
-    <dimen name="glance_bold_plate_padding_horizontal">16dp</dimen>
-    <dimen name="glance_bold_plate_padding_vertical">12dp</dimen>
+    <dimen name="glance_bold_plate_padding_horizontal">20dp</dimen>
+    <dimen name="glance_bold_plate_padding_vertical">16dp</dimen>
     <dimen name="glance_bold_plate_corner">28dp</dimen>
+    <!-- Fold: how far the plate's edge fades out (no stroke) -->
+    <dimen name="glance_bold_plate_feather">8dp</dimen>
     <!-- motion: how far a changing number rises, and the shared-axis travel between cards -->
     <dimen name="glance_bold_tick_shift">8dp</dimen>
     <dimen name="glance_bold_page_travel">30dp</dimen>
