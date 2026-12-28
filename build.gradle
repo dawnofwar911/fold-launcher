@@ -451,6 +451,7 @@ dependencies {
     implementation libs.rikka.refine.runtime
 
     implementation libs.androidx.activity.compose
+    implementation libs.androidx.navigationevent
     implementation libs.androidx.constraintlayout
     implementation libs.androidx.datastore.preferences
 

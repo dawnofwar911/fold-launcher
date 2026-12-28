@@ -1,5 +1,6 @@
 package app.lawnchair.feed
 
+import android.util.Log
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -316,19 +317,55 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 
     // ---- Back ----
 
+    /** Whether the current back gesture is ours (started while the feed showed). */
+    private var backGesture = false
+
+    /**
+     * Back while the feed shows. This is only an entry in the launcher's own handler list (picked
+     * at the start of each gesture by [canHandleBack]); it never touches the window's
+     * OnBackInvokedDispatcher. Each callback checks that the gesture is still ours and the panel
+     * still attached, because the system keeps animating progress after release and after the
+     * feed may already have closed.
+     */
     @get:RequiresApi(34)
     val backHandler: BackPressHandler by lazy {
         object : BackPressHandler {
-            override fun canHandleBack(): Boolean = attachedToLauncher && progress > 0f
-            override fun onBackInvoked() = hideOverlay(true)
-            override fun onBackStarted(backEvent: BackEvent) = Unit
+            override fun canHandleBack(): Boolean = attachedToLauncher && progress > 0f && panel != null
+
+            override fun onBackStarted(backEvent: BackEvent) {
+                backGesture = attachedToLauncher && progress > 0f
+            }
+
             override fun onBackProgressed(backEvent: BackEvent) {
-                // A small peek, like predictive back elsewhere.
-                if (animator == null && !dragging) panel?.translationX = -backEvent.progress * 48 * density
+                if (!backGesture) return
+                guarded {
+                    // A small peek, like predictive back elsewhere.
+                    val p = panel
+                    if (p != null && p.isAttachedToWindow && animator == null && !dragging && progress > 0f) {
+                        p.translationX = -backEvent.progress * 48 * density
+                    }
+                }
             }
+
             override fun onBackCancelled() {
-                panel?.translationX = 0f
+                backGesture = false
+                guarded { panel?.let { if (progress >= 1f) it.translationX = 0f } }
             }
+
+            override fun onBackInvoked() {
+                // 3-button navigation calls this without onBackStarted.
+                backGesture = false
+                guarded { if (attachedToLauncher && progress > 0f) hideOverlay(true) }
+            }
+        }
+    }
+
+    /** Last resort: a back callback must never crash the launcher. */
+    private inline fun guarded(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "back callback after the feed went away", e)
         }
     }
 
@@ -367,6 +404,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     }
 
     companion object {
+        private const val TAG = "FoldFeedOverlay"
         private const val SETTLE_MAX_MS = 380f
         private const val STRIP_REFRESH_MS = 2 * 60_000L
         private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)

@@ -18,6 +18,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -175,6 +176,13 @@ private data class FeedPalette(
 
 private val LocalFeedPalette = staticCompositionLocalOf<FeedPalette> { error("FeedPalette not provided") }
 
+/**
+ * Whether the feed is fully open. Menus close as soon as it starts closing: a Compose popup is its
+ * own focused window with its own back callback, and one left open over the home screen took the
+ * next back swipe there and was torn down mid-gesture.
+ */
+private val LocalFeedShown = compositionLocalOf { true }
+
 private val ScrimDark = Color(0xFF0E0F12)
 private val ScrimLight = Color(0xFFD8DBE1)
 private val InkLight = Color(0xFF15161A)
@@ -318,7 +326,11 @@ fun FeedScreen(panel: FeedPanelView, overlay: FoldFeedOverlay) {
     LawnchairTheme(darkTheme = dark) {
         val palette = rememberFeedPalette(look, dark)
         MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = palette.accent, onSurface = palette.text, onSurfaceVariant = palette.textSecondary)) {
-            CompositionLocalProvider(LocalFeedPalette provides palette, LocalContentColor provides palette.text) {
+            CompositionLocalProvider(
+                LocalFeedPalette provides palette,
+                LocalContentColor provides palette.text,
+                LocalFeedShown provides (panel.feedProgress.value >= 1f),
+            ) {
                 FeedContent(panel, overlay, look)
             }
         }
@@ -513,6 +525,8 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
     )
     val date = remember { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM")).format(LocalDate.now()) }
     var menu by remember { mutableStateOf(false) }
+    val shown = LocalFeedShown.current
+    LaunchedEffect(shown) { if (!shown) menu = false }
 
     Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -540,7 +554,7 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
             ) {
                 Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.fold_feed_more_options), tint = LocalFeedPalette.current.text)
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu && shown, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.fold_feed_refresh)) },
                     leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
@@ -909,11 +923,13 @@ private fun StoryMenu(item: FeedItem, onReact: (Reaction) -> Unit) {
     val context = LocalContext.current
     val palette = LocalFeedPalette.current
     var open by remember { mutableStateOf(false) }
+    val shown = LocalFeedShown.current
+    LaunchedEffect(shown) { if (!shown) open = false }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.fold_feed_more_options), tint = palette.icon, modifier = Modifier.size(24.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open && shown, onDismissRequest = { open = false }) {
             val label = remember(item.id) { FeedLearning.sourceLabel(FeedStore.get(context), item) }
             listOf(
                 Triple(Reaction.LESS, Icons.Rounded.ThumbDown, stringResource(R.string.fold_feed_less_like_this)),

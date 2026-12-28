@@ -41,6 +41,9 @@ diffplug-spotless = "com.diffplug.spotless:8.12.0"
 [libraries]
 # AndroidX
 androidx-activity-compose = "androidx.activity:activity-compose:1.13.1"
+# Fold: 1.2.0 ignores back progress that arrives after an input left its dispatcher (1.1.0, pulled in by
+# Compose UI, throws "This input is not added to any dispatcher" from a dismissed Popup's back callback).
+androidx-navigationevent = "androidx.navigationevent:navigationevent:1.2.0"
 androidx-benchmark-macro-junit4 = "androidx.benchmark:benchmark-macro-junit4:1.5.0"
 androidx-concurrent-futures = "androidx.concurrent:concurrent-futures:1.3.0"
 androidx-constraintlayout = "androidx.constraintlayout:constraintlayout:2.2.2"
