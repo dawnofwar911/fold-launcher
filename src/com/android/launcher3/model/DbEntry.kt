@@ -91,6 +91,9 @@ class DbEntry : ItemInfo(), Comparable<DbEntry> {
         when (itemType) {
             ITEM_TYPE_FOLDER,
             ITEM_TYPE_APP_PAIR -> return getFolderMigrationId()
+            // Fold: a widget stack is the same stack when it holds the same widgets
+            LauncherSettings.Favorites.ITEM_TYPE_WIDGET_STACK ->
+                return "widgetstack:" + mFolderItems.keys.sorted().joinToString(",")
             ITEM_TYPE_APPWIDGET ->
                 // mProvider is the app the widget belongs to and appWidgetId it's the unique
                 // is of the widget, we need both because if you remove a widget and then add it

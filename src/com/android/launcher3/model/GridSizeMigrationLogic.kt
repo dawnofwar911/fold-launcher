@@ -443,7 +443,10 @@ class GridSizeMigrationLogic {
                     entryCountDiff[entry]?.let { entryDiff ->
                         if (entryDiff < 0) {
                             add(entry.id)
-                            if (entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_FOLDER) {
+                            if (entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_FOLDER ||
+                                // Fold: a widget stack's widgets go with it
+                                entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_WIDGET_STACK
+                            ) {
                                 entry.mFolderItems.values.forEach { ids ->
                                     ids.forEach { value -> add(value) }
                                 }
