@@ -720,7 +720,9 @@ class PreferenceManager2 @Inject constructor(
 
     val enableFeed = preference(
         key = booleanPreferencesKey(name = "enable_feed"),
-        defaultValue = context.resources.getBoolean(R.bool.config_default_enable_feed),
+        // Fold: the built-in feed is on by default in the fold build
+        defaultValue = context.resources.getBoolean(R.bool.config_default_enable_feed) ||
+            app.lawnchair.feed.FoldFeed.isFoldBuild(context),
     )
 
     val showComponentNames = preference(
@@ -912,6 +914,30 @@ class PreferenceManager2 @Inject constructor(
     val smartspaceWeatherWarningRegion = preference(
         key = stringPreferencesKey("smartspace_weather_warning_region"),
         defaultValue = "auto",
+    )
+
+    // Fold: "Rain starting in 15 min" nowcast (Open-Meteo), on by default
+    val smartspaceRain = preference(
+        key = booleanPreferencesKey("enable_smartspace_rain"),
+        defaultValue = true,
+    )
+
+    // Fold: "Leave by 08:20 for Dentist" for calendar events with a place, on by default
+    val smartspaceLeaveBy = preference(
+        key = booleanPreferencesKey("enable_smartspace_leave_by"),
+        defaultValue = true,
+    )
+
+    // Fold: minutes of slack added to the leave-by drive time
+    val smartspaceLeaveByBufferMinutes = preference(
+        key = intPreferencesKey("smartspace_leave_by_buffer_minutes"),
+        defaultValue = 10,
+    )
+
+    // Fold: leave-by travel mode; only "driving" for now
+    val smartspaceLeaveByMode = preference(
+        key = stringPreferencesKey("smartspace_leave_by_mode"),
+        defaultValue = "driving",
     )
 
     // Fold Launcher: show only the one card that matters right now (Pixel-style)

@@ -53,6 +53,8 @@ class SmartspaceProvider @Inject constructor(
         OctopusEnergyProvider(context),
         BirthdayProvider(context),
         WeatherWarningProvider(context),
+        RainProvider(context), // Fold: rain soon
+        LeaveByProvider(context), // Fold: leave by
         OnboardingProvider(context),
     )
 

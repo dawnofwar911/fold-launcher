@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.FeedBridge
+import app.lawnchair.feed.FoldFeed
 import app.lawnchair.icons.CustomAdaptiveIconDrawable
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
@@ -57,9 +58,22 @@ fun FeedPreference(
     val context = LocalContext.current
     val adapter = preferenceManager().feedProvider.getAdapter()
     val preferredPackage = adapter.state.value
-    val entries = remember { getEntries(context) }
+    // Fold: the built-in feed is the first choice, and the default on the fold build
+    val builtInLabel = stringResource(R.string.fold_feed_provider_name)
+    val entries = remember(builtInLabel) {
+        listOf(
+            ListPreferenceEntry(
+                value = FoldFeed.PROVIDER_ID,
+                label = { builtInLabel },
+            ),
+        ) + getEntries(context)
+    }
     val resolvedPackage = remember(preferredPackage) {
-        FeedBridge.getInstance(context).resolveBridge(preferredPackage)?.packageName ?: "com.google.android.googlequicksearchbox"
+        if (FoldFeed.isBuiltIn(context, preferredPackage)) {
+            FoldFeed.PROVIDER_ID
+        } else {
+            FeedBridge.getInstance(context).resolveBridge(preferredPackage)?.packageName ?: "com.google.android.googlequicksearchbox"
+        }
     }
     Log.d("FEEDDDDD", "FeedPreference: $preferredPackage, $resolvedPackage")
     val resolvedEntry = entries.firstOrNull {

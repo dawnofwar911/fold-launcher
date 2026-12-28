@@ -1263,7 +1263,26 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (isTrackpadMultiFingerSwipe(ev)) {
             return false;
         }
-        return super.onInterceptTouchEvent(ev);
+        // LC-Note: Fold feed, see overlayStableOffset().
+        float shift = overlayStableOffset();
+        if (shift == 0f) return super.onInterceptTouchEvent(ev);
+        ev.offsetLocation(shift, 0f);
+        try {
+            return super.onInterceptTouchEvent(ev);
+        } finally {
+            ev.offsetLocation(-shift, 0f);
+        }
+    }
+
+    /**
+     * LC-Note: Fold feed. While the -1 overlay slides in, the DragLayer (and this workspace in it)
+     * is translated by the overlay's own progress, so this view's local touch x moves with the
+     * very slide it drives: the pull distance fed back into itself and the drag jittered, and the
+     * page could scroll at the same time. Paging maths runs in the DragLayer's untranslated frame.
+     */
+    private float overlayStableOffset() {
+        if (mOverlayEdgeEffect == null || mLauncher.getDragLayer() == null) return 0f;
+        return mLauncher.getDragLayer().getTranslationX();
     }
 
     // Lawnchair: Icon swipe gesture feature
@@ -1362,7 +1381,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (isTrackpadMultiFingerSwipe(ev)) {
             return false;
         }
-        return super.onTouchEvent(ev);
+        float shift = overlayStableOffset();
+        if (shift == 0f) return super.onTouchEvent(ev);
+        ev.offsetLocation(shift, 0f);
+        try {
+            return super.onTouchEvent(ev);
+        } finally {
+            ev.offsetLocation(-shift, 0f);
+        }
     }
 
     @Override

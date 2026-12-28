@@ -197,6 +197,10 @@ data object SmartspaceWidget : PreferenceRoute
 @Serializable
 data object SmartspaceFootballTeams : PreferenceRoute
 
+// Fold: sources, topics and learning of the built-in -1 feed
+@Serializable
+data object FoldFeedSettings : PreferenceRoute
+
 // Gestures section routes
 @Serializable
 data object GesturesPickApp : PreferenceRoute
