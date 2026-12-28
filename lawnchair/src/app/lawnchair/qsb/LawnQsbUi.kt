@@ -45,6 +45,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Text
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import app.lawnchair.qsb.providers.Google
 import app.lawnchair.qsb.providers.GoogleGo
 import app.lawnchair.qsb.providers.PixelSearch
@@ -335,6 +340,9 @@ fun LawnQsbUi(
     style: QsbStyle,
     actions: QsbActions,
     modifier: Modifier = Modifier,
+    // Fold: optional Pixel-style hint ("Search") after the start icon, for the dock bar
+    hint: String? = null,
+    @ColorInt hintColor: Int? = null,
 ) {
     val density = LocalDensity.current
 
@@ -393,7 +401,29 @@ fun LawnQsbUi(
             )
         }
 
-        Spacer(Modifier.weight(1f))
+        // Fold: the hint fills the space between the G and the end icons and ellipsises there
+        if (hint != null) {
+            Text(
+                text = hint,
+                color = hintColor?.let { ComposeColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 18.sp,
+                    shadow = Shadow(
+                        color = ComposeColor.Black.copy(alpha = 0.25f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 3f,
+                    ),
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 4.dp),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
 
         val visibleIcons = state.endIcons.filter { it.visible }
         AnimatedContent(
