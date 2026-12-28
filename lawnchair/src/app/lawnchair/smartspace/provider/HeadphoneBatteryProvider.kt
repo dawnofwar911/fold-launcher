@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.lawnchair.BlankActivity
+import app.lawnchair.smartspace.glance.PermissionRequestActivity
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.util.broadcastReceiverFlow
@@ -154,14 +155,14 @@ class HeadphoneBatteryProvider(context: Context) :
     override suspend fun requiresSetup(): Boolean = !hasPermission()
 
     override suspend fun startSetup(activity: Activity) {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            .setData(Uri.fromParts("package", activity.packageName, null))
-        BlankActivity.startBlankActivityDialog(
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        // Fold: ask with the system dialog and wait for the answer. Sending people to app settings
+        // returned at once, so the source saw "not granted" and switched itself off; and on
+        // Android 17 the Nearby devices switch can already read "Allowed" (for local network)
+        // while Bluetooth access was never granted.
+        BlankActivity.startBlankActivityForResult(
             activity,
-            intent,
-            activity.getString(R.string.smartspace_headphones_permission_title),
-            activity.getString(R.string.smartspace_headphones_permission_message),
-            activity.getString(R.string.title_change_settings),
+            PermissionRequestActivity.intent(activity, Manifest.permission.BLUETOOTH_CONNECT),
         )
     }
 

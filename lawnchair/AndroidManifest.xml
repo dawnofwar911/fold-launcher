@@ -144,6 +144,12 @@
             android:theme="@style/Theme.Transparent" />
 
         <activity
+            android:name="app.lawnchair.smartspace.glance.PermissionRequestActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name="app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity"
             android:exported="false"
             android:label="@string/google_home_speakers"
