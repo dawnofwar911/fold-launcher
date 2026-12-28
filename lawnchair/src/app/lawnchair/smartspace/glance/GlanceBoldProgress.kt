@@ -48,9 +48,45 @@ class GlanceBoldProgress @JvmOverloads constructor(
     private var shown = 0f
     private var animator: ValueAnimator? = null
 
+    // Fold: a running timer's track fills by itself from its start and end time, a little each
+    // frame it needs, instead of gliding to a new value (and settling) once a second
+    private var timelineStart = 0L
+    private var timelineEnd = 0L
+    private val hasTimeline get() = timelineEnd > timelineStart
+    private var progressTarget = -1f
+
+    /**
+     * Fills the track continuously between [startMs] and [endMs] (epoch millis). The same
+     * timeline again changes nothing, so a card re-posted every second doesn't restart it.
+     */
+    fun setTimeline(startMs: Long, endMs: Long) {
+        if (endMs <= startMs) return
+        if (startMs == timelineStart && endMs == timelineEnd) return
+        animator?.cancel()
+        animator = null
+        timelineStart = startMs
+        timelineEnd = endMs
+        progressTarget = -1f
+        shown = timelineFraction()
+        invalidate()
+    }
+
+    private fun timelineFraction(): Float =
+        ((System.currentTimeMillis() - timelineStart).toFloat() / (timelineEnd - timelineStart)).coerceIn(0f, 1f)
+
     /** 0..1. Animates from the current value unless [animate] is false (a new card). */
     fun setProgress(value: Float, animate: Boolean) {
         val target = value.coerceIn(0f, 1f)
+        if (hasTimeline) {
+            // Leaving a timeline (paused, done): carry on from where it had got to
+            shown = timelineFraction()
+            timelineStart = 0L
+            timelineEnd = 0L
+        } else if (target == progressTarget && (animator?.isRunning == true || shown == target)) {
+            // Already there or gliding there: the same value posted again changes nothing
+            return
+        }
+        progressTarget = target
         animator?.cancel()
         if (!animate || !ValueAnimator.areAnimatorsEnabled() || !isShown) {
             shown = target
@@ -86,6 +122,10 @@ class GlanceBoldProgress @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         val width = min(width - paddingLeft - paddingRight.toFloat(), maxWidth)
+        if (hasTimeline) {
+            shown = timelineFraction()
+            scheduleTimelineFrame(width)
+        }
         if (width <= stroke * 2) return
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val half = stroke / 2f
@@ -128,7 +168,21 @@ class GlanceBoldProgress @JvmOverloads constructor(
         canvas.restore()
     }
 
+    /** Next redraw once the fill has moved about half a pixel (at most once a frame, at least once a second). */
+    private fun scheduleTimelineFrame(trackWidth: Float) {
+        if (shown >= 1f || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        val span = (timelineEnd - timelineStart).toFloat()
+        val perHalfPixel = if (trackWidth > 0f) span / (trackWidth * 2f) else 1000f
+        postInvalidateDelayed(perHalfPixel.toLong().coerceIn(FRAME_MS, 1000L))
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && hasTimeline) invalidate()
+    }
+
     private companion object {
+        const val FRAME_MS = 16L
         const val GLIDE_MS = 450L
         const val STOP_DOT = 0.8f
     }
