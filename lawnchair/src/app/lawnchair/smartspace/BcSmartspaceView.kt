@@ -132,10 +132,6 @@ class BcSmartspaceView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         alignToWorkspaceGrid()
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
         // Fold: 2-row Glance: the dots sit just under the card's block, not at the very bottom
         if (!tall || !indicator.isVisible) return
         val card = adapter.getCardAtPosition(viewPager.currentItem) ?: return
