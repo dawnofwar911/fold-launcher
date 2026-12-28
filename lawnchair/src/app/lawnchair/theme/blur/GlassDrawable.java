@@ -263,6 +263,11 @@ public class GlassDrawable extends GradientDrawable {
         invalidateSelf();
     }
 
+    /** Fold: whether launcher views behind this surface are blurred into it too. */
+    public boolean isBlurWindowContent() {
+        return mBlurWindowContent;
+    }
+
     @Override
     public void setColor(int argb) {
         // The surface's own color and opacity are the tint, so glass follows each component's

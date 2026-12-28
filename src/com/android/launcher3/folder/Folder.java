@@ -715,6 +715,25 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         });
     }
 
+    // Fold: the panel's glass re-records and re-blurs the launcher views behind it on every frame
+    // while the folder grows and shrinks (its bounds change each frame), which made opening stutter.
+    // While the open/close animation runs only the compositor (wallpaper) blur and the tint are
+    // drawn; the content blur comes back when it settles.
+    private boolean mFoldContentBlurPaused;
+
+    private void foldPauseContentBlur(boolean pause) {
+        if (!(mBackground instanceof app.lawnchair.theme.blur.GlassDrawable glass)) return;
+        if (pause) {
+            if (!mFoldContentBlurPaused && glass.isBlurWindowContent()) {
+                mFoldContentBlurPaused = true;
+                glass.setBlurWindowContent(false);
+            }
+        } else if (mFoldContentBlurPaused) {
+            mFoldContentBlurPaused = false;
+            glass.setBlurWindowContent(true);
+        }
+    }
+
     // Fold: Folder style
     private int mFoldTextColor;
     private boolean mFoldTitleOnTop;
@@ -937,10 +956,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             public void onAnimationStart(Animator animation) {
                 mFolderIcon.setIconVisible(false);
                 mFolderIcon.drawLeaveBehindIfExists();
+                foldPauseContentBlur(true); // Fold
             }
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                foldPauseContentBlur(false); // Fold
                 setState(STATE_OPEN);
                 announceAccessibilityChanges();
                 AccessibilityManagerCompat.sendTestProtocolEventToTest(getContext(),
@@ -1118,10 +1139,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                     setWindowInsetsAnimationCallback(null);
                 }
                 mIsAnimatingClosed = true;
+                foldPauseContentBlur(true); // Fold
             }
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                foldPauseContentBlur(false); // Fold
                 if (mKeyboardInsetAnimationCallback != null) {
                     if (Utilities.ATLEAST_R) {
                         setWindowInsetsAnimationCallback(mKeyboardInsetAnimationCallback);
