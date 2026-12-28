@@ -6,6 +6,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.util.Log
 import app.lawnchair.smartspace.glance.GlanceApi
+import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceCardStore
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -58,6 +59,7 @@ class GlanceApiProvider(context: Context) :
         ),
         score = card.score,
         featureType = SmartspaceTarget.FeatureType.FEATURE_REMINDER,
+        glanceButtons = card.buttons,
     )
 
     override fun sample(now: Long): List<SmartspaceTarget> = listOf(
@@ -71,6 +73,26 @@ class GlanceApiProvider(context: Context) :
                 expiresAt = null,
                 tapUri = null,
                 postedAt = now,
+            ),
+        ),
+        // A card with a button, as Home Assistant would post one.
+        toTarget(
+            GlanceApi.Card(
+                id = "sample-button",
+                title = context.getString(R.string.glance_button_sample_title),
+                subtitle = context.getString(R.string.smartspace_sample_app_card_subtitle),
+                icon = "home",
+                score = GlanceApi.SCORE_NORMAL,
+                expiresAt = null,
+                tapUri = null,
+                postedAt = now,
+                buttons = listOf(
+                    GlanceButton(
+                        label = context.getString(R.string.glance_button_sample_label),
+                        url = null,
+                        confirm = true,
+                    ),
+                ),
             ),
         ),
     )

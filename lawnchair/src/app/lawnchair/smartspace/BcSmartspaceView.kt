@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
@@ -15,7 +16,10 @@ import androidx.viewpager.widget.ViewPager
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.provider.SmartspaceProvider
 import app.lawnchair.util.repeatOnAttached
+import com.android.app.animation.Interpolators
+import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
+import com.android.launcher3.ShortcutAndWidgetContainer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -96,6 +100,33 @@ class BcSmartspaceView @JvmOverloads constructor(
         pivotY = smartspaceHeight.toFloat() / 2f
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        alignToWorkspaceGrid()
+    }
+
+    // Fold: like Pixel, start the text where the app icons below start (the icon's left edge
+    // inside its cell), whatever padding the host widget/container adds around us.
+    private fun alignToWorkspaceGrid() {
+        if (previewMode || layoutDirection == LAYOUT_DIRECTION_RTL) return
+        var offset = 0
+        var view: View = this
+        while (true) {
+            val parent = view.parent as? View ?: return
+            if (parent is ShortcutAndWidgetContainer) break
+            offset += view.left
+            view = parent
+        }
+        val dp = InvariantDeviceProfile.INSTANCE.get(context).getDeviceProfile(context)
+        val iconInset = (dp.cellWidthPx - dp.iconSizePx) / 2
+        if (iconInset <= 0) return
+        val scale = scaleX.takeIf { it > 0f } ?: 1f
+        val start = ((iconInset - offset) / scale).roundToInt().coerceAtLeast(0)
+        if (paddingLeft != start) {
+            setPadding(start, paddingTop, paddingRight, paddingBottom)
+        }
+    }
+
     override fun setOnLongClickListener(l: OnLongClickListener?) {
         viewPager.setOnLongClickListener(l)
     }
@@ -125,31 +156,48 @@ class BcSmartspaceView @JvmOverloads constructor(
         adapter.notifyDataSetChanged()
     }
 
+    // Fold: Pixel-style hand-off when the front card is replaced (e.g. weather -> timer).
+    // The old content fades out drifting up a little while the new content fades in from
+    // slightly below, instead of the full-height slide. Same-card text updates (a ticking
+    // timer) are rebound in place by CardPagerAdapter and never reach here.
     private fun animateSmartspaceUpdate(oldCard: BcSmartspaceCard) {
-        if (runningAnimation != null || oldCard.parent != null) return
+        if (oldCard.parent != null) return
+        // Fold: a newer update finishes the running hand-off at once rather than being dropped.
+        runningAnimation?.end()
+        // Fold: respect reduced motion (animator duration scale 0) and skip work off screen.
+        if (!ValueAnimator.areAnimatorsEnabled() || !isShown || viewPager.width == 0) {
+            resetPagerTransform()
+            return
+        }
 
         val animParent = viewPager.parent as ViewGroup
         oldCard.measure(makeMeasureSpec(viewPager.width, EXACTLY), makeMeasureSpec(viewPager.height, EXACTLY))
         oldCard.layout(viewPager.left, viewPager.top, viewPager.right, viewPager.bottom)
-        val shift = resources.getDimension(R.dimen.enhanced_smartspace_dismiss_margin)
+        val shift = resources.getDimension(R.dimen.glance_transition_shift)
+
+        val fadeOut = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(oldCard, View.TRANSLATION_Y, 0f, -shift),
+                ObjectAnimator.ofFloat(oldCard, View.ALPHA, 1f, 0f),
+            )
+            duration = TRANSITION_OUT_MS
+            interpolator = Interpolators.EMPHASIZED_ACCELERATE
+        }
+        val fadeIn = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(viewPager, View.TRANSLATION_Y, shift, 0f),
+                ObjectAnimator.ofFloat(viewPager, View.ALPHA, 0f, 1f),
+            )
+            startDelay = TRANSITION_IN_DELAY_MS
+            duration = TRANSITION_IN_MS
+            interpolator = Interpolators.EMPHASIZED_DECELERATE
+        }
+        // Hide the incoming page until its fade starts, so the two never overlap at full alpha.
+        viewPager.alpha = 0f
+        viewPager.translationY = shift
+
         val animator = AnimatorSet()
-        animator.play(
-            ObjectAnimator.ofFloat(
-                oldCard,
-                View.TRANSLATION_Y,
-                0f,
-                (-height).toFloat() - shift,
-            ),
-        )
-        animator.play(ObjectAnimator.ofFloat(oldCard, View.ALPHA, 1f, 0f))
-        animator.play(
-            ObjectAnimator.ofFloat(
-                viewPager,
-                View.TRANSLATION_Y,
-                height.toFloat() + shift,
-                0f,
-            ),
-        )
+        animator.playTogether(fadeOut, fadeIn)
         animator.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationStart(animation: Animator) {
                 animParent.overlay.add(oldCard)
@@ -157,10 +205,31 @@ class BcSmartspaceView @JvmOverloads constructor(
 
             override fun onAnimationEnd(animation: Animator) {
                 animParent.overlay.remove(oldCard)
+                oldCard.alpha = 1f
+                oldCard.translationY = 0f
+                resetPagerTransform()
                 runningAnimation = null
             }
         })
         runningAnimation = animator
         animator.start()
+    }
+
+    private fun resetPagerTransform() {
+        viewPager.alpha = 1f
+        viewPager.translationY = 0f
+    }
+
+    override fun onDetachedFromWindow() {
+        // Fold: never leave the pager half faded if the view goes away mid hand-off.
+        runningAnimation?.end()
+        super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        // Fold: emphasized motion, ~350 ms end to end (out 150 ms, in 250 ms from 100 ms).
+        const val TRANSITION_OUT_MS = 150L
+        const val TRANSITION_IN_DELAY_MS = 100L
+        const val TRANSITION_IN_MS = 250L
     }
 }
