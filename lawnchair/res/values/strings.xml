@@ -550,8 +550,8 @@
     <string name="smartspace_calendar_events">Calendar events</string>
 
     <!-- Fold Launcher: At a Glance -->
-    <string name="smartspace_single_line">One card at a time</string>
-    <string name="smartspace_single_line_description">Only show what matters most right now</string>
+    <string name="smartspace_single_line">Most important first</string>
+    <string name="smartspace_single_line_description">Keep what matters right now in front, and swipe for the rest</string>
     <string name="smartspace_calendar_in_minutes">In %1$d min</string>
     <string name="smartspace_calendar_now_until">Now · until %1$s</string>
     <string name="smartspace_calendar_untitled">Event</string>
