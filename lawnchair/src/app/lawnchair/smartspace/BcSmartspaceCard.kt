@@ -24,8 +24,6 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.text.layoutDirection
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
-import app.lawnchair.blur.GlassSurface
-import app.lawnchair.blur.glassConfigFor
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceBoldView
@@ -125,9 +123,13 @@ class BcSmartspaceCard @JvmOverloads constructor(
         requestLayout()
     }
 
-    /** Fold: a soft glass plate behind the 2-row Glance when Glass and blur is on for widgets. */
+    /**
+     * Fold: a soft plate behind the 2-row Glance, only when the user turns on "Glance background
+     * plate" in At a Glance settings (it showed as a visible edge when it came on by itself with
+     * Glass and blur for widgets).
+     */
     private fun useGlassPlate(): Boolean = try {
-        PreferenceManager.getInstance(context).glassConfigFor(GlassSurface.WIDGETS) != null
+        PreferenceManager.getInstance(context).glanceBoldPlate.get()
     } catch (e: Exception) {
         false
     }

@@ -34,4 +34,7 @@
     <string name="glance_bold_sample_artist">M83 · Spotify</string>
     <!-- the preview's sample temperature and conditions -->
     <string name="glance_bold_sample_weather">9°C · Partly cloudy</string>
+    <!-- Fold: opt-in plate behind the 2-row Glance (At a Glance settings) -->
+    <string name="glance_bold_plate">Glance background plate</string>
+    <string name="glance_bold_plate_description">A soft, translucent backing behind the 2-row Glance for busy wallpapers</string>
 </resources>

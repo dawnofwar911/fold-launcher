@@ -245,6 +245,43 @@ class GlanceBoldView @JvmOverloads constructor(
         }
     }
 
+    /** Fold: a rounded plate whose edge fades out over [feather] px instead of ending in a line. */
+    private class FeatheredPlateDrawable(
+        color: Int,
+        private val radius: Float,
+        private val feather: Float,
+    ) : Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            if (feather > 0f) {
+                maskFilter = android.graphics.BlurMaskFilter(feather, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+        }
+        private val rect = android.graphics.RectF()
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            val b = bounds
+            // The blur spreads ~feather px each side, so inset by it to stay inside the bounds.
+            rect.set(b.left + feather, b.top + feather, b.right - feather, b.bottom - feather)
+            if (rect.width() <= 0f || rect.height() <= 0f) return
+            val r = max(0f, radius - feather)
+            canvas.drawRoundRect(rect, r, r, paint)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            paint.alpha = alpha
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            paint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
     private class RoundedOutline(private val radius: Float) : ViewOutlineProvider() {
         override fun getOutline(view: View, outline: Outline) {
             outline.setRoundRect(0, 0, view.width, view.height, radius)
@@ -302,13 +339,14 @@ class GlanceBoldView @JvmOverloads constructor(
         progress.setColors(accentColor, ColorUtils.setAlphaComponent(textColor, (Color.alpha(textColor) * TRACK_ALPHA).toInt()))
         (0 until buttonsGroup.childCount).forEach { styleButton(buttonsGroup.getChildAt(it) as TextView) }
         content?.let { c -> (0 until visual.childCount).forEach { styleVisual(visual.getChildAt(it) as ImageView, c.visualStyle) } }
+        // Fold: feathered plate, no stroke, drawn inside the view so no bound clips it into a line.
+        // Dark glass under light text, light glass under dark text.
         background = if (plate) {
-            GradientDrawable().apply {
-                cornerRadius = resources.getDimension(R.dimen.glance_bold_plate_corner)
-                // Dark glass under light text, light glass under dark text.
-                setColor(if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT)
-                setStroke(1, ColorUtils.setAlphaComponent(textColor, PLATE_RIM_ALPHA))
-            }
+            FeatheredPlateDrawable(
+                color = if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT,
+                radius = resources.getDimension(R.dimen.glance_bold_plate_corner),
+                feather = resources.getDimension(R.dimen.glance_bold_plate_feather),
+            )
         } else {
             null
         }
@@ -415,7 +453,6 @@ class GlanceBoldView @JvmOverloads constructor(
         private const val LINE_FACTOR = 1.2f
         private const val PLATE_DARK = 0x33000000
         private const val PLATE_LIGHT = 0x40FFFFFF
-        private const val PLATE_RIM_ALPHA = 0x1F
 
         fun isLight(color: Int) = ColorUtils.calculateLuminance(color) > 0.5
 
