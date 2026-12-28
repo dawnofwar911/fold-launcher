@@ -222,6 +222,12 @@ public class FolderGridOrganizer {
     public boolean isItemInPreview(int page, int rank) {
         // First page items are laid out such that the first 4 items are always in the upper
         // left quadrant. For all other pages, we need to check the row and col.
+        // Fold: a grid preview (One UI 2x2 / 3x3) shows the first apps in reading order (apps 1-4,
+        // not 1, 2, 5 and 6 of a 4-wide folder); the open animation moves each one from its
+        // preview cell to its place in the folder
+        if (page == 0 && app.lawnchair.folderstyle.FoldFolderStyle.isGridPreview()) {
+            return rank < ClippedFolderIconLayoutRule.maxPreviewItems();
+        }
         if (page > 0 || mDisplayingUpperLeftQuadrant) {
             int col = rank % mCountX;
             int row = rank / mCountX;

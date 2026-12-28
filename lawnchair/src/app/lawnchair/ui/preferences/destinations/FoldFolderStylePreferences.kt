@@ -31,6 +31,7 @@ import app.lawnchair.icons.shape.IconShape
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.customPreferenceAdapter
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
@@ -77,6 +78,21 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
         label = stringResource(R.string.fold_folder_preset),
         description = stringResource(R.string.fold_folder_preset_description),
     )
+    // Fold: set every option back to the style's preset (the one it was made from when Custom)
+    val base = FoldFolderStyle.basePreset()
+    val baseName = when (base) {
+        FoldFolderStyle.PRESET_PIXEL -> stringResource(R.string.fold_folder_preset_pixel)
+        FoldFolderStyle.PRESET_ONE_UI -> stringResource(R.string.fold_folder_preset_oneui)
+        FoldFolderStyle.PRESET_LAWNCHAIR -> stringResource(R.string.fold_folder_preset_lawnchair)
+        else -> null
+    }
+    if (baseName != null) {
+        ClickablePreference(
+            label = stringResource(R.string.fold_folder_reapply_preset),
+            subtitle = stringResource(R.string.fold_folder_reapply_preset_desc, baseName),
+            onClick = { onPreset(FoldFolderStyle.applyPreset(context, base)) },
+        )
+    }
 }
 
 @Composable
@@ -179,6 +195,14 @@ internal fun OpenFolderStylePreferences() {
         label = stringResource(R.string.fold_folder_panel_color),
         selected = FoldFolderStyle.panelColor(),
         onSelect = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_COLOR, it) },
+        // Fold: with One UI's style, "follow" keeps One UI's dark plate rather than the theme's
+        followText = if (FoldFolderStyle.isOneUiLook()) stringResource(R.string.fold_folder_color_oneui_default) else null,
+    )
+    SwitchPreference(
+        checked = FoldFolderStyle.solidPlate(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SOLID_PLATE, it) },
+        label = stringResource(R.string.fold_folder_solid_plate),
+        description = stringResource(R.string.fold_folder_solid_plate_desc),
     )
     val radius = FoldFolderStyle.panelRadiusDp()
     SwitchPreference(
@@ -331,8 +355,9 @@ private fun FolderColorSwatches(
     label: String,
     selected: Int,
     onSelect: (Int) -> Unit,
+    followText: String? = null,
 ) {
-    val followLabel = stringResource(R.string.fold_folder_color_follow)
+    val followLabel = followText ?: stringResource(R.string.fold_folder_color_follow)
     val swatchLabel = stringResource(R.string.fold_folder_color_swatch)
     Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
         Text(text = label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)

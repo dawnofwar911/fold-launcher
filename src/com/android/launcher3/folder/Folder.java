@@ -363,8 +363,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mBackground.setCallback(this);
         mBackground.setAlpha(alpha);
         mFooterHeight = app.lawnchair.folderstyle.FoldFolderChrome.setupHeader(
-                this, mFooter, mFolderName, mFooterHeight);
+                this, mFooter, mFolderName, mFooterHeight, dp);
         mFoldTitleOnTop = indexOfChild(mFooter) == 0;
+        // Fold: with the name on top the page dots sit in a bar centred under the icons
+        mFoldDotsBar = findViewWithTag(app.lawnchair.folderstyle.FoldFolderChrome.TAG_DOTS_BAR);
         mFolderName.setOnBackKeyListener(this);
         mFolderName.setOnEditorActionListener(this);
         mFolderName.setSelectAllOnFocus(true);
@@ -408,6 +410,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * arrows if pointer is enabled and indicator is visible.
      */
     public void onIndicatorVisibilityChanged() {
+        // Fold: the dots aren't in the title row when the name is on top; the name keeps the row
+        if (mFoldDotsBar != null) {
+            ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(0);
+            if (mLeftArrow != null) mLeftArrow.setVisibility(View.GONE);
+            if (mRightArrow != null) mRightArrow.setVisibility(View.GONE);
+            return;
+        }
         if (mPageIndicator.getVisibility() == View.VISIBLE) {
             ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(
                     getResources().getDimensionPixelSize(R.dimen.folder_footer_horiz_padding));
@@ -737,6 +746,15 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     // Fold: Folder style
     private int mFoldTextColor;
     private boolean mFoldTitleOnTop;
+    // Fold: the page dots bar under the icons (name on top), or null
+    @Nullable private View mFoldDotsBar;
+
+    /** Fold: height of the page dots bar under the icons (0 with one page or no bar). */
+    private int getFoldDotsBarHeight() {
+        if (mFoldDotsBar == null) return 0;
+        return app.lawnchair.folderstyle.FoldFolderChrome.dotsBarHeight(getContext(),
+                mContent.getPageCount());
+    }
 
     /** Fold: the title row sits above the icons (Folder style, One UI). */
     public boolean isFoldTitleOnTop() {
@@ -971,8 +989,22 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
         });
 
+        // Fold: the page dots under the icons fade in once the panel has expanded
+        if (mFoldDotsBar != null) {
+            mFoldDotsBar.animate().cancel();
+            mFoldDotsBar.setAlpha(0f);
+            animatorSet.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    mFoldDotsBar.animate().alpha(1f).setDuration(FOLDER_NAME_ANIMATION_DURATION);
+                }
+            });
+        }
+
         // Footer animation
-        if (mContent.getPageCount() > 1 && !mInfo.hasOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION)) {
+        // Fold: the name on top stays put at the left (no slide in from the middle)
+        if (!mFoldTitleOnTop && mContent.getPageCount() > 1
+                && !mInfo.hasOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION)) {
             int footerWidth = mContent.getDesiredWidth()
                     - mFooter.getPaddingLeft() - mFooter.getPaddingRight();
 
@@ -1492,6 +1524,19 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
         left = inOutPosition[0];
         top = inOutPosition[1];
+        // Fold: a fixed panel width (Folder style, "Fit folder to contents" off, One UI) is the
+        // same for every folder: centred across the screen, at least 16dp from its edges, so a
+        // 3-app folder isn't shifted towards its icon
+        if (!isInAppDrawer() && app.lawnchair.folderstyle.FoldFolderStyle.panelWidthFactor() > 0f
+                && !app.lawnchair.folderstyle.FoldFolderStyle.fitFolderToContents()) {
+            int screenWidth = parent.getWidth() > 0 ? parent.getWidth()
+                    : mActivityContext.getDeviceProfile().getDeviceProperties().getWidthPx();
+            int inset = Math.round(16 * getResources().getDisplayMetrics().density);
+            left = (screenWidth - width) / 2;
+            if (width + 2 * inset <= screenWidth) {
+                left = Utilities.boundToRange(left, inset, screenWidth - inset - width);
+            }
+        }
 
         int folderPivotX = width / 2 + (centeredLeft - left);
         int folderPivotY = height / 2 + (centeredTop - top);
@@ -1516,7 +1561,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     int getMaxContentAreaHeight() {
         DeviceProfile grid = mActivityContext.getDeviceProfile();
         return grid.getDeviceProperties().getAvailableHeightPx() - grid.getTotalWorkspacePadding().y
-                - getFooterHeight();
+                - getFooterHeight() - getFoldDotsBarHeight(); // Fold
     }
 
     @VisibleForTesting
@@ -1536,7 +1581,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @VisibleForTesting
     int getFolderHeight(int contentAreaHeight) {
-        return getPaddingTop() + getPaddingBottom() + contentAreaHeight + getFooterHeight();
+        return getPaddingTop() + getPaddingBottom() + contentAreaHeight + getFooterHeight()
+                + getFoldDotsBarHeight(); // Fold: page dots under the icons
     }
 
     @VisibleForTesting
@@ -1556,6 +1602,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         mFooter.measure(contentAreaWidthSpec,
                 MeasureSpec.makeMeasureSpec(mFooterHeight, MeasureSpec.EXACTLY));
+        if (mFoldDotsBar != null) { // Fold
+            mFoldDotsBar.measure(contentAreaWidthSpec,
+                    MeasureSpec.makeMeasureSpec(getFoldDotsBarHeight(), MeasureSpec.EXACTLY));
+        }
 
         int folderWidth = getPaddingLeft() + getPaddingRight() + contentWidth;
         int folderHeight = getFolderHeight(contentHeight);
