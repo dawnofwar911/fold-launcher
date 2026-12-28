@@ -349,6 +349,8 @@ class LawnchairLauncher : QuickstepLauncher() {
                 // Fold: DIY free canvas z order
                 app.lawnchair.diy.FoldZOrderShortcut.BRING_TO_FRONT,
                 app.lawnchair.diy.FoldZOrderShortcut.SEND_TO_BACK,
+                // Fold: DIY Home editor with this item selected
+                app.lawnchair.diy.FoldDiyHomeShortcut.DIY_HOME,
             ),
         ),
     )
