@@ -156,8 +156,10 @@ object ItemResizeSheet {
             val start = remember { FoldItemStyles.get(info.id) ?: FoldItemStyles.Style() }
             var scale by remember { mutableFloatStateOf(start.widgetScale) }
 
-            fun save() {
-                FoldItemStyles.set(launcher, info.id, start.copy(widgetScale = scale))
+            fun save(reset: Boolean = false) {
+                // Fold: Reset also drops DIY's scale-to-fit box (laid out at its cells again)
+                val aspect = if (reset) 0f else start.widgetAspect
+                FoldItemStyles.set(launcher, info.id, start.copy(widgetScale = scale, widgetAspect = aspect))
                 view.requestLayout()
                 (view.parent as? View)?.requestLayout()
             }
@@ -168,7 +170,7 @@ object ItemResizeSheet {
                 buttons = {
                     TextButton(onClick = {
                         scale = 1f
-                        save()
+                        save(reset = true)
                     }) { Text(stringResource(R.string.fold_resize_reset)) }
                     TextButton(onClick = { close(true) }) { Text(stringResource(android.R.string.ok)) }
                 },

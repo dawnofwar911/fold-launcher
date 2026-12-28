@@ -242,3 +242,38 @@ favorites table).
 - Hybrid-hotseat education (Pixel predictions moving dock icons to the desktop) still writes 1×1.
 - 4× on a grid with large borders makes very narrow sub-cells; widget minimum sizes still resolve
   correctly but dragging feels finer than needed — 2×/3× are there for that.
+
+## Test bundle 2 fixes (Dec 2026)
+
+- **Icons vanished after resizing a widget in DIY mode.** The free-canvas branch of
+  `CellLayout.createAreaForResize` called `setUseTempCoords(true)`, switching *every* item on the
+  page to its temp cell. On a free canvas no reorder solution is ever copied into the temp cells,
+  so they were 0,0 for anything bound since the last reorder: all icons and folders were drawn
+  piled at the top left, under the Glance, until the next rebind. The rows were never written from
+  the temp cells (no `commitTempPlacement` on a free canvas), so the database was intact and a
+  reload brings everything back. Now only the resized view uses temp coords; new layout params
+  start with temp = real cell; `CellLayout.foldResetTempCoords()` clears leftovers after a free
+  resize and when DIY mode ends; Done closes an open resize frame first so it commits on the free
+  canvas.
+- **Backup and recovery (`FoldLayoutBackup`).** Before DIY mode is entered and before every
+  precision conversion, `favorites` (and `fold_item_style`) are copied to `favorites_fold_backup`
+  (and `fold_item_style_fold_backup`) in the same file, with `backup_multiplier` / `backup_time`
+  in `fold_meta`. A layout that already looks broken never overwrites a backup. Settings → Home
+  screen → Layout → **Restore layout from before DIY** copies it back and reloads (the loader
+  converts it to the grid in use). Once per database (`fold_meta.diy_pile_recovery`), the load
+  checks for desktop items off the grid, apps/folders in the Glance rows, or piled up (2+ on the
+  page's top-left spot, 3+ on any spot) and puts each back from the backup when it has a good spot
+  for it, else in the first free cell-aligned spot in id order (or a new page); every move is
+  logged under the `FoldDiy` tag.
+- **Widget resize in DIY keeps contents readable.** The frame stops at the widget's (or stack's)
+  minimum size unless Scale contents is already on for it. Outside its size limits the widget
+  keeps the layout box it had when the resize began and is drawn at one uniform scale that fits
+  its cells, centred (`fold_item_style.widget_aspect` = the box's aspect ratio, unitless so it
+  survives precision changes; `FoldItemStyles.fitWidgetScale`). Scale contents → Reset drops it.
+- **Long-press on a widget stack started a drag while holding still.** The stack disallows
+  interception on ACTION_DOWN (to page), so the drag layer never saw the gesture and the drag
+  controller's long-press position was where an earlier gesture ended: the first jitter measured
+  hundreds of px from it. The drag layer now reports every dispatched touch to the drag controller
+  (`foldOnDispatchTouch`), the pre-drag starts from that position, and the popup's pre-drag hands
+  the gesture back to the drag layer.
+- **The every-page Glance fades out while the DIY bar shows** (`GlanceOverlay`).

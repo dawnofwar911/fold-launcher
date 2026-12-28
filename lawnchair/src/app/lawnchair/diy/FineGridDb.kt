@@ -76,12 +76,34 @@ object FineGridDb {
         )
     }
 
+    /** Fold: a number kept in [META_TABLE] under [key], or null. */
+    @JvmStatic
+    fun readMeta(db: SQLiteDatabase, key: String): Long? = runCatching {
+        createMeta(db)
+        db.rawQuery("SELECT value FROM $META_TABLE WHERE key=?", arrayOf(key)).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else null
+        }
+    }.getOrNull()
+
+    /** Fold: keeps [value] in [META_TABLE] under [key]. */
+    @JvmStatic
+    fun writeMeta(db: SQLiteDatabase, key: String, value: Long) {
+        createMeta(db)
+        db.execSQL(
+            "INSERT OR REPLACE INTO $META_TABLE (key, value) VALUES (?, ?)",
+            arrayOf<Any>(key, value),
+        )
+    }
+
     /** Called when the favorites table is recreated empty: forget the multiplier and the styles. */
     @JvmStatic
     fun onEmptyDbCreated(db: SQLiteDatabase) {
         runCatching {
             db.execSQL("DROP TABLE IF EXISTS $META_TABLE")
             db.execSQL("DROP TABLE IF EXISTS ${FoldItemStyles.TABLE}")
+            // Fold: a backup of another layout means nothing for a new, empty one
+            db.execSQL("DROP TABLE IF EXISTS ${FoldLayoutBackup.TABLE}")
+            db.execSQL("DROP TABLE IF EXISTS ${FoldLayoutBackup.STYLE_TABLE}")
         }.onFailure { Log.w(TAG, "Couldn't clear the fine grid tables", it) }
     }
 
@@ -92,7 +114,10 @@ object FineGridDb {
     @JvmStatic
     @WorkerThread
     fun ensure(context: Context, db: SQLiteDatabase, idp: InvariantDeviceProfile) {
-        convertTo(context, db, FineGrid.multiplier(idp), idp.logicalColumns, idp.logicalRows)
+        val target = FineGrid.multiplier(idp)
+        convertTo(context, db, target, idp.logicalColumns, idp.logicalRows, backup = true)
+        // Fold: one-time repair of items piled up by the DIY resize bug (test bundle 2)
+        FoldLayoutBackup.recoverOnce(context, db, target, idp.logicalColumns, idp.logicalRows)
     }
 
     /**
@@ -116,7 +141,14 @@ object FineGridDb {
             .onFailure { Log.w(TAG, "Couldn't mark the migrated grid", it) }
     }
 
-    private fun convertTo(context: Context, db: SQLiteDatabase, target: Int, columns: Int, rows: Int) = synchronized(LOCK) {
+    private fun convertTo(
+        context: Context,
+        db: SQLiteDatabase,
+        target: Int,
+        columns: Int,
+        rows: Int,
+        backup: Boolean = false,
+    ) = synchronized(LOCK) {
         try {
             db.beginTransaction()
             try {
@@ -125,6 +157,10 @@ object FineGridDb {
                 val items = readDesktop(db)
                 val from = sourceMultiplier(items, stored, columns, rows)
                 if (from != target && items.isNotEmpty()) {
+                    // Fold: a copy of the layout before every precision change (DIY safety net)
+                    if (backup) {
+                        FoldLayoutBackup.save(context, db, from, columns, rows, "precision x$from -> x$target")
+                    }
                     Log.i(TAG, "Converting ${items.size} desktop items from x$from to x$target (grid ${columns}x$rows)")
                     convert(context, db, items, from, target, columns, rows)
                 }

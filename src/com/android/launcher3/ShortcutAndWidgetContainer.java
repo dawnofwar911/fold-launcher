@@ -140,6 +140,26 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         invalidate();
     }
 
+    /**
+     * Fold: the widget's draw scale, per axis when DIY "scale to fit" keeps its layout box
+     * (see {@link app.lawnchair.diy.FoldItemStyles#fitWidgetScale}): its cells' size comes from
+     * the layout params, which follow the resize frame live.
+     */
+    private PointF foldWidgetScale(View child, CellLayoutLayoutParams lp) {
+        ItemInfo info = (ItemInfo) child.getTag();
+        PointF base = mActivity.getDeviceProfile().getAppWidgetScale(info);
+        if (mContainerType != WORKSPACE || mBorderSpace == null) return base;
+        float cellW, cellH;
+        if (mFoldPitchX > 0 && mFoldPitchY > 0) {
+            cellW = lp.cellHSpan * mFoldPitchX - mBorderSpace.x;
+            cellH = lp.cellVSpan * mFoldPitchY - mBorderSpace.y;
+        } else {
+            cellW = lp.cellHSpan * mCellWidth + (lp.cellHSpan - 1) * mBorderSpace.x;
+            cellH = lp.cellVSpan * mCellHeight + (lp.cellVSpan - 1) * mBorderSpace.y;
+        }
+        return app.lawnchair.diy.FoldItemStyles.fitWidgetScale(info, base, cellW, cellH);
+    }
+
     private void foldSetupLp(CellLayoutLayoutParams lp, float scaleX, float scaleY,
             @Nullable android.graphics.Rect inset) {
         if (mFoldPitchX > 0 && mFoldPitchY > 0 && mBorderSpace != null) {
@@ -213,7 +233,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
         if (child instanceof NavigableAppWidgetHostView) {
             DeviceProfile profile = mActivity.getDeviceProfile();
-            final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
+            final PointF appWidgetScale = foldWidgetScale(child, lp); // Fold: DIY scale to fit
             foldSetupLp(lp, appWidgetScale.x, appWidgetScale.y, profile.widgetPadding); // Fold
         } else {
             foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
@@ -236,7 +256,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         final DeviceProfile dp = mActivity.getDeviceProfile();
 
         if (child instanceof NavigableAppWidgetHostView) {
-            final PointF appWidgetScale = dp.getAppWidgetScale((ItemInfo) child.getTag());
+            final PointF appWidgetScale = foldWidgetScale(child, lp); // Fold: DIY scale to fit
             foldSetupLp(lp, appWidgetScale.x, appWidgetScale.y, dp.widgetPadding); // Fold
         } else if (isChildQsb(child)) {
             foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
@@ -329,7 +349,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
 
             // Scale and center the widget to fit within its cells.
             DeviceProfile profile = mActivity.getDeviceProfile();
-            final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
+            final PointF appWidgetScale = foldWidgetScale(child, lp); // Fold: DIY scale to fit
             float scaleX = appWidgetScale.x;
             float scaleY = appWidgetScale.y;
 

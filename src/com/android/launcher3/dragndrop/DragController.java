@@ -487,6 +487,26 @@ public abstract class DragController<T extends ActivityContext>
         return mDistanceSinceScroll;
     }
 
+    // Fold: the finger as the drag layer dispatches it - every event, even when a child (a
+    // paging widget stack) has disallowed interception, so onControllerInterceptTouchEvent never
+    // saw the gesture and mLastTouch / mMotionDown still hold an older one.
+    protected final Point mFoldDispatchTouch = new Point();
+    protected final Point mFoldDispatchDown = new Point();
+    protected boolean mFoldDispatchValid = false;
+
+    /** Fold: called by the drag layer for every touch it dispatches (outside a drag). */
+    public void foldOnDispatchTouch(MotionEvent ev) {
+        if (mDragDriver != null) return;
+        int action = ev.getActionMasked();
+        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
+        Point p = getClampedDragLayerPos(getX(ev), getY(ev));
+        mFoldDispatchTouch.set(p.x, p.y);
+        if (action == MotionEvent.ACTION_DOWN) {
+            mFoldDispatchDown.set(p.x, p.y);
+            mFoldDispatchValid = true;
+        }
+    }
+
     /**
      * Fold: straight-line distance of the finger from where the drag (or pre-drag) began, the
      * long-press position. Unlike {@link #getDistanceDragged()} it doesn't add up jitter.

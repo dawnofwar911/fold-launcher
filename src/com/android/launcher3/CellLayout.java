@@ -1796,6 +1796,30 @@ public class CellLayout extends ViewGroup {
         }
     }
 
+    /**
+     * Fold: DIY free canvas - puts every item back on its real cell when no reorder is in
+     * progress: any temp cell left over is dropped (temp = real) and temp coords are turned off.
+     * Called when DIY mode ends and after a free-canvas resize, so a stale temp cell can never
+     * move an item on screen.
+     */
+    public void foldResetTempCoords() {
+        if (isItemPlacementDirty()) return; // a reorder preview owns the temp cells
+        boolean changed = false;
+        int childCount = mShortcutsAndWidgets.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) mShortcutsAndWidgets.getChildAt(
+                    i).getLayoutParams();
+            if (lp.useTmpCoords || lp.getTmpCellX() != lp.getCellX()
+                    || lp.getTmpCellY() != lp.getCellY()) {
+                lp.setTmpCellX(lp.getCellX());
+                lp.setTmpCellY(lp.getCellY());
+                lp.useTmpCoords = false;
+                changed = true;
+            }
+        }
+        if (changed) mShortcutsAndWidgets.requestLayout();
+    }
+
     private void setUseTempCoords(boolean useTempCoords) {
         int childCount = mShortcutsAndWidgets.getChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -1863,8 +1887,21 @@ public class CellLayout extends ViewGroup {
     boolean createAreaForResize(int cellX, int cellY, int spanX, int spanY,
                                 View dragView, int[] direction, boolean commit) {
         if (isFoldFreeCanvas()) {
-            // Fold: DIY free canvas, nothing is pushed; a commit saves the resized item itself
-            setUseTempCoords(true);
+            // Fold: DIY free canvas, nothing is pushed; a commit saves the resized item itself.
+            // Only the resized view uses temp coords. Fold (Dec 2026): this used to call
+            // setUseTempCoords(true), which switched EVERY item on the page to its temp cell -
+            // never filled in on a free canvas (no reorder solution is copied), so 0,0 for
+            // anything bound since the last reorder: all icons and folders piled up at the top
+            // left, under the Glance, until the next rebind. The rows were never written from
+            // those temp cells, so the layout itself was intact.
+            if (dragView != null
+                    && dragView.getLayoutParams() instanceof CellLayoutLayoutParams dlp) {
+                if (!dlp.useTmpCoords) {
+                    dlp.setTmpCellX(dlp.getCellX());
+                    dlp.setTmpCellY(dlp.getCellY());
+                    dlp.useTmpCoords = true;
+                }
+            }
             if (commit && dragView != null && dragView.getTag() instanceof ItemInfo info
                     && dragView.getLayoutParams() instanceof CellLayoutLayoutParams lp) {
                 lp.setCellX(cellX);
@@ -1873,6 +1910,7 @@ public class CellLayout extends ViewGroup {
                 lp.setTmpCellY(cellY);
                 lp.cellHSpan = spanX;
                 lp.cellVSpan = spanY;
+                lp.useTmpCoords = false;
                 mActivity.getModelWriter().modifyItemInDatabase(info,
                         Favorites.CONTAINER_DESKTOP, mCellLayoutContainer.getCellLayoutId(this),
                         cellX, cellY, spanX, spanY);

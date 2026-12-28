@@ -106,6 +106,10 @@ public class CellLayoutLayoutParams extends ViewGroup.MarginLayoutParams {
         this.mCellY = cellY;
         this.cellHSpan = cellHSpan;
         this.cellVSpan = cellVSpan;
+        // Fold: the temp cell starts on the real one, so turning temp coords on before a reorder
+        // has filled them in can never send the item to 0,0 (the DIY free-canvas resize bug)
+        this.mTmpCellX = cellX;
+        this.mTmpCellY = cellY;
     }
 
     /**

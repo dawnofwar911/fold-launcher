@@ -42,13 +42,20 @@ object FoldItemStyles {
     const val SHEET_MIN_WIDGET_SCALE = 0.7f
     const val SHEET_MAX_WIDGET_SCALE = 1.3f
 
-    data class Style(
+    data class Style @JvmOverloads constructor(
         val iconScale: Float = 1f,
         val hideLabel: Boolean = false,
         val widgetScale: Float = 1f,
         val z: Int = 0,
+        /**
+         * Fold: DIY "scale to fit". When > 0, the widget keeps a layout box of this aspect ratio
+         * (width / height, unitless so it survives precision changes) drawn uniformly at
+         * [widgetScale] and centred in its cells, instead of being laid out at its cells / scale
+         * (which squashed a stack into one tiny line when only its height was made smaller).
+         */
+        val widgetAspect: Float = 0f,
     ) {
-        val isDefault get() = iconScale == 1f && !hideLabel && widgetScale == 1f && z == 0
+        val isDefault get() = iconScale == 1f && !hideLabel && widgetScale == 1f && z == 0 && widgetAspect == 0f
     }
 
     private val styles = ConcurrentHashMap<Int, Style>()
@@ -74,6 +81,14 @@ object FoldItemStyles {
             found
         }
         if (!hasZ) db.execSQL("ALTER TABLE $TABLE ADD COLUMN z_order INTEGER NOT NULL DEFAULT 0")
+        // Fold: the scale-to-fit aspect (DIY widget resize), added to older tables
+        val hasAspect = db.rawQuery("PRAGMA table_info($TABLE)", null).use { c ->
+            var found = false
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) if (c.getString(nameIdx) == "widget_aspect") found = true
+            found
+        }
+        if (!hasAspect) db.execSQL("ALTER TABLE $TABLE ADD COLUMN widget_aspect REAL NOT NULL DEFAULT 0")
     }
 
     /** Reads the styles of the current database (model thread, every load). */
@@ -86,13 +101,14 @@ object FoldItemStyles {
                 "DELETE FROM $TABLE WHERE item_id NOT IN (SELECT _id FROM ${Favorites.TABLE_NAME})",
             )
             val loaded = HashMap<Int, Style>()
-            db.rawQuery("SELECT item_id, icon_scale, hide_label, widget_scale, z_order FROM $TABLE", null).use { c ->
+            db.rawQuery("SELECT item_id, icon_scale, hide_label, widget_scale, z_order, widget_aspect FROM $TABLE", null).use { c ->
                 while (c.moveToNext()) {
                     loaded[c.getInt(0)] = Style(
                         iconScale = c.getFloat(1).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
                         hideLabel = c.getInt(2) != 0,
                         widgetScale = c.getFloat(3).coerceIn(MIN_WIDGET_SCALE, MAX_WIDGET_SCALE),
                         z = c.getInt(4),
+                        widgetAspect = c.getFloat(5).let { if (it > 0f && it.isFinite()) it.coerceIn(0.05f, 20f) else 0f },
                     )
                 }
             }
@@ -147,6 +163,28 @@ object FoldItemStyles {
     fun widgetScale(info: ItemInfo?): Float =
         if (info == null || info.container != Favorites.CONTAINER_DESKTOP) 1f else styles[info.id]?.widgetScale ?: 1f
 
+    /**
+     * Fold: DIY scale to fit. [base] is the widget's draw scale as [DeviceProfile.getAppWidgetScale]
+     * gives it (already times [Style.widgetScale]); [cellW] x [cellH] is the size of its cells in
+     * px. With a [Style.widgetAspect], returns per-axis scales that lay the widget out in the box of
+     * that aspect which, drawn at the uniform scale, fits its cells (the smaller of the two is
+     * that scale, and the layout centres the box). Otherwise returns [base].
+     */
+    @JvmStatic
+    fun fitWidgetScale(info: ItemInfo?, base: android.graphics.PointF, cellW: Float, cellH: Float): android.graphics.PointF {
+        if (info == null || info.container != Favorites.CONTAINER_DESKTOP) return base
+        val st = styles[info.id] ?: return base
+        val a = st.widgetAspect
+        val s = st.widgetScale
+        if (a <= 0f || s <= 0f || cellW <= 0f || cellH <= 0f) return base
+        val vx = base.x / s
+        val vy = base.y / s
+        val boxW = minOf(cellW / s, a * cellH / s)
+        val boxH = boxW / a
+        if (boxW <= 0f || boxH <= 0f) return base
+        return android.graphics.PointF(vx * cellW / boxW, vy * cellH / boxH)
+    }
+
     /** Saves [style] for the item [id]: in memory now, in the database on the model thread. */
     @JvmStatic
     fun set(context: Context, id: Int, style: Style) {
@@ -168,6 +206,7 @@ object FoldItemStyles {
                             put("hide_label", if (style.hideLabel) 1 else 0)
                             put("widget_scale", style.widgetScale)
                             put("z_order", style.z)
+                            put("widget_aspect", style.widgetAspect)
                         },
                         SQLiteDatabase.CONFLICT_REPLACE,
                     )
