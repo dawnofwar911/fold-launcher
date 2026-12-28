@@ -1497,6 +1497,11 @@ public class Launcher extends StatefulActivity<LauncherState>
         launcherInfo.minSpanX = itemInfo.minSpanX;
         launcherInfo.minSpanY = itemInfo.minSpanY;
         launcherInfo.user = appWidgetInfo.getProfile();
+        // Fold: a widget picked for a widget stack joins the stack instead of the workspace
+        if (app.lawnchair.widgetstack.WidgetStackController.onCompleteAddAppWidget(
+                this, launcherInfo, hostView, showPendingWidget)) {
+            return;
+        }
         CellPos presenterPos = getCellPosMapper().mapModelToPresenter(itemInfo);
         if (showPendingWidget) {
             launcherInfo.restoreStatus = LauncherAppWidgetInfo.FLAG_UI_NOT_READY;
@@ -2091,6 +2096,13 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (deleteFromDb) {
                 getModelWriter().deleteWidgetInfo(widgetInfo, getAppWidgetHolder(), reason);
             }
+        } else if (itemInfo instanceof app.lawnchair.widgetstack.WidgetStackInfo stackInfo) {
+            // Fold: a widget stack goes with all its widgets
+            mWorkspace.removeWorkspaceItem(v);
+            if (deleteFromDb) {
+                app.lawnchair.widgetstack.WidgetStackController.deleteStackFromDb(
+                        this, stackInfo, reason);
+            }
         } else {
             return false;
         }
@@ -2269,7 +2281,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (view == null) {
                 continue;
             }
-            if (enableWorkspaceInflation() && view instanceof LauncherAppWidgetHostView lv) {
+            if (enableWorkspaceInflation() && view instanceof LauncherAppWidgetHostView lv
+                    // Fold: a widget stack is no widget itself; it binds its widgets itself
+                    && !(view instanceof app.lawnchair.widgetstack.WidgetStackView)) {
                 view = getAppWidgetHolder().attachViewToHostAndGetAttachedView(lv);
             }
             workspace.addInScreenFromBind(view, item);
@@ -2308,6 +2322,10 @@ public class Launcher extends StatefulActivity<LauncherState>
      * Add the views for a widget to the workspace.
      */
     public void bindAppWidget(LauncherAppWidgetInfo item) {
+        // Fold: widgets inside a widget stack are rebound by their stack
+        if (app.lawnchair.widgetstack.WidgetStackController.rebindStackWidget(this, item)) {
+            return;
+        }
         View view = mItemInflater.inflateItem(item);
         if (view != null) {
             mWorkspace.addInScreen(view, item);

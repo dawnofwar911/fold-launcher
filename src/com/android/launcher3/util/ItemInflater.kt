@@ -23,6 +23,9 @@ import android.view.View
 import android.view.View.OnClickListener
 import android.view.View.OnFocusChangeListener
 import android.view.ViewGroup
+import app.lawnchair.widgetstack.WidgetStackInfo
+import app.lawnchair.widgetstack.WidgetStackView
+import com.android.launcher3.Launcher
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites
@@ -97,6 +100,14 @@ class ItemInflater<T>(
             Favorites.ITEM_TYPE_APPWIDGET,
             Favorites.ITEM_TYPE_CUSTOM_APPWIDGET ->
                 return inflateAppWidget(item as LauncherAppWidgetInfo, context.modelWriter)
+            // Fold: widget stacks. In the launcher the stack view builds its widgets itself on the
+            // main thread; previews (wallpaper picker, secondary displays) draw the first widget.
+            Favorites.ITEM_TYPE_WIDGET_STACK -> {
+                val stack = item as? WidgetStackInfo ?: return null
+                if (context is Launcher) return WidgetStackView.inflate(context, stack)
+                val first = stack.getActive() ?: return null
+                return inflateAppWidget(first, context.modelWriter)
+            }
             else -> throw RuntimeException("Invalid Item Type")
         }
     }
@@ -144,6 +155,10 @@ class ItemInflater<T>(
             TraceHelper.INSTANCE.endSection()
         }
     }
+
+    /** Fold: inflates one widget of a widget stack (a real or pending host view), or null. */
+    fun inflateStackWidget(item: LauncherAppWidgetInfo): View? =
+        inflateAppWidget(item, context.modelWriter)
 
     fun prepareAppWidget(hostView: AppWidgetHostView, item: LauncherAppWidgetInfo) {
         hostView.tag = item

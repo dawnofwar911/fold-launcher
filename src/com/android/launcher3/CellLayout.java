@@ -1879,8 +1879,11 @@ public class CellLayout extends ViewGroup {
     }
 
     public void markCellsAsOccupiedForView(View view) {
+        // Fold: also widget stacks, whose view rides in the drag view like a widget's
         if (view instanceof LauncherAppWidgetHostView
-                && view.getTag() instanceof LauncherAppWidgetInfo info) {
+                && (view.getTag() instanceof LauncherAppWidgetInfo
+                        || view.getTag() instanceof app.lawnchair.widgetstack.WidgetStackInfo)) {
+            ItemInfo info = (ItemInfo) view.getTag();
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
             mOccupied.markCells(pos.cellX, pos.cellY, info.spanX, info.spanY, true);
             return;
@@ -1892,8 +1895,11 @@ public class CellLayout extends ViewGroup {
     }
 
     public void markCellsAsUnoccupiedForView(View view) {
+        // Fold: also widget stacks, whose view rides in the drag view like a widget's
         if (view instanceof LauncherAppWidgetHostView
-                && view.getTag() instanceof LauncherAppWidgetInfo info) {
+                && (view.getTag() instanceof LauncherAppWidgetInfo
+                        || view.getTag() instanceof app.lawnchair.widgetstack.WidgetStackInfo)) {
+            ItemInfo info = (ItemInfo) view.getTag();
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
             mOccupied.markCells(pos.cellX, pos.cellY, info.spanX, info.spanY, false);
             return;

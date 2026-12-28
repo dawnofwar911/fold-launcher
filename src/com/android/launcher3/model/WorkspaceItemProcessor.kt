@@ -28,6 +28,7 @@ import android.text.TextUtils
 import android.util.Log
 import android.util.LongSparseArray
 import android.util.SparseArray
+import app.lawnchair.widgetstack.WidgetStackLoader
 import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
@@ -91,6 +92,9 @@ class WorkspaceItemProcessor(
 
     private val loadedItems = IntSparseArrayMap<ItemInfo>()
 
+    // Fold: widget stacks, matched up with their widgets like folders with their apps
+    private val widgetStacks = WidgetStackLoader()
+
     private val tempPackageKey = PackageUserKey(null, null)
 
     /**
@@ -119,6 +123,7 @@ class WorkspaceItemProcessor(
                 Favorites.ITEM_TYPE_APP_PAIR -> processFolderOrAppPair()
                 Favorites.ITEM_TYPE_APPWIDGET,
                 Favorites.ITEM_TYPE_CUSTOM_APPWIDGET -> processWidget()
+                Favorites.ITEM_TYPE_WIDGET_STACK -> processWidgetStack() // Fold
             }
         } catch (e: Exception) {
             Log.e(TAG, "Desktop items loading interrupted", e)
@@ -568,7 +573,11 @@ class WorkspaceItemProcessor(
             )
             return
         }
-        if (!c.isOnWorkspaceOrHotseat) {
+        // Fold: a widget may also live inside a widget stack (container = the stack's id)
+        val inStack =
+            c.itemType == Favorites.ITEM_TYPE_APPWIDGET &&
+                WidgetStackLoader.isStackChildContainer(c.container)
+        if (!c.isOnWorkspaceOrHotseat && !inStack) {
             c.markDeleted(
                 "processWidget: invalid Widget container != CONTAINER_DESKTOP nor CONTAINER_HOTSEAT." +
                     " id=${c.id}," +
@@ -671,6 +680,32 @@ class WorkspaceItemProcessor(
             }
         }
         c.checkAndAddItem(appWidgetInfo, loadedItems, memoryLogger)
+        // Fold: widget stacks
+        if (inStack && loadedItems.get(appWidgetInfo.id) === appWidgetInfo) {
+            widgetStacks.addChild(c.container, appWidgetInfo)
+        }
+    }
+
+    /** Fold: loads a widget stack row; its widgets are attached as they are processed. */
+    private fun processWidgetStack() {
+        val stack = widgetStacks.findOrMake(c.id)
+        c.applyCommonProperties(stack)
+        stack.spanX = c.spanX
+        stack.spanY = c.spanY
+        // A stack moves as a block: never let a drop shrink it, resizing goes through the frame.
+        stack.minSpanX = c.spanX
+        stack.minSpanY = c.spanY
+        stack.options = c.options
+        if (stack.spanX <= 0 || stack.spanY <= 0 || !c.isOnWorkspaceOrHotseat) {
+            c.markDeleted(
+                "processWidgetStack: invalid stack id=${c.id} span=${c.spanX}x${c.spanY}" +
+                    " container=${c.container}",
+                RestoreError.INVALID_WIDGET_CONTAINER,
+            )
+            return
+        }
+        c.markRestored()
+        c.checkAndAddItem(stack, loadedItems, memoryLogger)
     }
 
     /**
@@ -738,6 +773,8 @@ class WorkspaceItemProcessor(
         // Cleans up app pairs if they don't have the right number of member apps (2).
         removeItems(modelDbController.deleteBadAppPairs())
         removeItems(modelDbController.deleteUnparentedApps())
+        // Fold: sort stacks, drop empty ones, turn one-widget stacks back into widgets
+        widgetStacks.finalizeStacks(loadedItems, modelDbController)
         return loadedItems
     }
 
