@@ -9,7 +9,6 @@ import android.widget.FrameLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.Utilities
 import com.android.launcher3.Workspace
-import com.android.launcher3.folder.Folder
 import com.android.launcher3.views.BaseDragLayer
 
 /**
@@ -28,7 +27,9 @@ import com.android.launcher3.views.BaseDragLayer
  * Workspace and hotseat views themselves), so a sibling layer would show through sharp on top of
  * the drawer's search bar and tabs. So the layer is also registered as a depth blur target, fades
  * out with the all-apps transition progress, and hides (with a short fade) in recents/overview
- * states and while a folder is open.
+ * states. With a folder open it stays: the layer sits under the launcher scrim and copies the
+ * workspace's scale, so it dims and shrinks (and blurs, as a depth target) exactly like the page
+ * behind the folder, the same as the pinned and widget placements, which live in the page.
  */
 class GlanceOverlay(private val workspace: Workspace<*>, private val glance: View) :
     ViewTreeObserver.OnPreDrawListener {
@@ -109,10 +110,13 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
         return ((progress - DRAWER_FADE_END) / (1f - DRAWER_FADE_END)).coerceIn(0f, 1f)
     }
 
-    /** Hidden in recents/overview (and launcher-behind-app) states and while a folder is open. */
+    /**
+     * Hidden in recents/overview (and launcher-behind-app) states. Fold: not for an open folder
+     * any more; it is dimmed by the scrim and scaled with the workspace like the page behind it.
+     */
     private fun updateHideTarget() {
         val state = launcher.stateManager?.state
-        val shown = (state == null || !state.isRecentsViewVisible) && Folder.getOpen(launcher) == null
+        val shown = state == null || !state.isRecentsViewVisible
         val target = if (shown) 1f else 0f
         if (target == hideTarget) return
         hideTarget = target
