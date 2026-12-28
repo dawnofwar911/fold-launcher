@@ -102,7 +102,18 @@ class TimerProvider(context: Context) :
                 lines += "Timer debug: ${sbn.packageName.substringAfterLast('.')} cat=${n.category} " +
                     "ongoing=$ongoing chrono=${e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)}/" +
                     "${e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)} views=$views " +
-                    "style=$style t=\"$title\" x=\"$text\" err=$lastViewError"
+                    "style=$style t=\"$title\" x=\"$text\" err=$lastViewError " +
+                    "whenDelta=${(n.`when` - System.currentTimeMillis()) / 1000}s extras=" +
+                    e.keySet().sorted().joinToString(",") { k ->
+                        @Suppress("DEPRECATION")
+                        val v = e.get(k)
+                        val shown = when (v) {
+                            null -> "null"
+                            is CharSequence, is Number, is Boolean -> v.toString().take(24)
+                            else -> v.javaClass.simpleName
+                        }
+                        "${k.removePrefix("android.")}=$shown"
+                    }
             }
         if (lines.isEmpty() && sbns.none { it.packageName in CLOCK_PACKAGES }) {
             lines += "Timer debug: ${sbns.size} notifications seen, none from a clock app"
