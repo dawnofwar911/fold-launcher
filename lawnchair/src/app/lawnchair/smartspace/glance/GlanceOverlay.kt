@@ -1,12 +1,15 @@
 package app.lawnchair.smartspace.glance
 
+import android.animation.ValueAnimator
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import com.android.launcher3.Launcher
 import com.android.launcher3.Utilities
 import com.android.launcher3.Workspace
+import com.android.launcher3.folder.Folder
 import com.android.launcher3.views.BaseDragLayer
 
 /**
@@ -19,12 +22,26 @@ import com.android.launcher3.views.BaseDragLayer
  * with the page scroll taken out (so it doesn't slide sideways), its scale, and the alpha and
  * visibility of the page and Workspace. That way it follows every state animation (spring-loaded,
  * overview, all apps, -1 screen) the same way the pages do, without hooking into each one.
+ *
+ * Copying alpha alone isn't enough behind the drawer: with the drawer blur on, the workspace stays
+ * fully opaque under the see-through drawer and is only blurred (the depth blur is set on the
+ * Workspace and hotseat views themselves), so a sibling layer would show through sharp on top of
+ * the drawer's search bar and tabs. So the layer is also registered as a depth blur target, fades
+ * out with the all-apps transition progress, and hides (with a short fade) in recents/overview
+ * states and while a folder is open.
  */
 class GlanceOverlay(private val workspace: Workspace<*>, private val glance: View) :
     ViewTreeObserver.OnPreDrawListener {
 
     private val layer = FrameLayout(workspace.context)
     private val coord = FloatArray(2)
+    private val launcher: Launcher = Launcher.getLauncher(workspace.context)
+    private var blurRegistered = false
+
+    // 1 = shown, 0 = hidden for a state or folder; faded briefly between the two.
+    private var hideAlpha = 1f
+    private var hideTarget = 1f
+    private var hideAnim: ValueAnimator? = null
 
     init {
         val parent = workspace.parent as ViewGroup
@@ -45,6 +62,12 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
     }
 
     private fun sync() {
+        if (!blurRegistered) {
+            // Blurred with the workspace by depth (all apps, folders, widgets sheet).
+            launcher.addDepthBlurTarget(layer)
+            blurRegistered = true
+        }
+        updateHideTarget()
         val slot = workspace.currentGlanceSlot
         val page = slot?.parent?.parent as? View
         if (slot == null || page == null || slot.width == 0) {
@@ -72,9 +95,36 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
         glance.scaleX = scale
         glance.scaleY = scale
 
-        val alpha = visibleAlpha(slot.parent as View)
+        val alpha = visibleAlpha(slot.parent as View) * drawerAlpha() * hideAlpha
         glance.alpha = alpha
         glance.visibility = if (alpha > 0.01f) View.VISIBLE else View.INVISIBLE
+    }
+
+    /**
+     * 1 on the home screen, fading to 0 by the time the drawer is halfway up (all-apps progress
+     * runs from 1 on home to 0 with the drawer open), so it never shows over the drawer.
+     */
+    private fun drawerAlpha(): Float {
+        val progress = launcher.allAppsController?.progress ?: 1f
+        return ((progress - DRAWER_FADE_END) / (1f - DRAWER_FADE_END)).coerceIn(0f, 1f)
+    }
+
+    /** Hidden in recents/overview (and launcher-behind-app) states and while a folder is open. */
+    private fun updateHideTarget() {
+        val state = launcher.stateManager?.state
+        val shown = (state == null || !state.isRecentsViewVisible) && Folder.getOpen(launcher) == null
+        val target = if (shown) 1f else 0f
+        if (target == hideTarget) return
+        hideTarget = target
+        hideAnim?.cancel()
+        hideAnim = ValueAnimator.ofFloat(hideAlpha, target).apply {
+            duration = HIDE_FADE_MS
+            addUpdateListener {
+                hideAlpha = it.animatedValue as Float
+                sync()
+            }
+            start()
+        }
     }
 
     /** The alpha the slot's page is drawn with, or 0 when it or an ancestor is hidden. */
@@ -88,5 +138,10 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
             view = view.parent as? View
         }
         return alpha
+    }
+
+    private companion object {
+        const val DRAWER_FADE_END = 0.5f
+        const val HIDE_FADE_MS = 150L
     }
 }

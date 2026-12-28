@@ -54,6 +54,10 @@ object GoogleWebSearchProvider : WebSearchProvider {
         suspend fun getSuggestions(
             @Query("client") client: String = "firefox",
             @Query("q") query: String,
+            // Fold: suggestions in the phone's language and country (en-GB / gb), not the
+            // server's guess from the IP address
+            @Query("hl") language: String? = null,
+            @Query("gl") country: String? = null,
         ): Response<String>
     }
 
@@ -65,7 +69,12 @@ object GoogleWebSearchProvider : WebSearchProvider {
 
         try {
             // Retrofit percent-encodes @Query values itself; encoding here too sends "%D8%A7…" as text.
-            val response = service.getSuggestions(query = query)
+            val locale = java.util.Locale.getDefault()
+            val response = service.getSuggestions(
+                query = query,
+                language = locale.toLanguageTag().takeIf { it.isNotBlank() && it != "und" },
+                country = locale.country.lowercase(java.util.Locale.ROOT).takeIf { it.isNotBlank() },
+            )
 
             if (response.isSuccessful) {
                 val responseBody = response.body() ?: ""

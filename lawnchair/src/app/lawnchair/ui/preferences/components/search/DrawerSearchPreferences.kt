@@ -70,6 +70,19 @@ fun DrawerSearchPreference(
             SwitchPreference(
                 adapter = prefs2.autoShowKeyboardInDrawer.getAdapter(),
                 label = stringResource(id = R.string.pref_search_auto_show_keyboard),
+                // Fold
+                description = stringResource(id = R.string.fold_search_auto_keyboard_description),
+            )
+            // Fold: Pixel-style search and the dock search bar's tap action
+            SwitchPreference(
+                adapter = prefs2.foldPixelSearch.getAdapter(),
+                label = stringResource(id = R.string.fold_search_pixel_label),
+                description = stringResource(id = R.string.fold_search_pixel_description),
+            )
+            SwitchPreference(
+                adapter = prefs2.dockSearchOpensDrawer.getAdapter(),
+                label = stringResource(id = R.string.fold_search_dock_opens_drawer_label),
+                description = stringResource(id = R.string.fold_search_dock_opens_drawer_description),
             )
             SearchProvider(
                 context = context,

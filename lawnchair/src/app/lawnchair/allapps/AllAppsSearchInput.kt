@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.ViewTreeObserver.OnGlobalFocusChangeListener
+import android.view.inputmethod.EditorInfo
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -54,6 +55,7 @@ import app.lawnchair.qsb.providers.PixelSearch
 import app.lawnchair.qsb.rememberAllAppsQsbState
 import app.lawnchair.search.LawnchairRecentSuggestionProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
+import app.lawnchair.search.fold.FoldSearch
 import app.lawnchair.theme.blur.BlurTokens
 import app.lawnchair.theme.blur.GlassDrawable
 import app.lawnchair.theme.color.tokens.ColorTokens
@@ -168,11 +170,19 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                     getSearchProvider(context, searchProviderPref)
                 }
                 val themedQsb by prefs2.themedHotseatQsb.asState()
-                val shouldShowIcons by prefs2.matchHotseatQsbStyle.asState()
+                val matchDockIcons by prefs2.matchHotseatQsbStyle.asState()
+                // Fold: Pixel-style search shows the G, mic and Lens in the drawer bar too
+                val pixelSearch by prefs2.foldPixelSearch.asState()
+                val shouldShowIcons = matchDockIcons || pixelSearch
 
                 val supportsLens = searchProvider == Google || searchProvider == PixelSearch
                 val voiceIntent = remember(searchProvider, context) {
-                    getVoiceIntent(searchProvider, context)
+                    // Fold: with Google, the mic opens Google voice search (hands-free)
+                    if (searchProvider == Google) {
+                        FoldSearch.googleVoiceIntent(context) ?: getVoiceIntent(searchProvider, context)
+                    } else {
+                        getVoiceIntent(searchProvider, context)
+                    }
                 }
                 val lensIntent = remember(supportsLens, context) {
                     if (supportsLens) getLensIntent(context) else null
@@ -294,7 +304,10 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         input.onFocusChangeListener = { _, hasFocus ->
             if (hasFocus) {
                 if (prefs2.searchAlgorithm.firstCached() != LawnchairSearchAlgorithm.APP_SEARCH) {
-                    input.setHint(R.string.all_apps_device_search_hint)
+                    // Fold: Pixel-style hint
+                    input.setHint(
+                        if (FoldSearch.isPixelSearch(context)) R.string.fold_search_hint else R.string.all_apps_device_search_hint,
+                    )
                 } else {
                     input.setHint(R.string.all_apps_search_bar_hint)
                 }
@@ -488,6 +501,36 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             this,
         )
         input.initialize(appsView)
+        setUpFoldEnterAction()
+    }
+
+    /**
+     * Fold: Pixel's Enter rule. The keyboard shows a Search key; it opens the top result only
+     * when that is an exact app-name match, otherwise it searches Google (Google app, else
+     * browser). Off when Pixel-style search is off.
+     */
+    private fun setUpFoldEnterAction() {
+        if (!FoldSearch.isPixelSearch(context)) return
+        input.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        input.setOnEditorActionListener { v, actionId, event ->
+            val isSubmit = actionId == EditorInfo.IME_ACTION_SEARCH ||
+                actionId == EditorInfo.IME_ACTION_GO ||
+                (actionId == EditorInfo.IME_NULL && event?.action == KeyEvent.ACTION_DOWN)
+            if (!isSubmit) {
+                // Key-up of a hardware Enter: already handled on key-down
+                return@setOnEditorActionListener actionId == EditorInfo.IME_NULL
+            }
+            val query = input.text?.toString()?.trim().orEmpty()
+            if (query.isEmpty()) return@setOnEditorActionListener true
+            if (appsView.mainAdapterProvider.launchHighlightedItem()) {
+                return@setOnEditorActionListener true
+            }
+            if (prefs.searchResulRecentSuggestion.get()) {
+                suggestionsRecent.saveRecentQuery(query, null)
+            }
+            FoldSearch.launchGoogleSearch(launcher, query) ||
+                searchBarController.onEditorAction(v, actionId, event)
+        }
     }
 
     override fun resetSearch() {

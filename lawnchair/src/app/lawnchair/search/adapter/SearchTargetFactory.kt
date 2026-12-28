@@ -78,10 +78,15 @@ class SearchTargetFactory(
         }.build()
     }
 
-    fun createWebSuggestionsTarget(suggestion: String, suggestionProvider: String): SearchTargetCompat {
+    fun createWebSuggestionsTarget(
+        suggestion: String,
+        suggestionProvider: String,
+        // Fold: Pixel-style search opens Google suggestions in the Google app when it is installed
+        intentOverride: Intent? = null,
+    ): SearchTargetCompat {
         val webSearchProvider = WebSearchProvider.fromString(suggestionProvider)
         val url = webSearchProvider.getSearchUrl(suggestion)
-        val browserIntent = Intent(Intent.ACTION_VIEW, url.toUri())
+        val browserIntent = intentOverride ?: Intent(Intent.ACTION_VIEW, url.toUri())
         val id = suggestion + url
         val bitmap = createSmallSearchResultBitmap(context, R.drawable.ic_allapps_search)
         val action = SearchActionCompat.Builder(id, suggestion).apply {
@@ -164,23 +169,25 @@ class SearchTargetFactory(
     fun createSettingsTarget(info: SettingInfo): SearchTargetCompat? {
         val id = "_${info.id}"
 
-        val intent = Intent(info.action)
-        if (info.requiresUri) {
+        // Fold: the Pixel-style index hands over a ready-made intent and a readable title
+        val intent = info.intent ?: Intent(info.action)
+        if (info.intent == null && info.requiresUri) {
             intent.data = Uri.fromParts("package", context.packageName, null)
         }
+        val isOwnPage = intent.component?.packageName == context.packageName
 
         if (intent.resolveActivity(context.packageManager) == null) {
             Log.w("SettingSearch", "No activity found to handle intent: $intent")
             return null
         }
 
-        if (!SettingsTarget.hasRequiredPermissions(context, intent)) {
+        if (!isOwnPage && !SettingsTarget.hasRequiredPermissions(context, intent)) {
             Log.w("SettingSearch", "App does not have required permissions for intent: $intent")
             return null
         }
 
         val bitmap = createSmallSearchResultBitmap(context, R.drawable.ic_setting)
-        val actionBuilder = SearchActionCompat.Builder(id, SettingsTarget.formatSettingTitle(info.name))
+        val actionBuilder = SearchActionCompat.Builder(id, info.title ?: SettingsTarget.formatSettingTitle(info.name))
             .setIcon(Icon.createWithAdaptiveBitmap(bitmap))
             .setIntent(intent)
             .build()
@@ -240,10 +247,13 @@ class SearchTargetFactory(
         searchUrl: String,
         @DrawableRes providerIconRes: Int,
         tintIcon: Boolean = false,
+        // Fold: Pixel-style "Search Google for “query”" row and Google app intent
+        titleOverride: String? = null,
+        intentOverride: Intent? = null,
     ): SearchTargetCompat {
         val id = "browser:$query:$providerName"
-        val browserIntent = Intent(Intent.ACTION_VIEW, searchUrl.toUri())
-        val title = context.getString(R.string.all_apps_search_on_web_message, providerName)
+        val browserIntent = intentOverride ?: Intent(Intent.ACTION_VIEW, searchUrl.toUri())
+        val title = titleOverride ?: context.getString(R.string.all_apps_search_on_web_message, providerName)
 
         val icon = Icon.createWithResource(context, providerIconRes).apply {
             if (tintIcon) {

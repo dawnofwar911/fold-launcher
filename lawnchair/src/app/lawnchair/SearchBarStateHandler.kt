@@ -6,6 +6,7 @@ import android.view.animation.Interpolator
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.search.fold.FoldSearch
 import com.android.app.animation.Interpolators
 import com.android.launcher3.LauncherState
 import com.android.launcher3.Utilities
@@ -28,8 +29,18 @@ class SearchBarStateHandler(private val launcher: LawnchairLauncher) : StateMana
         }
     }
 
+    /**
+     * Fold: show the keyboard for this drawer open. True when "Automatically show keyboard" is
+     * on, or once when the dock search bar asked for it (FoldSearch.keyboardRequestedForNextOpen).
+     */
+    private fun wantsKeyboard(toState: LauncherState): Boolean {
+        if (toState != LauncherState.ALL_APPS) return false
+        return autoShowKeyboard || FoldSearch.keyboardRequestedForNextOpen
+    }
+
     override fun setState(state: LauncherState) {
-        if (launcher.isInState(LauncherState.NORMAL) && state == LauncherState.ALL_APPS && autoShowKeyboard) {
+        if (launcher.isInState(LauncherState.NORMAL) && wantsKeyboard(state)) {
+            FoldSearch.keyboardRequestedForNextOpen = false
             showKeyboard()
         }
     }
@@ -40,6 +51,7 @@ class SearchBarStateHandler(private val launcher: LawnchairLauncher) : StateMana
         animation: PendingAnimation,
     ) {
         if (shouldAnimateKeyboardShow(toState)) {
+            FoldSearch.keyboardRequestedForNextOpen = false
             if (Utilities.ATLEAST_R) {
                 val editText = launcher.appsView.searchUiManager.editText
                 editText?.requestFocus()
@@ -70,6 +82,16 @@ class SearchBarStateHandler(private val launcher: LawnchairLauncher) : StateMana
                             cancellationSignal.cancel()
                         },
                     ),
+                )
+                // Fold: the controlled animation is skipped when the IME is not ready to be
+                // controlled yet (the editor only just took focus, or the window had no focus).
+                // Then nothing would show the keyboard; ask for it once the drawer has settled.
+                animation.addListener(
+                    forSuccessCallback {
+                        if (!handler.wasControlled) {
+                            launcher.appsView.post { if (launcher.isInState(LauncherState.ALL_APPS)) showKeyboard() }
+                        }
+                    },
                 )
             } else {
                 animation.addListener(
@@ -117,7 +139,7 @@ class SearchBarStateHandler(private val launcher: LawnchairLauncher) : StateMana
         }
     }
     private fun shouldAnimateKeyboardShow(toState: LauncherState): Boolean {
-        if (!autoShowKeyboard || !Utilities.ATLEAST_R) return false
+        if (!wantsKeyboard(toState) || !Utilities.ATLEAST_R) return false
 
         // If you are in Workspace and going somewhere that isn't AllApps, then false!
         if (!launcher.isInState(LauncherState.NORMAL) || toState != LauncherState.ALL_APPS) return false
@@ -137,10 +159,12 @@ class SearchBarStateHandler(private val launcher: LawnchairLauncher) : StateMana
     }
 
     private fun getKeyboardInterpolator(isUserControlled: Boolean): Interpolator {
+        // Fold: the keyboard now spans the whole drawer motion (see SearchBarShowInsetsHandler),
+        // so it starts rising a little into the swipe and lands with the drawer.
         return if (isUserControlled) {
-            Interpolators.clampToProgress(Interpolators.EMPHASIZED_ACCELERATE, 0.35f, 1.0f)
+            Interpolators.clampToProgress(Interpolators.EMPHASIZED_DECELERATE, 0.15f, 1.0f)
         } else {
-            Interpolators.LINEAR
+            Interpolators.EMPHASIZED_DECELERATE
         }
     }
 
