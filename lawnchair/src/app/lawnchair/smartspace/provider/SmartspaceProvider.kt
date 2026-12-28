@@ -36,6 +36,13 @@ class SmartspaceProvider @Inject constructor(
         CalendarEventProvider(context),
         TimerProvider(context),
         GoogleHomeTimerProvider(context),
+        // Fold: flights, Wallet passes, parcels, next alarm, earbuds, cards from other apps
+        FlightProvider(context),
+        WalletPassProvider(context),
+        ParcelProvider(context),
+        NextAlarmProvider(context),
+        HeadphoneBatteryProvider(context),
+        GlanceApiProvider(context),
         OnboardingProvider(context),
     )
 

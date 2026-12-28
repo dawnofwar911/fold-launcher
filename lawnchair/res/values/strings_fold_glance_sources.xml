@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold Launcher: At a Glance sources (flights, Wallet passes, parcels, alarm, headphones, app cards) -->
+<resources>
+    <!-- Source names in At a Glance settings -->
+    <string name="smartspace_flights">Flights</string>
+    <string name="smartspace_wallet_passes">Boarding passes and tickets</string>
+    <string name="smartspace_parcels">Parcels</string>
+    <string name="smartspace_next_alarm">Next alarm</string>
+    <string name="smartspace_headphone_battery">Earbud battery</string>
+    <string name="smartspace_app_cards">Cards from other apps</string>
+
+    <!-- Flights. "BA 31 to Hong Kong" -->
+    <string name="smartspace_flight_to">%1$s to %2$s</string>
+    <!-- "Departs 18:40" -->
+    <string name="smartspace_flight_departs">Departs %1$s</string>
+    <!-- "departs 18:40", after other text -->
+    <string name="smartspace_flight_departs_lower">departs %1$s</string>
+    <!-- "Boarding in 25 min" -->
+    <string name="smartspace_flight_boarding_in">Boarding in %1$s</string>
+    <!-- "Departs in 10 min" -->
+    <string name="smartspace_flight_departs_in">Departs in %1$s</string>
+    <!-- "BA 31 lands 13:55" -->
+    <string name="smartspace_flight_lands">%1$s lands %2$s</string>
+    <!-- "Gate B32" -->
+    <string name="smartspace_flight_gate">Gate %1$s</string>
+    <string name="smartspace_flight_minutes">%1$d min</string>
+    <!-- "1 h 20 min" -->
+    <string name="smartspace_flight_hours_minutes">%1$d h %2$d min</string>
+    <string name="smartspace_flights_permission_message">Allow Calendar access in app settings so At a Glance can show the flights in your calendar.</string>
+
+    <!-- Wallet passes. "Boarding pass · BA 31" -->
+    <string name="smartspace_boarding_pass">Boarding pass</string>
+    <string name="smartspace_boarding_pass_for">Boarding pass · %1$s</string>
+    <string name="smartspace_ticket">Ticket</string>
+    <string name="smartspace_pass">Pass</string>
+
+    <!-- Parcels. "Parcel arriving today · DPD" -->
+    <string name="smartspace_parcel_today">Parcel arriving today · %1$s</string>
+    <string name="smartspace_parcel_delivered">Parcel delivered · %1$s</string>
+    <plurals name="smartspace_parcels_today">
+        <item quantity="one">%1$d parcel arriving today</item>
+        <item quantity="other">%1$d parcels arriving today</item>
+    </plurals>
+    <plurals name="smartspace_parcels_delivered">
+        <item quantity="one">%1$d parcel delivered</item>
+        <item quantity="other">%1$d parcels delivered</item>
+    </plurals>
+
+    <!-- Next alarm. "Alarm 06:30" -->
+    <string name="smartspace_alarm_at">Alarm %1$s</string>
+    <string name="smartspace_alarm_tomorrow">Tomorrow</string>
+
+    <!-- Earbuds. "Pixel Buds · 80%" -->
+    <string name="smartspace_headphones_battery">%1$s · %2$s</string>
+    <string name="smartspace_headphones">Headphones</string>
+    <string name="smartspace_headphones_connected">Connected</string>
+    <string name="smartspace_headphones_permission_title">Nearby devices access</string>
+    <string name="smartspace_headphones_permission_message">Allow Nearby devices in app settings so At a Glance can show your earbuds\' battery when they connect.</string>
+
+    <!-- At a Glance API -->
+    <string name="glance_api_permission_label">post cards to At a Glance</string>
+    <string name="glance_api_permission_description">Lets the app add, change and remove cards on Fold Launcher\'s At a Glance.</string>
+    <string name="glance_api_heading">Cards from other apps</string>
+    <string name="glance_api_allow">Allow apps to post to At a Glance</string>
+    <string name="glance_api_allow_description">Tasker, Home Assistant and other apps can add cards when they include your key. See GLANCE_API.md in the Fold Launcher repo.</string>
+    <string name="glance_api_key">Your key</string>
+    <string name="glance_api_key_description">%1$s · tap to copy</string>
+    <string name="glance_api_key_copied">Key copied</string>
+    <string name="glance_api_new_key">Make a new key</string>
+    <string name="glance_api_new_key_description">Apps using the old key stop being able to post</string>
+    <string name="glance_api_new_key_confirm">Make a new key? Update Tasker and Home Assistant with it afterwards.</string>
+    <string name="glance_api_trusted">Trusted apps (Android 14+)</string>
+    <string name="glance_api_trusted_description">Package names, comma-separated. Only works for apps that share their identity with the broadcast; most don\'t, so use the key.</string>
+    <string name="glance_api_trusted_none">None</string>
+    <string name="glance_api_clear">Remove posted cards</string>
+    <!-- "3 cards showing" -->
+    <plurals name="glance_api_clear_description">
+        <item quantity="one">%1$d card showing</item>
+        <item quantity="other">%1$d cards showing</item>
+    </plurals>
+</resources>

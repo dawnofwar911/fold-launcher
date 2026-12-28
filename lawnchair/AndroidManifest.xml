@@ -43,6 +43,16 @@
     <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" tools:ignore="ProtectedPermissions"/>
     <uses-permission android:name="android.permission.SUSPEND_APPS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <!-- Fold: earbud battery on At a Glance when Bluetooth audio connects -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Fold: apps the user grants this can post cards to At a Glance (docs/GLANCE_API.md) -->
+    <permission
+        android:name="${applicationId}.permission.POST_GLANCE"
+        android:label="@string/glance_api_permission_label"
+        android:description="@string/glance_api_permission_description"
+        android:protectionLevel="dangerous" />
 
     <!-- Support non-cellular enabled devices -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -212,6 +222,27 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/smartspace_appwidget_info" />
+        </receiver>
+
+        <!-- Fold: At a Glance cards API (docs/GLANCE_API.md).
+             The first takes apps holding POST_GLANCE; the second, apps sending the user's key
+             once "Allow apps to post" is on (Tasker, Home Assistant can't hold the permission). -->
+        <receiver
+            android:name="app.lawnchair.smartspace.glance.GlancePostReceiver"
+            android:exported="true"
+            android:permission="${applicationId}.permission.POST_GLANCE">
+            <intent-filter>
+                <action android:name="dev.dawnofwar911.foldlauncher.action.GLANCE_POST" />
+                <action android:name="dev.dawnofwar911.foldlauncher.action.GLANCE_REMOVE" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="app.lawnchair.smartspace.glance.GlanceOpenPostReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.dawnofwar911.foldlauncher.action.GLANCE_POST" />
+                <action android:name="dev.dawnofwar911.foldlauncher.action.GLANCE_REMOVE" />
+            </intent-filter>
         </receiver>
 
         <meta-data

@@ -155,6 +155,7 @@ private fun LawnchairSmartspaceSettings(
             )
         }
         GoogleHomeSpeakerPreferences()
+        GlanceApiPreferences() // Fold: cards other apps post (docs/GLANCE_API.md)
         SmartspaceDateAndTimePreferences()
     }
 }
