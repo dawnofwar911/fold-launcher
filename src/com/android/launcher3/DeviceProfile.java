@@ -1690,6 +1690,9 @@ public class DeviceProfile {
      * cells narrower by the same amount and the icons stayed exactly where they were.
      * The panel's height follows from the row gap. Folder and FolderPagedView read these values,
      * so every page of a multi-page folder gets the same size.
+     * The configured column count is kept whatever the spacing, icon size or panel width: what
+     * doesn't fit is taken from the gap first, then the icon size (see FolderGridOrganizer for
+     * the column count per folder).
      */
     private void foldApplyFolderPanelGeometry(float scale) {
         int hDp = app.lawnchair.folderstyle.FoldFolderStyle.iconSpacingHDp();
@@ -1704,14 +1707,29 @@ public class DeviceProfile {
                 : folderCellLayoutBorderSpacePx.x;
         int gapY = vDp >= 0 ? Math.max(0, pxFromDp(vDp, mMetrics, scale))
                 : folderCellLayoutBorderSpacePx.y;
-        folderCellLayoutBorderSpacePx = new Point(gapX, gapY);
-        if (widthFactor <= 0f) return;
-
         int columns = Math.max(1, numFolderColumns);
         int area = mDeviceProperties.getAvailableWidthPx() - getTotalWorkspacePadding().x;
-        int target = Math.round(area * widthFactor);
+        int target = widthFactor > 0f ? Math.round(area * widthFactor) : area;
         int sidePadding = folderContentPaddingLeftRight;
-        int fitCellWidth = (target - 2 * sidePadding - (columns - 1) * gapX) / columns;
+        int inner = Math.max(columns, target - 2 * sidePadding);
+        // The column count is never reduced to fit: if the icons and gaps are wider than the
+        // panel (or, with an automatic width, the screen), the gap shrinks first, then the icons.
+        if (columns * folderChildIconSizePx + (columns - 1) * gapX > inner) {
+            gapX = columns > 1
+                    ? Math.max(0, (inner - columns * folderChildIconSizePx) / (columns - 1)) : 0;
+            if (columns * folderChildIconSizePx + (columns - 1) * gapX > inner) {
+                folderChildIconSizePx = Math.max(1, (inner - (columns - 1) * gapX) / columns);
+            }
+        }
+        folderCellLayoutBorderSpacePx = new Point(gapX, gapY);
+        int fitCellWidth = Math.max(1, (inner - (columns - 1) * gapX) / columns);
+        if (widthFactor <= 0f) {
+            // Automatic width: the grid's own cells, narrowed only if they would overflow
+            if (columns * folderCellWidthPx + (columns - 1) * gapX > inner) {
+                folderCellWidthPx = Math.max(folderChildIconSizePx, fitCellWidth);
+            }
+            return;
+        }
         if (hDp < 0) {
             // The grid's own spacing: spread the icons evenly across the panel
             folderCellWidthPx = Math.max(folderChildIconSizePx, fitCellWidth);
@@ -1720,6 +1738,7 @@ public class DeviceProfile {
         int cellWidth = Math.max(folderChildIconSizePx, Math.min(folderCellWidthPx, fitCellWidth));
         folderCellWidthPx = cellWidth;
         int used = columns * cellWidth + (columns - 1) * gapX;
+        // The panel is always the full set width (target), whatever the folder holds
         folderContentPaddingLeftRight = Math.max(sidePadding, (target - used) / 2);
     }
 

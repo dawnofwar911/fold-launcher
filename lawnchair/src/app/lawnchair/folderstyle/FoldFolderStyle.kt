@@ -79,6 +79,9 @@ object FoldFolderStyle {
     const val KEY_PANEL_WIDTH = "panel_width"
     const val KEY_ICON_SPACING_H = "icon_spacing_h_dp"
     const val KEY_ICON_SPACING_V = "icon_spacing_v_dp"
+    // Fold: open folders shrink their column count to the number of apps (Pixel / upstream);
+    // off keeps the configured columns for every folder (One UI)
+    const val KEY_FIT_CONTENTS = "fit_to_contents"
 
     /** Set in a folder's options when it has its own colour; the RGB sits in bits 8-31. */
     const val FLAG_FOLD_COLOR = 0x00000040
@@ -182,6 +185,21 @@ object FoldFolderStyle {
 
     /** Gap between rows of icons, in dp; -1 = the grid's own. */
     @JvmStatic fun iconSpacingVDp(): Int = int(KEY_ICON_SPACING_V, -1).coerceAtMost(64)
+
+    /**
+     * Open folders size their grid to the apps in them (3 apps = 2x2, upstream / Pixel). Off: every
+     * folder has the configured number of columns, filling the first row left to right, and the
+     * panel keeps the same width (One UI). Until set it is off when the One UI preset or a panel
+     * width is in use, else on.
+     */
+    @JvmStatic fun fitFolderToContents(): Boolean = cached(KEY_FIT_CONTENTS) {
+        val p = prefs()
+        when {
+            p == null -> true
+            p.contains(KEY_FIT_CONTENTS) -> p.getBoolean(KEY_FIT_CONTENTS, true)
+            else -> !(preset() == PRESET_ONE_UI || panelWidthFactor() > 0f)
+        }
+    }
 
     @JvmStatic fun openCentered(): Boolean = string(KEY_OPEN_POSITION, OPEN_ANCHORED) == OPEN_CENTERED
 
@@ -349,6 +367,7 @@ object FoldFolderStyle {
             putFloat(KEY_PANEL_WIDTH, p.panelWidth)
             putInt(KEY_ICON_SPACING_H, p.iconSpacingHDp)
             putInt(KEY_ICON_SPACING_V, p.iconSpacingVDp)
+            putBoolean(KEY_FIT_CONTENTS, p.fitToContents)
         }.apply()
         cache.clear()
         val prefs2 = PreferenceManager2.getInstance(context)
@@ -385,6 +404,8 @@ object FoldFolderStyle {
         /** Gaps between icons in dp; -1 = the grid's own. */
         val iconSpacingHDp: Int = -1,
         val iconSpacingVDp: Int = -1,
+        /** Open folders shrink their columns to the apps in them (off = always the set columns). */
+        val fitToContents: Boolean = true,
     )
 
     fun presetValues(preset: String): Preset = when (preset) {
@@ -408,6 +429,8 @@ object FoldFolderStyle {
             panelWidth = 0.92f,
             iconSpacingHDp = 8,
             iconSpacingVDp = 20,
+            // One UI: every folder is 4 wide, a 3-app folder is one row of 3
+            fitToContents = false,
         )
         PRESET_PIXEL -> Preset(
             shapeFollowsIcon = true,
