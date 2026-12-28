@@ -200,6 +200,12 @@ public class WidgetStackView extends LauncherAppWidgetHostView
     @Override
     public AppWidgetProviderInfo getAppWidgetInfo() {
         if (mStack == null) return null;
+        // Read on attach (auto-advance check) and on drops; the widgets' limits rarely change.
+        long now = SystemClock.uptimeMillis();
+        if (mCachedInfo != null && now - mCachedInfoTime < 2000
+                && mCachedInfo.spanX == mStack.spanX && mCachedInfo.spanY == mStack.spanY) {
+            return mCachedInfo;
+        }
         StackProviderInfo info = new StackProviderInfo();
         info.provider = new ComponentName(getContext().getPackageName(),
                 WidgetStackView.class.getName());
@@ -223,8 +229,13 @@ public class WidgetStackView extends LauncherAppWidgetHostView
         info.maxSpanY = idp.numRows;
         info.spanX = mStack.spanX;
         info.spanY = mStack.spanY;
+        mCachedInfo = info;
+        mCachedInfoTime = now;
         return info;
     }
+
+    private StackProviderInfo mCachedInfo;
+    private long mCachedInfoTime;
 
     @Nullable
     private LauncherAppWidgetProviderInfo providerOf(LauncherAppWidgetInfo child) {
