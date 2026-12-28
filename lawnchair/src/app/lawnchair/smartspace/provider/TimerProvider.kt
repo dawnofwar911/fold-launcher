@@ -224,10 +224,7 @@ class TimerProvider(context: Context) :
     private fun metricTimer(n: Notification, key: String): GlanceTimers.Timer? {
         val style = Notification.Builder.recoverBuilder(context, n).style as? Notification.MetricStyle
             ?: return null
-        val metrics = style.metrics
-        val critical = metrics.getOrNull(style.criticalMetric)
-        val ordered = listOfNotNull(critical) + metrics
-        val metric = ordered.firstOrNull { (it.value as? Notification.Metric.TimeDifference)?.isTimer == true }
+        val metric = style.metrics.firstOrNull { (it.value as? Notification.Metric.TimeDifference)?.isTimer == true }
             ?: return null
         val value = metric.value as Notification.Metric.TimeDifference
         val label = metric.label?.toString()?.trim()?.trimEnd(':')
@@ -238,10 +235,15 @@ class TimerProvider(context: Context) :
             return GlanceTimers.Timer(key, label, endsAt = null, pausedRemaining = paused.toMillis())
         }
         val endsAt = value.zeroTime?.toEpochMilli()
-            ?: value.zeroElapsedRealtime?.let { System.currentTimeMillis() + (it - SystemClock.elapsedRealtime()) }
+            ?: zeroElapsedRealtimeOf(value)?.let { System.currentTimeMillis() + (it - SystemClock.elapsedRealtime()) }
             ?: return null
         return GlanceTimers.Timer(key, label, endsAt)
     }
+
+    // Not in the SDK 37.2 stubs we compile against yet, though the platform has it.
+    private fun zeroElapsedRealtimeOf(value: Any): Long? = runCatching {
+        value.javaClass.getMethod("getZeroElapsedRealtime").invoke(value) as? Long
+    }.getOrNull()
 
     /** End time (epoch ms) of a counting-down Chronometer in the notification's own views, and what was left when posted. */
     @Suppress("DEPRECATION")
