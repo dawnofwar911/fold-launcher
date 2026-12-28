@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import app.lawnchair.BlankActivity
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.GlanceFlights
+import app.lawnchair.smartspace.glance.GlanceLeaveBy
 import app.lawnchair.smartspace.glance.GlanceTiming
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -72,17 +73,18 @@ class CalendarEventProvider(context: Context) :
     private val flightsShownElsewhere = PreferenceManager2.getInstance(context).smartspaceFlights.get()
 
     override val internalTargets: Flow<List<SmartspaceTarget>> =
-        combine(calendarChanges, minuteTicks, flightsShownElsewhere) { _, _, skipFlights ->
-            System.currentTimeMillis() to skipFlights
+        // Fold: events the leave-by card is covering are left out too
+        combine(calendarChanges, minuteTicks, flightsShownElsewhere, GlanceLeaveBy.shown) { _, _, skipFlights, leaveBy ->
+            Triple(System.currentTimeMillis(), skipFlights, leaveBy)
         }
-            .map { (now, skipFlights) -> listOfNotNull(buildTarget(now, skipFlights)) }
+            .map { (now, skipFlights, leaveBy) -> listOfNotNull(buildTarget(now, skipFlights, leaveBy)) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.IO)
 
-    private fun buildTarget(now: Long, skipFlights: Boolean): SmartspaceTarget? {
+    private fun buildTarget(now: Long, skipFlights: Boolean, leaveBy: Set<String> = emptySet()): SmartspaceTarget? {
         val events = queryEvents(now).let { all ->
             if (skipFlights) all.filter { GlanceFlights.parse(it.title, it.location) == null } else all
-        }
+        }.filter { GlanceLeaveBy.key(it.id, it.begin) !in leaveBy } // Fold: leave-by covers these
         val phase = GlanceTiming.pick(events, now) ?: return null
         return toTarget(phase)
     }
