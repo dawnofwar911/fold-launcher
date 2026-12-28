@@ -3,8 +3,6 @@ package app.lawnchair.smartspace.provider
 import android.app.Activity
 import android.app.Notification
 import android.app.PendingIntent
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.drawable.Icon
 import android.os.Bundle
@@ -15,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
-import android.widget.Toast
 import app.lawnchair.BlankActivity
 import app.lawnchair.NotificationManager
 import app.lawnchair.smartspace.glance.GlanceTimers
@@ -26,7 +23,6 @@ import app.lawnchair.ui.preferences.components.isNotificationServiceEnabled
 import app.lawnchair.ui.preferences.components.notificationDotsEnabled
 import app.lawnchair.ui.preferences.navigation.General
 import com.android.launcher3.R
-import com.android.launcher3.notification.NotificationListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -71,100 +67,9 @@ class TimerProvider(context: Context) :
     override val internalTargets: Flow<List<SmartspaceTarget>> = notificationManager.notifications
         // Inflating a clock app's custom view (Google Clock) must happen on the main thread;
         // flowOn(Default) below would otherwise run it on a worker, where it fails silently.
-        .map { sbns -> withContext(Dispatchers.Main.immediate) { parseAll(sbns) to diagnose(sbns) } }
+        .map { sbns -> withContext(Dispatchers.Main.immediate) { parseAll(sbns) } }
         .distinctUntilChanged()
-        .flatMapLatest { (timers, debug) -> tick(timers, debug) }
-
-    /** Last reason a clock app's custom view couldn't be read, for [diagnose]. */
-    private var lastViewError: String? = null
-
-    /**
-     * Temporary (DEBUG_TIMERS): when a clock app has a notification up but no timer was read,
-     * say what it looked like on the Glance itself so it can be screenshotted.
-     */
-    private fun diagnose(sbns: List<StatusBarNotification>): List<SmartspaceTarget> {
-        if (!DEBUG_TIMERS) return emptyList()
-        val lines = mutableListOf<String>()
-        if (NotificationListener.getInstanceIfConnected() == null) {
-            lines += "Timer debug: notification listener not connected"
-        }
-        sbns.filter { it.packageName in CLOCK_PACKAGES || it.packageName.contains("clock", ignoreCase = true) }
-            .filter { parsedCache[it.key]?.second.let { t -> t == null || t.untimed } }
-            // Group summaries (Samsung's "Timer" header) hold nothing; their children do.
-            .filter { it.notification?.let { n -> !isGroupSummary(n) } ?: false }
-            .forEach { sbn ->
-                val n = sbn.notification ?: return@forEach
-                val e = n.extras
-                @Suppress("DEPRECATION")
-                // Samsung Clock (One UI 9) keeps its live chronometer in the Now Bar extras, not the content views.
-        val samsungChip = n.extras.get(EXTRA_SAMSUNG_CHRONOMETER) as? android.widget.RemoteViews
-        val views = listOfNotNull(samsungChip, n.contentView, n.bigContentView, n.headsUpContentView).size
-                val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
-                val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.take(20)
-                val text = e.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.take(20)
-                val style = e.getString(Notification.EXTRA_TEMPLATE)?.substringAfterLast('$')
-                lines += "Timer debug 2: " + deepDump(sbn, n)
-                lines += "Timer debug: ${sbn.packageName.substringAfterLast('.')} cat=${n.category} " +
-                    "ongoing=$ongoing chrono=${e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)}/" +
-                    "${e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)} views=$views " +
-                    "style=$style t=\"$title\" x=\"$text\" err=$lastViewError " +
-                    "whenDelta=${(n.`when` - System.currentTimeMillis()) / 1000}s extras=" +
-                    e.keySet().sorted().joinToString(",") { k ->
-                        @Suppress("DEPRECATION")
-                        val v = e.get(k)
-                        val shown = when (v) {
-                            null -> "null"
-                            is CharSequence, is Number, is Boolean -> v.toString().take(24)
-                            else -> v.javaClass.simpleName
-                        }
-                        "${k.removePrefix("android.")}=$shown"
-                    }
-            }
-        val clock = sbns.filter { it.packageName in CLOCK_PACKAGES }
-        if (clock.isNotEmpty()) {
-            lines += "Timer debug 0: clock notifications=" + clock.joinToString(";") { c ->
-                "${c.packageName.substringAfterLast('.')}#${c.id} summary=${c.notification?.let { isGroupSummary(it) }} " +
-                    "parsed=${parsedCache[c.key]?.second?.let { if (it.untimed) "untimed" else "timed" } ?: "no"}"
-            }
-        }
-        if (lines.isEmpty() && sbns.none { it.packageName in CLOCK_PACKAGES }) {
-            lines += "Timer debug: ${sbns.size} notifications seen, none from a clock app"
-        }
-        // Tap a debug card to copy its full text, since the Glance line truncates it.
-        return lines.mapIndexed { i, line ->
-            SmartspaceTarget(
-                id = "phoneTimerDebug-$i",
-                headerAction = SmartspaceAction(
-                    id = "phoneTimerDebugAction-$i",
-                    icon = icon,
-                    title = line,
-                    onClick = Runnable {
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("Timer debug", line))
-                        Toast.makeText(context, "Timer debug copied", Toast.LENGTH_SHORT).show()
-                    },
-                ),
-                score = if (line.contains("none from a clock app")) 0.5f else GlanceTimers.SCORE,
-                featureType = SmartspaceTarget.FeatureType.FEATURE_TIMER,
-            )
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun deepDump(sbn: StatusBarNotification, n: Notification): String {
-        fun dump(b: Bundle?): String = b?.keySet()?.sorted()?.joinToString(",") { k ->
-            val v = b.get(k)
-            val shown = if (v is Bundle) "{" + dump(v) + "}" else v?.toString()?.take(20)
-            "${k.removePrefix("android.")}=$shown"
-        } ?: "none"
-        val extras = n.extras
-        val bundles = extras.keySet().filter { extras.get(it) is Bundle }
-            .joinToString(";") { k -> k + "{" + dump(extras.getBundle(k)) + "}" }
-        return "${sbn.packageName.substringAfterLast('.')} id=${sbn.id} tag=${sbn.tag} group=${n.group} " +
-            "flags=0x${Integer.toHexString(n.flags)} ticker=\"${n.tickerText}\" " +
-            "actions=${n.actions?.joinToString("/") { it.title.toString() }} " +
-            "pub=${dump(n.publicVersion?.extras)} bundles=$bundles n=${n.toString().take(300)}"
-    }
+        .flatMapLatest { timers -> tick(timers) }
 
     private fun isGroupSummary(n: Notification) = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0
 
@@ -174,9 +79,9 @@ class TimerProvider(context: Context) :
         it.key != sbn.key && it.packageName == sbn.packageName && it.groupKey == sbn.groupKey
     }
 
-    private fun tick(timers: List<PhoneTimer>, debug: List<SmartspaceTarget>): Flow<List<SmartspaceTarget>> = flow {
+    private fun tick(timers: List<PhoneTimer>): Flow<List<SmartspaceTarget>> = flow {
         if (timers.isEmpty()) {
-            emit(debug)
+            emit(emptyList())
             return@flow
         }
         while (true) {
@@ -185,7 +90,7 @@ class TimerProvider(context: Context) :
             val phoneTimer = timers.firstOrNull { it.timer == urgent && !it.untimed }
             val target = phoneTimer?.let { buildTarget(it, now) }
                 ?: timers.firstOrNull { it.untimed }?.let { buildUntimedTarget(it) }
-            emit(listOfNotNull(target) + debug)
+            emit(listOfNotNull(target))
             if (urgent == null || phoneTimer == null) return@flow
             delay(GlanceTimers.delayToNextSecond(urgent, now))
         }
@@ -311,20 +216,10 @@ class TimerProvider(context: Context) :
         val views = listOfNotNull(samsungChip, n.contentView, n.bigContentView, n.headsUpContentView)
         if (views.isEmpty()) return null
         val parent = FrameLayout(context)
-        lastViewError = null
         for (remoteViews in views) {
-            val root = runCatching { remoteViews.apply(context, parent) }
-                .onFailure { lastViewError = it.javaClass.simpleName + ":" + it.message?.take(40) }
-                .getOrNull() ?: continue
+            val root = runCatching { remoteViews.apply(context, parent) }.getOrNull() ?: continue
             val chronometer = findChronometer(root)
-            if (chronometer == null) {
-                lastViewError = "noChronometer"
-                continue
-            }
-            if (!chronometer.isCountDown) {
-                lastViewError = "notCountDown"
-                continue
-            }
+            if (chronometer == null || !chronometer.isCountDown) continue
             val elapsedNow = SystemClock.elapsedRealtime()
             val endsAt = now + (chronometer.base - elapsedNow)
             val elapsedAtPost = elapsedNow - (now - sbn.postTime)
@@ -470,7 +365,6 @@ class TimerProvider(context: Context) :
         private const val TAG = "TimerProvider"
 
         // Fold Launcher: shows why a clock notification wasn't read. Turn off once timers work.
-        private const val DEBUG_TIMERS = true
         private const val MAX_LABEL = 30
 
         // Notification.CATEGORY_STOPWATCH is API 36; the value is stable.
