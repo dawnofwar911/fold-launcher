@@ -2,9 +2,11 @@ package app.lawnchair.smartspace.provider
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import app.lawnchair.BlankActivity
 import app.lawnchair.getAppName
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceScores
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -58,6 +60,59 @@ class NowPlayingProvider(context: Context) :
             ),
             score = SmartspaceScores.SCORE_MEDIA,
             featureType = SmartspaceTarget.FeatureType.FEATURE_MEDIA,
+            bold = boldInfo(title, subtitle, mediaInfo.art, sbn?.getAppName(context)), // Fold
+        )
+    }
+
+    // Fold: one Icon per album art bitmap, so a rebuilt card doesn't reload the same art
+    private var artBitmap: Bitmap? = null
+    private var artIcon: Icon? = null
+
+    /**
+     * Fold: the 2-row Glance: "Now playing" (and the app) above, the track as the headline, the
+     * artist under it, and the album art at the end (the music note on a tonal circle without art).
+     */
+    private fun boldInfo(title: CharSequence, artist: CharSequence?, art: Bitmap?, app: CharSequence?): GlanceBold.Info {
+        val visual = art?.let {
+            if (it !== artBitmap) {
+                artBitmap = it
+                artIcon = Icon.createWithBitmap(it)
+            }
+            artIcon
+        }
+        val label = context.getString(R.string.glance_bold_now_playing)
+        return GlanceBold.Info(
+            eyebrow = app?.takeIf { it.isNotBlank() && it != artist }?.let { "$label${GlanceBold.SEPARATOR}$it" } ?: label,
+            headline = title,
+            support = artist,
+            visuals = listOf(visual ?: defaultIcon),
+            visualStyle = if (visual != null) GlanceBold.VisualStyle.ROUNDED else GlanceBold.VisualStyle.TONAL,
+        )
+    }
+
+    /** Fold: a track for the preview, so the 2-row Glance's media layout can be seen. */
+    override fun sample(now: Long): List<SmartspaceTarget> {
+        val title = context.getString(R.string.glance_bold_sample_track)
+        val artist = context.getString(R.string.glance_bold_sample_artist)
+        return listOf(
+            SmartspaceTarget(
+                id = "nowPlaying-sample",
+                headerAction = SmartspaceAction(
+                    id = "nowPlayingAction-sample",
+                    icon = defaultIcon,
+                    title = title,
+                    subtitle = artist,
+                ),
+                score = SmartspaceScores.SCORE_MEDIA,
+                featureType = SmartspaceTarget.FeatureType.FEATURE_MEDIA,
+                bold = GlanceBold.Info(
+                    eyebrow = context.getString(R.string.glance_bold_now_playing),
+                    headline = title,
+                    support = artist,
+                    visuals = listOf(defaultIcon),
+                    visualStyle = GlanceBold.VisualStyle.TONAL,
+                ),
+            ),
         )
     }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: a sun partly behind a cloud, for the preview's sample date/weather card. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FDD663"
+        android:pathData="M19,9a10,10 0,1 1,0 20a10,10 0,1 1,0 -20z" />
+    <path
+        android:fillColor="#E8EAED"
+        android:pathData="M16,40h20a7,7 0,0 0,0.6 -13.97A10,10 0,0 0,17.3 28.05A6,6 0,0 0,16 40z" />
+</vector>

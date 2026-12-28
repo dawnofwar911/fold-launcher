@@ -15,6 +15,7 @@ import android.widget.Chronometer
 import android.widget.FrameLayout
 import app.lawnchair.BlankActivity
 import app.lawnchair.NotificationManager
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceTimers
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -340,12 +341,15 @@ class TimerProvider(context: Context) :
             ),
             score = GlanceTimers.SCORE,
             featureType = SmartspaceTarget.FeatureType.FEATURE_TIMER,
+            bold = GlanceBold.timerInfo(context, timer, state, null, now), // Fold
         )
     }
 
     override fun sample(now: Long): List<SmartspaceTarget> {
         val timer = GlanceTimers.Timer("sample", context.getString(R.string.smartspace_sample_timer), endsAt = now + 4 * 60_000L + 32_000L)
+        // Fold: a sample timer shows its track part way through (a real one fills as it runs).
         return listOfNotNull(buildTarget(PhoneTimer(timer, contentIntent = null), now))
+            .map { it.copy(bold = it.bold?.copy(progress = SAMPLE_PROGRESS)) }
     }
 
     override suspend fun requiresSetup(): Boolean = isNotificationServiceEnabled(context = context).not() ||
@@ -368,6 +372,7 @@ class TimerProvider(context: Context) :
 
     companion object {
         private const val TAG = "TimerProvider"
+        private const val SAMPLE_PROGRESS = 0.55f // Fold
 
         // Fold Launcher: shows why a clock notification wasn't read. Turn off once timers work.
         private const val MAX_LABEL = 30

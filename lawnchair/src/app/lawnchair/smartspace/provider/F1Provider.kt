@@ -6,6 +6,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.text.format.DateFormat
 import android.util.Log
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.F1LiveSource
 import app.lawnchair.smartspace.glance.GlanceBackoff
 import app.lawnchair.smartspace.glance.GlanceF1
@@ -90,6 +91,44 @@ class F1Provider(context: Context) :
             ),
             score = GlanceF1.score(phase),
             featureType = SmartspaceTarget.FeatureType.FEATURE_SPORTS,
+            bold = boldInfo(weekend, phase, name, subtitle, live), // Fold
+        )
+    }
+
+    /**
+     * Fold: the 2-row Glance: the Grand Prix above, the session as the headline, when (or the
+     * laps) under it, the flag at the end, and a track counting down the last hours (or the laps).
+     */
+    private fun boldInfo(
+        weekend: GlanceF1.Weekend,
+        phase: GlanceF1.Phase,
+        name: String,
+        subtitle: String,
+        live: F1LiveSource.LiveState?,
+    ): GlanceBold.Info {
+        val progress = when (phase) {
+            is GlanceF1.Phase.Upcoming -> if (phase.minutesUntil <= COUNTDOWN_MINUTES) {
+                1f - phase.minutesUntil.toFloat() / COUNTDOWN_MINUTES
+            } else {
+                null
+            }
+            is GlanceF1.Phase.Live -> {
+                val lap = live?.lap
+                val total = live?.totalLaps
+                if (lap != null && total != null && total > 0) lap.toFloat() / total else null
+            }
+        }
+        return GlanceBold.Info(
+            eyebrow = weekend.shortName,
+            headline = name,
+            support = if (phase is GlanceF1.Phase.Live) {
+                listOf(context.getString(R.string.glance_bold_live), subtitle).joinToString(GlanceBold.SEPARATOR)
+            } else {
+                subtitle
+            },
+            progress = progress,
+            visuals = listOf(icon),
+            visualStyle = GlanceBold.VisualStyle.TONAL,
         )
     }
 
@@ -146,5 +185,6 @@ class F1Provider(context: Context) :
         const val TAG = "F1Provider"
         const val MINUTE = 60_000L
         const val LIVE_POLL_MS = 30_000L
+        const val COUNTDOWN_MINUTES = 180L // Fold
     }
 }

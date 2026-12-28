@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: the 2-row At a Glance's bold layout (Pixel 9/10 large At a Glance, Material 3 Expressive). -->
+<resources>
+    <!-- 1: the eyebrow, a small accent label with the card's icon -->
+    <dimen name="glance_bold_eyebrow_size">14sp</dimen>
+    <dimen name="glance_bold_eyebrow_slot">22sp</dimen>
+    <dimen name="glance_bold_eyebrow_icon">16sp</dimen>
+    <dimen name="glance_bold_eyebrow_icon_gap">6dp</dimen>
+    <!-- 2: the headline, fitted to the width between these sizes -->
+    <dimen name="glance_bold_headline_size">40sp</dimen>
+    <dimen name="glance_bold_headline_two_line_size">30sp</dimen>
+    <dimen name="glance_bold_headline_min_size">24sp</dimen>
+    <dimen name="glance_bold_headline_slot">50sp</dimen>
+    <dimen name="glance_bold_headline_gap">2dp</dimen>
+    <!-- 3: the supporting line -->
+    <dimen name="glance_bold_support_size">16sp</dimen>
+    <dimen name="glance_bold_support_slot">24sp</dimen>
+    <dimen name="glance_bold_support_icon">20sp</dimen>
+    <!-- the progress track under the headline -->
+    <dimen name="glance_bold_progress_height">10dp</dimen>
+    <dimen name="glance_bold_progress_stroke">4dp</dimen>
+    <dimen name="glance_bold_progress_max_width">220dp</dimen>
+    <dimen name="glance_bold_progress_wave">1.6dp</dimen>
+    <dimen name="glance_bold_progress_wavelength">18dp</dimen>
+    <dimen name="glance_bold_progress_gap">5dp</dimen>
+    <!-- tonal pill buttons -->
+    <dimen name="glance_bold_button_height">34dp</dimen>
+    <dimen name="glance_bold_button_padding_horizontal">16dp</dimen>
+    <dimen name="glance_bold_button_text_size">14sp</dimen>
+    <dimen name="glance_bold_button_gap">8dp</dimen>
+    <dimen name="glance_bold_buttons_margin_top">10dp</dimen>
+    <!-- the visual at the end (crests, album art, flag) -->
+    <dimen name="glance_bold_visual_size">64dp</dimen>
+    <dimen name="glance_bold_visual_pair_size">52dp</dimen>
+    <dimen name="glance_bold_visual_gap">16dp</dimen>
+    <dimen name="glance_bold_visual_corner">16dp</dimen>
+    <!-- the optional soft glass plate (Glass and blur on for widgets) -->
+    <dimen name="glance_bold_plate_padding_horizontal">16dp</dimen>
+    <dimen name="glance_bold_plate_padding_vertical">12dp</dimen>
+    <dimen name="glance_bold_plate_corner">28dp</dimen>
+    <!-- motion: how far a changing number rises, and the shared-axis travel between cards -->
+    <dimen name="glance_bold_tick_shift">8dp</dimen>
+    <dimen name="glance_bold_page_travel">30dp</dimen>
+</resources>

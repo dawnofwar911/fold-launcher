@@ -141,6 +141,21 @@ class SmartspaceWidgetReader(context: Context) :
         )
     }
 
+    /** Fold: a date/weather card for the preview, so the 2-row Glance's big date can be seen. */
+    override fun sample(now: Long): List<SmartspaceTarget> = listOf(
+        SmartspaceTarget(
+            id = "smartspaceWidgetWeather-sample",
+            headerAction = SmartspaceAction(
+                id = "smartspaceWidgetWeatherAction-sample",
+                icon = Icon.createWithResource(context, R.drawable.glance_bold_sample_weather),
+                title = "",
+                subtitle = context.getString(R.string.glance_bold_sample_weather),
+            ),
+            score = SmartspaceScores.SCORE_WEATHER,
+            featureType = SmartspaceTarget.FeatureType.FEATURE_WEATHER,
+        ),
+    )
+
     private fun extractBitmap(imageView: ImageView?): Bitmap? {
         return (imageView?.drawable as? BitmapDrawable)?.bitmap
     }

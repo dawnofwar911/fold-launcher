@@ -7,6 +7,7 @@ import android.net.Uri
 import android.text.format.DateFormat
 import android.util.Log
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceBackoff
 import app.lawnchair.smartspace.glance.GlanceOctopus
 import app.lawnchair.smartspace.glance.OctopusCredentials
@@ -124,11 +125,20 @@ class OctopusEnergyProvider(context: Context) :
                 context.getString(if (s.joined) R.string.smartspace_octopus_joined else R.string.smartspace_octopus_not_joined),
             ).joinToString(" · ")
         }
+        // Fold: 2-row Glance: "Saving Session" above the times, a track filling during the session
+        val length = (s.end - s.start).coerceAtLeast(1L)
+        val bold = GlanceBold.Info(
+            eyebrow = context.getString(R.string.glance_bold_saving_session),
+            headline = "${time(s.start)}–${time(s.end)}",
+            support = subtitle,
+            progress = (phase as? GlanceOctopus.SavingPhase.During)?.let { 1f - (it.minutesLeft * MINUTE).toFloat() / length },
+        )
         return target(
             "octopus-saving-${s.id}",
             context.getString(R.string.smartspace_octopus_saving_session, time(s.start), time(s.end)),
             subtitle,
             GlanceOctopus.score(phase),
+            bold,
         )
     }
 
@@ -137,7 +147,20 @@ class OctopusEnergyProvider(context: Context) :
         context.getString(R.string.smartspace_octopus_cheap_now, pence.format(span.pence), time(span.to)),
         null,
         GlanceOctopus.SCORE_CHEAP,
+        // Fold: 2-row Glance: the price as the headline, the time left in the cheap spell as a track
+        GlanceBold.Info(
+            eyebrow = context.getString(R.string.glance_bold_cheap_power),
+            headline = context.getString(R.string.glance_bold_pence_kwh, pence.format(span.pence)),
+            support = context.getString(R.string.glance_bold_until, time(span.to)),
+            progress = spanProgress(span),
+        ),
     )
+
+    /** Fold: how far through [span] we are, 0..1. */
+    private fun spanProgress(span: GlanceOctopus.Span): Float {
+        val length = (span.to - span.from).coerceAtLeast(1L)
+        return ((System.currentTimeMillis() - span.from).toFloat() / length).coerceIn(0f, 1f)
+    }
 
     private fun peakTarget(span: GlanceOctopus.Span, now: Long): SmartspaceTarget {
         val subtitle = if (now >= span.from) {
@@ -150,10 +173,16 @@ class OctopusEnergyProvider(context: Context) :
             context.getString(R.string.smartspace_octopus_peak, time(span.from), time(span.to)),
             subtitle,
             GlanceOctopus.SCORE_PEAK,
+            GlanceBold.Info( // Fold
+                eyebrow = context.getString(R.string.glance_bold_peak_price),
+                headline = "${time(span.from)}–${time(span.to)}",
+                support = subtitle,
+                progress = if (now >= span.from) spanProgress(span) else null,
+            ),
         )
     }
 
-    private fun target(id: String, title: String, subtitle: String?, score: Float) = SmartspaceTarget(
+    private fun target(id: String, title: String, subtitle: String?, score: Float, bold: GlanceBold.Info? = null) = SmartspaceTarget(
         id = id,
         headerAction = SmartspaceAction(
             id = "${id}Action",
@@ -164,6 +193,7 @@ class OctopusEnergyProvider(context: Context) :
         ),
         score = score,
         featureType = SmartspaceTarget.FeatureType.FEATURE_REMINDER,
+        bold = bold, // Fold
     )
 
     private fun time(t: Long) = DateFormat.getTimeFormat(context).format(Date(t))

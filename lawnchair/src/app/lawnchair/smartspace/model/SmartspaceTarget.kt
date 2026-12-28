@@ -1,5 +1,6 @@
 package app.lawnchair.smartspace.model
 
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceButton
 
 data class SmartspaceTarget(
@@ -10,6 +11,8 @@ data class SmartspaceTarget(
     val featureType: FeatureType,
     // Fold: small buttons a posted card (open cards API) shows after its subtitle.
     val glanceButtons: List<GlanceButton> = emptyList(),
+    // Fold: what the 2-row Glance's bold layout shows (eyebrow, headline, progress, visuals).
+    val bold: GlanceBold.Info? = null,
 ) {
 
     enum class FeatureType {
