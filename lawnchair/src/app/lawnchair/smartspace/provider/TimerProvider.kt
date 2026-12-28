@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /**
  * Fold Launcher: a running countdown timer from the phone's clock app on At a Glance.
@@ -62,7 +63,9 @@ class TimerProvider(context: Context) :
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val internalTargets: Flow<List<SmartspaceTarget>> = notificationManager.notifications
-        .map { sbns -> parseAll(sbns) }
+        // Inflating a clock app's custom view (Google Clock) must happen on the main thread;
+        // flowOn(Default) below would otherwise run it on a worker, where it fails silently.
+        .map { sbns -> withContext(Dispatchers.Main.immediate) { parseAll(sbns) } }
         .distinctUntilChanged()
         .flatMapLatest { timers -> tick(timers) }
 
