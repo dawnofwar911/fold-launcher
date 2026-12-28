@@ -46,6 +46,8 @@
     <!-- Fold: earbud battery on At a Glance when Bluetooth audio connects -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Fold: Met Office warnings for your region (approximate location only, asked when turned on) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Fold: apps the user grants this can post cards to At a Glance (docs/GLANCE_API.md) -->
     <permission
