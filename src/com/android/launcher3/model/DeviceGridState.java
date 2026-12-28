@@ -63,7 +63,9 @@ public class DeviceGridState implements Comparable<DeviceGridState> {
     }
 
     public DeviceGridState(InvariantDeviceProfile idp) {
-        mGridSizeString = String.format(Locale.ENGLISH, "%d,%d", idp.numColumns, idp.numRows);
+        // Fold: the logical grid; the DIY fine grid's sub-cells never count as a new grid
+        mGridSizeString = String.format(Locale.ENGLISH, "%d,%d", idp.getLogicalColumns(),
+                idp.getLogicalRows());
         mNumHotseat = idp.numDatabaseHotseatIcons;
         mDeviceType = idp.deviceType;
         mDbFile = idp.dbFile;

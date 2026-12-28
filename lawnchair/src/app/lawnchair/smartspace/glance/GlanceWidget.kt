@@ -165,10 +165,12 @@ object GlanceWidget : CustomWidgetPlugin {
          * columns and 1 row, and grow to the whole page.
          */
         override fun initSpans(context: Context, idp: InvariantDeviceProfile) {
+            // Fold: Glance height; DIY fine grid spans in sub-cells
+            val m = idp.foldGridMultiplier.coerceAtLeast(1)
             spanX = idp.numColumns
-            spanY = GlancePlacement.rows(context, idp.numRows) // Fold: Glance height
-            minSpanX = minOf(2, idp.numColumns)
-            minSpanY = 1
+            spanY = GlancePlacement.rows(context, idp.logicalRows) * m
+            minSpanX = minOf(2 * m, idp.numColumns)
+            minSpanY = m
             maxSpanX = idp.numColumns
             maxSpanY = idp.numRows
             mIsMinSizeFulfilled = true

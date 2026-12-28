@@ -105,7 +105,8 @@ public class WorkspaceItemSpaceFinder {
             screensToExclude.add(FIRST_SCREEN_ID);
         }
         int reserveTopRow = GlancePlacement.isOnEveryPage(context)
-                ? GlancePlacement.rows(context) : 0; // Fold: Glance height in rows
+                ? GlancePlacement.rows(context) * Math.max(1, mIDP.foldGridMultiplier)
+                : 0; // Fold: Glance height in rows (DIY fine grid sub-cells)
 
         for (int screen = 0; screen < screenCount; screen++) {
             screenId = workspaceScreens.get(screen);
@@ -146,6 +147,8 @@ public class WorkspaceItemSpaceFinder {
                 occupied.markCells(r, true);
             }
         }
-        return occupied.findVacantCell(xy, spanX, spanY);
+        // Fold: DIY fine grid, cell-aligned spots first
+        return app.lawnchair.diy.FineGrid.findVacantCell(occupied, xy, spanX, spanY,
+                reserveTopRow, Math.max(1, mIDP.foldGridMultiplier));
     }
 }

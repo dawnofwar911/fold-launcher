@@ -738,6 +738,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     /** Sets the visibility of the icon's title text */
     public void setTextVisible(boolean visible) {
+        if (visible && mFoldHideLabel) visible = false; // Fold: DIY grid, label off for this folder
         if (visible) {
             mFolderName.setVisibility(VISIBLE);
         } else {
@@ -924,8 +925,43 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     @Override
     public void setReorderBounceScale(float scale) {
         mScaleForReorderBounce = scale;
-        super.setScaleX(scale);
-        super.setScaleY(scale);
+        super.setScaleX(scale * mFoldScale); // Fold: DIY grid per-item size
+        super.setScaleY(scale * mFoldScale);
+    }
+
+    // Fold: DIY grid per-item size and label (desktop only; 1 / false elsewhere)
+    private float mFoldScale = 1f;
+    private boolean mFoldHideLabel = false;
+
+    /** Fold: draws this folder {@code scale} times its size, around the folder icon's centre. */
+    public void setFoldScale(float scale) {
+        if (scale == mFoldScale) return;
+        mFoldScale = scale;
+        updateFoldPivot();
+        super.setScaleX(mScaleForReorderBounce * mFoldScale);
+        super.setScaleY(mScaleForReorderBounce * mFoldScale);
+    }
+
+    public float getFoldScale() {
+        return mFoldScale;
+    }
+
+    /** Fold: hides this folder's label on the desktop. */
+    public void setFoldHideLabel(boolean hide) {
+        mFoldHideLabel = hide;
+        setTextVisible(!hide);
+    }
+
+    private void updateFoldPivot() {
+        if (mFoldScale == 1f) return;
+        setPivotX(getWidth() / 2f);
+        setPivotY(getPaddingTop() + mActivity.getDeviceProfile().folderIconSizePx / 2f);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        updateFoldPivot(); // Fold
     }
 
     @Override

@@ -71,7 +71,8 @@ enum class GlancePlacement(
         @JvmStatic
         fun rows(context: Context): Int {
             if (wantedRows(context) == 1) return 1
-            return rows(context, InvariantDeviceProfile.INSTANCE.get(context).numRows)
+            // Fold: the visible grid's rows (the DIY fine grid counts sub-cells)
+            return rows(context, InvariantDeviceProfile.INSTANCE.get(context).logicalRows)
         }
 
         /** [rows] for a grid of [numRows] rows. */

@@ -1991,7 +1991,18 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
             int cellY) {
+        // Fold: DIY fine grid, a new folder on the desktop takes one cell (N x N sub-cells)
+        int span = container == LauncherSettings.Favorites.CONTAINER_DESKTOP
+                ? Math.max(1, mDeviceProfile.inv.foldGridMultiplier) : 1;
+        return addFolder(layout, container, screenId, cellX, cellY, span, span);
+    }
+
+    /** Fold: adds a folder with the given footprint (DIY fine grid sub-cells on the desktop). */
+    public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
+            int cellY, int spanX, int spanY) {
         final FolderInfo folderInfo = new FolderInfo();
+        folderInfo.spanX = Math.max(1, spanX);
+        folderInfo.spanY = Math.max(1, spanY);
 
         // Update the model
         getModelWriter().addItemToDatabase(folderInfo, container, screenId, cellX, cellY);

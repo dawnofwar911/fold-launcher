@@ -352,6 +352,20 @@ public class ModelDbController {
     }
 
     /**
+     * Fold: DIY fine grid. Grid size migration knows only whole cells, so the source database is
+     * brought back to whole cells (rounded, collisions resolved) before it is read.
+     */
+    private void foldPrepareSourceForMigration(DatabaseHelper source) {
+        try {
+            DeviceGridState src = new DeviceGridState(mContext);
+            app.lawnchair.diy.FineGridDb.prepareForGridMigration(mContext,
+                    source.getWritableDatabase(), src.getColumns(), src.getRows());
+        } catch (RuntimeException e) {
+            FileLog.e(TAG, "Fold: couldn't prepare the fine grid for migration", e);
+        }
+    }
+
+    /**
      * Migrates the DB. If the migration failed, it clears the DB.
      */
     public void attemptMigrateDb(LauncherRestoreEventLogger restoreEventLogger,
@@ -363,6 +377,8 @@ public class ModelDbController {
         }
 
         DatabaseHelper oldHelper = mOpenHelper;
+        // Fold: DIY fine grid, the migration works in whole cells
+        foldPrepareSourceForMigration(oldHelper);
 
         // We save the existing db's before creating the destination db helper so we know what logic
         // to run in grid migration based on if that grid already existed before migration or not.
@@ -381,6 +397,8 @@ public class ModelDbController {
             GridSizeMigrationLogic gridSizeMigrationLogic = new GridSizeMigrationLogic();
             gridSizeMigrationLogic.migrateGrid(mContext, srcDeviceState, destDeviceState,
                     mOpenHelper, oldHelper.getWritableDatabase(), isDestNewDb, modelDelegate);
+            // Fold: the migrated rows are whole cells; the loader converts them to the fine grid
+            app.lawnchair.diy.FineGridDb.markWholeCells(mOpenHelper.getWritableDatabase());
         } catch (Exception e) {
             resetLauncherDb(restoreEventLogger);
             throw new Exception("attemptMigrateDb: Failed to migrate grid", e);
@@ -444,6 +462,8 @@ public class ModelDbController {
             return false;
         }
         DatabaseHelper oldHelper = mOpenHelper;
+        // Fold: DIY fine grid, the migration works in whole cells
+        foldPrepareSourceForMigration(oldHelper);
         // We save the existing db's before creating the destination db helper so we know what logic
         // to run in grid migration based on if that grid already existed before migration or not.
         List<String> existingDBs = LauncherFiles.GRID_DB_FILES.stream()
@@ -456,9 +476,14 @@ public class ModelDbController {
             // This is the state we want to migrate to that is given by the idp
             DeviceGridState destDeviceState = new DeviceGridState(mIdp);
             boolean isDestNewDb = !existingDBs.contains(destDeviceState.getDbFile());
-            return GridSizeMigrationDBController.migrateGridIfNeeded(mContext, srcDeviceState,
-                    destDeviceState, mOpenHelper, oldHelper.getWritableDatabase(), isDestNewDb,
-                    modelDelegate);
+            boolean migrated = GridSizeMigrationDBController.migrateGridIfNeeded(mContext,
+                    srcDeviceState, destDeviceState, mOpenHelper, oldHelper.getWritableDatabase(),
+                    isDestNewDb, modelDelegate);
+            if (migrated) {
+                // Fold: the migrated rows are whole cells; the loader converts them up
+                app.lawnchair.diy.FineGridDb.markWholeCells(mOpenHelper.getWritableDatabase());
+            }
+            return migrated;
         } catch (Exception e) {
             FileLog.e(TAG, "migrateGridIfNeeded: Failed to migrate grid", e);
             return false;
@@ -662,8 +687,8 @@ public class ModelDbController {
         InvariantDeviceProfile grid = LauncherAppState.getIDP(ctx);
         return new Uri.Builder().scheme("content").authority(authority).path("launcher_layout")
                 .appendQueryParameter("version", "1")
-                .appendQueryParameter("gridWidth", Integer.toString(grid.numColumns))
-                .appendQueryParameter("gridHeight", Integer.toString(grid.numRows))
+                .appendQueryParameter("gridWidth", Integer.toString(grid.getLogicalColumns())) // Fold
+                .appendQueryParameter("gridHeight", Integer.toString(grid.getLogicalRows()))
                 .appendQueryParameter("hotseatSize", Integer.toString(grid.numDatabaseHotseatIcons))
                 .build();
     }

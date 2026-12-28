@@ -283,8 +283,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mTaskbarSpecsEvaluator = new TaskbarSpecsEvaluator(
                 this,
                 mTaskbarFeatureEvaluator,
-                mDeviceProfile.inv.numRows,
-                mDeviceProfile.inv.numColumns);
+                mDeviceProfile.inv.getLogicalRows(), // Fold: DIY grid, the visible grid
+                mDeviceProfile.inv.getLogicalColumns());
 
         mImeDrawsImeNavBar = getBoolByName(IME_DRAWS_IME_NAV_BAR_RES_NAME, resources, false);
         mIsSafeModeEnabled = TraceHelper.allowIpcs("isSafeMode",

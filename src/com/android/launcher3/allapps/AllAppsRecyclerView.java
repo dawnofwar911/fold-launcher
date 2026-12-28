@@ -93,7 +93,7 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
     public AllAppsRecyclerView(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes) {
         super(context, attrs, defStyleAttr);
-        mNumAppsPerRow = LauncherAppState.getIDP(context).numColumns;
+        mNumAppsPerRow = LauncherAppState.getIDP(context).getLogicalColumns() // Fold;
         mFastScrollHelper = new AllAppsFastScrollHelper(this);
     }
 

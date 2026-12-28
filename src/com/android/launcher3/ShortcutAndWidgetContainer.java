@@ -190,6 +190,14 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             int cellPaddingY = dp.cellYPaddingPx >= 0 && mContainerType == WORKSPACE
                     ? dp.cellYPaddingPx
                     : (int) Math.max(0, ((lp.height - cHeight) / 2f));
+            // Fold: DIY grid. An icon bigger or smaller than one cell (its own size, a label
+            // turned off, or a footprint of more or fewer sub-cells) is centred in its area.
+            if (mContainerType == WORKSPACE) {
+                int foldContent = foldContentHeight(child, dp);
+                if (foldContent > 0) {
+                    cellPaddingY = (int) Math.max(0, (lp.height - foldContent) / 2f);
+                }
+            }
 
             // No need to add padding when cell layout border spacing is present.
             boolean noPaddingX = (dp.cellLayoutBorderSpacePx.x > 0 && mContainerType == WORKSPACE)
@@ -205,6 +213,28 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
         int childheightMeasureSpec = MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY);
         child.measure(childWidthMeasureSpec, childheightMeasureSpec);
+    }
+
+    /**
+     * Fold: the height of an icon's content when the DIY grid changes it (per-item size, label
+     * off, or a footprint other than one cell), or 0 to keep the regular padding.
+     */
+    private int foldContentHeight(View child, DeviceProfile dp) {
+        int m = Math.max(1, dp.inv.foldGridMultiplier);
+        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+        if (child instanceof BubbleTextView btv) {
+            boolean label = btv.shouldTextBeVisible();
+            boolean resized = btv.getIconSize() != dp.iconSizePx;
+            if (!resized && label && lp.cellVSpan == m) return 0;
+            int text = label ? Utilities.calculateTextHeight(dp.iconTextSizePx) : 0;
+            return btv.getIconSize() + (label ? dp.iconDrawablePaddingPx + text : 0);
+        }
+        if (child instanceof com.android.launcher3.folder.FolderIcon fi) {
+            if (fi.getTextVisible() && lp.cellVSpan == m) return 0;
+            int text = fi.getTextVisible() ? Utilities.calculateTextHeight(dp.iconTextSizePx) : 0;
+            return dp.folderIconSizePx + (text > 0 ? dp.iconDrawablePaddingPx + text : 0);
+        }
+        return 0;
     }
 
     private boolean isChildQsb(View child) {

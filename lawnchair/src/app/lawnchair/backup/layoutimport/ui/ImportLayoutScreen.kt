@@ -141,14 +141,14 @@ private fun ColumnScope.PreviewContent(
     val fileColumns = plan.file.columns
     val fileRows = plan.file.rows
     if (fileColumns != null && fileRows != null && !plan.splitForInner &&
-        (fileColumns != idp.numColumns || fileRows != idp.numRows)
+        (fileColumns != idp.logicalColumns || fileRows != idp.logicalRows)
     ) {
         PreferenceGroup {
             SwitchPreference(
                 checked = state.applyGrid,
                 onCheckedChange = onApplyGridChange,
                 label = stringResource(R.string.fold_import_layout_use_grid, fileColumns, fileRows),
-                description = stringResource(R.string.fold_import_layout_use_grid_description, idp.numColumns, idp.numRows),
+                description = stringResource(R.string.fold_import_layout_use_grid_description, idp.logicalColumns, idp.logicalRows),
                 enabled = !state.busy,
             )
         }

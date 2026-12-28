@@ -576,6 +576,57 @@ public class CellLayout extends ViewGroup {
         if (mVisualizeCells || mVisualizeDropLocation) {
             visualizeGrid(canvas);
         }
+        drawFoldFineDots(canvas); // Fold: DIY grid
+    }
+
+    // Fold: DIY fine grid. A subtle dot grid while something is dragged or resized on this page,
+    // with a brighter dot where whole cells meet, and a light haptic tick on every new sub-cell.
+    private boolean mFoldShowFineDots = false;
+    private Paint mFoldDotPaint;
+
+    private boolean isFoldFineGrid() {
+        return mContainerType == WORKSPACE && mActivity.getDeviceProfile().inv.foldGridMultiplier > 1;
+    }
+
+    /** Fold: shows the dot grid (the widget resize frame turns it on while it is open). */
+    public void setFoldShowFineDots(boolean show) {
+        if (mFoldShowFineDots != show) {
+            mFoldShowFineDots = show;
+            invalidate();
+        }
+    }
+
+    /** Fold: a light tick for a step of the fine grid. */
+    public void performFoldFineTick() {
+        if (isFoldFineGrid()) {
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        }
+    }
+
+    private void drawFoldFineDots(Canvas canvas) {
+        if (!(mFoldShowFineDots || mDragging) || !isFoldFineGrid()
+                || mCellWidth <= 0 || mCellHeight <= 0) {
+            return;
+        }
+        int m = mActivity.getDeviceProfile().inv.foldGridMultiplier;
+        if (mFoldDotPaint == null) {
+            mFoldDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        }
+        float r = Utilities.dpToPx(1f);
+        int color = Themes.getAttrColor(getContext(), R.attr.workspaceTextColor);
+        int left = getPaddingLeft();
+        int top = getPaddingTop();
+        int stepX = mCellWidth + mBorderSpace.x;
+        int stepY = mCellHeight + mBorderSpace.y;
+        for (int y = 0; y <= mCountY; y++) {
+            float cy = top + y * stepY - mBorderSpace.y / 2f;
+            for (int x = 0; x <= mCountX; x++) {
+                float cx = left + x * stepX - mBorderSpace.x / 2f;
+                boolean major = x % m == 0 && y % m == 0;
+                mFoldDotPaint.setColor(ColorUtils.setAlphaComponent(color, major ? 0x90 : 0x40));
+                canvas.drawCircle(cx, cy, major ? r * 1.5f : r, mFoldDotPaint);
+            }
+        }
     }
 
     /**
@@ -791,12 +842,17 @@ public class CellLayout extends ViewGroup {
         if (child instanceof BubbleTextView bubbleChild) {
             boolean enableLabel = mContainerType == HOTSEAT
                     ? PreferenceCacheExtensionsKt.firstCached(pref.getEnableLabelInDock())
-                    : true;
+                    : !(mContainerType == WORKSPACE // Fold: DIY grid, label off for this item
+                            && child.getTag() instanceof ItemInfo info
+                            && app.lawnchair.diy.FoldItemStyles.get(info.id) != null
+                            && app.lawnchair.diy.FoldItemStyles.get(info.id).getHideLabel());
             bubbleChild.setTextVisibility(enableLabel);
         }
 
         child.setScaleX(DEFAULT_SCALE);
         child.setScaleY(DEFAULT_SCALE);
+        // Fold: DIY grid per-item icon size (desktop only)
+        app.lawnchair.diy.FoldItemStyles.apply(child, mContainerType == WORKSPACE);
 
         // Generate an id for each view, this assumes we have at most 256x256 cells
         // per workspace screen
@@ -950,6 +1006,11 @@ public class CellLayout extends ViewGroup {
         if (child instanceof DraggableView) {
             DraggableView draggableChild = (DraggableView) child;
             if (draggableChild.getViewType() == DRAGGABLE_ICON) {
+                // Fold: DIY fine grid, the icon starts at its own cell, not at the one asked about
+                if (isFoldFineGrid() && child.getLayoutParams() instanceof CellLayoutLayoutParams clp) {
+                    cellX = clp.useTmpCoords ? clp.getTmpCellX() : clp.getCellX();
+                    cellY = clp.useTmpCoords ? clp.getTmpCellY() : clp.getCellY();
+                }
                 cellToPoint(cellX, cellY, outPoint);
                 draggableChild.getWorkspaceVisualDragBounds(mTempRect);
                 mTempRect.offset(outPoint[0], outPoint[1]);
@@ -967,6 +1028,21 @@ public class CellLayout extends ViewGroup {
     public float getFolderCreationRadius(int[] targetCell) {
         DeviceProfile grid = mActivity.getDeviceProfile();
         float iconVisibleRadius = ICON_VISIBLE_AREA_FACTOR * grid.iconSizePx / 2;
+        // Fold: DIY fine grid, measure against the icon's whole footprint, not one sub-cell
+        View foldChild = getChildAt(targetCell[0], targetCell[1]);
+        if (isFoldFineGrid() && canCreateFolder(foldChild)
+                && foldChild.getLayoutParams() instanceof CellLayoutLayoutParams clp) {
+            int[] center = new int[2];
+            getWorkspaceCellVisualCenter(targetCell[0], targetCell[1], center);
+            Rect bounds = new Rect();
+            cellToRect(clp.useTmpCoords ? clp.getTmpCellX() : clp.getCellX(),
+                    clp.useTmpCoords ? clp.getTmpCellY() : clp.getCellY(),
+                    clp.cellHSpan, clp.cellVSpan, bounds);
+            bounds.inset(-mBorderSpace.x / 2, -mBorderSpace.y / 2);
+            int minRadius = Math.min(Math.min(center[0] - bounds.left, center[1] - bounds.top),
+                    Math.min(bounds.right - center[0], bounds.bottom - center[1]));
+            return (Math.max(0, minRadius) + iconVisibleRadius) / 2;
+        }
         // Halfway between reorder radius and icon.
         return (getReorderRadius(targetCell, 1, 1) + iconVisibleRadius) / 2;
     }
@@ -1200,6 +1276,9 @@ public class CellLayout extends ViewGroup {
             determineIfDragHapticsPlay();
             if (mPlayDragHaptics && Flags.msdlFeedback()) {
                 mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
+            }
+            if (mPlayDragHaptics && !Flags.msdlFeedback()) {
+                performFoldFineTick(); // Fold: DIY grid, a tick on each new sub-cell
             }
             mDragCell[0] = cellX;
             mDragCell[1] = cellY;

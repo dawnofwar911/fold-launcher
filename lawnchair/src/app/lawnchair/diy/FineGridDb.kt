@@ -1,0 +1,311 @@
+package app.lawnchair.diy
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.provider.BaseColumns
+import android.util.Log
+import androidx.annotation.WorkerThread
+import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.preferences2.firstCached
+import app.lawnchair.smartspace.glance.GlancePlacement
+import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherSettings.Favorites
+import com.android.launcher3.util.GridOccupancy
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Fold Launcher: keeps the favorites table in step with the DIY fine grid ([FineGrid]).
+ *
+ * The multiplier the desktop rows were written with is stored in the same database file, in a
+ * one-row table ([META_TABLE]), so it travels with backups and with the file itself. Whenever the
+ * loader opens the database and that number differs from the grid in use, [ensure] converts every
+ * desktop item (position and span) inside one exclusive transaction that also writes the new
+ * number, so a crash can never convert twice. Dock and folder contents are never touched.
+ *
+ * Conversion rules (from multiplier a to b, positions and spans scaled by b / a):
+ * - Up (1 -> N): exact, x * N, span * N. Nothing can collide.
+ * - Down (N -> 1, or N -> M): rounded to the nearest cell, spans at least 1, clamped to the grid
+ *   and below the Glance rows; an item whose spot is taken moves to the nearest free spot of the
+ *   same size on its page, or to a new page. With "Allow widget overlap" on, widgets keep their
+ *   spot and icons only avoid other icons (the overlap the user built is kept).
+ * - Widget stack members take their stack's new span.
+ */
+object FineGridDb {
+
+    private const val TAG = "FoldFineGrid"
+    const val META_TABLE = "fold_meta"
+    private const val KEY_MULTIPLIER = "grid_multiplier"
+    private val LOCK = Any()
+    private const val MAX_NEW_PAGES = 30
+
+    private class Row(
+        val id: Int,
+        var screen: Int,
+        var x: Int,
+        var y: Int,
+        var spanX: Int,
+        var spanY: Int,
+        val type: Int,
+    ) {
+        val isWidget get() = !FineGrid.isIconType(type)
+    }
+
+    /** Creates the meta table if needed. */
+    private fun createMeta(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS $META_TABLE (key TEXT PRIMARY KEY, value INTEGER)")
+    }
+
+    /** The multiplier stored in [db], or null when this database never saw the fine grid. */
+    @JvmStatic
+    fun readMultiplier(db: SQLiteDatabase): Int? = runCatching {
+        createMeta(db)
+        db.rawQuery("SELECT value FROM $META_TABLE WHERE key=?", arrayOf(KEY_MULTIPLIER)).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else null
+        }
+    }.getOrNull()
+
+    @JvmStatic
+    fun writeMultiplier(db: SQLiteDatabase, multiplier: Int) {
+        createMeta(db)
+        db.execSQL(
+            "INSERT OR REPLACE INTO $META_TABLE (key, value) VALUES (?, ?)",
+            arrayOf<Any>(KEY_MULTIPLIER, multiplier),
+        )
+    }
+
+    /** Called when the favorites table is recreated empty: forget the multiplier and the styles. */
+    @JvmStatic
+    fun onEmptyDbCreated(db: SQLiteDatabase) {
+        runCatching {
+            db.execSQL("DROP TABLE IF EXISTS $META_TABLE")
+            db.execSQL("DROP TABLE IF EXISTS ${FoldItemStyles.TABLE}")
+        }.onFailure { Log.w(TAG, "Couldn't clear the fine grid tables", it) }
+    }
+
+    /**
+     * Converts the desktop rows of [db] to the multiplier of [idp] when they were written with a
+     * different one. Runs on the model thread before the items are read.
+     */
+    @JvmStatic
+    @WorkerThread
+    fun ensure(context: Context, db: SQLiteDatabase, idp: InvariantDeviceProfile) {
+        convertTo(context, db, FineGrid.multiplier(idp), idp.logicalColumns, idp.logicalRows)
+    }
+
+    /**
+     * Before a grid size migration: brings the source database back to whole cells so the
+     * migration (which knows nothing about sub-cells) works on the grid it expects. The target
+     * is marked whole-cell afterwards with [markWholeCells] and converted up by the next load.
+     */
+    @JvmStatic
+    @WorkerThread
+    fun prepareForGridMigration(context: Context, source: SQLiteDatabase, srcColumns: Int, srcRows: Int) {
+        if (srcColumns <= 0 || srcRows <= 0) return
+        val stored = readMultiplier(source) ?: return
+        if (stored == 1) return
+        Log.i(TAG, "Grid migration: converting the source grid ${srcColumns}x$srcRows from x$stored to whole cells")
+        convertTo(context, source, 1, srcColumns, srcRows)
+    }
+
+    @JvmStatic
+    fun markWholeCells(db: SQLiteDatabase) {
+        runCatching { writeMultiplier(db, 1) }
+            .onFailure { Log.w(TAG, "Couldn't mark the migrated grid", it) }
+    }
+
+    private fun convertTo(context: Context, db: SQLiteDatabase, target: Int, columns: Int, rows: Int) = synchronized(LOCK) {
+        try {
+            db.beginTransaction()
+            try {
+                createMeta(db)
+                val stored = readMultiplier(db)
+                val items = readDesktop(db)
+                val from = sourceMultiplier(items, stored, columns, rows)
+                if (from != target && items.isNotEmpty()) {
+                    Log.i(TAG, "Converting ${items.size} desktop items from x$from to x$target (grid ${columns}x$rows)")
+                    convert(context, db, items, from, target, columns, rows)
+                }
+                if (stored != target) writeMultiplier(db, target)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: RuntimeException) {
+            // Leave the rows as they were; the loader then drops only what doesn't fit.
+            Log.e(TAG, "Fine grid conversion failed", e)
+        }
+    }
+
+    /**
+     * The multiplier the rows were written with: the stored one when the items fit it, otherwise
+     * (a database restored or copied without its meta table) the smallest one they fit.
+     */
+    private fun sourceMultiplier(items: List<Row>, stored: Int?, columns: Int, rows: Int): Int {
+        val assumed = stored ?: 1
+        if (fits(items, columns * assumed, rows * assumed)) return assumed
+        for (m in 1..FineGrid.MAX) {
+            if (fits(items, columns * m, rows * m)) {
+                Log.w(TAG, "Rows don't fit x$assumed; treating them as x$m")
+                return m
+            }
+        }
+        return assumed
+    }
+
+    private fun fits(items: List<Row>, countX: Int, countY: Int) =
+        items.all { it.x >= 0 && it.y >= 0 && it.x + it.spanX <= countX && it.y + it.spanY <= countY }
+
+    private fun readDesktop(db: SQLiteDatabase): MutableList<Row> {
+        val rows = mutableListOf<Row>()
+        db.query(
+            Favorites.TABLE_NAME,
+            arrayOf(
+                BaseColumns._ID, Favorites.SCREEN, Favorites.CELLX, Favorites.CELLY,
+                Favorites.SPANX, Favorites.SPANY, Favorites.ITEM_TYPE,
+            ),
+            "${Favorites.CONTAINER}=?",
+            arrayOf(Favorites.CONTAINER_DESKTOP.toString()),
+            null, null, null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                rows += Row(
+                    id = c.getInt(0),
+                    screen = c.getInt(1),
+                    x = c.getInt(2),
+                    y = c.getInt(3),
+                    spanX = c.getInt(4).coerceAtLeast(1),
+                    spanY = c.getInt(5).coerceAtLeast(1),
+                    type = c.getInt(6),
+                )
+            }
+        }
+        return rows
+    }
+
+    private fun scale(v: Int, from: Int, to: Int): Int =
+        if (to % from == 0) v * (to / from) else (v.toFloat() * to / from).roundToInt()
+
+    private fun convert(
+        context: Context,
+        db: SQLiteDatabase,
+        items: MutableList<Row>,
+        from: Int,
+        to: Int,
+        columns: Int,
+        rows: Int,
+    ) {
+        val countX = columns * to
+        val countY = rows * to
+        val down = to < from
+        val overlap = runCatching {
+            val prefs = PreferenceManager2.getInstance(context)
+            prefs.allowWidgetOverlap.firstCached()
+        }.getOrDefault(false)
+
+        // New geometry, clamped to the grid and below the Glance rows.
+        val reservedByScreen = HashMap<Int, Int>()
+        fun reserved(screen: Int) = reservedByScreen.getOrPut(screen) {
+            (runCatching { GlancePlacement.reservedRows(context, screen) }.getOrDefault(0) * to)
+                .coerceIn(0, maxOf(0, countY - 1))
+        }
+        var clamped = false
+        for (item in items) {
+            val sx = scale(item.spanX, from, to).coerceIn(1, countX)
+            val sy = scale(item.spanY, from, to).coerceIn(1, countY)
+            val nx = scale(item.x, from, to)
+            val ny = scale(item.y, from, to)
+            val top = if (item.isWidget && sy > countY - reserved(item.screen)) 0 else reserved(item.screen)
+            val cx = nx.coerceIn(0, countX - sx)
+            val cy = ny.coerceIn(minOf(top, countY - sy), countY - sy)
+            if (cx != nx || cy != ny) clamped = true
+            item.x = cx
+            item.y = cy
+            item.spanX = sx
+            item.spanY = sy
+        }
+
+        // Rounding (or clamping) can make items collide; place them again, biggest first.
+        if (down || clamped) {
+            var nextScreen = (items.maxOfOrNull { it.screen } ?: 0) + 1
+            val grids = HashMap<Int, GridOccupancy>()
+            fun grid(screen: Int) = grids.getOrPut(screen) {
+                GridOccupancy(countX, countY).also { g ->
+                    val r = reserved(screen)
+                    if (r > 0) g.markCells(0, 0, countX, r, true)
+                }
+            }
+            val order = items.sortedWith(
+                compareBy<Row> { if (it.isWidget) 0 else 1 }
+                    .thenByDescending { it.spanX * it.spanY }
+                    .thenBy { it.screen }.thenBy { it.y }.thenBy { it.x },
+            )
+            for (item in order) {
+                // With overlap on, widgets stay where they are and don't push icons around.
+                if (overlap && item.isWidget) continue
+                val g = grid(item.screen)
+                if (!g.isRegionVacant(item.x, item.y, item.spanX, item.spanY)) {
+                    val spot = nearestVacant(g, item.x, item.y, item.spanX, item.spanY)
+                    if (spot != null) {
+                        item.x = spot[0]
+                        item.y = spot[1]
+                    } else {
+                        // Full page: the first page after the last one with room for it.
+                        val cell = IntArray(2)
+                        var tries = 0
+                        while (tries++ < MAX_NEW_PAGES) {
+                            val ng = grid(nextScreen)
+                            if (FineGrid.findVacantCell(ng, cell, item.spanX, item.spanY, reserved(nextScreen), to)) {
+                                item.screen = nextScreen
+                                item.x = cell[0]
+                                item.y = cell[1]
+                                break
+                            }
+                            nextScreen++
+                        }
+                        // Too big even for an empty page: it keeps its clamped spot.
+                    }
+                }
+                grid(item.screen).markCells(item.x, item.y, item.spanX, item.spanY, true)
+            }
+        }
+
+        for (item in items) {
+            val values = ContentValues().apply {
+                put(Favorites.SCREEN, item.screen)
+                put(Favorites.CELLX, item.x)
+                put(Favorites.CELLY, item.y)
+                put(Favorites.SPANX, item.spanX)
+                put(Favorites.SPANY, item.spanY)
+            }
+            db.update(Favorites.TABLE_NAME, values, "${BaseColumns._ID}=?", arrayOf(item.id.toString()))
+            if (item.type == Favorites.ITEM_TYPE_WIDGET_STACK) {
+                // Stack members follow their stack.
+                val child = ContentValues().apply {
+                    put(Favorites.SPANX, item.spanX)
+                    put(Favorites.SPANY, item.spanY)
+                }
+                db.update(Favorites.TABLE_NAME, child, "${Favorites.CONTAINER}=?", arrayOf(item.id.toString()))
+            }
+        }
+    }
+
+    /** The free spot closest to (x, y) for a [spanX] x [spanY] item, or null. */
+    private fun nearestVacant(g: GridOccupancy, x: Int, y: Int, spanX: Int, spanY: Int): IntArray? {
+        val countX = g.cells.size
+        val countY = if (countX > 0) g.cells[0].size else 0
+        var best: IntArray? = null
+        var bestDist = Int.MAX_VALUE
+        for (cy in 0..countY - spanY) {
+            for (cx in 0..countX - spanX) {
+                val d = abs(cx - x) * abs(cx - x) + abs(cy - y) * abs(cy - y)
+                if (d < bestDist && g.isRegionVacant(cx, cy, spanX, spanY)) {
+                    bestDist = d
+                    best = intArrayOf(cx, cy)
+                }
+            }
+        }
+        return best
+    }
+}

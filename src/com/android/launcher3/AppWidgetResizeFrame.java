@@ -278,6 +278,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     private void setupForWidget(LauncherAppWidgetHostView widgetView, CellLayout cellLayout,
             DragLayer dragLayer, boolean force, boolean unlimited) {
         mCellLayout = cellLayout;
+        mCellLayout.setFoldShowFineDots(true); // Fold: DIY fine grid dots while resizing
         mWidgetView = widgetView;
         LauncherAppWidgetProviderInfo info = (LauncherAppWidgetProviderInfo)
                 widgetView.getAppWidgetInfo();
@@ -620,6 +621,9 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                         mLauncher.getString(R.string.widget_resized, spanX, spanY));
             }
 
+            if (lp.cellHSpan != spanX || lp.cellVSpan != spanY) {
+                mCellLayout.performFoldFineTick(); // Fold: DIY fine grid, a tick per sub-cell
+            }
             lp.setTmpCellX(cellX);
             lp.setTmpCellY(cellY);
             lp.cellHSpan = spanX;
@@ -866,6 +870,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         }
         mDragLayer.removeView(this);
         mWidgetView.removeOnLayoutChangeListener(mWidgetViewLayoutListener);
+        if (mCellLayout != null) mCellLayout.setFoldShowFineDots(false); // Fold
     }
 
     private void updateInvalidResizeEffect(CellLayout cellLayout, CellLayout pairedCellLayout,

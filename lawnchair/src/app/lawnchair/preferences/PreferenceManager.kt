@@ -121,6 +121,13 @@ class PreferenceManager @Inject constructor(
     val workspaceColumns = IntPref("pref_workspaceColumns", calculatedGridSpec.workspaceColumns)
     val workspaceRows = IntPref("pref_workspaceRows", calculatedGridSpec.workspaceRows)
     val workspaceIncreaseMaxGridSize = BoolPref("pref_workspace_increase_max_grid_size", false)
+
+    // Fold: DIY fine grid. 1 = off; 2-4 = sub-cells per cell in each direction. Changing it
+    // re-inits the grid; the loader converts the items (see app.lawnchair.diy.FineGridDb).
+    val foldFineGrid = IntPref("pref_foldFineGrid", 1, reloadGrid)
+
+    // Fold: the precision picked last, used when the fine grid is turned back on.
+    val foldFineGridLast = IntPref("pref_foldFineGridLast", 4)
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)
