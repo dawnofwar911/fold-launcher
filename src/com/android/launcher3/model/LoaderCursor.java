@@ -83,6 +83,7 @@ import java.security.InvalidParameterException;
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 import app.lawnchair.LawnchairApp;
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.smartspace.glance.GlancePlacement;
 
 /**
  * Extension of {@link Cursor} with utility methods for workspace loading.
@@ -664,7 +665,8 @@ public class LoaderCursor extends CursorWrapper {
 
         if (!mOccupied.containsKey(item.screenId)) {
             GridOccupancy screen = new GridOccupancy(countX + 1, countY + 1);
-            if (item.screenId == Workspace.FIRST_SCREEN_ID && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableSmartspace())) {
+            // Fold: row 0 is kept for the Glance on the first page, every page, or none
+            if (GlancePlacement.reservesTopRow(mContext, item.screenId)) {
                 // Mark the first X columns (X is width of the search container) in the first row as
                 // occupied (if the feature is enabled) in order to account for the search
                 // container.

@@ -119,6 +119,7 @@ import java.util.stream.Collectors;
 
 import javax.inject.Named;
 import javax.inject.Provider;
+import app.lawnchair.smartspace.glance.GlancePlacementMigration;
 
 /**
  * Runnable for the thread that loads the contents of the launcher:
@@ -447,6 +448,8 @@ public class LoaderTask implements Runnable {
         }
         Log.d(TAG, "loadWorkspace: loading default favorites if necessary");
         dbController.loadDefaultFavoritesIfNecessary();
+        // Fold: add/remove the Glance widget and clear its reserved rows before items are checked
+        GlancePlacementMigration.apply(mContext, dbController);
 
         synchronized (mBgDataModel) {
             mBgDataModel.clear();

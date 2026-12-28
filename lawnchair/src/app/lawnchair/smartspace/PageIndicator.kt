@@ -41,6 +41,8 @@ class PageIndicator @JvmOverloads constructor(
     }
 
     fun setPageOffset(position: Int, positionOffset: Float) {
+        // Fold: a pager laid out at zero width (the floating Glance mid-transition) reports NaN
+        if (positionOffset.isNaN()) return setPageOffset(position, 0f)
         val clampedPosition = if (numPages > 0) position.coerceIn(0, numPages - 1) else position
         val clampedOffset = positionOffset.coerceIn(0f, 1f)
 
@@ -94,7 +96,7 @@ class PageIndicator @JvmOverloads constructor(
         val startY = paddingTop + (height - paddingTop - paddingBottom - contentHeight) / 2f
 
         val pos = currentPageIndex.coerceIn(0, numPages - 1)
-        val offset = positionOffset.coerceIn(0f, 1f)
+        val offset = if (positionOffset.isNaN()) 0f else positionOffset.coerceIn(0f, 1f) // Fold
 
         val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val activeIndex = if (isRtl) numPages - 1 - pos else pos

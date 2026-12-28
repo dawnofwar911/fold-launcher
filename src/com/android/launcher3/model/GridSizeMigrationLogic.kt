@@ -21,6 +21,7 @@ import android.graphics.Point
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlancePlacement
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.BuildConfigs
 import com.android.launcher3.Flags
@@ -517,10 +518,9 @@ class GridSizeMigrationLogic {
         val occupied = GridOccupancy(trgX, trgY)
         val trg = Point(trgX, trgY)
 
-        val prefs2 = PreferenceManager2.INSTANCE.get(context)
-
+        // Fold: row 0 is kept for the Glance on the first page, every page, or none
         val next: Point =
-            if (screenId == 0 && prefs2.enableSmartspace.firstCached()) {
+            if (GlancePlacement.reservesTopRow(context, screenId)) {
                 Point(0, 1 /* smartspace */)
             } else {
                 Point(0, 0)

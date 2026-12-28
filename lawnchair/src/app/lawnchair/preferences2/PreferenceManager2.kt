@@ -43,6 +43,7 @@ import app.lawnchair.preferences.PreferenceManager as LawnchairPreferenceManager
 import app.lawnchair.qsb.providers.QsbSearchProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
 import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
+import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.smartspace.model.SmartspaceTimeFormat
@@ -705,7 +706,8 @@ class PreferenceManager2 @Inject constructor(
     val enableSmartspace = preference(
         key = booleanPreferencesKey(name = "enable_smartspace"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_enable_smartspace),
-        onSet = { reloadHelper.restart() },
+        // Fold: reload from the DB too, so the Glance widget/row 0 follow the switch
+        onSet = { reloadHelper.reloadWorkspace() },
     )
 
     val twoLineAllApps = preference(
@@ -845,6 +847,15 @@ class PreferenceManager2 @Inject constructor(
     val smartspaceSingleLine = preference(
         key = booleanPreferencesKey("smartspace_single_line"),
         defaultValue = true,
+    )
+
+    // Fold: where At a Glance sits on the home screen (top of first page, a widget, every page)
+    val glancePlacement = preference(
+        key = stringPreferencesKey("glance_placement"),
+        defaultValue = GlancePlacement.PINNED,
+        parse = { GlancePlacement.fromString(it) },
+        save = { it.toString() },
+        onSet = { reloadHelper.reloadWorkspace() },
     )
 
     val smartspaceOnboarding = preference(

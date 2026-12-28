@@ -44,6 +44,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.smartspace.glance.GlancePlacement;
 import com.android.launcher3.Flags;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherSettings;
@@ -398,14 +399,12 @@ public class GridSizeMigrationDBController {
             @NonNull final DbReader srcReader, @NonNull final DbReader destReader,
             final int screenId, final int trgX, final int trgY,
             @NonNull final List<DbEntry> sortedItemsToPlace, List<Integer> idsInUse, Context context) {
-        PreferenceManager2 prefs2 = PreferenceManager2.INSTANCE.get(context);
-        
-        boolean smartspaceEnabled = PreferenceCacheExtensionsKt.firstCached(prefs2.getEnableSmartspace());
-        
+        // Fold: row 0 is kept for the Glance on the first page, every page, or none
+        boolean reserveTopRow = GlancePlacement.reservesTopRow(context, screenId);
+
         final GridOccupancy occupied = new GridOccupancy(trgX, trgY);
         final Point trg = new Point(trgX, trgY);
-        final Point next = new Point(0,
-                screenId == 0 && smartspaceEnabled ? 1 /* smartspace */ : 0);
+        final Point next = new Point(0, reserveTopRow ? 1 /* smartspace */ : 0);
         List<DbEntry> existedEntries = destReader.mWorkspaceEntriesByScreenId.get(screenId);
         if (existedEntries != null) {
             for (DbEntry entry : existedEntries) {
