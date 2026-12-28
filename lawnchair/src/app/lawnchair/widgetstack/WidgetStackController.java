@@ -507,6 +507,16 @@ public final class WidgetStackController {
                         return true;
                     }));
         }
+        // Fold: DIY grid, draw a widget's contents smaller or bigger in its cells
+        if (view instanceof LauncherAppWidgetHostView && !(view instanceof WidgetStackView)
+                && view.getTag() instanceof ItemInfo wi
+                && wi.container == Favorites.CONTAINER_DESKTOP) {
+            items.add(item(launcher, R.string.fold_widget_scale, R.drawable.ic_aspect_ratio,
+                    v -> {
+                        app.lawnchair.diy.ItemResizeSheet.showWidgetSheet(launcher, view);
+                        return true;
+                    }));
+        }
         if (items.isEmpty()) return;
         Rect bounds = new Rect();
         launcher.getDragLayer().getDescendantRectRelativeToSelf(view, bounds);

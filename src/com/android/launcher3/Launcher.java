@@ -1408,6 +1408,10 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
 
         if (container < 0) {
+            // Fold: DIY fine grid, a new shortcut on the desktop takes one cell (N x N sub-cells)
+            if (container == CONTAINER_DESKTOP) {
+                app.lawnchair.diy.FineGrid.normalizeNewIcon(info, mDeviceProfile.inv);
+            }
             // Adding a shortcut to the Workspace.
             final View view = mItemInflater.inflateItem(info);
             boolean foundCellSpan = false;
@@ -1429,7 +1433,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                     return;
                 }
             } else {
-                foundCellSpan = layout.findCellForSpan(cellXY, 1, 1);
+                foundCellSpan = layout.findCellForSpan(cellXY, info.spanX, info.spanY); // Fold
             }
 
             if (!foundCellSpan) {
