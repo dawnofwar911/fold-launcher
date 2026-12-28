@@ -96,6 +96,8 @@ object FoldSettingsIndex {
     private val launcherPages = listOf(
         LauncherPage("root", "Launcher settings", "launcher settings, home settings, fold launcher", Root),
         LauncherPage("home", "Home screen", "home screen, launcher, layout, search bar position, glance height, dock width, search bar width", HomeScreen), // Fold: + new layout options
+        // Fold: the DIY fine grid switch lives in Home screen > Layout
+        LauncherPage("diy", "DIY fine grid", "diy, fine grid, diy grid, free placement, freeform, home up, good lock, sub grid, precision, small grid", HomeScreen),
         LauncherPage("grid", "Home screen grid", "grid, columns, rows, icon size", HomeScreenGrid),
         LauncherPage("dock", "Dock", "dock, hotseat, search bar", Dock),
         LauncherPage("drawer", "App drawer", "app drawer, drawer, hidden apps", AppDrawer),

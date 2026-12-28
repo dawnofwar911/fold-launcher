@@ -196,8 +196,6 @@ fun HomeScreenPreferences(
                 destination = HomeScreenGrid,
                 subtitle = stringResource(id = R.string.x_by_y, columns, rows),
             )
-            // Fold: DIY fine grid (sub-cell placement and sizes)
-            FineGridPreference()
             SliderPreference(
                 label = stringResource(id = R.string.horizontal_padding_label),
                 adapter = prefs2.workspacePaddingHorizontalFactor.getAdapter(),
@@ -218,6 +216,8 @@ fun HomeScreenPreferences(
             // Fold: dock and dock search bar widths
             DockWidthPreference()
             DockSearchWidthPreference()
+            // Fold: DIY fine grid (sub-cell placement and sizes), right after "Search bar width"
+            FineGridPreference()
             SwitchPreference(
                 adapter = lockHomeScreenAdapter,
                 label = stringResource(id = R.string.home_screen_lock),
