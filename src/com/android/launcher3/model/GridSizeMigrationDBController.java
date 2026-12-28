@@ -333,7 +333,9 @@ public class GridSizeMigrationDBController {
         dest.forEach(entry -> {
             if (entryCountDiff.get(entry) < 0) {
                 toBeRemoved.add(entry.id);
-                if (entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_FOLDER) {
+                if (entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_FOLDER
+                        // Fold: a widget stack's widgets go with it
+                        || entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_WIDGET_STACK) {
                     entry.mFolderItems.values().forEach(ids -> ids.forEach(toBeRemoved::add));
                 }
                 entryCountDiff.put(entry, entryCountDiff.get(entry) + 1);
@@ -345,7 +347,9 @@ public class GridSizeMigrationDBController {
             String srcTableName, String destTableName, List<Integer> idsInUse) {
         int id = copyEntryAndUpdate(helper, entry, srcTableName, destTableName, idsInUse);
         if (entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_FOLDER
-                || entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_APP_PAIR) {
+                || entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_APP_PAIR
+                // Fold: a widget stack's widgets move with it (container = the stack's new id)
+                || entry.itemType == LauncherSettings.Favorites.ITEM_TYPE_WIDGET_STACK) {
             for (Set<Integer> itemIds : entry.mFolderItems.values()) {
                 for (int itemId : itemIds) {
                     copyEntryAndUpdate(helper, itemId, id, srcTableName, destTableName, idsInUse);
@@ -654,6 +658,14 @@ public class GridSizeMigrationDBController {
                             }
                             break;
                         }
+                        // Fold: a widget stack is placed like a widget; its widgets move with it
+                        case LauncherSettings.Favorites.ITEM_TYPE_WIDGET_STACK: {
+                            int total = loadWidgetStackItems(entry, widgetManagerHelper);
+                            if (total == 0) {
+                                throw new Exception("Widget stack is empty");
+                            }
+                            break;
+                        }
                         default:
                             throw new Exception("Invalid item type");
                     }
@@ -673,6 +685,62 @@ public class GridSizeMigrationDBController {
             removeEntryFromDb(mDb, mTableName, entriesToRemove);
             c.close();
             return workspaceEntries;
+        }
+
+        /**
+         * Fold: reads a widget stack's widgets (rows whose container is the stack's id) into
+         * {@link DbEntry#mFolderItems}, keyed by provider and widget id, and gives the stack the
+         * smallest size every widget in it still fits (at most its own size). Returns the count.
+         */
+        private int loadWidgetStackItems(DbEntry entry, WidgetManagerHelper widgetManagerHelper) {
+            Cursor c = queryWorkspace(
+                    new String[]{LauncherSettings.Favorites._ID,
+                            LauncherSettings.Favorites.APPWIDGET_PROVIDER,
+                            LauncherSettings.Favorites.APPWIDGET_ID},
+                    LauncherSettings.Favorites.CONTAINER + " = " + entry.id + " AND "
+                            + LauncherSettings.Favorites.ITEM_TYPE + " = "
+                            + LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET);
+            int total = 0;
+            int minX = 1;
+            int minY = 1;
+            boolean anyKnown = false;
+            try {
+                while (c.moveToNext()) {
+                    int id = c.getInt(0);
+                    String provider = c.getString(1);
+                    int appWidgetId = c.getInt(2);
+                    total++;
+                    String key = "widgetstack/" + provider + "/" + appWidgetId;
+                    if (!entry.mFolderItems.containsKey(key)) {
+                        entry.mFolderItems.put(key, new HashSet<>());
+                    }
+                    entry.mFolderItems.get(key).add(id);
+                    Point spans = null;
+                    try {
+                        ComponentName cn = provider == null
+                                ? null : ComponentName.unflattenFromString(provider);
+                        LauncherAppWidgetProviderInfo pInfo =
+                                widgetManagerHelper.getLauncherAppWidgetInfo(appWidgetId, cn);
+                        if (pInfo != null) spans = pInfo.getMinSpans();
+                    } catch (Exception e) {
+                        Log.d(TAG, "No widget info for stack child " + id, e);
+                    }
+                    if (spans != null) {
+                        anyKnown = true;
+                        minX = Math.max(minX, spans.x);
+                        minY = Math.max(minY, spans.y);
+                    }
+                }
+            } finally {
+                c.close();
+            }
+            if (!anyKnown) {
+                // Like a widget: assume it can shrink down to 2x2
+                minX = minY = 2;
+            }
+            entry.minSpanX = Math.max(1, Math.min(minX, Math.max(1, entry.spanX)));
+            entry.minSpanY = Math.max(1, Math.min(minY, Math.max(1, entry.spanY)));
+            return total;
         }
 
         private int getFolderItemsCount(DbEntry entry) {

@@ -1992,7 +1992,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                                 }
                             }
                             if (enable && dragObject != null
-                                    && dragObject.dragInfo instanceof LauncherAppWidgetInfo) {
+                                    && (dragObject.dragInfo instanceof LauncherAppWidgetInfo
+                                    // Fold: widget stacks can't go in the dock either
+                                    || dragObject.dragInfo
+                                            instanceof app.lawnchair.widgetstack.WidgetStackInfo)) {
                                 mLauncher.getHotseat().setImportantForAccessibility(
                                         IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
                             }
@@ -2149,6 +2152,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public boolean acceptDrop(DragObject d) {
         // If it's an external drop (e.g. from All Apps), check if it should be accepted
         CellLayout dropTargetLayout = mDropToLayout;
+        // Fold: a widget stack can't live in the dock; refuse it so it springs back
+        if (isDragWidgetStack(d) && dropTargetLayout != null
+                && mLauncher.isHotseatLayout(dropTargetLayout)) {
+            return false;
+        }
         if (d.dragSource != this) {
             // Don't accept the drop if we're not over a valid drop target at time of drop
             if (dropTargetLayout == null) {
@@ -2836,6 +2844,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
+    /** Fold: whether a widget stack is being dragged (stacks never go in the dock). */
+    private boolean isDragWidgetStack(DragObject d) {
+        return d.dragInfo instanceof app.lawnchair.widgetstack.WidgetStackInfo;
+    }
+
     /** LC-Note: isDragWidget() being unused is intended to make placing widget on dock possible */
     private boolean isDragWidget(DragObject d) {
         return (d.dragInfo instanceof LauncherAppWidgetInfo ||
@@ -2888,6 +2901,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 mDragMode = DRAG_MODE_NONE;
                 mLastReorderX = -1;
                 mLastReorderY = -1;
+            }
+
+            // Fold: a widget stack over the dock: no reorder or outline, the drop is refused
+            if (item instanceof app.lawnchair.widgetstack.WidgetStackInfo
+                    && mLauncher.isHotseatLayout(mDragTargetLayout)) {
+                mReorderAlarm.cancelAlarm();
+                mDragTargetLayout.revertTempState();
+                mDragTargetLayout.clearDragOutlines();
+                setDragMode(DRAG_MODE_NONE);
+                mLastReorderX = -1;
+                mLastReorderY = -1;
+                return;
             }
 
             int minSpanX = item.spanX;
