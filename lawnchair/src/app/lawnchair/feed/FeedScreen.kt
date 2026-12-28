@@ -137,13 +137,19 @@ private data class FeedLook(val glass: Boolean, val liquid: Boolean)
 /**
  * The feed's colours, all derived from the background the feed itself draws, never from the
  * launcher's workspace text colour. With glass on, the background is the blurred wallpaper under
- * a strong [scrim] (dark 80% or light 85%), so even an unblurred white or black wallpaper ends up
+ * a strong [scrim] (dark 80% or light 88%), so even an unblurred white or black wallpaper ends up
  * a calm, near-solid surface; without glass it is the Material surface.
  *
- * Contrast (WCAG), worst case with glass, i.e. a pure white wallpaper under the dark scrim or a
- * pure black one under the light scrim: headline 8.3:1 and metadata 5.2:1 on a card (dark),
- * 11.7:1 and 5.7:1 (light). The accent and the metadata alpha are checked again at runtime
- * against the page and the card and pushed towards the text colour until they reach 4.5:1.
+ * Surfaces (glass): dark cards are 14% white with a 19% white rim and pills 16% white, which keeps
+ * a card at >= 1.44:1 against the page over any wallpaper. Light cards are 94% white (pills 98%)
+ * over a slightly grey scrim (#D8DBE1 at 88%) with an 8% black rim, >= 1.31:1 even over a white
+ * wallpaper.
+ *
+ * Text: headlines are the full text colour. Secondary text (date/weather, snippet, source and age,
+ * pill detail) starts at 80% and is raised until it reads at 7:1 on the page, a card and a pill
+ * over a mid-grey wallpaper (the usual blurred case), and never below 4.5:1 over the worst
+ * wallpaper (white under the dark scrim, black under the light one). Footer icons are 88% and
+ * checked to 4.5:1 the same way. The accent is checked against the page and the card at runtime.
  */
 @Immutable
 private data class FeedPalette(
@@ -154,10 +160,15 @@ private data class FeedPalette(
     val card: Color,
     val text: Color,
     val textSecondary: Color,
+    /** Footer action icons (heart, share, overflow). */
+    val icon: Color,
     val accent: Color,
     val cardFill: Color,
     val cardRim: Color,
     val pillFill: Color,
+    /** The small circle behind team crests and site icons, so dark logos show on a dark card. */
+    val badge: Color,
+    val badgeRim: Color,
     val placeholder: Color,
     val shimmer: Color,
 )
@@ -165,7 +176,7 @@ private data class FeedPalette(
 private val LocalFeedPalette = staticCompositionLocalOf<FeedPalette> { error("FeedPalette not provided") }
 
 private val ScrimDark = Color(0xFF0E0F12)
-private val ScrimLight = Color(0xFFF3F4F7)
+private val ScrimLight = Color(0xFFD8DBE1)
 private val InkLight = Color(0xFF15161A)
 
 private fun contrast(a: Color, b: Color): Float {
@@ -186,6 +197,13 @@ private fun readable(color: Color, backgrounds: List<Color>, toward: Color, min:
     return c
 }
 
+/** The lowest alpha of [text] from [from] that reads at [min]:1 on every one of [backgrounds]. */
+private fun alphaFor(text: Color, backgrounds: List<Color>, from: Float, min: Float): Float {
+    var a = from
+    while (a < 1f && backgrounds.any { contrast(text.copy(alpha = a).compositeOver(it), it) < min }) a += 0.02f
+    return a.coerceAtMost(1f)
+}
+
 @Composable
 private fun rememberFeedPalette(look: FeedLook, dark: Boolean): FeedPalette {
     val cs = MaterialTheme.colorScheme
@@ -193,21 +211,25 @@ private fun rememberFeedPalette(look: FeedLook, dark: Boolean): FeedPalette {
         val text = if (dark) Color.White else InkLight
         val scrim: Color?
         val page: Color
+        val pageTypical: Color
         val cardFill: Color
         val cardRim: Color
         val pillFill: Color
         val placeholder: Color
         if (look.glass) {
-            scrim = if (dark) ScrimDark.copy(alpha = 0.80f) else ScrimLight.copy(alpha = 0.85f)
+            scrim = if (dark) ScrimDark.copy(alpha = 0.80f) else ScrimLight.copy(alpha = 0.88f)
             // Worst case behind the scrim: the opposite extreme of wallpaper.
             page = scrim.compositeOver(if (dark) Color.White else Color.Black)
-            cardFill = if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.55f)
-            cardRim = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
-            pillFill = if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.65f)
-            placeholder = if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+            // The usual case: a blurred wallpaper averages out to something mid-grey.
+            pageTypical = scrim.compositeOver(Color(0xFF808080))
+            cardFill = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.94f)
+            cardRim = if (dark) Color.White.copy(alpha = 0.19f) else Color.Black.copy(alpha = 0.08f)
+            pillFill = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.98f)
+            placeholder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
         } else {
             scrim = null
             page = cs.surface
+            pageTypical = page
             cardFill = cs.surfaceContainer
             cardRim = Color.Transparent
             pillFill = cs.secondaryContainer
@@ -215,24 +237,44 @@ private fun rememberFeedPalette(look: FeedLook, dark: Boolean): FeedPalette {
         }
         val card = cardFill.compositeOver(page)
         val pill = pillFill.compositeOver(page)
-        var secondaryAlpha = 0.72f
-        while (secondaryAlpha < 1f && listOf(page, card, pill).any { contrast(text.copy(alpha = secondaryAlpha).compositeOver(it), it) < 4.5f }) {
-            secondaryAlpha += 0.04f
-        }
+        val worst = listOf(page, card, pill)
+        val typical = listOf(pageTypical, cardFill.compositeOver(pageTypical), pillFill.compositeOver(pageTypical))
+        val secondaryAlpha = alphaFor(text, worst, alphaFor(text, typical, 0.80f, 7f), 4.5f)
+        val iconAlpha = alphaFor(text, worst, 0.88f, 4.5f)
         FeedPalette(
             dark = dark,
             scrim = scrim,
             page = page,
             card = card,
             text = text,
-            textSecondary = text.copy(alpha = secondaryAlpha.coerceAtMost(1f)),
+            textSecondary = text.copy(alpha = secondaryAlpha),
+            icon = text.copy(alpha = iconAlpha),
             accent = readable(cs.primary, listOf(page, card), toward = text),
             cardFill = cardFill,
             cardRim = cardRim,
             pillFill = pillFill,
+            badge = Color.White,
+            badgeRim = if (dark) Color.Transparent else Color.Black.copy(alpha = 0.10f),
             placeholder = placeholder,
-            shimmer = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.6f),
+            shimmer = if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.7f),
         )
+    }
+}
+
+/** A logo on a small light circle, so a dark crest or icon shows on a dark surface. */
+@Composable
+private fun LogoBadge(model: Any, size: Dp, padding: Dp = 2.dp) {
+    val palette = LocalFeedPalette.current
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(palette.badge, CircleShape)
+            .border(1.dp, palette.badgeRim, CircleShape)
+            .padding(padding),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().clip(CircleShape))
     }
 }
 
@@ -243,7 +285,7 @@ private fun Modifier.feedSurface(look: FeedLook, shape: Shape, tonal: Boolean = 
     val fill = if (tonal) palette.pillFill else palette.cardFill
     return if (look.glass) {
         val rim = if (look.liquid) {
-            Brush.verticalGradient(listOf(palette.cardRim.copy(alpha = palette.cardRim.alpha * 2f), palette.cardRim.copy(alpha = palette.cardRim.alpha * 0.6f)))
+            Brush.verticalGradient(listOf(palette.cardRim.copy(alpha = (palette.cardRim.alpha * 1.6f).coerceAtMost(0.4f)), palette.cardRim.copy(alpha = palette.cardRim.alpha * 0.8f)))
         } else {
             SolidColor(palette.cardRim)
         }
@@ -496,7 +538,7 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
                     .clickable { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.fold_feed_more_options))
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.fold_feed_more_options), tint = LocalFeedPalette.current.text)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
@@ -588,7 +630,7 @@ private fun PillLeading(item: StripItem) {
         is StripItem.Football -> {
             val logo = item.homeLogo ?: item.awayLogo
             if (logo != null) {
-                AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(22.dp))
+                LogoBadge(logo, 28.dp)
             } else {
                 Dot(Color.White)
             }
@@ -803,7 +845,7 @@ private fun DomainChip(host: String, modifier: Modifier = Modifier) {
     ) {
         Icon(Icons.Rounded.Link, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
-        Text(host, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
+        Text(host, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
     }
 }
 
@@ -816,11 +858,7 @@ private fun StoryFooter(item: FeedItem, liked: Boolean, onLike: () -> Unit, onSh
     ) {
         val favicon = remember(item.publisherSite) { FeedParser.faviconUrl(item.publisherSite) }
         if (favicon != null) {
-            AsyncImage(
-                model = favicon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp).clip(CircleShape).background(Color.White),
-            )
+            LogoBadge(favicon, 22.dp)
         } else {
             Dot(palette.accent, 16.dp)
         }
@@ -841,16 +879,16 @@ private fun StoryFooter(item: FeedItem, liked: Boolean, onLike: () -> Unit, onSh
         )
         Spacer(Modifier.weight(1f))
         val likeLabel = stringResource(R.string.fold_feed_more_like_this)
-        IconToggleButton(checked = liked, onCheckedChange = { onLike() }, modifier = Modifier.size(40.dp)) {
+        IconToggleButton(checked = liked, onCheckedChange = { onLike() }, modifier = Modifier.size(44.dp)) {
             Icon(
                 imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = likeLabel,
-                tint = if (liked) palette.accent else palette.textSecondary,
-                modifier = Modifier.size(22.dp),
+                tint = if (liked) palette.accent else palette.icon,
+                modifier = Modifier.size(24.dp),
             )
         }
-        IconButton(onClick = onShare, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.fold_feed_share), tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+        IconButton(onClick = onShare, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.fold_feed_share), tint = palette.icon, modifier = Modifier.size(24.dp))
         }
         StoryMenu(item, onReact)
     }
@@ -872,8 +910,8 @@ private fun StoryMenu(item: FeedItem, onReact: (Reaction) -> Unit) {
     val palette = LocalFeedPalette.current
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.fold_feed_more_options), tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+        IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.fold_feed_more_options), tint = palette.icon, modifier = Modifier.size(24.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val label = remember(item.id) { FeedLearning.sourceLabel(FeedStore.get(context), item) }
