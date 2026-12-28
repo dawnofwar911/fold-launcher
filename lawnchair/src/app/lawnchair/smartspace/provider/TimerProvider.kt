@@ -343,6 +343,11 @@ class TimerProvider(context: Context) :
         )
     }
 
+    override fun sample(now: Long): List<SmartspaceTarget> {
+        val timer = GlanceTimers.Timer("sample", context.getString(R.string.smartspace_sample_timer), endsAt = now + 4 * 60_000L + 32_000L)
+        return listOfNotNull(buildTarget(PhoneTimer(timer, contentIntent = null), now))
+    }
+
     override suspend fun requiresSetup(): Boolean = isNotificationServiceEnabled(context = context).not() ||
         notificationDotsEnabled(context = context).first().not()
 

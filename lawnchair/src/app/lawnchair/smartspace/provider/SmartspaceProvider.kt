@@ -2,7 +2,9 @@ package app.lawnchair.smartspace.provider
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlancePreview
 import app.lawnchair.smartspace.glance.GlanceRanker
 import app.lawnchair.smartspace.glance.GlanceTimers
 import app.lawnchair.smartspace.model.SmartspaceAction
@@ -17,9 +19,11 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 
@@ -36,6 +40,13 @@ class SmartspaceProvider @Inject constructor(
         CalendarEventProvider(context),
         TimerProvider(context),
         GoogleHomeTimerProvider(context),
+        // Fold: flights, Wallet passes, parcels, next alarm, earbuds, cards from other apps
+        FlightProvider(context),
+        WalletPassProvider(context),
+        ParcelProvider(context),
+        NextAlarmProvider(context),
+        HeadphoneBatteryProvider(context),
+        GlanceApiProvider(context),
         OnboardingProvider(context),
     )
 
@@ -50,7 +61,7 @@ class SmartspaceProvider @Inject constructor(
     private val ranker = GlanceRanker()
     private val singleLine = PreferenceManager2.getInstance(context).smartspaceSingleLine.get()
 
-    val targets = state
+    private val liveTargets = state
         .combine(singleLine) { current, oneCard ->
             val all = GlanceTimers.dedupe(
                 current.targets,
@@ -68,8 +79,27 @@ class SmartspaceProvider @Inject constructor(
                 shown
             }
         }
-    val previewTargets = state
+    private val livePreviewTargets = state
         .map { it.targets }
+
+    // Fold: "Preview cards" swaps every source's sample() in for the real cards, on home and in settings.
+    private val sampleLabel = context.getString(R.string.smartspace_sample)
+    private val samples = GlancePreview.frames(
+        samplesAt = { now ->
+            dataSources.flatMap { source ->
+                runCatching { source.sample(now) }
+                    .onFailure { Log.d("SmartspaceProvider", "sample() failed", it) }
+                    .getOrDefault(emptyList())
+            }
+        },
+        sampleLabel = sampleLabel,
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val targets = GlancePreview.active.flatMapLatest { if (it) samples else liveTargets }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val previewTargets = GlancePreview.active.flatMapLatest { if (it) samples else livePreviewTargets }
 
     private val setupTarget = SmartspaceTarget(
         id = "smartspaceSetup",

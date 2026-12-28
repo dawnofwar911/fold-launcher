@@ -60,6 +60,12 @@ sealed class SmartspaceDataSource(
 
     open suspend fun requiresSetup(): Boolean = false
 
+    /**
+     * Fold: made-up cards showing what this source looks like, for "Preview cards" in settings.
+     * Return realistic content; the preview marks them as samples and makes them untappable.
+     */
+    open fun sample(now: Long): List<SmartspaceTarget> = emptyList()
+
     open suspend fun startSetup(activity: Activity) {}
 
     suspend fun onSetupDone() {
