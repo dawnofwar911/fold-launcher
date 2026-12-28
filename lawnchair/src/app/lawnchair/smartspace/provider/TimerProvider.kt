@@ -89,7 +89,7 @@ class TimerProvider(context: Context) :
             lines += "Timer debug: notification listener not connected"
         }
         sbns.filter { it.packageName in CLOCK_PACKAGES || it.packageName.contains("clock", ignoreCase = true) }
-            .filter { parsedCache[it.key]?.second == null }
+            .filter { parsedCache[it.key]?.second.let { t -> t == null || t.untimed } }
             .forEach { sbn ->
                 val n = sbn.notification ?: return@forEach
                 val e = n.extras
@@ -99,6 +99,7 @@ class TimerProvider(context: Context) :
                 val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.take(20)
                 val text = e.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.take(20)
                 val style = e.getString(Notification.EXTRA_TEMPLATE)?.substringAfterLast('$')
+                lines += "Timer debug 2: " + deepDump(sbn, n)
                 lines += "Timer debug: ${sbn.packageName.substringAfterLast('.')} cat=${n.category} " +
                     "ongoing=$ongoing chrono=${e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)}/" +
                     "${e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)} views=$views " +
@@ -136,6 +137,22 @@ class TimerProvider(context: Context) :
                 featureType = SmartspaceTarget.FeatureType.FEATURE_TIMER,
             )
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun deepDump(sbn: StatusBarNotification, n: Notification): String {
+        fun dump(b: Bundle?): String = b?.keySet()?.sorted()?.joinToString(",") { k ->
+            val v = b.get(k)
+            val shown = if (v is Bundle) "{" + dump(v) + "}" else v?.toString()?.take(20)
+            "${k.removePrefix("android.")}=$shown"
+        } ?: "none"
+        val extras = n.extras
+        val bundles = extras.keySet().filter { extras.get(it) is Bundle }
+            .joinToString(";") { k -> k + "{" + dump(extras.getBundle(k)) + "}" }
+        return "${sbn.packageName.substringAfterLast('.')} id=${sbn.id} tag=${sbn.tag} group=${n.group} " +
+            "flags=0x${Integer.toHexString(n.flags)} ticker=\"${n.tickerText}\" " +
+            "actions=${n.actions?.joinToString("/") { it.title.toString() }} " +
+            "pub=${dump(n.publicVersion?.extras)} bundles=$bundles n=${n.toString().take(300)}"
     }
 
     private fun tick(timers: List<PhoneTimer>, debug: List<SmartspaceTarget>): Flow<List<SmartspaceTarget>> = flow {
