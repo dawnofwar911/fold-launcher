@@ -39,6 +39,8 @@ import app.lawnchair.blur.isLiveWallpaper
 import app.lawnchair.compat.LawnchairQuickstepCompat
 import app.lawnchair.data.AppDatabase
 import app.lawnchair.data.wallpaper.service.WallpaperService
+import app.lawnchair.feed.FoldFeed
+import app.lawnchair.feed.FoldFeedOverlay
 import app.lawnchair.gestures.GestureController
 import app.lawnchair.gestures.VerticalSwipeTouchController
 import app.lawnchair.gestures.config.GestureHandlerConfig
@@ -106,6 +108,10 @@ import kotlinx.coroutines.launch
 
 class LawnchairLauncher : QuickstepLauncher() {
     private val defaultOverlay by unsafeLazy { OverlayCallbackImpl(this) }
+
+    // Fold: the built-in feed replaces Google's overlay client when it is the chosen feed provider
+    private val useFoldFeed by unsafeLazy { FoldFeed.isSelected(this) }
+    private val foldFeedOverlay by unsafeLazy { FoldFeedOverlay(this) }
     private val prefs by unsafeLazy { PreferenceManager.getInstance(this) }
     private val preferenceManager2 by unsafeLazy { PreferenceManager2.getInstance(this) }
     private val insetsController: WindowInsetsControllerCompat by lazy {
@@ -193,10 +199,18 @@ class LawnchairLauncher : QuickstepLauncher() {
         super.onCreate(savedInstanceState)
 
         prefs.launcherTheme.subscribeChanges(this, ::updateTheme)
-        prefs.feedProvider.subscribeChanges(this, defaultOverlay::reconnect)
+        // Fold: switching to or from the built-in feed swaps the overlay manager, so recreate
+        prefs.feedProvider.subscribeChanges(this) {
+            if (FoldFeed.isSelected(this) != useFoldFeed) {
+                recreate()
+            } else if (!useFoldFeed) {
+                defaultOverlay.reconnect()
+            }
+        }
         preferenceManager2.enableFeed.get().distinctUntilChanged().onEach { enable ->
-            defaultOverlay.setEnableFeed(enable)
+            if (useFoldFeed) foldFeedOverlay.setEnabled(enable) else defaultOverlay.setEnableFeed(enable)
         }.launchIn(scope = lifecycleScope)
+        if (useFoldFeed && Utilities.ATLEAST_U) addBackAnimationCallback(foldFeedOverlay.backHandler)
         launcher.stateManager.addStateListener(clearSearchStateListener)
 
         LiveWallpaperCapture.addListener(liveCaptureListener)
@@ -581,7 +595,8 @@ class LawnchairLauncher : QuickstepLauncher() {
         ContentBackdrop.releaseAll()
     }
 
-    override fun getDefaultOverlay(): LauncherOverlayManager = defaultOverlay
+    // Fold: the built-in feed when chosen
+    override fun getDefaultOverlay(): LauncherOverlayManager = if (useFoldFeed) foldFeedOverlay else defaultOverlay
 
     fun recreateIfNotScheduled() {
         if (sRestartFlags == 0) {

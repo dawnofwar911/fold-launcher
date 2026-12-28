@@ -29,12 +29,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.lawnchair.LawnchairApp
 import app.lawnchair.data.iconoverride.IconOverrideRepository
+import app.lawnchair.feed.FoldFeed
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.theme.color.ColorMode
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
+import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.FeedPreference
 import app.lawnchair.ui.preferences.components.GestureHandlerPreference
 import app.lawnchair.ui.preferences.components.HomeLayoutSettings
@@ -47,6 +49,7 @@ import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
+import app.lawnchair.ui.preferences.navigation.FoldFeedSettings
 import app.lawnchair.ui.preferences.navigation.HomeScreenGrid
 import app.lawnchair.util.collectAsStateBlocking
 import com.android.launcher3.LauncherAppState
@@ -149,6 +152,16 @@ fun HomeScreenPreferences(
             )
             ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
                 FeedPreference()
+            }
+            // Fold: sources, topics and learning of the built-in feed
+            val feedProvider = preferenceManager().feedProvider.getAdapter().state.value
+            val foldFeedNav = LocalNavController.current
+            ExpandAndShrink(visible = enableFeedAdapter.state.value && FoldFeed.isBuiltIn(LocalContext.current, feedProvider)) {
+                ClickablePreference(
+                    label = stringResource(id = R.string.fold_feed_settings_title),
+                    subtitle = stringResource(id = R.string.fold_feed_settings_summary),
+                    onClick = { foldFeedNav.navigate(FoldFeedSettings) },
+                )
             }
         }
         PreferenceGroup(heading = stringResource(R.string.style)) {

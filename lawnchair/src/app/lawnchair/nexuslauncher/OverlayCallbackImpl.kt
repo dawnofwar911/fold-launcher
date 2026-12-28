@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import app.lawnchair.FeedBridge
 import app.lawnchair.LawnchairLauncher
+import app.lawnchair.feed.FoldFeed
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import com.android.launcher3.Launcher
@@ -147,6 +148,8 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
         private const val PREF_PERSIST_FLAGS = "pref_persistent_flags"
 
         fun minusOneAvailable(context: Context): Boolean {
+            // Fold: the built-in feed needs no other app, so the fold build always has a -1 screen
+            if (FoldFeed.isFoldBuild(context)) return true
             return FeedBridge.useBridge(context) ||
                 context.applicationInfo.flags and
                 (ApplicationInfo.FLAG_DEBUGGABLE or ApplicationInfo.FLAG_SYSTEM) != 0

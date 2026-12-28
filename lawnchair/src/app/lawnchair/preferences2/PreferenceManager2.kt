@@ -720,7 +720,9 @@ class PreferenceManager2 @Inject constructor(
 
     val enableFeed = preference(
         key = booleanPreferencesKey(name = "enable_feed"),
-        defaultValue = context.resources.getBoolean(R.bool.config_default_enable_feed),
+        // Fold: the built-in feed is on by default in the fold build
+        defaultValue = context.resources.getBoolean(R.bool.config_default_enable_feed) ||
+            app.lawnchair.feed.FoldFeed.isFoldBuild(context),
     )
 
     val showComponentNames = preference(

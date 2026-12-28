@@ -472,6 +472,7 @@ dependencies {
     implementation libs.androidx.lifecycle.viewmodel.compose
     implementation libs.androidx.navigation.compose
     implementation libs.androidx.palette.ktx
+    implementation libs.androidx.browser // Fold: Custom Tabs for the built-in feed
     implementation libs.androidx.slice.core
     implementation libs.bundles.accompanist
     implementation libs.google.material
