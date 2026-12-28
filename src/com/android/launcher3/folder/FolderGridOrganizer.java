@@ -75,7 +75,7 @@ public class FolderGridOrganizer {
         if (contentSize != mNumItemsInFolder) {
             calculateGridSize(contentSize);
 
-            mDisplayingUpperLeftQuadrant = contentSize > MAX_NUM_ITEMS_IN_PREVIEW;
+            mDisplayingUpperLeftQuadrant = contentSize > ClippedFolderIconLayoutRule.maxPreviewItems(); // Fold: 4, or 9 with a 3x3 preview
             mNumItemsInFolder = contentSize;
         }
         return this;
@@ -183,7 +183,7 @@ public class FolderGridOrganizer {
                 result.add((R) contents.get(i));
             }
 
-            if (result.size() == MAX_NUM_ITEMS_IN_PREVIEW) {
+            if (result.size() == ClippedFolderIconLayoutRule.maxPreviewItems()) { // Fold: 4, or 9 with a 3x3 preview
                 break;
             }
         }
@@ -216,9 +216,11 @@ public class FolderGridOrganizer {
         if (page > 0 || mDisplayingUpperLeftQuadrant) {
             int col = rank % mCountX;
             int row = rank / mCountX;
-            return col < PREVIEW_MAX_COLUMNS && row < PREVIEW_MAX_ROWS;
+            // Fold: the preview's quadrant is 3x3 with Folder style's 3x3 mini-icon grid
+            int side = app.lawnchair.folderstyle.FoldFolderStyle.previewSide();
+            return col < side && row < side;
         }
         // If we have less than 4 items do this
-        return rank < MAX_NUM_ITEMS_IN_PREVIEW;
+        return rank < ClippedFolderIconLayoutRule.maxPreviewItems(); // Fold: 4, or 9 with a 3x3 preview
     }
 }

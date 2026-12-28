@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold Launcher: Settings > Folders, Folder style, and the open folder's header buttons. -->
+<resources>
+    <string name="fold_folder_style_heading">Folder style</string>
+    <string name="fold_folder_closed_heading">Closed folder</string>
+    <string name="fold_folder_open_heading">Open folder</string>
+
+    <string name="fold_folder_preset">Style</string>
+    <string name="fold_folder_preset_description">Sets everything below in one tap. You can still change each option after.</string>
+    <string name="fold_folder_preset_pixel">Pixel</string>
+    <string name="fold_folder_preset_pixel_desc">Theme-coloured plate in your icon shape, panel opens from the folder, name at the bottom</string>
+    <string name="fold_folder_preset_oneui">One UI</string>
+    <string name="fold_folder_preset_oneui_desc">Dark see-through squircle with a 2×2 grid, dark rounded panel with a big name at the top left, add and colour buttons</string>
+    <string name="fold_folder_preset_lawnchair">Lawnchair</string>
+    <string name="fold_folder_preset_lawnchair_desc">Lawnchair\'s own defaults</string>
+    <string name="fold_folder_preset_custom">Custom</string>
+
+    <string name="fold_folder_shape">Shape</string>
+    <string name="fold_folder_shape_follow">Follow icon shape</string>
+    <string name="fold_folder_shape_circle">Circle</string>
+    <string name="fold_folder_shape_squircle">Squircle</string>
+    <string name="fold_folder_shape_rounded">Rounded square</string>
+    <string name="fold_folder_shape_other">Other (picked under Folder shape)</string>
+
+    <string name="fold_folder_plate_color">Plate colour</string>
+    <string name="fold_folder_panel_color">Panel colour</string>
+    <string name="fold_folder_color_follow">Follows the folder colour above (theme or wallpaper)</string>
+    <string name="fold_folder_color_swatch">Colour</string>
+    <string name="fold_folder_color_default">Default colour</string>
+
+    <string name="fold_folder_preview_layout">Mini-icons</string>
+    <string name="fold_folder_preview_pixel">Pixel (arranged around the centre)</string>
+    <string name="fold_folder_preview_grid2">2 × 2 grid</string>
+    <string name="fold_folder_preview_grid3">3 × 3 grid</string>
+    <string name="fold_folder_mini_icon_size">Mini-icon size</string>
+    <string name="fold_folder_mini_icon_spacing">Mini-icon spacing</string>
+    <string name="fold_folder_plate_blur">Blur the plate</string>
+    <string name="fold_folder_panel_blur">Blur the panel</string>
+    <string name="fold_folder_blur_description">Uses Glass &amp; blur (and Liquid glass) when it\'s on for folders. Off: a plain fill.</string>
+    <string name="fold_folder_show_label">Show folder name</string>
+
+    <string name="fold_folder_radius_theme">Theme corner radius</string>
+    <string name="fold_folder_radius">Corner radius</string>
+    <string name="fold_folder_title_position">Folder name</string>
+    <string name="fold_folder_title_top">Top left, large</string>
+    <string name="fold_folder_title_bottom">Bottom, centred</string>
+    <string name="fold_folder_title_size">Name size</string>
+    <string name="fold_folder_icon_size">Icon size inside folders</string>
+    <string name="fold_folder_add_button_pref">Add apps button</string>
+    <string name="fold_folder_add_button_desc">A + in the folder\'s header to pick several apps to add</string>
+    <string name="fold_folder_color_button_pref">Folder colour button</string>
+    <string name="fold_folder_color_button_desc">Gives one folder its own colour, on the plate and the panel</string>
+    <string name="fold_folder_open_position">Opens</string>
+    <string name="fold_folder_open_anchored">Next to the folder</string>
+    <string name="fold_folder_open_centered">In the middle of the screen</string>
+    <string name="fold_folder_open_description">Either way it expands from the folder icon and closes back into it.</string>
+
+    <string name="fold_folder_add_button">Add apps</string>
+    <string name="fold_folder_color_button">Folder colour</string>
+    <string name="fold_folder_add_title">Add to %1$s</string>
+    <string name="fold_folder_add_confirm">Add</string>
+    <string name="fold_folder_color_title">Folder colour</string>
+</resources>

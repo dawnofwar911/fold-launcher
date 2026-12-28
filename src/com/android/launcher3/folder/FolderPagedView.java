@@ -370,6 +370,10 @@ public class FolderPagedView extends PagedView<PageIndicatorDots> implements Cli
         icon.setOnClickListener(mFolder.mActivityContext.getItemOnClickListener());
         icon.setOnLongClickListener(mFolder);
         icon.setOnFocusChangeListener(mFocusIndicatorHelper);
+        // Fold: labels readable over Folder style's panel colour
+        if (icon instanceof BubbleTextView btv && mFolder.getFoldTextColor() != 0) {
+            btv.setTextColor(mFolder.getFoldTextColor());
+        }
 
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) icon.getLayoutParams();
         Point pos = mOrganizer.getPosForRank(item.rank);
