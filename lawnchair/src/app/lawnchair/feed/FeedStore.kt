@@ -150,6 +150,9 @@ class FeedStore private constructor(private val context: Context) {
 
     fun hide(id: String) = saveHidden(_hidden.value + id)
 
+    /** Hides every story of a card at once. */
+    fun hideAll(ids: Collection<String>) = saveHidden(_hidden.value + ids)
+
     // ---- Liked stories (the heart) ----
 
     private fun loadLiked(): Set<String> = runCatching {
@@ -159,6 +162,13 @@ class FeedStore private constructor(private val context: Context) {
 
     fun setLiked(id: String, liked: Boolean) {
         val set = (if (liked) _liked.value + id else _liked.value - id).toList().takeLast(MAX_HIDDEN).toCollection(LinkedHashSet())
+        prefs.edit().putString(KEY_LIKED, JSONArray(set.toList()).toString()).apply()
+        _liked.value = set
+    }
+
+    /** Turns the heart off for every story of a card (its lead may have changed since it was liked). */
+    fun unlikeAll(ids: Collection<String>) {
+        val set = (_liked.value - ids.toSet()).toCollection(LinkedHashSet())
         prefs.edit().putString(KEY_LIKED, JSONArray(set.toList()).toString()).apply()
         _liked.value = set
     }

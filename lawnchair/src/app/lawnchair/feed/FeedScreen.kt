@@ -361,7 +361,9 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
             if (panel.scrollToTopRequest.value > 0) gridState.scrollToItem(0)
         }
 
-        val react: (FeedItem, Reaction) -> Unit = { item, reaction ->
+        // A reaction on a card applies to the whole cluster; source and heart follow the lead story.
+        val react: (FeedCluster, Reaction) -> Unit = { cluster, reaction ->
+            val item = cluster.lead
             val snapshot = store.snapshot()
             val message = when (reaction) {
                 Reaction.MORE -> {
@@ -369,7 +371,7 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                     context.getString(R.string.fold_feed_done_more)
                 }
                 Reaction.LESS -> {
-                    FeedLearning.lessLikeThis(store, item)
+                    FeedLearning.lessLikeThis(store, cluster)
                     context.getString(R.string.fold_feed_done_less)
                 }
                 Reaction.MUTE -> {
@@ -378,7 +380,7 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                     context.getString(R.string.fold_feed_done_muted, label)
                 }
                 Reaction.HIDE -> {
-                    FeedLearning.hide(store, item)
+                    FeedLearning.hide(store, cluster)
                     context.getString(R.string.fold_feed_done_hidden)
                 }
             }
@@ -389,9 +391,11 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
             }
         }
 
-        val toggleLike: (FeedItem) -> Unit = { item ->
-            if (item.id in store.liked.value) {
-                store.setLiked(item.id, false)
+        val toggleLike: (FeedCluster) -> Unit = { cluster ->
+            val item = cluster.lead
+            val likedIds = store.liked.value
+            if (cluster.items.any { it.id in likedIds }) {
+                store.unlikeAll(cluster.items.map { it.id })
                 FeedLearning.undoMoreLikeThis(store, item)
             } else {
                 store.setLiked(item.id, true)
@@ -475,17 +479,17 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                                 items = stories,
                                 key = { it.id },
                                 span = { if (it.id == stories.first().id) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane },
-                            ) { item ->
+                            ) { cluster ->
                                 StoryCard(
-                                    item = item,
+                                    cluster = cluster,
                                     look = look,
-                                    lead = item.id == stories.first().id,
+                                    lead = cluster.id == stories.first().id,
                                     wide = wide,
-                                    liked = item.id in liked,
-                                    onOpen = { overlay.openStory(item) },
-                                    onLike = { toggleLike(item) },
-                                    onShare = { shareStory(context, item) },
-                                    onReact = { react(item, it) },
+                                    liked = cluster.items.any { it.id in liked },
+                                    onOpen = { overlay.openStory(it) },
+                                    onLike = { toggleLike(cluster) },
+                                    onShare = { shareStory(context, cluster.lead) },
+                                    onReact = { react(cluster, it) },
                                 )
                             }
                             item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
@@ -772,17 +776,19 @@ private fun Modifier.shimmer(active: Boolean, base: Color, highlight: Color): Mo
  */
 @Composable
 private fun StoryCard(
-    item: FeedItem,
+    cluster: FeedCluster,
     look: FeedLook,
     lead: Boolean,
     wide: Boolean,
     liked: Boolean,
-    onOpen: () -> Unit,
+    onOpen: (FeedItem) -> Unit,
     onLike: () -> Unit,
     onShare: () -> Unit,
     onReact: (Reaction) -> Unit,
 ) {
+    val item = cluster.lead
     val palette = LocalFeedPalette.current
+    var expanded by remember(cluster.id) { mutableStateOf(false) }
     val image = rememberStoryImage(item)
     var loading by remember(image.url) { mutableStateOf(image.url != null) }
     var failed by remember(image.url) { mutableStateOf(false) }
@@ -791,59 +797,179 @@ private fun StoryCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .feedSurface(look, CardShape)
-            .clickable(onClick = onOpen),
+            .feedSurface(look, CardShape),
     ) {
-        if (showImage) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (lead && wide) 2f else 16f / 9f)
-                    .shimmer(active = image.pending || loading, base = palette.placeholder, highlight = palette.shimmer),
-            ) {
-                if (image.url != null) {
-                    AsyncImage(
-                        model = image.url,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        onLoading = { loading = true },
-                        onSuccess = { loading = false },
-                        onError = {
-                            loading = false
-                            failed = true
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    val host = remember(item.publisherSite) { FeedParser.host(item.publisherSite) }
-                    if (host != null && !loading && !host.contains("news.google")) {
-                        DomainChip(host, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+        Column(Modifier.fillMaxWidth().clickable { onOpen(item) }) {
+            if (showImage) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(if (lead && wide) 2f else 16f / 9f)
+                        .shimmer(active = image.pending || loading, base = palette.placeholder, highlight = palette.shimmer),
+                ) {
+                    if (image.url != null) {
+                        AsyncImage(
+                            model = image.url,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            onLoading = { loading = true },
+                            onSuccess = { loading = false },
+                            onError = {
+                                loading = false
+                                failed = true
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        val host = remember(item.publisherSite) { FeedParser.host(item.publisherSite) }
+                        if (host != null && !loading && !host.contains("news.google")) {
+                            DomainChip(host, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                        }
+                    }
+                }
+            }
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = if (lead && wide) 22.sp else 20.sp,
+                    lineHeight = if (lead && wide) 28.sp else 26.sp,
+                ),
+                fontWeight = FontWeight.Medium,
+                color = palette.text,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (showImage) 14.dp else 18.dp),
+            )
+            item.summary?.let { summary ->
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
+                )
+            }
+            StoryFooter(item, cluster.otherSources.ifEmpty { cluster.others.distinctBy { it.publisher.lowercase() } }, expanded, { expanded = !expanded }, liked, onLike, onShare, onReact)
+        }
+        if (expanded && cluster.others.isNotEmpty()) {
+            OtherCoverage(cluster.others, onOpen)
+        }
+    }
+}
+
+/**
+ * Up to three other outlets' icons, overlapping, then "+4 sources", Discover style. Tapping it
+ * opens the list of the other articles under the card.
+ */
+@Composable
+private fun SourceStack(sources: List<FeedItem>, expanded: Boolean, onToggle: () -> Unit) {
+    val context = LocalContext.current
+    val palette = LocalFeedPalette.current
+    val label = context.resources.getQuantityString(R.plurals.fold_feed_more_sources, sources.size, sources.size)
+    val action = stringResource(if (expanded) R.string.fold_feed_hide_coverage else R.string.fold_feed_show_coverage)
+    Row(
+        modifier = Modifier
+            .clip(PillShape)
+            .clickable(onClickLabel = action, onClick = onToggle)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val shown = sources.take(3)
+        val icon = 20.dp
+        val step = 13.dp
+        Box(Modifier.width(icon + step * (shown.size - 1)).height(icon)) {
+            shown.forEachIndexed { i, source ->
+                val favicon = remember(source.publisherSite) { FeedParser.faviconUrl(source.publisherSite) }
+                Box(
+                    modifier = Modifier
+                        .padding(start = step * i)
+                        .size(icon)
+                        .clip(CircleShape)
+                        .background(palette.card, CircleShape)
+                        .padding(1.5.dp),
+                ) {
+                    if (favicon != null) {
+                        LogoBadge(favicon, icon - 3.dp, padding = 1.5.dp)
+                    } else {
+                        Box(
+                            Modifier.fillMaxSize().clip(CircleShape).background(palette.badge),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = source.publisher.take(1).uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = InkLight,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
         }
+        Spacer(Modifier.width(6.dp))
         Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = if (lead && wide) 22.sp else 20.sp,
-                lineHeight = if (lead && wide) 28.sp else 26.sp,
-            ),
-            fontWeight = FontWeight.Medium,
-            color = palette.text,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (showImage) 14.dp else 18.dp),
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = palette.textSecondary,
+            maxLines = 1,
         )
-        item.summary?.let { summary ->
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
-            )
+    }
+}
+
+/** The other articles about the same event: icon, outlet and age, then the headline; each opens on its own. */
+@Composable
+private fun OtherCoverage(others: List<FeedItem>, onOpen: (FeedItem) -> Unit) {
+    val palette = LocalFeedPalette.current
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Box(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(palette.cardRim.copy(alpha = maxOf(palette.cardRim.alpha, 0.12f))),
+        )
+        others.forEach { other ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(other) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val favicon = remember(other.publisherSite) { FeedParser.faviconUrl(other.publisherSite) }
+                    if (favicon != null) {
+                        LogoBadge(favicon, 18.dp)
+                    } else {
+                        Dot(palette.accent, 14.dp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = other.publisher,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = " \u00B7 " + timeAgo(other.publishedAt),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    text = other.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
-        StoryFooter(item, liked, onLike, onShare, onReact)
     }
 }
 
@@ -864,7 +990,16 @@ private fun DomainChip(host: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StoryFooter(item: FeedItem, liked: Boolean, onLike: () -> Unit, onShare: () -> Unit, onReact: (Reaction) -> Unit) {
+private fun StoryFooter(
+    item: FeedItem,
+    otherSources: List<FeedItem>,
+    expanded: Boolean,
+    onToggleSources: () -> Unit,
+    liked: Boolean,
+    onLike: () -> Unit,
+    onShare: () -> Unit,
+    onReact: (Reaction) -> Unit,
+) {
     val palette = LocalFeedPalette.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
@@ -891,6 +1026,10 @@ private fun StoryFooter(item: FeedItem, liked: Boolean, onLike: () -> Unit, onSh
             color = palette.textSecondary,
             maxLines = 1,
         )
+        if (otherSources.isNotEmpty()) {
+            Spacer(Modifier.width(4.dp))
+            SourceStack(otherSources, expanded, onToggleSources)
+        }
         Spacer(Modifier.weight(1f))
         val likeLabel = stringResource(R.string.fold_feed_more_like_this)
         IconToggleButton(checked = liked, onCheckedChange = { onLike() }, modifier = Modifier.size(44.dp)) {

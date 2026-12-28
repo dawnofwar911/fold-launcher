@@ -149,6 +149,19 @@ data class FeedItem(
     }
 }
 
+/**
+ * One card in the feed: every story about the same event (see [StoryClusterer]). [lead] is the
+ * one shown, [others] the rest, best first, opened from the card's source stack.
+ */
+data class FeedCluster(val lead: FeedItem, val others: List<FeedItem> = emptyList()) {
+    val id: String get() = lead.id
+    val items: List<FeedItem> get() = listOf(lead) + others
+
+    /** The other outlets covering it, by name, the lead's own left out. */
+    val otherSources: List<FeedItem> get() =
+        others.distinctBy { it.publisher.lowercase() }.filter { !it.publisher.equals(lead.publisher, ignoreCase = true) }
+}
+
 /** A compact card in the strip above the stories (sport, weather, and later other glance items). */
 sealed interface StripItem {
     val key: String

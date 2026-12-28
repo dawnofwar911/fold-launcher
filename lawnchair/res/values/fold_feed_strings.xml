@@ -23,6 +23,12 @@
     <string name="fold_feed_done_less">You\'ll see fewer stories like this</string>
     <string name="fold_feed_done_muted">You won\'t see %1$s</string>
     <string name="fold_feed_done_hidden">Story hidden</string>
+    <plurals name="fold_feed_more_sources">
+        <item quantity="one">+%1$d source</item>
+        <item quantity="other">+%1$d sources</item>
+    </plurals>
+    <string name="fold_feed_show_coverage">Show other sources</string>
+    <string name="fold_feed_hide_coverage">Hide other sources</string>
     <string name="fold_feed_loading">Loading your feed…</string>
     <string name="fold_feed_error">Can\'t load your feed right now</string>
     <string name="fold_feed_retry">Try again</string>

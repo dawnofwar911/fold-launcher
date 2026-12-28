@@ -52,4 +52,25 @@ object FeedLearning {
         if (item.fromGoogleNews) item.publisher else store.sources.value.firstOrNull { it.id == item.sourceId }?.title ?: item.publisher
 
     fun hide(store: FeedStore, item: FeedItem) = store.hide(item.id)
+
+    // ---- A card (a cluster of stories about one event) ----
+
+    /**
+     * "Less like this" on a card: the lead's topic as for one story, and every other topic that
+     * at least half the card's stories came from, each once (a big event shouldn't count 10×).
+     */
+    fun lessLikeThis(store: FeedStore, cluster: FeedCluster) {
+        val items = cluster.items
+        val leadTopic = cluster.lead.topic.trim().lowercase()
+        val others = items.groupingBy { it.topic.trim().lowercase() }.eachCount()
+            .filter { (topic, count) -> topic != leadTopic && count * 2 >= items.size }
+            .keys
+        val keys = (listOf(cluster.lead.topic) + items.map { it.topic }.filter { it.trim().lowercase() in others })
+            .map { FeedStore.topicKey(it) }
+            .distinct()
+        store.nudgeAll(keys.map { it to 0.7 })
+    }
+
+    /** "Hide" on a card hides all its stories. */
+    fun hide(store: FeedStore, cluster: FeedCluster) = store.hideAll(cluster.items.map { it.id })
 }

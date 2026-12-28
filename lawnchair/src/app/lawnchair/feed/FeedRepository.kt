@@ -31,7 +31,8 @@ import kotlinx.coroutines.withContext
 class FeedRepository private constructor(private val context: Context) {
 
     data class State(
-        val items: List<FeedItem> = emptyList(),
+        /** One card per event, best first; each card's stories are grouped by [StoryClusterer]. */
+        val items: List<FeedCluster> = emptyList(),
         val strip: List<StripItem> = emptyList(),
         val refreshing: Boolean = false,
         /** Set when the last refresh got nothing at all (offline, every source down). */
@@ -55,20 +56,25 @@ class FeedRepository private constructor(private val context: Context) {
             val (time, cached) = withContext(Dispatchers.IO) { store.readCache() }
             if (raw.isEmpty() && cached.isNotEmpty()) {
                 raw = cached
-                _state.value = _state.value.copy(items = rerank(cached), updatedAt = time, loaded = true)
+                val ranked = withContext(Dispatchers.Default) { rerank(cached) }
+                _state.value = _state.value.copy(items = ranked, updatedAt = time, loaded = true)
             }
         }
         // Learning or hidden stories changed: re-rank what we have.
         combine(store.weights, store.hidden, store.sources) { _, _, _ -> }
             .drop(1)
-            .onEach { _state.value = _state.value.copy(items = rerank(raw)) }
+            .onEach {
+                val ranked = withContext(Dispatchers.Default) { rerank(raw) }
+                _state.value = _state.value.copy(items = ranked)
+            }
             .launchIn(scope)
         // Sources changed in settings: refresh next time the feed shows.
         store.sources.drop(1).onEach { sourcesChanged = true }.launchIn(scope)
         store.strip.drop(1).onEach { sourcesChanged = true }.launchIn(scope)
     }
 
-    private fun rerank(items: List<FeedItem>): List<FeedItem> {
+    /** Clustering compares every pair of stories, so this runs off the main thread. */
+    private fun rerank(items: List<FeedItem>): List<FeedCluster> {
         val enabled = store.sources.value.filter { it.enabled }.mapTo(HashSet()) { it.id }
         return FeedRanker.rank(items.filter { it.sourceId in enabled }, store.weights.value, store.hidden.value)
     }
@@ -92,8 +98,9 @@ class FeedRepository private constructor(private val context: Context) {
                 raw = fetched
                 withContext(Dispatchers.IO) { store.writeCache(fetched) }
             }
+            val ranked = withContext(Dispatchers.Default) { rerank(raw) }
             _state.value = _state.value.copy(
-                items = rerank(raw),
+                items = ranked,
                 strip = strip ?: _state.value.strip,
                 refreshing = false,
                 error = fetched.isEmpty() && store.sources.value.any { it.enabled },
