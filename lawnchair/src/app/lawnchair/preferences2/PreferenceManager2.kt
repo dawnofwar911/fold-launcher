@@ -831,6 +831,12 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
+    // Fold: only show the next alarm when it was set by this app ("" = any app)
+    val smartspaceAlarmApp = preference(
+        key = stringPreferencesKey("smartspace_alarm_app"),
+        defaultValue = "",
+    )
+
     // Fold: earbud battery when they connect (needs Nearby devices, so off until asked)
     val smartspaceHeadphoneBattery = preference(
         key = booleanPreferencesKey("enable_smartspace_headphone_battery"),
