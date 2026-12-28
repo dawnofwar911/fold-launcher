@@ -39,6 +39,7 @@ import app.lawnchair.util.ProvideLifecycleState
 import app.lawnchair.util.repeatOnAttached
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.DeviceProfile
+import com.android.launcher3.Hotseat
 import com.android.launcher3.R
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.views.ActivityContext
@@ -256,7 +257,12 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
             dp.numShownHotseatIcons,
         )
         val iconSize = (dp.iconSizePx * 0.92f).toInt()
-        val widthReduction = cellWidth - iconSize
+        // Fold: in the dock, the Search bar width setting already gave the exact width
+        val widthReduction = if (parent is Hotseat && dp.foldHotseatQsbWidthPx > 0) {
+            0
+        } else {
+            cellWidth - iconSize
+        }
         val width = requestedWidth - widthReduction
         setMeasuredDimension(width, height)
 

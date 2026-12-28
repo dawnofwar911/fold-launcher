@@ -92,7 +92,7 @@ object FoldSettingsIndex {
 
     private val launcherPages = listOf(
         LauncherPage("root", "Launcher settings", "launcher settings, home settings, fold launcher", Root),
-        LauncherPage("home", "Home screen", "home screen, launcher, layout, search bar position, glance height", HomeScreen), // Fold: + new layout options
+        LauncherPage("home", "Home screen", "home screen, launcher, layout, search bar position, glance height, dock width, search bar width", HomeScreen), // Fold: + new layout options
         LauncherPage("grid", "Home screen grid", "grid, columns, rows, icon size", HomeScreenGrid),
         LauncherPage("dock", "Dock", "dock, hotseat, search bar", Dock),
         LauncherPage("drawer", "App drawer", "app drawer, drawer, hidden apps", AppDrawer),

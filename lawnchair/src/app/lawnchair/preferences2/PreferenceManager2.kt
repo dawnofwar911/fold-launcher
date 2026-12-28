@@ -986,6 +986,22 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadGrid() },
     )
 
+    // Fold: dock width as a share of the home grid's width; 100% puts the dock icons on the
+    // workspace columns (when the dock has as many icons as the grid has columns)
+    val dockWidthFactor = preference(
+        key = floatPreferencesKey("fold_dock_width_factor"),
+        defaultValue = 1f,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    // Fold: dock search bar width as a share of the width inside the home screen's side padding;
+    // below 0 means "match the home grid" (same edges as the outer icons)
+    val dockSearchWidthFactor = preference(
+        key = floatPreferencesKey("fold_dock_search_width_factor"),
+        defaultValue = -1f,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val smartspaceOnboarding = preference(
         key = booleanPreferencesKey("enable_smartspace_onboarding"),
         defaultValue = true,

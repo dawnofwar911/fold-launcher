@@ -213,6 +213,9 @@ fun HomeScreenPreferences(
             // Fold: Glance height and where the dock's search bar sits
             GlanceHeightPreference()
             DockSearchPositionPreference()
+            // Fold: dock and dock search bar widths
+            DockWidthPreference()
+            DockSearchWidthPreference()
             SwitchPreference(
                 adapter = lockHomeScreenAdapter,
                 label = stringResource(id = R.string.home_screen_lock),
