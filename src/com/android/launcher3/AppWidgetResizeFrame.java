@@ -880,8 +880,8 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 mFoldBoxSpans[1] = Math.max(1, Math.round((mFoldBoxH + by) / py));
             }
         }
-        app.lawnchair.diy.FoldItemStyles.Style ns = new app.lawnchair.diy.FoldItemStyles.Style(
-                st.getIconScale(), st.getHideLabel(), s, st.getZ(), aspect);
+        // Fold: rotation, lock and group are kept
+        app.lawnchair.diy.FoldItemStyles.Style ns = st.withWidgetScale(s, aspect);
         if (save) {
             app.lawnchair.diy.FoldItemStyles.set(mLauncher, info.id, ns);
         } else {

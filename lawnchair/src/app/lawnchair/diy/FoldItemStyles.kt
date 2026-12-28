@@ -54,8 +54,18 @@ object FoldItemStyles {
          * (which squashed a stack into one tiny line when only its height was made smaller).
          */
         val widgetAspect: Float = 0f,
+        /** Fold: DIY rotation in degrees (-180..180], applied with View.setRotation on the desktop. */
+        val rotation: Float = 0f,
+        /** Fold: DIY Lock - the item can't be moved or resized in DIY mode. */
+        val locked: Boolean = false,
+        /** Fold: DIY Group - items with the same non-zero group select and move together. */
+        val groupId: Int = 0,
     ) {
-        val isDefault get() = iconScale == 1f && !hideLabel && widgetScale == 1f && z == 0 && widgetAspect == 0f
+        val isDefault get() = iconScale == 1f && !hideLabel && widgetScale == 1f && z == 0 && widgetAspect == 0f &&
+            rotation == 0f && !locked && groupId == 0
+
+        /** Fold: this style with another widget scale and fit aspect, the rest kept. */
+        fun withWidgetScale(scale: Float, aspect: Float) = copy(widgetScale = scale, widgetAspect = aspect)
     }
 
     private val styles = ConcurrentHashMap<Int, Style>()
@@ -89,6 +99,16 @@ object FoldItemStyles {
             found
         }
         if (!hasAspect) db.execSQL("ALTER TABLE $TABLE ADD COLUMN widget_aspect REAL NOT NULL DEFAULT 0")
+        // Fold: DIY Home rotation, lock and group (Dec 2026), added to older tables
+        val cols = db.rawQuery("PRAGMA table_info($TABLE)", null).use { c ->
+            val names = HashSet<String>()
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) names += c.getString(nameIdx)
+            names
+        }
+        if ("rotation" !in cols) db.execSQL("ALTER TABLE $TABLE ADD COLUMN rotation REAL NOT NULL DEFAULT 0")
+        if ("locked" !in cols) db.execSQL("ALTER TABLE $TABLE ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+        if ("group_id" !in cols) db.execSQL("ALTER TABLE $TABLE ADD COLUMN group_id INTEGER NOT NULL DEFAULT 0")
     }
 
     /** Reads the styles of the current database (model thread, every load). */
@@ -101,7 +121,7 @@ object FoldItemStyles {
                 "DELETE FROM $TABLE WHERE item_id NOT IN (SELECT _id FROM ${Favorites.TABLE_NAME})",
             )
             val loaded = HashMap<Int, Style>()
-            db.rawQuery("SELECT item_id, icon_scale, hide_label, widget_scale, z_order, widget_aspect FROM $TABLE", null).use { c ->
+            db.rawQuery("SELECT item_id, icon_scale, hide_label, widget_scale, z_order, widget_aspect, rotation, locked, group_id FROM $TABLE", null).use { c ->
                 while (c.moveToNext()) {
                     loaded[c.getInt(0)] = Style(
                         iconScale = c.getFloat(1).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE),
@@ -109,10 +129,13 @@ object FoldItemStyles {
                         widgetScale = c.getFloat(3).coerceIn(MIN_WIDGET_SCALE, MAX_WIDGET_SCALE),
                         z = c.getInt(4),
                         widgetAspect = c.getFloat(5).let { if (it > 0f && it.isFinite()) it.coerceIn(0.05f, 20f) else 0f },
+                        rotation = c.getFloat(6).let { if (it.isFinite()) normalizeDegrees(it) else 0f },
+                        locked = c.getInt(7) != 0,
+                        groupId = c.getInt(8),
                     )
                 }
             }
-            styles.clear()
+            styles.keys.removeAll { it >= 0 } // Fold: sticker styles (negative ids) stay
             styles.putAll(loaded)
             maxZ = loaded.values.maxOfOrNull { it.z }?.coerceAtLeast(0) ?: 0
             minZ = loaded.values.minOfOrNull { it.z }?.coerceAtMost(0) ?: 0
@@ -123,6 +146,36 @@ object FoldItemStyles {
 
     @JvmStatic
     fun get(id: Int): Style? = styles[id]
+
+    /** Fold: an angle in (-180, 180]. */
+    @JvmStatic
+    fun normalizeDegrees(d: Float): Float {
+        var a = d % 360f
+        if (a <= -180f) a += 360f
+        if (a > 180f) a -= 360f
+        return if (kotlin.math.abs(a) < 0.01f) 0f else a
+    }
+
+    /** Fold: the item's DIY rotation in degrees (desktop only). */
+    @JvmStatic
+    fun rotation(info: ItemInfo?): Float =
+        if (info == null || info.container != Favorites.CONTAINER_DESKTOP) 0f else styles[info.id]?.rotation ?: 0f
+
+    /** Fold: a new DIY group id, unused by any item. */
+    @JvmStatic
+    fun newGroupId(): Int = (styles.values.maxOfOrNull { it.groupId } ?: 0) + 1
+
+    /** Fold: the ids of every item in DIY group [groupId]. */
+    @JvmStatic
+    fun groupMembers(groupId: Int): List<Int> =
+        if (groupId == 0) emptyList() else styles.entries.filter { it.value.groupId == groupId }.map { it.key }
+
+    /**
+     * Fold: a persistence hook for styles of items that are not favorites rows (DIY stickers,
+     * negative ids), which keep their style in their own table.
+     */
+    @JvmField
+    var foreignSaver: ((Context, Int, Style) -> Unit)? = null
 
     /** The item's stored z order (0 when it has none). */
     @JvmStatic
@@ -189,6 +242,13 @@ object FoldItemStyles {
     @JvmStatic
     fun set(context: Context, id: Int, style: Style) {
         if (style.isDefault) styles.remove(id) else styles[id] = style
+        if (style.z > maxZ) maxZ = style.z
+        if (style.z < minZ) minZ = style.z
+        if (id < 0) {
+            // Fold: a DIY sticker - saved with the sticker
+            foreignSaver?.invoke(context, id, style)
+            return
+        }
         val app = context.applicationContext
         MODEL_EXECUTOR.execute {
             try {
@@ -207,6 +267,9 @@ object FoldItemStyles {
                             put("widget_scale", style.widgetScale)
                             put("z_order", style.z)
                             put("widget_aspect", style.widgetAspect)
+                            put("rotation", style.rotation)
+                            put("locked", if (style.locked) 1 else 0)
+                            put("group_id", style.groupId)
                         },
                         SQLiteDatabase.CONFLICT_REPLACE,
                     )
@@ -232,5 +295,17 @@ object FoldItemStyles {
                 view.setFoldHideLabel(style?.hideLabel == true)
             }
         }
+        // Fold: DIY rotation (any desktop item, widgets included), about the footprint's centre
+        val rot = style?.rotation ?: 0f
+        if (view.rotation != rot) view.rotation = rot
+        if (view is FolderIcon) view.foldOnRotationChanged()
+    }
+
+    /** Fold: also loads sticker styles into the in-memory map (they're not in [TABLE]). */
+    @JvmStatic
+    fun putForeign(id: Int, style: Style) {
+        if (style.isDefault) styles.remove(id) else styles[id] = style
+        if (style.z > maxZ) maxZ = style.z
+        if (style.z < minZ) minZ = style.z
     }
 }
