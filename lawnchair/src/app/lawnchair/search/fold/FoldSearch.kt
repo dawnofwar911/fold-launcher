@@ -99,4 +99,19 @@ object FoldSearch {
         val t = normalize(title)
         return t.startsWith(q) || t.split(' ', '-', '_').any { it.startsWith(q) }
     }
+
+    private val WORD_SPLIT = Regex("[^\\p{L}\\p{N}]+")
+
+    /** The words of [text], split on spaces and punctuation ("Hotspot & tethering" -> hotspot, tethering). */
+    fun words(text: CharSequence?): List<String> = normalize(text).split(WORD_SPLIT).filter { it.isNotEmpty() }
+
+    /**
+     * True when [title] starts with the query or one of its words does. Used for one-letter
+     * queries, where substring and fuzzy matches are noise ("t" finding YouTube).
+     */
+    fun isWordStartMatch(query: String, title: CharSequence?): Boolean {
+        val q = normalize(query)
+        if (q.isEmpty()) return false
+        return normalize(title).startsWith(q) || words(title).any { it.startsWith(q) }
+    }
 }

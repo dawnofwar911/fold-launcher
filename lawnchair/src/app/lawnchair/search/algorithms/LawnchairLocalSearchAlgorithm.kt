@@ -45,11 +45,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm(context) {
 
@@ -63,6 +67,13 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
     private val shortcutSearchProvider = ShortcutSearchProvider
     private val historySearchProvider = HistorySearchProvider
 
+    // Fold: the on-device providers Pixel-style search waits for before it draws a query
+    private val localProviders: List<SearchProvider> = listOf(
+        SettingsSearchProvider,
+        FileSearchProvider,
+        ContactsSearchProvider,
+    )
+
     private val searchProviders: List<SearchProvider> = listOf(
         SettingsSearchProvider,
         FileSearchProvider,
@@ -70,19 +81,25 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         WebSuggestionProvider,
     )
 
+    // Fold: the query the drawer is showing now, set on the main thread by doSearch and
+    // doZeroStateSearch. A result for any other query is dropped instead of drawn.
+    @Volatile
+    private var latestQuery: String? = null
+
     override fun doSearch(query: String, callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
+        latestQuery = query
         modelRetryJob?.cancel()
+        // Fold: cancel the previous query's providers straight away rather than once the model
+        // task for this query has run, so nothing from it can land after this keystroke.
+        currentJob?.cancel()
         modelRetryJob = appState.model.runWhenModelLoaded(coroutineScope) { apps ->
-            val appResults = appSearchProvider.search(context, query, apps)
-            // Fold: Pixel-style search shows the top app's shortcuts for any strong match, and
-            // App info / App notifications for it under Settings.
-            val pixelSearch = FoldSearch.isPixelSearch(context)
-            val shortcutResults = if (pixelSearch) {
-                shortcutSearchProvider.searchTopApp(context, query, appResults)
-            } else {
-                shortcutSearchProvider.search(context, appResults)
+            // Fold: Pixel-style search builds each query's list in one go, see doPixelSearch
+            if (FoldSearch.isPixelSearch(context)) {
+                doPixelSearch(query, apps, callback)
+                return@runWhenModelLoaded
             }
-            val appSettingResults = if (pixelSearch) foldAppSettings(query, appResults) else emptyList()
+            val appResults = appSearchProvider.search(context, query, apps)
+            val shortcutResults = shortcutSearchProvider.search(context, appResults)
 
             currentJob?.cancel()
             currentJob = coroutineScope.launch {
@@ -104,23 +121,14 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
                     val calcResult = CalculatorSearchProvider.search(context, query)
                         .firstOrNull()
 
-                    val allResults = if (pixelSearch) {
-                        // Named system settings first, then the top app's own pages
-                        val (settings, others) = nonAppResults.partition { it is SearchResult.Setting }
-                        appResults + shortcutResults + settings + appSettingResults + (calcResult ?: emptyList()) + others +
-                            generateActionResults(query, pixelSearch = true)
-                    } else {
+                    val allResults =
                         appResults + shortcutResults + (calcResult ?: emptyList()) + nonAppResults + generateActionResults(query)
-                    }
 
-                    val searchTargets = translateToSearchTargets(allResults, pixelSearch)
-                    if (pixelSearch) {
-                        setExactAppQuickLaunch(searchTargets, query, appResults)
-                    } else {
-                        setFirstItemQuickLaunch(searchTargets)
-                    }
+                    val searchTargets = translateToSearchTargets(allResults)
+                    setFirstItemQuickLaunch(searchTargets)
                     val adapterItems = transformSearchResults(searchTargets)
                     withContext(Dispatchers.Main) {
+                        if (query != latestQuery) return@withContext
                         callback.onSearchResult(query, ArrayList(adapterItems))
                     }
                 }
@@ -128,7 +136,102 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         }
     }
 
+    /**
+     * Fold: Pixel-style search, one complete list per query.
+     *
+     * The old path drew the apps first and then redrew as each provider answered, so a single
+     * keystroke went through several layouts (apps only, then settings, then web) and a slow
+     * answer for an earlier query could land on top of a newer one. Here:
+     * - keystrokes typed within [PIXEL_DEBOUNCE_MS] of each other skip the heavier providers;
+     * - apps, shortcuts, settings, contacts, files and the calculator are gathered first and
+     *   published together as one list;
+     * - web suggestions join that list if they arrive within [WEB_GRACE_MS], otherwise they are
+     *   added once they come, above the last "Search Google" row, without moving what is there;
+     * - every publish checks that its query is still the one in the search box.
+     */
+    private fun doPixelSearch(
+        query: String,
+        apps: com.android.launcher3.model.AllAppsList,
+        callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>,
+    ) {
+        val appResults = dedupeApps(
+            filterShortQuery(query, appSearchProvider.search(context, query, apps)),
+        )
+        // Top-app shortcuts and App info / Notifications: on a one-letter query only when that
+        // letter leaves a single app, so "d" is not followed by a block of Deliveroo rows.
+        val strongTopApp = FoldSearch.normalize(query).length >= 2 || appResults.size == 1
+        val shortcutResults = if (strongTopApp) {
+            shortcutSearchProvider.searchTopApp(context, query, appResults)
+        } else {
+            emptyList()
+        }
+        val appSettingResults = if (strongTopApp) foldAppSettings(query, appResults) else emptyList()
+
+        currentJob?.cancel()
+        currentJob = coroutineScope.launch {
+            delay(PIXEL_DEBOUNCE_MS)
+            if (query != latestQuery) return@launch
+
+            val web = async {
+                runCatching { WebSuggestionProvider.search(context, query).firstOrNull() }
+                    .getOrNull()
+                    .orEmpty()
+            }
+            val local = localProviders.map { provider ->
+                async {
+                    runCatching {
+                        withTimeoutOrNull(LOCAL_PROVIDER_TIMEOUT_MS) {
+                            provider.search(context, query).firstOrNull()
+                        }
+                    }.getOrNull().orEmpty()
+                }
+            }.awaitAll().flatten()
+            val calcResult = runCatching {
+                CalculatorSearchProvider.search(context, query).firstOrNull()
+            }.getOrNull().orEmpty()
+
+            suspend fun publish(webResults: List<SearchResult>) {
+                // Named system settings first, then the top app's own pages
+                val (settings, others) = local.partition { it is SearchResult.Setting }
+                val allResults = appResults + shortcutResults + settings + appSettingResults +
+                    calcResult + others + webResults + generateActionResults(query, pixelSearch = true)
+                val searchTargets = translateToSearchTargets(allResults, pixelSearch = true)
+                setExactAppQuickLaunch(searchTargets, query, appResults)
+                val adapterItems = transformSearchResults(searchTargets)
+                withContext(Dispatchers.Main) {
+                    if (query != latestQuery) return@withContext
+                    callback.onSearchResult(query, ArrayList(adapterItems))
+                }
+            }
+
+            val earlyWeb = withTimeoutOrNull(WEB_GRACE_MS) { web.await() }
+            publish(earlyWeb.orEmpty())
+            if (earlyWeb == null) {
+                val lateWeb = web.await()
+                if (lateWeb.isNotEmpty()) publish(lateWeb)
+            }
+        }
+    }
+
+    /**
+     * Fold: on a one-letter query Pixel only offers apps whose name, or a word in it, starts
+     * with that letter. The fuzzy matcher's substring/fuzzy hits ("t" in YouTube) are dropped.
+     */
+    private fun filterShortQuery(query: String, results: List<SearchResult.App>): List<SearchResult.App> {
+        if (FoldSearch.normalize(query).length >= 2) return results
+        return results.filter { FoldSearch.isWordStartMatch(query, it.data.title) }
+    }
+
+    /**
+     * Fold: one icon per app name and profile. Two launcher entries with the same label in the
+     * same profile showed as two identical icons; the same app in the work profile is kept (it
+     * carries the work badge).
+     */
+    private fun dedupeApps(results: List<SearchResult.App>): List<SearchResult.App> =
+        results.distinctBy { FoldSearch.normalize(it.data.title) to it.data.user }
+
     override fun doZeroStateSearch(callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
+        latestQuery = ""
         modelRetryJob?.cancel()
         currentJob?.cancel()
 
@@ -174,6 +277,8 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
     override fun cancel(interruptActiveRequests: Boolean) {
         modelRetryJob?.cancel()
         currentJob?.cancel()
+        // Fold: a drawer reset clears the query; drop anything still on its way
+        if (interruptActiveRequests) latestQuery = null
     }
 
     /** Fold: App info / App notifications for the top app when it is a strong match. */
@@ -301,5 +406,16 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         return builders.flatMap { builder ->
             builder.build(context, factory, results)
         }
+    }
+
+    private companion object {
+        /** Fold: a keystroke this soon after the last one skips the heavier providers. */
+        const val PIXEL_DEBOUNCE_MS = 70L
+
+        /** Fold: a slow contacts or files query is left out rather than holding the list. */
+        const val LOCAL_PROVIDER_TIMEOUT_MS = 400L
+
+        /** Fold: how long the first list waits for web suggestions before drawing without them. */
+        const val WEB_GRACE_MS = 220L
     }
 }

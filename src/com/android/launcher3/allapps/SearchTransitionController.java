@@ -81,6 +81,10 @@ public class SearchTransitionController extends RecyclerViewAnimationController 
     @Override
     protected int onProgressUpdated(float searchToAzProgress) {
         int searchHeight = super.onProgressUpdated(searchToAzProgress);
+        // Fold: result cards are drawn by an item decoration in the list's own onDraw, which
+        // a child's alpha / Y change alone does not re-run. Redraw so cards fade and move with
+        // their rows instead of sitting empty on screen while the rows animate in.
+        getRecyclerView().invalidate();
 
         FloatingHeaderView headerView = mAllAppsContainerView.getFloatingHeaderView();
 

@@ -44,7 +44,13 @@ object SettingsSearchProvider : SearchProvider {
                     .onFailure { Log.e("SettingSearch", "Settings index failed", it) }
                     .getOrDefault(emptyList())
             }
-            named.ifEmpty { findSettingsByNameAndAction(query, maxResults) }
+            // Fold: the constant-name fallback matches substrings of names like
+            // ACTION_DATE_SETTINGS, so short queries ("t", "tv") pulled in unrelated pages
+            if (named.isEmpty() && query.trim().length >= 3) {
+                findSettingsByNameAndAction(query.trim(), maxResults)
+            } else {
+                named
+            }
         } else {
             findSettingsByNameAndAction(query, maxResults)
         }
