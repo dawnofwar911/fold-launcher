@@ -87,8 +87,10 @@ public final class WidgetStackController {
 
     /** Same span, or within one cell each way; the stack takes the target's span. */
     public static boolean spansCompatible(@NonNull ItemInfo dragged, @NonNull ItemInfo target) {
-        return Math.abs(dragged.spanX - target.spanX) <= 1
-                && Math.abs(dragged.spanY - target.spanY) <= 1;
+        // Fold: DIY fine grid, "about the same size" is within one whole cell
+        int tolerance = Math.max(1, app.lawnchair.diy.FineGrid.lastMultiplier);
+        return Math.abs(dragged.spanX - target.spanX) <= tolerance
+                && Math.abs(dragged.spanY - target.spanY) <= tolerance;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -502,6 +504,16 @@ public final class WidgetStackController {
             items.add(item(launcher, R.string.fold_widget_stack_create, R.drawable.ic_fold_stack,
                     v -> {
                         pickWidgetFor(launcher, view);
+                        return true;
+                    }));
+        }
+        // Fold: DIY grid, draw a widget's contents smaller or bigger in its cells
+        if (view instanceof LauncherAppWidgetHostView && !(view instanceof WidgetStackView)
+                && view.getTag() instanceof ItemInfo wi
+                && wi.container == Favorites.CONTAINER_DESKTOP) {
+            items.add(item(launcher, R.string.fold_widget_scale, R.drawable.ic_aspect_ratio,
+                    v -> {
+                        app.lawnchair.diy.ItemResizeSheet.showWidgetSheet(launcher, view);
                         return true;
                     }));
         }

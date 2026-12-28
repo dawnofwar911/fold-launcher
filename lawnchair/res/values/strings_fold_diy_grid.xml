@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold Launcher: DIY fine grid (Good Lock Home Up style placement and sizes) -->
+<resources>
+    <string name="fold_fine_grid">Fine grid (DIY)</string>
+    <string name="fold_fine_grid_description">Split every cell into smaller steps so apps and widgets can be placed and sized freely. Your layout is kept when you turn it on or off.</string>
+    <string name="fold_fine_grid_precision">Precision</string>
+    <string name="fold_fine_grid_precision_entry">%1$d×</string>
+    <string name="fold_fine_grid_precision_entry_description">Each cell becomes %1$d × %2$d steps</string>
+
+    <string name="fold_resize">Resize</string>
+    <string name="fold_resize_reset">Reset</string>
+    <string name="fold_resize_icon_size">Icon size: %1$d%%</string>
+    <string name="fold_resize_show_label">Show label</string>
+    <string name="fold_resize_footprint">Space taken: %1$d × %2$d steps</string>
+    <string name="fold_resize_no_room">Not enough room here</string>
+
+    <string name="fold_widget_scale">Scale contents</string>
+    <string name="fold_widget_scale_description">Draw the widget smaller or bigger inside its space, for widgets that don\'t resize well.</string>
+    <string name="fold_widget_scale_value">Contents: %1$d%%</string>
+</resources>

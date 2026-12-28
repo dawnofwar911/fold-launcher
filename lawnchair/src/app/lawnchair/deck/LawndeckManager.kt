@@ -285,6 +285,7 @@ class LawndeckManager(private val context: Context) {
         }
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         val finder = WorkspaceItemSpaceFinder(dataModel, idp, taskController.model)
+        app.lawnchair.diy.FineGrid.normalizeNewIcon(item, idp) // Fold: DIY fine grid
         val (screen, x, y) = finder.findSpaceForItem(screens, IntArray(), arrayListOf(), item.spanX, item.spanY, context)
         item.rank = 0
         taskController.getModelWriter().addItemToDatabase(item, CONTAINER_DESKTOP, screen, x, y)

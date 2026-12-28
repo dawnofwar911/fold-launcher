@@ -307,6 +307,7 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
         try (SQLiteTransaction t = new SQLiteTransaction(db)) {
             dropTable(db, Favorites.TABLE_NAME);
             dropTable(db, "workspaceScreens");
+            app.lawnchair.diy.FineGridDb.onEmptyDbCreated(db); // Fold: DIY grid tables
             onCreate(db);
             t.commit();
         }

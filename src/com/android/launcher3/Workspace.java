@@ -533,6 +533,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             enforceDragParity("onDragStart", 0, 0);
         }
         getStackDropHelper().onDragStart(dragObject); // Fold: widget stacks
+        // Fold: DIY fine grid, remember the footprint of an icon picked up from the desktop
+        mFoldDragItem = dragObject.dragInfo;
+        mFoldDragOrigin = mFoldDragItem != null
+                && mFoldDragItem.container == CONTAINER_DESKTOP
+                && app.lawnchair.diy.FineGrid.isIconLike(mFoldDragItem)
+                ? new int[]{mFoldDragItem.spanX, mFoldDragItem.spanY} : null;
 
         if (mDragInfo != null && mDragInfo.cell != null) {
             CellLayout layout = (CellLayout) (mDragInfo.cell instanceof LauncherAppWidgetHostView
@@ -622,8 +628,53 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         // LC-Note: For tilt to pan feature
         mPanToMoveController.onDragEnded();
+        foldRestoreDragSpans();
         mDragInfo = null;
         mDragSourceInternal = null;
+    }
+
+    // Fold: DIY fine grid. An app or folder takes N x N sub-cells over the desktop (or the
+    // footprint it had there) and one slot over the dock; its spans follow the layout it is over.
+    private ItemInfo mFoldDragItem;
+    private int[] mFoldDragOrigin;
+
+    private int foldGridMultiplier() {
+        return Math.max(1, mLauncher.getDeviceProfile().inv.foldGridMultiplier);
+    }
+
+    private void foldAdaptDragSpans(DragObject d, CellLayout layout) {
+        if (d == null || layout == null || !app.lawnchair.diy.FineGrid.isIconLike(d.dragInfo)) {
+            return;
+        }
+        ItemInfo info = d.dragInfo;
+        if (mFoldDragItem != info) {
+            mFoldDragItem = info;
+            mFoldDragOrigin = null;
+        }
+        int[] span = app.lawnchair.diy.FineGrid.dragSpan(info, mLauncher.isHotseatLayout(layout),
+                mFoldDragOrigin, mLauncher.getDeviceProfile().inv);
+        info.spanX = span[0];
+        info.spanY = span[1];
+        if (mDragInfo != null) {
+            mDragInfo.spanX = span[0];
+            mDragInfo.spanY = span[1];
+        }
+    }
+
+    /** Puts back what a drag that didn't land on the desktop changed. */
+    private void foldRestoreDragSpans() {
+        ItemInfo info = mFoldDragItem;
+        mFoldDragItem = null;
+        mFoldDragOrigin = null;
+        if (!app.lawnchair.diy.FineGrid.isIconLike(info)) return;
+        if (info.container != CONTAINER_DESKTOP) {
+            info.spanX = 1;
+            info.spanY = 1;
+        } else if (mDragInfo != null && mDragInfo.cell != null && mDragInfo.cell.getTag() == info
+                && mDragInfo.cell.getLayoutParams() instanceof CellLayoutLayoutParams lp) {
+            info.spanX = lp.cellHSpan;
+            info.spanY = lp.cellVSpan;
+        }
     }
 
     /**
@@ -727,9 +778,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         int cellHSpan = mLauncher.getDeviceProfile().inv.numColumns;
-        // Fold: 1 or 2 rows tall (Glance height)
+        // Fold: 1 or 2 rows tall (Glance height), in DIY fine grid sub-cells
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(0, 0, cellHSpan,
-                GlancePlacement.rows(getContext()));
+                GlancePlacement.rows(getContext()) * foldGridMultiplier());
         lp.canReorder = false;
         if (!firstPage.addViewToCellLayout(
                 mFirstPagePinnedItem, 0, R.id.search_container_workspace, lp, true)) {
@@ -745,7 +796,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         View slot = new View(getContext());
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
                 0, 0, mLauncher.getDeviceProfile().inv.numColumns,
-                GlancePlacement.rows(getContext()));
+                GlancePlacement.rows(getContext()) * foldGridMultiplier()); // Fold: sub-cells
         lp.canReorder = false;
         page.addViewToCellLayout(slot, 0, GLANCE_SLOT_ID, lp, true);
         return slot;
@@ -818,7 +869,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         newScreen.setCellLayoutContainer(this);
         // Fold: the Glance rows stay occupied for drops, resizes, reorders and auto-placement
-        newScreen.setFoldReservedRows(GlancePlacement.reservedRows(getContext(), screenId));
+        newScreen.setFoldReservedRows(GlancePlacement.reservedRows(getContext(), screenId)
+                * foldGridMultiplier()); // Fold: DIY fine grid sub-cells
         // Fold: with the Glance on every page, row 0 of each page keeps an empty slot for it
         if (screenId != FIRST_SCREEN_ID && GlancePlacement.isOnEveryPage(getContext())) {
             addGlanceSlot(newScreen);
@@ -2160,6 +2212,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public boolean acceptDrop(DragObject d) {
         // If it's an external drop (e.g. from All Apps), check if it should be accepted
         CellLayout dropTargetLayout = mDropToLayout;
+        foldAdaptDragSpans(d, dropTargetLayout); // Fold: DIY fine grid
         // Fold: a widget stack can't live in the dock; refuse it so it springs back
         if (isDragWidgetStack(d) && dropTargetLayout != null
                 && mLauncher.isHotseatLayout(dropTargetLayout)) {
@@ -2321,8 +2374,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             target.removeView(v);
             mStatsLogManager.logger().withItemInfo(destInfo).withInstanceId(d.logInstanceId)
                     .log(LauncherEvent.LAUNCHER_ITEM_DROP_FOLDER_CREATED);
-            FolderIcon fi = mLauncher.addFolder(target, container, screenId, targetCell[0],
-                    targetCell[1]);
+            // Fold: DIY fine grid, the folder takes the footprint of the icon it replaces
+            // (and its spot: in sub-cells the cell under the finger can be inside the icon)
+            boolean foldOnDesktop = container == CONTAINER_DESKTOP;
+            int foldX = targetCell[0];
+            int foldY = targetCell[1];
+            if (foldOnDesktop && v.getLayoutParams() instanceof CellLayoutLayoutParams vlp
+                    && vlp.cellHSpan > 1) {
+                foldX = vlp.getCellX();
+                foldY = vlp.getCellY();
+            }
+            FolderIcon fi = mLauncher.addFolder(target, container, screenId, foldX, foldY,
+                    foldOnDesktop ? Math.max(1, destInfo.spanX) : 1,
+                    foldOnDesktop ? Math.max(1, destInfo.spanY) : 1);
             destInfo.cellX = -1;
             destInfo.cellY = -1;
             sourceInfo.cellX = -1;
@@ -2380,6 +2444,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mPanToMoveController.onDragEnded();
         mDragViewVisualCenter = d.getVisualCenter(mDragViewVisualCenter);
         CellLayout dropTargetLayout = mDropToLayout;
+        foldAdaptDragSpans(d, dropTargetLayout); // Fold: DIY fine grid
 
         // We want the point to be mapped to the dragTarget.
         if (dropTargetLayout != null) {
@@ -2887,6 +2952,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 mSpringLoadedDragController.setAlarm(mDragTargetLayout);
             }
         }
+        foldAdaptDragSpans(d, mDragTargetLayout); // Fold: DIY fine grid
 
         // Handle the drag over
         if (mDragTargetLayout != null) {
@@ -3378,11 +3444,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
             if (touchXY != null) {
                 // when dragging and dropping, just find the closest free spot
+                // Fold: DIY fine grid, the item's footprint (N x N sub-cells on the desktop)
                 mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
-                        (int) mDragViewVisualCenter[1], 1, 1, 1, 1,
-                        null, mTargetCell, null, CellLayout.MODE_ON_DROP_EXTERNAL);
+                        (int) mDragViewVisualCenter[1], info.spanX, info.spanY, info.spanX,
+                        info.spanY, null, mTargetCell, null, CellLayout.MODE_ON_DROP_EXTERNAL);
             } else {
-                cellLayout.findCellForSpan(mTargetCell, 1, 1);
+                cellLayout.findCellForSpan(mTargetCell, info.spanX, info.spanY);
             }
             // Add the item to DB before adding to screen ensures that the container and other
             // values of the info is properly updated.

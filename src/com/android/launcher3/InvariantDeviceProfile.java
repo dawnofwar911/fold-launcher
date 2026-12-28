@@ -153,6 +153,23 @@ public class InvariantDeviceProfile {
      */
     public int numRows;
     public int numColumns;
+
+    /**
+     * Fold: DIY fine grid. {@link #numColumns} and {@link #numRows} count sub-cells: the visible
+     * (logical) grid times this multiplier (1 when the fine grid is off). The database file and
+     * grid migration keep using the logical grid ({@link #getLogicalColumns()}).
+     */
+    public int foldGridMultiplier = 1;
+
+    /** Fold: the columns of the visible grid, as set in Settings (sub-cells / multiplier). */
+    public int getLogicalColumns() {
+        return numColumns / Math.max(1, foldGridMultiplier);
+    }
+
+    /** Fold: the rows of the visible grid, as set in Settings (sub-cells / multiplier). */
+    public int getLogicalRows() {
+        return numRows / Math.max(1, foldGridMultiplier);
+    }
     public int numSearchContainerColumns;
 
     /**
@@ -538,6 +555,12 @@ public class InvariantDeviceProfile {
 
         // Lawnchair ignores partner overrides and allows the user to customize the grid themselves
         overrideOptions.applyUi(this);
+
+        // Fold: DIY fine grid; the grid counts sub-cells, the database file stays the logical one
+        foldGridMultiplier = app.lawnchair.diy.FineGrid.desiredMultiplier(context);
+        app.lawnchair.diy.FineGrid.lastMultiplier = foldGridMultiplier;
+        numColumns *= foldGridMultiplier;
+        numRows *= foldGridMultiplier;
 
         float maxIconSize = iconSize[0];
         for (int i = 1; i < iconSize.length; i++) {

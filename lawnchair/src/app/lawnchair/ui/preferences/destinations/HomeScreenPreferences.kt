@@ -196,6 +196,8 @@ fun HomeScreenPreferences(
                 destination = HomeScreenGrid,
                 subtitle = stringResource(id = R.string.x_by_y, columns, rows),
             )
+            // Fold: DIY fine grid (sub-cell placement and sizes)
+            FineGridPreference()
             SliderPreference(
                 label = stringResource(id = R.string.horizontal_padding_label),
                 adapter = prefs2.workspacePaddingHorizontalFactor.getAdapter(),

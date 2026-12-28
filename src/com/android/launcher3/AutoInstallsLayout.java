@@ -107,7 +107,7 @@ public class AutoInstallsLayout {
 
         // Try with grid size and hotseat count
         String layoutName = String.format(Locale.ENGLISH, FORMATTED_LAYOUT_RES_WITH_HOSTEAT,
-                grid.numColumns, grid.numRows, grid.numDatabaseHotseatIcons);
+                grid.getLogicalColumns(), grid.getLogicalRows(), grid.numDatabaseHotseatIcons); // Fold
         int layoutId = partner.getXmlResId(layoutName);
 
         // Try with only grid size
@@ -115,7 +115,7 @@ public class AutoInstallsLayout {
             Log.d(TAG, "Formatted layout: " + layoutName
                     + " not found. Trying layout without hosteat");
             layoutName = String.format(Locale.ENGLISH, FORMATTED_LAYOUT_RES,
-                    grid.numColumns, grid.numRows);
+                    grid.getLogicalColumns(), grid.getLogicalRows()); // Fold
             layoutId = partner.getXmlResId(layoutName);
         }
 
@@ -219,8 +219,10 @@ public class AutoInstallsLayout {
         mInitialLayoutSupplier = initialLayoutSupplier;
 
         mIdp = LauncherAppState.getIDP(context);
-        mRowCount = mIdp.numRows;
-        mColumnCount = mIdp.numColumns;
+        // Fold: default layouts are written in whole cells; the loader converts them to the DIY
+        // fine grid right after (app.lawnchair.diy.FineGridDb).
+        mRowCount = mIdp.getLogicalRows();
+        mColumnCount = mIdp.getLogicalColumns();
         mActivityOverride = ApiWrapper.INSTANCE.get(context).getActivityOverrides();
 
         mUserTypeToSerial = new HashMap<>();

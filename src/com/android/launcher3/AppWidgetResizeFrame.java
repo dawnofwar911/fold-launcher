@@ -278,6 +278,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     private void setupForWidget(LauncherAppWidgetHostView widgetView, CellLayout cellLayout,
             DragLayer dragLayer, boolean force, boolean unlimited) {
         mCellLayout = cellLayout;
+        mCellLayout.setFoldShowFineDots(true); // Fold: DIY fine grid dots while resizing
         mWidgetView = widgetView;
         LauncherAppWidgetProviderInfo info = (LauncherAppWidgetProviderInfo)
                 widgetView.getAppWidgetInfo();
@@ -615,11 +616,20 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         // different location for the widget and cause a jump.
         if (!(mWidgetView instanceof PendingAppWidgetHostView) && mCellLayout.createAreaForResize(
                 cellX, cellY, spanX, spanY, mWidgetView, mDirectionVector, onDismiss)) {
-            if (mStateAnnouncer != null && (lp.cellHSpan != spanX || lp.cellVSpan != spanY) ) {
+            // Fold: DIY fine grid - announce whole cells, and only when they change.
+            InvariantDeviceProfile foldIdp = mLauncher.getDeviceProfile().inv;
+            int shownX = app.lawnchair.diy.FineGrid.displaySpan(spanX, foldIdp);
+            int shownY = app.lawnchair.diy.FineGrid.displaySpan(spanY, foldIdp);
+            if (mStateAnnouncer != null
+                    && (app.lawnchair.diy.FineGrid.displaySpan(lp.cellHSpan, foldIdp) != shownX
+                    || app.lawnchair.diy.FineGrid.displaySpan(lp.cellVSpan, foldIdp) != shownY)) {
                 mStateAnnouncer.announce(
-                        mLauncher.getString(R.string.widget_resized, spanX, spanY));
+                        mLauncher.getString(R.string.widget_resized, shownX, shownY));
             }
 
+            if (lp.cellHSpan != spanX || lp.cellVSpan != spanY) {
+                mCellLayout.performFoldFineTick(); // Fold: DIY fine grid, a tick per sub-cell
+            }
             lp.setTmpCellX(cellX);
             lp.setTmpCellY(cellY);
             lp.cellHSpan = spanX;
@@ -866,6 +876,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         }
         mDragLayer.removeView(this);
         mWidgetView.removeOnLayoutChangeListener(mWidgetViewLayoutListener);
+        if (mCellLayout != null) mCellLayout.setFoldShowFineDots(false); // Fold
     }
 
     private void updateInvalidResizeEffect(CellLayout cellLayout, CellLayout pairedCellLayout,

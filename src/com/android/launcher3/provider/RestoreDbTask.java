@@ -166,8 +166,8 @@ public class RestoreDbTask {
 
             /* If the user only used the default db on the previous phone and the new default db is
              * bigger than or equal to the previous one, then keep the new default db */
-            if (previousDbs.size() == 1 && oldPhoneGridOption.numColumns <= idp.numColumns
-                    && oldPhoneGridOption.numRows <= idp.numRows) {
+            if (previousDbs.size() == 1 && oldPhoneGridOption.numColumns <= idp.getLogicalColumns() // Fold
+                    && oldPhoneGridOption.numRows <= idp.getLogicalRows()) {
                 /* Keep the user in default grid */
                 FileLog.d(TAG, "Keeping default db from restore as current grid");
                 return;

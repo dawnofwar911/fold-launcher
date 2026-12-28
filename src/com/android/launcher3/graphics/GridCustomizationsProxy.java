@@ -239,8 +239,8 @@ public class GridCustomizationsProxy implements ProxyProvider {
                             .add(KEY_ROWS, gridOption.numRows)
                             .add(KEY_COLS, gridOption.numColumns)
                             .add(KEY_PREVIEW_COUNT, 1)
-                            .add(KEY_IS_DEFAULT, mIdp.numColumns == gridOption.numColumns
-                                    && mIdp.numRows == gridOption.numRows)
+                            .add(KEY_IS_DEFAULT, mIdp.getLogicalColumns() == gridOption.numColumns // Fold
+                                    && mIdp.getLogicalRows() == gridOption.numRows)
                             .add(KEY_GRID_ICON_ID, gridOption.gridIconId);
                 }
                 return cursor;

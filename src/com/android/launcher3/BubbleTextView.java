@@ -195,7 +195,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     private boolean mLayoutHorizontal;
     private final boolean mIsRtl;
-    private final int mIconSize;
+    private int mIconSize; // Fold: not final, DIY grid per-item icon size
+    private int mFoldBaseIconSize; // Fold: the size before the per-item scale
 
     @ViewDebug.ExportedProperty(category = "launcher")
     private boolean mHideBadge = false;
@@ -317,6 +318,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
         mIconSize = a.getDimensionPixelSize(R.styleable.BubbleTextView_iconSizeOverride,
                 defaultIconSize);
+        mFoldBaseIconSize = mIconSize;
         a.recycle();
 
         mRunningAppIndicatorHeight =
@@ -1197,6 +1199,11 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         // Text should be visible everywhere but the hotseat.
         Object tag = getParent() instanceof FolderIcon ? ((View) getParent()).getTag() : getTag();
         ItemInfo info = tag instanceof ItemInfo ? (ItemInfo) tag : null;
+        // Fold: DIY grid, label turned off for this item
+        if (mDisplay == DISPLAY_WORKSPACE && !(getParent() instanceof FolderIcon)
+                && app.lawnchair.diy.FoldItemStyles.hidesLabel(info)) {
+            return false;
+        }
         return info == null || info.container != LauncherSettings.Favorites.CONTAINER_HOTSEAT
                 && info.container != LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION
                 || PreferenceCacheExtensionsKt.firstCached(pref2.getEnableLabelInDock());
@@ -1557,6 +1564,22 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     public int getIconSize() {
         return mIconSize;
+    }
+
+    /**
+     * Fold: DIY grid per-item icon size, {@code scale} times the default (1 = default). Only used
+     * for desktop icons; the dock and folders reset it to 1.
+     */
+    public void setFoldIconScale(float scale) {
+        int size = Math.max(1, Math.round(mFoldBaseIconSize * scale));
+        if (size == mIconSize) return;
+        mIconSize = size;
+        if (mIcon != null) {
+            applyCompoundDrawables(mIcon);
+        }
+        mDisableRelayout = false;
+        requestLayout();
+        invalidate();
     }
 
     public boolean isDisplaySearchResult() {

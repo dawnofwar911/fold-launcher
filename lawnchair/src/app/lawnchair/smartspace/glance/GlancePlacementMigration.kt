@@ -56,15 +56,18 @@ object GlancePlacementMigration {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         val rows = GlancePlacement.rows(context)
+        // Fold: DIY fine grid; [rows] stays in whole rows (it is what's remembered), the grid
+        // work below is in sub-cells.
+        val m = idp.foldGridMultiplier.coerceAtLeast(1)
         val applied = prefs.getString(KEY_APPLIED, null)
         val appliedRows = if (prefs.contains(KEY_ROWS)) prefs.getInt(KEY_ROWS, rows) else rows
         val samePlacement = applied == (placement?.toString() ?: OFF)
         try {
             if (placement == GlancePlacement.FREE) {
                 if (applied != placement.toString()) {
-                    addWidgetIfMissing(context, db, idp, rows)
+                    addWidgetIfMissing(context, db, idp, rows * m)
                 } else if (appliedRows != rows) {
-                    resizeWidget(db, idp, rows)
+                    resizeWidget(db, idp, rows, m)
                 }
             } else {
                 db.delete(
@@ -73,9 +76,9 @@ object GlancePlacementMigration {
                 )
                 // Fold: keep the layout when only the Glance height changed
                 if (placement != null && samePlacement && appliedRows != rows) {
-                    shiftPages(context, db, idp, down = rows > appliedRows)
+                    shiftPages(context, db, idp, down = rows > appliedRows, m = m)
                 }
-                moveItemsOutOfTopRow(context, db, idp, rows)
+                moveItemsOutOfTopRow(context, db, idp, rows * m)
             }
             prefs.edit()
                 .putString(KEY_APPLIED, placement?.toString() ?: OFF)
@@ -126,14 +129,15 @@ object GlancePlacementMigration {
      * Fold: "Move anywhere" with a new Glance height: grows a 1-row widget to 2 rows when the row
      * below it is free, or shrinks a 2-row widget back to 1 row.
      */
-    private fun resizeWidget(db: ModelDbController, idp: InvariantDeviceProfile, rows: Int) {
+    private fun resizeWidget(db: ModelDbController, idp: InvariantDeviceProfile, rows: Int, m: Int) {
         val items = readDesktopItems(db)
         val glance = items.firstOrNull { it.isGlance } ?: return
+        // Fold: DIY fine grid, a "row" is m sub-cells
         val newSpanY = when {
-            rows == 1 && glance.spanY == 2 -> 1
-            rows == 2 && glance.spanY == 1 && glance.y + 1 < idp.numRows -> {
+            rows == 1 && glance.spanY == 2 * m -> m
+            rows == 2 && glance.spanY == m && glance.y + m < idp.numRows -> {
                 val others = occupancy(idp, items.filter { it.screen == glance.screen && it !== glance }, reservedRows = 0)
-                if (others.isRegionVacant(glance.x, glance.y + 1, glance.spanX, 1)) 2 else return
+                if (others.isRegionVacant(glance.x, glance.y + m, glance.spanX, m)) 2 * m else return
             }
             else -> return
         }
@@ -147,17 +151,18 @@ object GlancePlacementMigration {
      * when the page's bottom row is free) or back up (only when row 1 is free), so the page keeps
      * its layout instead of having single items moved around.
      */
-    private fun shiftPages(context: Context, db: ModelDbController, idp: InvariantDeviceProfile, down: Boolean) {
+    private fun shiftPages(context: Context, db: ModelDbController, idp: InvariantDeviceProfile, down: Boolean, m: Int = 1) {
+        // Fold: DIY fine grid, a row is m sub-cells
         for ((screen, items) in readDesktopItems(db).groupBy { it.screen }) {
             if (!GlancePlacement.reservesTopRow(context, screen) || items.isEmpty()) continue
             if (down) {
                 // Room below: nothing touches the bottom row.
-                if (items.any { it.y + it.spanY >= idp.numRows }) continue
-                items.filter { it.y >= 1 }.forEach { shift(db, it, it.y + 1) }
+                if (items.any { it.y + it.spanY > idp.numRows - m }) continue
+                items.filter { it.y >= m }.forEach { shift(db, it, it.y + m) }
             } else {
                 // Row 1 (the second Glance row) is free, so everything below can move up into it.
-                if (items.any { it.y <= 1 && it.y + it.spanY > 1 }) continue
-                items.filter { it.y >= 2 }.forEach { shift(db, it, it.y - 1) }
+                if (items.any { it.y < 2 * m && it.y + it.spanY > m }) continue
+                items.filter { it.y >= 2 * m }.forEach { shift(db, it, it.y - m) }
             }
         }
     }

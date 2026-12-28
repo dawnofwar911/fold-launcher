@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.lawnchair.diy.ItemResizeSheet
 import app.lawnchair.override.CustomizeFolderDialog
 import app.lawnchair.views.ComposeBottomSheet
 import com.android.launcher3.AbstractFloatingView
@@ -116,6 +117,18 @@ object FolderLongPress {
                     }
                     true
                 },
+            ) + listOfNotNull(
+                // Fold: DIY grid, folder size and label
+                OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.fold_resize,
+                    R.drawable.ic_aspect_ratio,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    AbstractFloatingView.closeAllOpenViews(launcher)
+                    ItemResizeSheet.showIconSheet(launcher, folderIcon)
+                    true
+                }.takeIf { ItemResizeSheet.canResize(launcher, folderInfo) },
             ),
             true,
         ) ?: return null

@@ -48,6 +48,7 @@ class AddFoldersWithItemsTask(
             val modelWriter = taskController.getModelWriter()
 
             folders.forEach { folderInfo ->
+                app.lawnchair.diy.FineGrid.normalizeNewIcon(folderInfo, idp) // Fold: DIY fine grid
                 // Find space for the folder
                 val coords = itemSpaceFinder.findSpaceForItem(
                     workspaceScreens,

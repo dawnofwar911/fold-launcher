@@ -123,7 +123,11 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
             LauncherApps launcherApps = context.getSystemService(LauncherApps.class);
 
             ModelWriter writer = taskController.getModelWriter();
+            com.android.launcher3.InvariantDeviceProfile foldIdp =
+                    com.android.launcher3.InvariantDeviceProfile.INSTANCE.get(context);
             for (ItemInfo item : filteredItems) {
+                // Fold: DIY fine grid, a new app or folder takes one cell (N x N sub-cells)
+                app.lawnchair.diy.FineGrid.normalizeNewIcon(item, foldIdp);
                 // Find appropriate space for the item.
                 int[] coords = mItemSpaceFinder.findSpaceForItem(workspaceScreens,
                         addedWorkspaceScreensFinal, addedItemsFinal, item.spanX, item.spanY, context);
@@ -135,6 +139,7 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
                     itemInfo = item;
                 } else if (item instanceof WorkspaceItemFactory) {
                     itemInfo = ((WorkspaceItemFactory) item).makeWorkspaceItem(context);
+                    app.lawnchair.diy.FineGrid.normalizeNewIcon(itemInfo, foldIdp); // Fold
                 } else {
                     throw new RuntimeException("Unexpected info type");
                 }
