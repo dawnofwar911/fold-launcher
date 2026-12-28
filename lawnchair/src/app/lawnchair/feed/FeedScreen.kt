@@ -3,6 +3,30 @@ package app.lawnchair.feed
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.Intent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.sp
+import kotlin.math.max
+import kotlin.math.min
 import android.provider.ContactsContract
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
@@ -19,7 +43,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +63,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.AcUnit
@@ -54,6 +76,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -105,28 +128,131 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val CardShape = RoundedCornerShape(24.dp)
-private val ImageShape = RoundedCornerShape(18.dp)
 private val PillShape = RoundedCornerShape(percent = 50)
 private val Papaya = Color(0xFFFF8000)
 
 /** How cards look: frosted glass over the blurred wallpaper, or Material 3 surfaces. */
 private data class FeedLook(val glass: Boolean, val liquid: Boolean)
 
+/**
+ * The feed's colours, all derived from the background the feed itself draws, never from the
+ * launcher's workspace text colour. With glass on, the background is the blurred wallpaper under
+ * a strong [scrim] (dark 80% or light 85%), so even an unblurred white or black wallpaper ends up
+ * a calm, near-solid surface; without glass it is the Material surface.
+ *
+ * Contrast (WCAG), worst case with glass, i.e. a pure white wallpaper under the dark scrim or a
+ * pure black one under the light scrim: headline 8.3:1 and metadata 5.2:1 on a card (dark),
+ * 11.7:1 and 5.7:1 (light). The accent and the metadata alpha are checked again at runtime
+ * against the page and the card and pushed towards the text colour until they reach 4.5:1.
+ */
+@Immutable
+private data class FeedPalette(
+    val dark: Boolean,
+    /** Drawn over the (blurred) wallpaper; null when the feed has a solid surface. */
+    val scrim: Color?,
+    val page: Color,
+    val card: Color,
+    val text: Color,
+    val textSecondary: Color,
+    val accent: Color,
+    val cardFill: Color,
+    val cardRim: Color,
+    val pillFill: Color,
+    val placeholder: Color,
+    val shimmer: Color,
+)
+
+private val LocalFeedPalette = staticCompositionLocalOf<FeedPalette> { error("FeedPalette not provided") }
+
+private val ScrimDark = Color(0xFF0E0F12)
+private val ScrimLight = Color(0xFFF3F4F7)
+private val InkLight = Color(0xFF15161A)
+
+private fun contrast(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (max(la, lb) + 0.05f) / (min(la, lb) + 0.05f)
+}
+
+/** [color], moved towards [toward] until it reads at [min]:1 on every one of [backgrounds]. */
+private fun readable(color: Color, backgrounds: List<Color>, toward: Color, min: Float = 4.5f): Color {
+    val base = color.copy(alpha = 1f)
+    var c = base
+    var t = 0f
+    while (t < 1f && backgrounds.any { contrast(c, it) < min }) {
+        t += 0.1f
+        c = lerp(base, toward, t.coerceAtMost(1f))
+    }
+    return c
+}
+
+@Composable
+private fun rememberFeedPalette(look: FeedLook, dark: Boolean): FeedPalette {
+    val cs = MaterialTheme.colorScheme
+    return remember(look, dark, cs) {
+        val text = if (dark) Color.White else InkLight
+        val scrim: Color?
+        val page: Color
+        val cardFill: Color
+        val cardRim: Color
+        val pillFill: Color
+        val placeholder: Color
+        if (look.glass) {
+            scrim = if (dark) ScrimDark.copy(alpha = 0.80f) else ScrimLight.copy(alpha = 0.85f)
+            // Worst case behind the scrim: the opposite extreme of wallpaper.
+            page = scrim.compositeOver(if (dark) Color.White else Color.Black)
+            cardFill = if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.55f)
+            cardRim = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
+            pillFill = if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.65f)
+            placeholder = if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+        } else {
+            scrim = null
+            page = cs.surface
+            cardFill = cs.surfaceContainer
+            cardRim = Color.Transparent
+            pillFill = cs.secondaryContainer
+            placeholder = cs.surfaceContainerHighest
+        }
+        val card = cardFill.compositeOver(page)
+        val pill = pillFill.compositeOver(page)
+        var secondaryAlpha = 0.72f
+        while (secondaryAlpha < 1f && listOf(page, card, pill).any { contrast(text.copy(alpha = secondaryAlpha).compositeOver(it), it) < 4.5f }) {
+            secondaryAlpha += 0.04f
+        }
+        FeedPalette(
+            dark = dark,
+            scrim = scrim,
+            page = page,
+            card = card,
+            text = text,
+            textSecondary = text.copy(alpha = secondaryAlpha.coerceAtMost(1f)),
+            accent = readable(cs.primary, listOf(page, card), toward = text),
+            cardFill = cardFill,
+            cardRim = cardRim,
+            pillFill = pillFill,
+            placeholder = placeholder,
+            shimmer = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.6f),
+        )
+    }
+}
+
+/** Card and pill surfaces: with glass a faint fill and rim over the scrim, else Material containers. */
 @Composable
 private fun Modifier.feedSurface(look: FeedLook, shape: Shape, tonal: Boolean = false): Modifier {
+    val palette = LocalFeedPalette.current
+    val fill = if (tonal) palette.pillFill else palette.cardFill
     return if (look.glass) {
         val rim = if (look.liquid) {
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f)))
+            Brush.verticalGradient(listOf(palette.cardRim.copy(alpha = palette.cardRim.alpha * 2f), palette.cardRim.copy(alpha = palette.cardRim.alpha * 0.6f)))
         } else {
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.28f)))
+            SolidColor(palette.cardRim)
         }
         this
             .clip(shape)
-            .background(Color.White.copy(alpha = if (tonal) 0.18f else 0.14f), shape)
-            .border(if (look.liquid) 1.5.dp else 1.dp, rim, shape)
+            .background(fill, shape)
+            .border(1.dp, rim, shape)
     } else {
-        val color = if (tonal) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
-        this.clip(shape).background(color, shape)
+        this.clip(shape).background(fill, shape)
     }
 }
 
@@ -142,13 +268,31 @@ fun FeedScreen(panel: FeedPanelView, overlay: FoldFeedOverlay) {
     val context = LocalContext.current
     val glassConfig = remember { overlay.glassConfig(context) }
     val look = remember(glassConfig) { FeedLook(glass = panel.isGlass, liquid = glassConfig?.liquidGlass == true) }
-    val dark = if (look.glass) true else isSelectedThemeDark
+    // The feed paints its own background (a scrim over the wallpaper, or the surface), so it can
+    // follow the app theme either way.
+    val dark = isSelectedThemeDark
     SideEffect { overlay.panelIsDark = dark }
 
     LawnchairTheme(darkTheme = dark) {
+        val palette = rememberFeedPalette(look, dark)
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = palette.accent, onSurface = palette.text, onSurfaceVariant = palette.textSecondary)) {
+            CompositionLocalProvider(LocalFeedPalette provides palette, LocalContentColor provides palette.text) {
+                FeedContent(panel, overlay, look)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: FeedLook) {
+    val context = LocalContext.current
+    val palette = LocalFeedPalette.current
+    run {
         val repo = remember { FeedRepository.get(context) }
         val store = remember { FeedStore.get(context) }
         val state by repo.state.collectAsState()
+        val liked by store.liked.collectAsState()
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         val gridState = rememberLazyStaggeredGridState()
@@ -191,10 +335,24 @@ fun FeedScreen(panel: FeedPanelView, overlay: FoldFeedOverlay) {
             }
         }
 
+        val toggleLike: (FeedItem) -> Unit = { item ->
+            if (item.id in store.liked.value) {
+                store.setLiked(item.id, false)
+                FeedLearning.undoMoreLikeThis(store, item)
+            } else {
+                store.setLiked(item.id, true)
+                FeedLearning.moreLikeThis(store, item)
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(context.getString(R.string.fold_feed_done_more))
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (look.glass) Modifier else Modifier.background(MaterialTheme.colorScheme.surface)),
+                .background(palette.scrim ?: palette.page),
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val wide = maxWidth >= 600.dp
@@ -244,10 +402,11 @@ fun FeedScreen(panel: FeedPanelView, overlay: FoldFeedOverlay) {
                                     text = stringResource(R.string.fold_feed_for_you),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
+                                    color = palette.text,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = overlay::openSettings) {
-                                    Text(stringResource(R.string.fold_feed_customise))
+                                    Text(stringResource(R.string.fold_feed_customise), color = palette.accent, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -263,11 +422,17 @@ fun FeedScreen(panel: FeedPanelView, overlay: FoldFeedOverlay) {
                                 key = { it.id },
                                 span = { if (it.id == stories.first().id) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane },
                             ) { item ->
-                                if (item.id == stories.first().id) {
-                                    LargeStory(item, look, onOpen = { overlay.openStory(item) }, onReact = { react(item, it) })
-                                } else {
-                                    CompactStory(item, look, onOpen = { overlay.openStory(item) }, onReact = { react(item, it) })
-                                }
+                                StoryCard(
+                                    item = item,
+                                    look = look,
+                                    lead = item.id == stories.first().id,
+                                    wide = wide,
+                                    liked = item.id in liked,
+                                    onOpen = { overlay.openStory(item) },
+                                    onLike = { toggleLike(item) },
+                                    onShare = { shareStory(context, item) },
+                                    onReact = { react(item, it) },
+                                )
                             }
                             item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
                                 Footer(state = state, onCustomise = overlay::openSettings)
@@ -313,13 +478,14 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
                 text = name?.let { stringResource(R.string.fold_feed_greeting_named, greeting, it) } ?: greeting,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
+                color = LocalFeedPalette.current.text,
                 maxLines = 2,
             )
             val weatherText = weather?.let { "  ·  ${it.temperatureC}°  ${FeedStrip.describe(it.code)}" }.orEmpty()
             Text(
                 text = date + weatherText,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalFeedPalette.current.textSecondary,
             )
         }
         Box {
@@ -400,13 +566,13 @@ private fun Pill(item: StripItem, look: FeedLook, onOpen: (String) -> Unit) {
     ) {
         PillLeading(item)
         Spacer(Modifier.width(10.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = LocalFeedPalette.current.text, maxLines = 1)
         if (detail.isNotBlank()) {
             Spacer(Modifier.width(10.dp))
             Text(
                 detail,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isLive(item)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isLive(item)) MaterialTheme.colorScheme.error else LocalFeedPalette.current.textSecondary,
                 fontWeight = if (isLive(item)) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
             )
@@ -503,18 +669,151 @@ private fun pillText(context: Context, item: StripItem): Triple<String, String, 
 
 // ---- Stories ----
 
+/** A story's picture: [url] once known; [pending] while a lookup may still find one. */
+private data class StoryImage(val url: String?, val pending: Boolean)
+
 @Composable
-private fun rememberStoryImage(item: FeedItem): String? {
+private fun rememberStoryImage(item: FeedItem): StoryImage {
     val context = LocalContext.current
-    val image by produceState(initialValue = item.imageUrl ?: FeedImages.cached(context, item)?.ifEmpty { null }, item.id) {
-        if (value == null && FeedImages.cached(context, item) == null) value = FeedImages.resolve(context, item)
+    val initial = remember(item.id) {
+        val known = item.imageUrl ?: FeedImages.cached(context, item)?.ifEmpty { null }
+        StoryImage(known, known == null && FeedImages.mayFind(context, item))
+    }
+    val image by produceState(initialValue = initial, item.id) {
+        if (value.url == null && value.pending) value = StoryImage(FeedImages.resolve(context, item), pending = false)
     }
     return image
 }
 
+/** A soft light sweep across a placeholder while its picture loads. */
 @Composable
-private fun StoryMeta(item: FeedItem, modifier: Modifier = Modifier) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+private fun Modifier.shimmer(active: Boolean, base: Color, highlight: Color): Modifier {
+    if (!active) return this.background(base)
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val x by transition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1300, easing = LinearEasing), RepeatMode.Restart),
+        label = "shimmerX",
+    )
+    return this.drawBehind {
+        drawRect(base)
+        val w = size.width
+        drawRect(
+            Brush.linearGradient(
+                colors = listOf(Color.Transparent, highlight, Color.Transparent),
+                start = Offset(w * x - w * 0.35f, 0f),
+                end = Offset(w * x + w * 0.35f, size.height),
+            ),
+        )
+    }
+}
+
+/**
+ * One story, Discover style: a full-width picture on top (when there is one), the headline, a
+ * line or two of the feed's description, then the source and age with heart (More like this),
+ * share and the overflow menu. Without a picture it is the same card without the picture.
+ */
+@Composable
+private fun StoryCard(
+    item: FeedItem,
+    look: FeedLook,
+    lead: Boolean,
+    wide: Boolean,
+    liked: Boolean,
+    onOpen: () -> Unit,
+    onLike: () -> Unit,
+    onShare: () -> Unit,
+    onReact: (Reaction) -> Unit,
+) {
+    val palette = LocalFeedPalette.current
+    val image = rememberStoryImage(item)
+    var loading by remember(image.url) { mutableStateOf(image.url != null) }
+    var failed by remember(image.url) { mutableStateOf(false) }
+    val showImage = image.pending || (image.url != null && !failed)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .feedSurface(look, CardShape)
+            .clickable(onClick = onOpen),
+    ) {
+        if (showImage) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(if (lead && wide) 2f else 16f / 9f)
+                    .shimmer(active = image.pending || loading, base = palette.placeholder, highlight = palette.shimmer),
+            ) {
+                if (image.url != null) {
+                    AsyncImage(
+                        model = image.url,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onLoading = { loading = true },
+                        onSuccess = { loading = false },
+                        onError = {
+                            loading = false
+                            failed = true
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    val host = remember(item.publisherSite) { FeedParser.host(item.publisherSite) }
+                    if (host != null && !loading && !host.contains("news.google")) {
+                        DomainChip(host, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                    }
+                }
+            }
+        }
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = if (lead && wide) 22.sp else 20.sp,
+                lineHeight = if (lead && wide) 28.sp else 26.sp,
+            ),
+            fontWeight = FontWeight.Medium,
+            color = palette.text,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (showImage) 14.dp else 18.dp),
+        )
+        item.summary?.let { summary ->
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
+            )
+        }
+        StoryFooter(item, liked, onLike, onShare, onReact)
+    }
+}
+
+/** "hollywoodreporter.com" over the bottom-right of the picture. */
+@Composable
+private fun DomainChip(host: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(PillShape)
+            .background(Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Link, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(host, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
+    }
+}
+
+@Composable
+private fun StoryFooter(item: FeedItem, liked: Boolean, onLike: () -> Unit, onShare: () -> Unit, onReact: (Reaction) -> Unit) {
+    val palette = LocalFeedPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val favicon = remember(item.publisherSite) { FeedParser.faviconUrl(item.publisherSite) }
         if (favicon != null) {
             AsyncImage(
@@ -523,129 +822,62 @@ private fun StoryMeta(item: FeedItem, modifier: Modifier = Modifier) {
                 modifier = Modifier.size(18.dp).clip(CircleShape).background(Color.White),
             )
         } else {
-            Dot(MaterialTheme.colorScheme.primary, 16.dp)
+            Dot(palette.accent, 16.dp)
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = item.publisher,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = palette.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
         Text(
-            text = "  \u00B7  " + timeAgo(item.publishedAt),
+            text = " \u00B7 " + timeAgo(item.publishedAt),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = palette.textSecondary,
             maxLines = 1,
         )
+        Spacer(Modifier.weight(1f))
+        val likeLabel = stringResource(R.string.fold_feed_more_like_this)
+        IconToggleButton(checked = liked, onCheckedChange = { onLike() }, modifier = Modifier.size(40.dp)) {
+            Icon(
+                imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = likeLabel,
+                tint = if (liked) palette.accent else palette.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        IconButton(onClick = onShare, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.fold_feed_share), tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+        }
+        StoryMenu(item, onReact)
     }
 }
 
-@Composable
-private fun LargeStory(item: FeedItem, look: FeedLook, onOpen: () -> Unit, onReact: (Reaction) -> Unit) {
-    val image = rememberStoryImage(item)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .feedSurface(look, CardShape)
-            .clickable(onClick = onOpen),
-    ) {
-        if (image != null) {
-            AsyncImage(
-                model = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .padding(8.dp)
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(ImageShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-        }
-        StoryMeta(item, Modifier.padding(start = 20.dp, end = 20.dp, top = if (image != null) 8.dp else 20.dp))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .feedSurface(look, PillShape, tonal = true)
-                    .clickable { onReact(Reaction.MORE) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.fold_feed_more_like_this), style = MaterialTheme.typography.labelLarge)
-            }
-            Spacer(Modifier.weight(1f))
-            StoryMenu(item, onReact)
-        }
-    }
+/** The Android share sheet with the headline and the article link (the publisher's, when known). */
+private fun shareStory(context: Context, item: FeedItem) {
+    val link = FeedImages.shareLink(item)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, item.title)
+        .putExtra(Intent.EXTRA_TEXT, "${item.title}\n$link")
+    runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 @Composable
-private fun CompactStory(item: FeedItem, look: FeedLook, onOpen: () -> Unit, onReact: (Reaction) -> Unit) {
-    val image = rememberStoryImage(item)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .feedSurface(look, CardShape)
-            .clickable(onClick = onOpen)
-            .padding(start = 20.dp, top = 14.dp, bottom = 14.dp, end = 12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StoryMeta(item, Modifier.weight(1f))
-                StoryMenu(item, onReact, small = true)
-            }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp, end = 8.dp),
-            )
-        }
-        if (image != null) {
-            AsyncImage(
-                model = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .size(96.dp)
-                    .clip(ImageShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StoryMenu(item: FeedItem, onReact: (Reaction) -> Unit, small: Boolean = false) {
+private fun StoryMenu(item: FeedItem, onReact: (Reaction) -> Unit) {
     val context = LocalContext.current
+    val palette = LocalFeedPalette.current
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = if (small) Modifier.size(32.dp) else Modifier) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.fold_feed_more_options), modifier = if (small) Modifier.size(18.dp) else Modifier)
+        IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.fold_feed_more_options), tint = palette.textSecondary, modifier = Modifier.size(20.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val label = remember(item.id) { FeedLearning.sourceLabel(FeedStore.get(context), item) }
             listOf(
-                Triple(Reaction.MORE, Icons.Rounded.ThumbUp, stringResource(R.string.fold_feed_more_like_this)),
                 Triple(Reaction.LESS, Icons.Rounded.ThumbDown, stringResource(R.string.fold_feed_less_like_this)),
                 Triple(Reaction.MUTE, Icons.Rounded.Block, stringResource(R.string.fold_feed_not_interested, label)),
                 Triple(Reaction.HIDE, Icons.Rounded.VisibilityOff, stringResource(R.string.fold_feed_hide_story)),

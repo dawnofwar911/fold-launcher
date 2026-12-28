@@ -27,6 +27,8 @@ object FeedParser {
         /** Google News: <source url="…">Outlet</source>. */
         val sourceName: String?,
         val sourceUrl: String?,
+        /** The description / summary as plain text, trimmed to a couple of lines' worth. */
+        val summary: String? = null,
     )
 
     private const val MAX_ITEMS = 60
@@ -52,6 +54,7 @@ object FeedParser {
         var image: String? = null
         var imageScore = -1
         var html: String? = null
+        var desc: String? = null
         var srcName: String? = null
         var srcUrl: String? = null
 
@@ -73,7 +76,7 @@ object FeedParser {
                             inItem = true
                             depthItem = parser.depth
                             title = null; link = null; date = null; image = null; imageScore = -1
-                            html = null; srcName = null; srcUrl = null
+                            html = null; desc = null; srcName = null; srcUrl = null
                         } else if (inItem) {
                             when (name) {
                                 "title" -> title = readText(parser)
@@ -120,6 +123,7 @@ object FeedParser {
                                 "description", "summary", "content", "content:encoded" -> {
                                     val text = readText(parser)
                                     if (text != null && (html == null || name.startsWith("content"))) html = text
+                                    if (text != null && desc == null && (name == "description" || name == "summary")) desc = text
                                 }
                             }
                         } else {
@@ -149,7 +153,7 @@ object FeedParser {
                             val t = clean(title)
                             val l = link?.trim()
                             if (!t.isNullOrBlank() && !l.isNullOrBlank() && l.startsWith("http")) {
-                                items += Entry(t, l, date, image?.let(::upgradeImage), srcName?.trim(), srcUrl)
+                                items += Entry(t, l, date, image?.let(::upgradeImage), srcName?.trim(), srcUrl, snippet(desc ?: html))
                             }
                         }
                     }
@@ -182,6 +186,17 @@ object FeedParser {
     private fun firstImg(html: String?): String? =
         html?.let { IMG.find(it)?.groupValues?.get(1) }?.replace("&amp;", "&")?.replace("&#038;", "&")
 
+    private val BLOCKS = Regex("(?is)<(script|style|figure|figcaption)[^>]*>.*?</\\1>")
+
+    /** Plain text for a card's snippet: tags and entities gone, at most about two lines. */
+    fun snippet(html: String?): String? {
+        val text = clean(html?.replace(BLOCKS, " "))?.replace(WP_FOOTER, "")?.trim() ?: return null
+        if (text.length < 20) return null
+        if (text.length <= 220) return text
+        val cut = text.take(220)
+        return cut.substringBeforeLast(' ', cut).trimEnd(',', ';', ':', ' ') + "\u2026"
+    }
+
     fun clean(text: String?): String? = text
         ?.replace(TAGS, " ")
         ?.let(::unescape)
@@ -194,9 +209,16 @@ object FeedParser {
         .replace("&#8217;", "\u2019").replace("&#8216;", "\u2018").replace("&#8220;", "\u201C")
         .replace("&#8221;", "\u201D").replace("&#8211;", "\u2013").replace("&#8212;", "\u2014")
         .replace("&nbsp;", " ").replace("&#160;", " ")
+        .replace(NUMERIC) { m ->
+            val code = m.groupValues[1].let { if (it.startsWith("x") || it.startsWith("X")) it.drop(1).toIntOrNull(16) else it.toIntOrNull() }
+            code?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) } ?: m.value
+        }
+
+    private val NUMERIC = Regex("&#([xX]?[0-9a-fA-F]+);")
+    private val WP_FOOTER = Regex("(?i)\\s*(The post .{0,300} appeared first on .*|Continue reading.*|Read more.*)$")
 
     /** BBC thumbnails come at 240 px; the same path serves 976 px. */
-    private fun upgradeImage(url: String): String =
+    fun upgradeImage(url: String): String =
         url.replace("/ace/standard/240/", "/ace/standard/976/")
             .replace("/ace/standard/144/", "/ace/standard/976/")
 

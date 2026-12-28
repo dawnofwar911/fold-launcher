@@ -106,6 +106,8 @@ data class FeedItem(
     val publishedAt: Long,
     val imageUrl: String?,
     val fromGoogleNews: Boolean,
+    /** One or two lines from the feed's description, HTML stripped; null when it only repeats the title. */
+    val summary: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -118,6 +120,7 @@ data class FeedItem(
         .put("publishedAt", publishedAt)
         .put("imageUrl", imageUrl ?: JSONObject.NULL)
         .put("gnews", fromGoogleNews)
+        .put("summary", summary ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject): FeedItem? {
@@ -133,6 +136,7 @@ data class FeedItem(
                 publishedAt = o.optLong("publishedAt"),
                 imageUrl = o.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" },
                 fromGoogleNews = o.optBoolean("gnews"),
+                summary = o.optString("summary").takeIf { it.isNotBlank() && it != "null" },
             )
         }
 

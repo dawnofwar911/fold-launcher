@@ -30,6 +30,11 @@ class FeedStore private constructor(private val context: Context) {
     private val _hidden = MutableStateFlow(loadHidden())
     val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
 
+    private val _liked = MutableStateFlow(loadLiked())
+
+    /** Stories whose heart is on ("More like this"). */
+    val liked: StateFlow<Set<String>> = _liked.asStateFlow()
+
     private val _strip = MutableStateFlow(loadStrip())
     val strip: StateFlow<StripSettings> = _strip.asStateFlow()
 
@@ -126,6 +131,8 @@ class FeedStore private constructor(private val context: Context) {
     fun resetLearning() {
         saveWeights(emptyMap())
         saveHidden(emptySet())
+        prefs.edit().remove(KEY_LIKED).apply()
+        _liked.value = emptySet()
     }
 
     // ---- Hidden stories ----
@@ -142,6 +149,19 @@ class FeedStore private constructor(private val context: Context) {
     }
 
     fun hide(id: String) = saveHidden(_hidden.value + id)
+
+    // ---- Liked stories (the heart) ----
+
+    private fun loadLiked(): Set<String> = runCatching {
+        val a = JSONArray(prefs.getString(KEY_LIKED, null) ?: return emptySet())
+        (0 until a.length()).map { a.optString(it) }.toCollection(LinkedHashSet())
+    }.getOrDefault(emptySet())
+
+    fun setLiked(id: String, liked: Boolean) {
+        val set = (if (liked) _liked.value + id else _liked.value - id).toList().takeLast(MAX_HIDDEN).toCollection(LinkedHashSet())
+        prefs.edit().putString(KEY_LIKED, JSONArray(set.toList()).toString()).apply()
+        _liked.value = set
+    }
 
     // ---- Strip ----
 
@@ -184,6 +204,7 @@ class FeedStore private constructor(private val context: Context) {
         private const val KEY_KNOWN_DEFAULTS = "known_defaults"
         private const val KEY_WEIGHTS = "weights"
         private const val KEY_HIDDEN = "hidden"
+        private const val KEY_LIKED = "liked"
         private const val KEY_STRIP_FOOTBALL = "strip_football"
         private const val KEY_STRIP_F1 = "strip_f1"
         private const val KEY_STRIP_WEATHER = "strip_weather"

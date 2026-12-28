@@ -28,6 +28,11 @@ object FeedLearning {
         listOf(FeedStore.topicKey(item.topic) to 1.35, FeedStore.publisherKey(item.publisher) to 1.1),
     )
 
+    /** The heart turned off again: takes back what [moreLikeThis] added. */
+    fun undoMoreLikeThis(store: FeedStore, item: FeedItem) = store.nudgeAll(
+        listOf(FeedStore.topicKey(item.topic) to 1 / 1.35, FeedStore.publisherKey(item.publisher) to 1 / 1.1),
+    )
+
     fun lessLikeThis(store: FeedStore, item: FeedItem) = store.nudge(FeedStore.topicKey(item.topic), 0.7)
 
     /**

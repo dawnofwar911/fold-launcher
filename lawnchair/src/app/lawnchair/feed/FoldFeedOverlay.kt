@@ -408,15 +408,22 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
         addView(compose, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
-    /** Glass on: the launcher's own blurred wallpaper (or the compositor blur) under a dark tint. */
+    /**
+     * Glass on: the launcher's own blurred wallpaper (or the compositor blur), with no tint of its
+     * own. The feed draws its own strong scrim over this (see FeedScreen), so the text stays
+     * readable even where the blur doesn't apply and the wallpaper shows through sharp.
+     */
     fun applyBackground() {
         val config = overlay.glassConfig(context)
         glass?.release()
         glass = null
         if (config != null) {
-            val drawable = GlassDrawable(config.copy(liquidGlass = false, maxOpacity = maxOf(config.maxOpacity, 0.45f)), resources.displayMetrics.density)
+            val drawable = GlassDrawable(
+                config.copy(liquidGlass = false, maxOpacity = 1f, textureIntensity = 0f, radiusDp = maxOf(config.radiusDp, MIN_BLUR_DP)),
+                resources.displayMetrics.density,
+            )
             drawable.setUseHomeBackdrop(true)
-            drawable.setColor(Color.argb(115, 10, 12, 16))
+            drawable.setColor(Color.TRANSPARENT)
             glass = drawable
             background = drawable
         } else {
@@ -428,6 +435,11 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
 
     override fun setInsets(insets: Rect) {
         this.insets.value = Rect(insets)
+    }
+
+    private companion object {
+        /** The feed's backdrop is blurred at least this much, whatever the glass setting. */
+        const val MIN_BLUR_DP = 48
     }
 
     fun scrollToTopLater() {

@@ -151,7 +151,16 @@ class FeedRepository private constructor(private val context: Context) {
             publishedAt = e.publishedAt?.coerceAtMost(now) ?: (now - 3_600_000L),
             imageUrl = e.imageUrl,
             fromGoogleNews = google,
+            // A Google News description is only the headline and the outlet again.
+            summary = if (google) null else e.summary?.takeUnless { similar(it, title) },
         )
+    }
+
+    /** True when a snippet only repeats the headline. */
+    private fun similar(summary: String, title: String): Boolean {
+        val a = summary.lowercase().filter { it.isLetterOrDigit() }
+        val b = title.lowercase().filter { it.isLetterOrDigit() }
+        return b.isNotEmpty() && (a.startsWith(b.take(40)) && a.length < b.length + 40 || a == b)
     }
 
     companion object {
