@@ -37,6 +37,7 @@ object FineGridDb {
     private const val TAG = "FoldFineGrid"
     const val META_TABLE = "fold_meta"
     private const val KEY_MULTIPLIER = "grid_multiplier"
+    private const val KEY_STACK_REPAIR = "stack_span_repair"
     private val LOCK = Any()
     private const val MAX_NEW_PAGES = 30
 
@@ -128,6 +129,7 @@ object FineGridDb {
                     convert(context, db, items, from, target, columns, rows)
                 }
                 if (stored != target) writeMultiplier(db, target)
+                repairStacksOnce(db, target, columns, rows)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -289,6 +291,82 @@ object FineGridDb {
                 db.update(Favorites.TABLE_NAME, child, "${Favorites.CONTAINER}=?", arrayOf(item.id.toString()))
             }
         }
+    }
+
+    /**
+     * One-time repair (Fold, Dec 2026): a widget stack shown shorter than its cells after the fine
+     * grid was switched on. The stored rows were not changed by that bug (it was the stack
+     * letterboxing its widgets at a max size rounded to sub-cells), but a stack whose row ended up
+     * smaller than its widgets' rows (say a crash between the stack's update and its members')
+     * gets its size back from its widgets, where that space is free; members always end up with
+     * their stack's span.
+     */
+    private fun repairStacksOnce(db: SQLiteDatabase, m: Int, columns: Int, rows: Int) {
+        val done = runCatching {
+            db.rawQuery("SELECT value FROM $META_TABLE WHERE key=?", arrayOf(KEY_STACK_REPAIR)).use { c ->
+                c.moveToFirst() && c.getInt(0) >= 1
+            }
+        }.getOrDefault(false)
+        if (done) return
+        val desktop = readDesktop(db)
+        val countX = columns * m
+        val countY = rows * m
+        for (stack in desktop.filter { it.type == Favorites.ITEM_TYPE_WIDGET_STACK }) {
+            var childX = 0
+            var childY = 0
+            db.query(
+                Favorites.TABLE_NAME,
+                arrayOf(Favorites.SPANX, Favorites.SPANY),
+                "${Favorites.CONTAINER}=?",
+                arrayOf(stack.id.toString()),
+                null, null, null,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    childX = maxOf(childX, c.getInt(0))
+                    childY = maxOf(childY, c.getInt(1))
+                }
+            }
+            var sx = stack.spanX
+            var sy = stack.spanY
+            if (childX > sx || childY > sy) {
+                val wantX = maxOf(sx, childX).coerceAtMost(countX - stack.x)
+                val wantY = maxOf(sy, childY).coerceAtMost(countY - stack.y)
+                val free = desktop.none { o ->
+                    o.id != stack.id && o.screen == stack.screen &&
+                        o.x < stack.x + wantX && stack.x < o.x + o.spanX &&
+                        o.y < stack.y + wantY && stack.y < o.y + o.spanY
+                }
+                if (free && (wantX != sx || wantY != sy)) {
+                    Log.i(TAG, "Restoring widget stack ${stack.id} from ${sx}x$sy to ${wantX}x$wantY")
+                    sx = wantX
+                    sy = wantY
+                    db.update(
+                        Favorites.TABLE_NAME,
+                        ContentValues().apply {
+                            put(Favorites.SPANX, sx)
+                            put(Favorites.SPANY, sy)
+                        },
+                        "${BaseColumns._ID}=?",
+                        arrayOf(stack.id.toString()),
+                    )
+                }
+            }
+            if (childX != 0 && (childX != sx || childY != sy)) {
+                db.update(
+                    Favorites.TABLE_NAME,
+                    ContentValues().apply {
+                        put(Favorites.SPANX, sx)
+                        put(Favorites.SPANY, sy)
+                    },
+                    "${Favorites.CONTAINER}=?",
+                    arrayOf(stack.id.toString()),
+                )
+            }
+        }
+        db.execSQL(
+            "INSERT OR REPLACE INTO $META_TABLE (key, value) VALUES (?, ?)",
+            arrayOf<Any>(KEY_STACK_REPAIR, 1),
+        )
     }
 
     /** The free spot closest to (x, y) for a [spanX] x [spanY] item, or null. */

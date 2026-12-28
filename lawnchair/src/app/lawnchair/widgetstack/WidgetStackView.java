@@ -427,11 +427,15 @@ public class WidgetStackView extends LauncherAppWidgetHostView
                         && hv.getAppWidgetInfo() instanceof LauncherAppWidgetProviderInfo p) {
                     int spanX = Math.max(1, mStack.spanX);
                     int spanY = Math.max(1, mStack.spanY);
-                    if (p.maxSpanX > 0 && p.maxSpanX < spanX) {
-                        targetW = spanSize(w, spanX, p.maxSpanX, true);
+                    // Fold: DIY fine grid, a widget's max size counts in whole cells (as with the
+                    // fine grid off), so a stack never shrinks a widget by a sub-cell rounding.
+                    int maxX = wholeCells(p.maxSpanX);
+                    int maxY = wholeCells(p.maxSpanY);
+                    if (maxX > 0 && maxX < spanX) {
+                        targetW = spanSize(w, spanX, maxX, true);
                     }
-                    if (p.maxSpanY > 0 && p.maxSpanY < spanY) {
-                        targetH = spanSize(h, spanY, p.maxSpanY, false);
+                    if (maxY > 0 && maxY < spanY) {
+                        targetH = spanSize(h, spanY, maxY, false);
                     }
                 }
                 flp.width = targetW;
@@ -440,6 +444,13 @@ public class WidgetStackView extends LauncherAppWidgetHostView
             }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    /** Fold: a span in sub-cells rounded up to whole cells of the DIY fine grid. */
+    private static int wholeCells(int span) {
+        int m = Math.max(1, app.lawnchair.diy.FineGrid.lastMultiplier);
+        if (span <= 0 || m == 1) return span;
+        return ((span + m - 1) / m) * m;
     }
 
     private int spanSize(int total, int span, int targetSpan, boolean horizontal) {
