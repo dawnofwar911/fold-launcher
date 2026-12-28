@@ -12,9 +12,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.preferenceManager2
+import app.lawnchair.smartspace.glance.GlanceFootballTeams
 import app.lawnchair.smartspace.glance.GlanceWarnings
 import app.lawnchair.smartspace.glance.OctopusCredentials
 import app.lawnchair.smartspace.provider.WeatherWarningProvider
+import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
@@ -22,6 +24,7 @@ import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.TextPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
+import app.lawnchair.ui.preferences.navigation.SmartspaceFootballTeams
 import com.android.launcher3.R
 
 /**
@@ -44,18 +47,7 @@ fun GlanceSources2Preferences(
         modifier = modifier.padding(top = 8.dp),
     ) {
         ExpandAndShrink(visible = football) {
-            Column {
-                TextPreference(
-                    adapter = prefs.smartspaceFootballTeamId.getAdapter(),
-                    label = stringResource(id = R.string.glance_football_team_id),
-                    description = { value -> value.ifBlank { null } },
-                )
-                TextPreference(
-                    adapter = prefs.smartspaceFootballLeague.getAdapter(),
-                    label = stringResource(id = R.string.glance_football_league),
-                    description = { value -> value.ifBlank { null } },
-                )
-            }
+            FootballTeamsPreference()
         }
         ExpandAndShrink(visible = octopus) {
             OctopusPreferences()
@@ -63,6 +55,23 @@ fun GlanceSources2Preferences(
         ExpandAndShrink(visible = warnings) {
             WeatherWarningRegionPreference()
         }
+    }
+}
+
+/** "Football teams: Spurs, England", opening the team picker. */
+@Composable
+private fun FootballTeamsPreference() {
+    val prefs = preferenceManager2()
+    val navController = LocalNavController.current
+    val json by prefs.smartspaceFootballTeams.getAdapter()
+    val legacyId by prefs.smartspaceFootballTeamId.getAdapter()
+    val legacyLeague by prefs.smartspaceFootballLeague.getAdapter()
+    val teams = remember(json, legacyId, legacyLeague) { GlanceFootballTeams.decode(json, legacyId, legacyLeague) }
+    ClickablePreference(
+        label = stringResource(id = R.string.glance_football_teams),
+        subtitle = teams.joinToString { it.label }.ifEmpty { stringResource(id = R.string.glance_football_teams_none) },
+    ) {
+        navController.navigate(SmartspaceFootballTeams)
     }
 }
 

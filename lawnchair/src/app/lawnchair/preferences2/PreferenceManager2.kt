@@ -872,6 +872,12 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = "all",
     )
 
+    // Fold: tracked football teams as a JSON list (GlanceFootballTeams); blank = the two settings above
+    val smartspaceFootballTeams = preference(
+        key = stringPreferencesKey("smartspace_football_teams"),
+        defaultValue = "",
+    )
+
     // Fold: Octopus Energy Saving Sessions and cheap / peak prices (key kept in OctopusCredentials)
     val smartspaceOctopus = preference(
         key = booleanPreferencesKey("enable_smartspace_octopus"),
