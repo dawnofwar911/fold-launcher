@@ -898,6 +898,8 @@ public class CellLayout extends ViewGroup {
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
         drawFoldGuides(canvas); // Fold: DIY alignment guides, over the items
+        // Fold: DIY Home outlines (dashed for every item, white with handles for the selection)
+        if (mContainerType == WORKSPACE) app.lawnchair.diy.FoldDiySelection.draw(this, canvas);
 
         for (int i = 0; i < mDelegatedCellDrawings.size(); i++) {
             DelegatedCellDrawing bg = mDelegatedCellDrawings.get(i);

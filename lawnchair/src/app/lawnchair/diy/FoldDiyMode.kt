@@ -2,6 +2,7 @@ package app.lawnchair.diy
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -9,6 +10,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
@@ -18,30 +21,31 @@ import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.Themes
 import com.android.launcher3.views.BaseDragLayer
 import com.android.launcher3.views.Snackbar
 import java.lang.ref.WeakReference
 
 /**
- * Fold Launcher: DIY mode, entered from the home screen's long-press menu - a Good Lock (Home Up)
- * style free canvas.
+ * Fold Launcher: DIY Home - a replica of Good Lock Home Up's "DIY Home" editor on the free canvas.
  *
- * Entering switches the grid to the precision used last in DIY mode, Free (24 x 24 sub-cells per
- * cell, no snapping you can see or feel) by default; with the fine grid off before, Undo turns it
- * back off. While DIY mode is on (and always at Free):
- * - items are placed anywhere, never push each other, and may overlap; the last moved is on top,
- * - dragging and resizing snap to alignment guides ([FoldSnap]) unless Snap is off or a second
- *   finger is held down,
- * - a tap on an app or folder selects it (corner handles to resize it); a pinch resizes it.
+ * Entered from the home screen's long-press menu, the "DIY Home" button at the top right of the
+ * home screen edit mode (long-press menu → Edit, or pinch in), or "DIY Home" in an app's,
+ * folder's or widget's long-press popup (which also selects it). Entering switches the grid to the
+ * precision used last in DIY (Free, 24 x 24 sub-cells per cell, by default) and saves a copy of
+ * the layout first ([FoldLayoutBackup]).
  *
- * The bar at the top: precision (Free / 2x / 3x / 4x), Snap on/off, Grid (dots) on/off, Undo (the
- * last [FoldDiyUndo.MAX] moves and resizes) and Done. Done leaves the layout as it is.
+ * While it is on, every item shows a dashed outline; taps select ([FoldDiySelection]), drags move,
+ * handles and two fingers scale and turn ([FoldDiyTouch]); nothing launches. The floating
+ * joystick ([FoldDiyJoystick]) nudges, locks, removes, groups, matches sizes and changes layers;
+ * the bottom toolbar has Sticker, Arrange (align, align to the page, distribute, tidy, reset size
+ * and rotation), Group, Remove, Undo, Redo, "⋯" (precision Free/2x/3x/4x, Snap, Grid) and Done.
  */
 object FoldDiyMode {
 
     private const val PREFS = "fold_diy_mode"
-    private const val KEY_EXPLAINED = "explained"
+    private const val KEY_EXPLAINED = "explained_home"
     private const val KEY_SNAP = "snap"
     private const val KEY_GRID = "grid"
     private const val KEY_PRECISION = "precision"
@@ -49,8 +53,15 @@ object FoldDiyMode {
 
     private var launcherRef: WeakReference<Launcher>? = null
     private var bar: View? = null
+    private var joystick: FoldDiyJoystick? = null
+    private var panel: View? = null
+    private var panelKind = 0
 
-    /** DIY mode is on in [activity] (the dot grid shows on its pages). */
+    private const val PANEL_ARRANGE = 1
+    private const val PANEL_MORE = 2
+    private const val PANEL_STICKER = 3
+
+    /** DIY mode is on in [activity]. */
     @JvmStatic
     fun isActive(activity: Any?): Boolean {
         val l = launcherRef?.get() ?: return false
@@ -63,20 +74,39 @@ object FoldDiyMode {
     @JvmStatic
     fun snapOn(context: Context): Boolean = prefs(context).getBoolean(KEY_SNAP, true)
 
-    /** DIY's Grid toggle: whether the dot grid is drawn (on by default). */
+    /** DIY's Grid toggle: whether the dot grid is drawn (off by default in DIY Home). */
     @JvmStatic
-    fun showGrid(context: Context): Boolean = prefs(context).getBoolean(KEY_GRID, true)
+    fun showGrid(context: Context): Boolean = prefs(context).getBoolean(KEY_GRID, false)
 
-    /** The "DIY mode" item of the home screen's long-press menu. */
+    /** The "DIY Home" item of the home screen's long-press menu. */
     @JvmStatic
     fun onMenuItemClick(v: View): Boolean {
         enter(Launcher.getLauncher(v.context))
         return true
     }
 
+    /** "DIY Home" from an item's long-press popup: enters and selects that item. */
+    @JvmStatic
+    fun enterAndSelect(launcher: Launcher, view: View) {
+        val id = (view.tag as? ItemInfo)?.id ?: return
+        AbstractFloatingView.closeAllOpenViews(launcher)
+        enter(launcher)
+        val select = Runnable {
+            if (!isActive(launcher)) return@Runnable
+            val v = FoldDiyItems.viewFor(launcher, id) ?: return@Runnable
+            if (FoldDiyItems.pageOf(v)?.isFoldFreeCanvas == true) FoldDiySelection.selectOnly(v)
+        }
+        launcher.dragLayer.post(select)
+        // After a precision change the grid is rebuilt and the views bound again
+        launcher.dragLayer.postDelayed(select, UNDO_DELAY_MS + 300L)
+    }
+
     @JvmStatic
     fun enter(launcher: Launcher) {
         if (isActive(launcher)) return
+        if (!launcher.isInState(com.android.launcher3.LauncherState.NORMAL)) {
+            launcher.stateManager.goToState(com.android.launcher3.LauncherState.NORMAL, false)
+        }
         val prefs = PreferenceManager.getInstance(launcher)
         val current = prefs.foldFineGrid.get()
         val wasOff = current < FineGrid.MIN && current != FineGrid.FREE
@@ -89,8 +119,11 @@ object FoldDiyMode {
         if (current != wanted) prefs.foldFineGrid.set(wanted) // rebuilds the grid; the loader converts
         launcherRef = WeakReference(launcher)
         FoldDiyUndo.clear()
+        FoldDiyUndo.hidden.clear()
         FoldDiyUndo.onChanged = { updateBar(launcher) }
-        showBar(launcher)
+        FoldDiySelection.clear()
+        FoldDiySelection.onChanged = { onSelectionChanged() }
+        showChrome(launcher)
         refreshPages(launcher)
         if (wasOff) {
             // After the grid has been rebuilt, so the rebind doesn't close it.
@@ -115,21 +148,41 @@ object FoldDiyMode {
         // Fold: an open widget resize frame commits its size now, while the page is still a
         // free canvas, so the size set in DIY mode is the one kept after Done
         AbstractFloatingView.closeOpenViews(launcher, false, AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME)
+        FoldDiyUndo.commitRemovals(launcher)
+        FoldDiySelection.clear()
+        FoldDiySelection.onChanged = null
+        closePanels()
         bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        joystick?.let { (it.parent as? ViewGroup)?.removeView(it) }
         bar = null
+        joystick = null
         launcherRef = null
         FoldDiyUndo.onChanged = null
         FoldDiyUndo.clear()
         refreshPages(launcher)
     }
 
-    /** DIY mode tap on an app or folder: select it (corner handles). Returns true if handled. */
+    /** DIY mode tap on an item that reached the click handler: select it. Returns true if handled. */
     @JvmStatic
     fun onItemClick(launcher: Launcher, v: View): Boolean {
         if (!isActive(launcher)) return false
-        if (!FoldIconResizeFrame.canResize(v.tag as? com.android.launcher3.model.data.ItemInfo)) return false
-        FoldIconResizeFrame.show(launcher, v)
+        if (!FoldDiyItems.isDesktopItem(v)) return false
+        if (FoldDiyItems.pageOf(v)?.isFoldFreeCanvas != true) return false
+        FoldDiySelection.toggle(v)
         return true
+    }
+
+    /** The selection changed: joystick and toolbar follow. */
+    @JvmStatic
+    fun onSelectionChanged() {
+        joystick?.update()
+        launcherRef?.get()?.let { updateBar(it) }
+    }
+
+    /** The selection moved or changed size (layer arrows depend on overlaps). */
+    @JvmStatic
+    fun onSelectionMoved() {
+        joystick?.update()
     }
 
     private fun setPrecision(launcher: Launcher, n: Int) {
@@ -138,6 +191,9 @@ object FoldDiyMode {
         prefs.foldFineGridLast.set(n)
         if (prefs.foldFineGrid.get() != n) {
             FoldIconResizeFrame.dismiss()
+            // Removed items go now: the rebind would show them again
+            FoldDiyUndo.commitRemovals(launcher)
+            FoldDiySelection.clear()
             FoldDiyUndo.clear() // positions change scale with the grid
             prefs.foldFineGrid.set(n)
         }
@@ -156,13 +212,287 @@ object FoldDiyMode {
         }
     }
 
-    // ---- The bar ----
+    // ---- Touch routing ----
 
+    private val tmpRect = Rect()
+
+    /** Whether drag layer point ([x], [y]) is on DIY Home's own controls. */
+    @JvmStatic
+    fun chromeHit(x: Float, y: Float): Boolean {
+        val l = launcherRef?.get() ?: return false
+        val dl = l.dragLayer
+        fun solid(v: View?): Boolean {
+            if (v == null || !v.isShown) return false
+            dl.getDescendantRectRelativeToSelf(v, tmpRect)
+            return tmpRect.contains(x.toInt(), y.toInt())
+        }
+        if (solid(bar) || solid(panel)) return true
+        val j = joystick ?: return false
+        for (i in 0 until j.childCount) {
+            val c = j.getChildAt(i)
+            if (c.visibility == View.VISIBLE && solid(c)) return true
+        }
+        return false
+    }
+
+    @JvmStatic
+    fun closePanels() {
+        panel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        panel = null
+        panelKind = 0
+    }
+
+    // ---- The bottom toolbar ----
+
+    private const val TAG_UNDO = "undo"
+    private const val TAG_REDO = "redo"
+    private const val TAG_GROUP = "group"
     private const val TAG_SNAP = "snap"
     private const val TAG_GRID = "grid"
-    private const val TAG_UNDO = "undo"
 
-    private fun chip(ctx: Context, text: String, dp: (Float) -> Int, onClick: () -> Unit) = TextView(ctx).apply {
+    private fun dp(v: Float) = Utilities.dpToPx(v)
+
+    private fun iconButton(ctx: Context, glyph: Int, desc: Int, onClick: (View) -> Unit): ImageView =
+        ImageView(ctx).apply {
+            setImageDrawable(FoldDiyIcons(glyph, Color.WHITE))
+            val pad = dp(10f)
+            setPadding(pad, pad, pad, pad)
+            contentDescription = ctx.getString(desc)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+            }
+            isClickable = true
+            setOnClickListener { onClick(it) }
+            setOnLongClickListener {
+                // like a tooltip: the button's name
+                Snackbar.show(Launcher.getLauncher(ctx), contentDescription.toString(), null)
+                true
+            }
+        }
+
+    private fun showChrome(launcher: Launcher) {
+        bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        joystick?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        val ctx: Context = launcher
+        val accent = Themes.getColorAccent(ctx)
+        val size = dp(44f)
+
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+        }
+        fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(size, size))
+        if (FoldStickers.AVAILABLE) {
+            add(iconButton(ctx, FoldDiyIcons.STICKER, R.string.fold_diy_sticker) { togglePanel(launcher, PANEL_STICKER) })
+        }
+        add(iconButton(ctx, FoldDiyIcons.ARRANGE, R.string.fold_diy_arrange) { togglePanel(launcher, PANEL_ARRANGE) })
+        add(iconButton(ctx, FoldDiyIcons.GROUP, R.string.fold_diy_group) { FoldDiyOps.toggleGroup(launcher) }.apply { tag = TAG_GROUP })
+        add(iconButton(ctx, FoldDiyIcons.DELETE, R.string.fold_diy_delete) { FoldDiyOps.remove(launcher) })
+        add(
+            iconButton(ctx, FoldDiyIcons.UNDO, R.string.undo) {
+                if (!FoldDiyUndo.undo(launcher)) Snackbar.show(launcher, launcher.getString(R.string.fold_diy_nothing_to_undo), null)
+                onSelectionChanged()
+            }.apply { tag = TAG_UNDO },
+        )
+        add(
+            iconButton(ctx, FoldDiyIcons.REDO, R.string.fold_diy_redo) {
+                if (!FoldDiyUndo.redo(launcher)) Snackbar.show(launcher, launcher.getString(R.string.fold_diy_nothing_to_redo), null)
+                onSelectionChanged()
+            }.apply { tag = TAG_REDO },
+        )
+        add(iconButton(ctx, FoldDiyIcons.MORE, R.string.fold_diy_more) { togglePanel(launcher, PANEL_MORE) })
+        row.addView(
+            TextView(ctx).apply {
+                text = ctx.getString(R.string.fold_diy_mode_done)
+                setTextColor(Color.BLACK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(18f).toFloat()
+                    setColor(ColorUtils.blendARGB(accent, Color.WHITE, 0.55f))
+                }
+                setOnClickListener { exit(launcher) }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(6f)
+            },
+        )
+        val scroller = HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            addView(row)
+        }
+        val wrapper = FrameLayout(ctx).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(28f).toFloat()
+                setColor(0xF0202124.toInt())
+            }
+            elevation = dp(6f).toFloat()
+            isClickable = true // touches on the bar don't reach the workspace
+            addView(scroller, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        // The drag layer adds the system bar insets to these margins when the bar is added.
+        val lp = BaseDragLayer.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(12f)
+            leftMargin = dp(8f)
+            rightMargin = dp(8f)
+        }
+        launcher.dragLayer.addView(wrapper, lp)
+        bar = wrapper
+
+        joystick = FoldDiyJoystick(launcher).also { it.attach() }
+
+        val sp = prefs(launcher)
+        if (!sp.getBoolean(KEY_EXPLAINED, false)) {
+            sp.edit().putBoolean(KEY_EXPLAINED, true).apply()
+            launcher.dragLayer.postDelayed({
+                if (isActive(launcher)) Snackbar.show(launcher, launcher.getString(R.string.fold_diy_mode_explainer), null)
+            }, UNDO_DELAY_MS + 400L)
+        }
+        updateBar(launcher)
+    }
+
+    private fun updateBar(launcher: Launcher) {
+        val root = bar ?: return
+        root.findViewWithTag<View>(TAG_UNDO)?.alpha = if (FoldDiyUndo.canUndo) 1f else 0.4f
+        root.findViewWithTag<View>(TAG_REDO)?.alpha = if (FoldDiyUndo.canRedo) 1f else 0.4f
+        root.findViewWithTag<ImageView>(TAG_GROUP)?.let {
+            val grouped = FoldDiyOps.isGrouped()
+            it.setImageDrawable(FoldDiyIcons(if (grouped) FoldDiyIcons.UNGROUP else FoldDiyIcons.GROUP, Color.WHITE))
+            it.contentDescription = launcher.getString(if (grouped) R.string.fold_diy_ungroup else R.string.fold_diy_group)
+            it.alpha = if (FoldDiySelection.size > 1) 1f else 0.4f
+        }
+        panel?.let { p ->
+            val current = PreferenceManager.getInstance(launcher).foldFineGrid.get()
+            FineGrid.PRECISIONS.forEach { n -> p.findViewWithTag<TextView>(n)?.let { styleChip(launcher, it, n == current) } }
+            p.findViewWithTag<TextView>(TAG_SNAP)?.let { styleChip(launcher, it, snapOn(launcher)) }
+            p.findViewWithTag<TextView>(TAG_GRID)?.let { styleChip(launcher, it, showGrid(launcher)) }
+        }
+    }
+
+    // ---- Panels above the toolbar ----
+
+    private fun togglePanel(launcher: Launcher, kind: Int) {
+        if (panelKind == kind) {
+            closePanels()
+            return
+        }
+        closePanels()
+        val content = when (kind) {
+            PANEL_ARRANGE -> arrangePanel(launcher)
+            PANEL_MORE -> morePanel(launcher)
+            else -> FoldStickers.pickerPanel(launcher) ?: return
+        }
+        val card = FrameLayout(launcher).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20f).toFloat()
+                setColor(0xF0202124.toInt())
+            }
+            elevation = dp(6f).toFloat()
+            isClickable = true
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            addView(content)
+        }
+        val barH = bar?.height ?: dp(56f)
+        val lp = BaseDragLayer.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(12f) + barH + dp(8f)
+            leftMargin = dp(8f)
+            rightMargin = dp(8f)
+        }
+        launcher.dragLayer.addView(card, lp)
+        panel = card
+        panelKind = kind
+        updateBar(launcher)
+    }
+
+    private fun sectionTitle(ctx: Context, text: Int) = TextView(ctx).apply {
+        this.text = ctx.getString(text)
+        setTextColor(ColorUtils.setAlphaComponent(Color.WHITE, 0xB0))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setPadding(dp(4f), dp(6f), 0, dp(2f))
+    }
+
+    private fun buttonRow(ctx: Context, vararg buttons: View): LinearLayout = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        buttons.forEach { addView(it, LinearLayout.LayoutParams(dp(42f), dp(42f))) }
+    }
+
+    private fun arrangePanel(launcher: Launcher): View {
+        val ctx: Context = launcher
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        fun op(glyph: Int, desc: Int, block: () -> Unit) = iconButton(ctx, glyph, desc) {
+            if (FoldDiySelection.isEmpty) {
+                Snackbar.show(launcher, launcher.getString(R.string.fold_diy_select_first), null)
+            } else {
+                block()
+            }
+            onSelectionChanged()
+        }
+        col.addView(sectionTitle(ctx, R.string.fold_diy_align_title))
+        col.addView(
+            buttonRow(
+                ctx,
+                op(FoldDiyIcons.ALIGN_L, R.string.fold_diy_align_left) { FoldDiyOps.align(launcher, FoldDiyOps.ALIGN_LEFT) },
+                op(FoldDiyIcons.ALIGN_CH, R.string.fold_diy_align_center_h) { FoldDiyOps.align(launcher, FoldDiyOps.ALIGN_CENTER_H) },
+                op(FoldDiyIcons.ALIGN_R, R.string.fold_diy_align_right) { FoldDiyOps.align(launcher, FoldDiyOps.ALIGN_RIGHT) },
+                op(FoldDiyIcons.ALIGN_T, R.string.fold_diy_align_top) { FoldDiyOps.align(launcher, FoldDiyOps.ALIGN_TOP) },
+                op(FoldDiyIcons.ALIGN_CV, R.string.fold_diy_align_center_v) { FoldDiyOps.align(launcher, FoldDiyOps.ALIGN_CENTER_V) },
+                op(FoldDiyIcons.ALIGN_B, R.string.fold_diy_align_bottom) { FoldDiyOps.align(launcher, FoldDiyOps.ALIGN_BOTTOM) },
+            ),
+        )
+        col.addView(sectionTitle(ctx, R.string.fold_diy_canvas_title))
+        val regions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        for (r in 0 until 3) {
+            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in 0 until 3) {
+                val i = r * 3 + c
+                line.addView(
+                    op(FoldDiyIcons.REGION_BASE + i, R.string.fold_diy_canvas_title) { FoldDiyOps.alignToCanvas(launcher, i) }.apply {
+                        contentDescription = ctx.getString(R.string.fold_diy_region, i + 1)
+                        val pad = dp(5f)
+                        setPadding(pad, pad, pad, pad)
+                    },
+                    LinearLayout.LayoutParams(dp(32f), dp(32f)),
+                )
+            }
+            grid.addView(line)
+        }
+        regions.addView(grid)
+        val spacing = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12f), 0, 0, 0)
+            addView(sectionTitle(ctx, R.string.fold_diy_layout_title))
+            addView(
+                buttonRow(
+                    ctx,
+                    op(FoldDiyIcons.DIST_H, R.string.fold_diy_distribute_h) { FoldDiyOps.distribute(launcher, true) },
+                    op(FoldDiyIcons.DIST_V, R.string.fold_diy_distribute_v) { FoldDiyOps.distribute(launcher, false) },
+                    op(FoldDiyIcons.TIDY, R.string.fold_diy_tidy) { FoldDiyOps.tidy(launcher) },
+                ),
+            )
+            addView(
+                buttonRow(
+                    ctx,
+                    op(FoldDiyIcons.MATCH, R.string.fold_diy_match_size) { FoldDiyOps.matchSize(launcher) },
+                    op(FoldDiyIcons.RESET_SIZE, R.string.fold_diy_reset_size) { FoldDiyOps.resetSize(launcher) },
+                    op(FoldDiyIcons.RESET_ROT, R.string.fold_diy_reset_rotation) { FoldDiyOps.resetRotation(launcher) },
+                ),
+            )
+        }
+        regions.addView(spacing)
+        col.addView(regions)
+        return col
+    }
+
+    private fun chip(ctx: Context, text: String, onClick: () -> Unit) = TextView(ctx).apply {
         this.text = text
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -172,76 +502,18 @@ object FoldDiyMode {
         setOnClickListener { onClick() }
     }
 
-    private fun wrapLp(dp: (Float) -> Int) =
+    private fun chipLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginEnd = dp(4f)
         }
 
-    private fun showBar(launcher: Launcher) {
-        bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
+    private fun morePanel(launcher: Launcher): View {
         val ctx: Context = launcher
-        val textColor = Color.WHITE
-        val accent = Themes.getColorAccent(ctx)
-        val dp = { v: Float -> Utilities.dpToPx(v) }
-
-        val column = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(10f), dp(10f), dp(10f))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(24f).toFloat()
-                setColor(0xE6202124.toInt())
-            }
-            elevation = dp(6f).toFloat()
-            isClickable = true // touches on the bar don't reach the workspace
-        }
-
-        // Row 1: title, Undo, Done
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(sectionTitle(ctx, R.string.fold_diy_precision))
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-        }
-        row.addView(
-            TextView(ctx).apply {
-                text = ctx.getString(R.string.fold_diy_mode)
-                setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8f) },
-        )
-        row.addView(
-            chip(ctx, ctx.getString(R.string.undo), dp) {
-                if (!FoldDiyUndo.undo(launcher)) {
-                    Snackbar.show(launcher, launcher.getString(R.string.fold_diy_nothing_to_undo), null)
-                }
-                FoldIconResizeFrame.dismiss()
-            }.apply { tag = TAG_UNDO },
-            wrapLp(dp),
-        )
-        row.addView(
-            TextView(ctx).apply {
-                text = ctx.getString(R.string.fold_diy_mode_done)
-                setTextColor(Color.BLACK)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(18f).toFloat()
-                    setColor(ColorUtils.blendARGB(accent, Color.WHITE, 0.55f))
-                }
-                setOnClickListener { exit(launcher) }
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(4f)
-            },
-        )
-        column.addView(row)
-
-        // Row 2: precision, then Snap and Grid toggles
-        val row2 = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6f), 0, 0)
         }
         FineGrid.PRECISIONS.forEach { n ->
             val label = if (n == FineGrid.FREE) {
@@ -249,8 +521,8 @@ object FoldDiyMode {
             } else {
                 ctx.getString(R.string.fold_fine_grid_precision_entry, n)
             }
-            row2.addView(
-                chip(ctx, label, dp) { setPrecision(launcher, n) }.apply {
+            row.addView(
+                chip(ctx, label) { setPrecision(launcher, n) }.apply {
                     tag = n
                     contentDescription = if (n == FineGrid.FREE) {
                         ctx.getString(R.string.fold_fine_grid_precision_free_description)
@@ -258,61 +530,32 @@ object FoldDiyMode {
                         ctx.getString(R.string.fold_fine_grid_precision_entry_description, n, n)
                     }
                 },
-                wrapLp(dp),
+                chipLp(),
             )
         }
-        row2.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        col.addView(row)
+        val row2 = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8f), 0, 0)
+        }
         row2.addView(
-            chip(ctx, ctx.getString(R.string.fold_diy_snap), dp) {
+            chip(ctx, ctx.getString(R.string.fold_diy_snap)) {
                 prefs(launcher).edit().putBoolean(KEY_SNAP, !snapOn(launcher)).apply()
                 updateBar(launcher)
             }.apply { tag = TAG_SNAP },
-            wrapLp(dp),
+            chipLp(),
         )
         row2.addView(
-            chip(ctx, ctx.getString(R.string.fold_diy_grid), dp) {
+            chip(ctx, ctx.getString(R.string.fold_diy_grid)) {
                 prefs(launcher).edit().putBoolean(KEY_GRID, !showGrid(launcher)).apply()
                 updateBar(launcher)
                 refreshPages(launcher)
             }.apply { tag = TAG_GRID },
-            wrapLp(dp),
+            chipLp(),
         )
-        column.addView(row2)
-
-        val sp = prefs(launcher)
-        if (!sp.getBoolean(KEY_EXPLAINED, false)) {
-            sp.edit().putBoolean(KEY_EXPLAINED, true).apply()
-            column.addView(
-                TextView(ctx).apply {
-                    text = ctx.getString(R.string.fold_diy_mode_explainer)
-                    setTextColor(ColorUtils.setAlphaComponent(textColor, 0xCC))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setPadding(0, dp(6f), dp(6f), dp(2f))
-                },
-            )
-        }
-
-        val dragLayer = launcher.dragLayer
-        // The drag layer adds the system bar insets to these margins when the bar is added.
-        val lp = BaseDragLayer.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            topMargin = dp(8f)
-            leftMargin = dp(12f)
-            rightMargin = dp(12f)
-        }
-        // Keep it a sensible width on the unfolded screen.
-        val maxWidth = dp(560f)
-        val wrapper = object : FrameLayout(ctx) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val w = MeasureSpec.getSize(widthMeasureSpec)
-                val spec = if (w > maxWidth) MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY) else widthMeasureSpec
-                super.onMeasure(spec, heightMeasureSpec)
-            }
-        }
-        wrapper.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        dragLayer.addView(wrapper, lp)
-        bar = wrapper
-        updateBar(launcher)
+        col.addView(row2)
+        return col
     }
 
     private fun styleChip(launcher: Launcher, chip: TextView, selected: Boolean) {
@@ -328,19 +571,5 @@ object FoldDiyMode {
             }
         }
         chip.isSelected = selected
-    }
-
-    private fun updateBar(launcher: Launcher) {
-        val root = bar ?: return
-        val current = PreferenceManager.getInstance(launcher).foldFineGrid.get()
-        FineGrid.PRECISIONS.forEach { n ->
-            root.findViewWithTag<TextView>(n)?.let { styleChip(launcher, it, n == current) }
-        }
-        root.findViewWithTag<TextView>(TAG_SNAP)?.let { styleChip(launcher, it, snapOn(launcher)) }
-        root.findViewWithTag<TextView>(TAG_GRID)?.let { styleChip(launcher, it, showGrid(launcher)) }
-        root.findViewWithTag<TextView>(TAG_UNDO)?.let {
-            styleChip(launcher, it, false)
-            it.alpha = if (FoldDiyUndo.canUndo) 1f else 0.4f
-        }
     }
 }

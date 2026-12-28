@@ -19,10 +19,10 @@
     <string name="fold_widget_scale_value">Contents: %1$d%%</string>
 
     <!-- DIY mode (home screen long-press menu) -->
-    <string name="fold_diy_mode">DIY mode</string>
+    <string name="fold_diy_mode">DIY Home</string>
     <string name="fold_diy_mode_done">Done</string>
     <string name="fold_diy_mode_grid_on">Fine grid on (%1$d×)</string>
-    <string name="fold_diy_mode_explainer">Place and resize apps and widgets anywhere, even on top of each other. They line up with guides as you drag; hold a second finger (or turn Snap off) to place freely. Tap an app to resize it, or pinch it. Done keeps your layout.</string>
+    <string name="fold_diy_mode_explainer">Tap items to select them, drag to move. Corner handles or two fingers resize and turn. Tap the white circle for nudge, lock, group and layer controls.</string>
     <string name="fold_diy_mode_grid_on_free">Free placement on</string>
     <string name="fold_fine_grid_precision_free">Free</string>
     <string name="fold_fine_grid_precision_free_description">Place items anywhere, no visible steps</string>
@@ -39,4 +39,56 @@
     <string name="fold_diy_restore_layout_confirm">Your home screen goes back to how it was before DIY mode was last opened. Changes made since then are lost.</string>
     <string name="fold_diy_restore_layout_done">Layout restored</string>
     <string name="fold_diy_restore_layout_none">No saved layout yet. One is saved each time DIY mode opens.</string>
+
+    <!-- DIY Home editor (Dec 2026) -->
+    <string name="fold_diy_sticker">Sticker</string>
+    <string name="fold_diy_arrange">Arrange</string>
+    <string name="fold_diy_group">Group</string>
+    <string name="fold_diy_ungroup">Ungroup</string>
+    <string name="fold_diy_delete">Remove</string>
+    <string name="fold_diy_redo">Redo</string>
+    <string name="fold_diy_nothing_to_redo">Nothing to redo</string>
+    <string name="fold_diy_more">More</string>
+    <string name="fold_diy_lock">Lock</string>
+    <string name="fold_diy_unlock">Unlock</string>
+    <string name="fold_diy_match_size">Match size</string>
+    <string name="fold_diy_layer_up">Bring forward (hold: to front)</string>
+    <string name="fold_diy_layer_down">Send backward (hold: to back)</string>
+    <string name="fold_diy_nudge_up">Nudge up</string>
+    <string name="fold_diy_nudge_down">Nudge down</string>
+    <string name="fold_diy_nudge_left">Nudge left</string>
+    <string name="fold_diy_nudge_right">Nudge right</string>
+    <string name="fold_diy_joystick">Editing controls. Tap to switch, drag to move</string>
+    <string name="fold_diy_align_title">Align</string>
+    <string name="fold_diy_align_left">Align left</string>
+    <string name="fold_diy_align_center_h">Align centres horizontally</string>
+    <string name="fold_diy_align_right">Align right</string>
+    <string name="fold_diy_align_top">Align top</string>
+    <string name="fold_diy_align_center_v">Align middles vertically</string>
+    <string name="fold_diy_align_bottom">Align bottom</string>
+    <string name="fold_diy_canvas_title">Position on page</string>
+    <string name="fold_diy_region">Move to page position %1$d of 9</string>
+    <string name="fold_diy_layout_title">Spacing and size</string>
+    <string name="fold_diy_distribute_h">Distribute horizontally</string>
+    <string name="fold_diy_distribute_v">Distribute vertically</string>
+    <string name="fold_diy_tidy">Tidy into a grid</string>
+    <string name="fold_diy_reset_size">Reset size</string>
+    <string name="fold_diy_reset_rotation">Reset rotation</string>
+    <string name="fold_diy_select_first">Select an item first</string>
+    <string name="fold_diy_precision">Precision</string>
+    <string name="fold_diy_overlap_animation">Animate overlapping items on launch</string>
+    <string name="fold_diy_overlap_animation_description">When an app is opened from under other DIY Home items, they move aside while it opens</string>
+    <string name="fold_diy_sticker_emoji">Emoji</string>
+    <string name="fold_diy_sticker_text">Text</string>
+    <string name="fold_diy_sticker_shape">Shape</string>
+    <string name="fold_diy_sticker_image">Image</string>
+    <string name="fold_diy_sticker_text_hint">Your text</string>
+    <string name="fold_diy_sticker_add">Add</string>
+    <string name="fold_diy_sticker_action">Sticker action</string>
+    <string name="fold_diy_sticker_action_none">None</string>
+    <string name="fold_diy_sticker_action_pick">Opens %1$s</string>
+    <string name="fold_diy_sticker_rect">Rounded square</string>
+    <string name="fold_diy_sticker_circle">Circle</string>
+    <string name="fold_diy_sticker_opacity">Opacity</string>
+    <string name="fold_diy_sticker_edit">Edit sticker</string>
 </resources>

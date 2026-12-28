@@ -1336,6 +1336,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 }
             });
         }
+        // Fold: DIY Home button in the home screen edit mode
+        app.lawnchair.diy.FoldDiyEntry.install(this);
         mWorkspace.initParentViews(mDragLayer);
         mOverviewPanel = findViewById(R.id.overview_panel);
         mHotseat = findViewById(R.id.hotseat);

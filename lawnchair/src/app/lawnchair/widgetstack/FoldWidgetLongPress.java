@@ -206,6 +206,16 @@ public final class FoldWidgetLongPress {
     /** Fold: Bring to front / Send to back, on a DIY free-canvas page. */
     private static void addZOrderItems(Launcher launcher, View view,
             List<OptionsPopupView.OptionItem> items) {
+        // Fold: DIY Home editor with this widget selected (Good Lock quick option)
+        if (view.getTag() instanceof ItemInfo di
+                && di.container == Favorites.CONTAINER_DESKTOP
+                && !app.lawnchair.diy.FoldDiyMode.isActive(launcher)) {
+            items.add(item(launcher, R.string.fold_diy_mode, R.drawable.ic_fold_diy_grid,
+                    v -> {
+                        app.lawnchair.diy.FoldDiyMode.enterAndSelect(launcher, view);
+                        return true;
+                    }));
+        }
         if (!app.lawnchair.diy.FoldZOrder.offers(view)) return;
         items.add(item(launcher, R.string.fold_diy_bring_front, R.drawable.ic_fold_bring_front,
                 v -> {
