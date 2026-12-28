@@ -953,6 +953,13 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     private void updateFoldPivot() {
+        // Fold: a DIY-rotated folder turns (and scales) about its footprint's centre, so its
+        // selection outline and hit-testing match what is drawn
+        if (getRotation() != 0f) {
+            setPivotX(getWidth() / 2f);
+            setPivotY(getHeight() / 2f);
+            return;
+        }
         if (mFoldScale == 1f) return;
         setPivotX(getWidth() / 2f);
         setPivotY(getPaddingTop() + mActivity.getDeviceProfile().folderIconSizePx / 2f);
@@ -962,6 +969,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         updateFoldPivot(); // Fold
+    }
+
+    /** Fold: DIY rotation changed - the pivot moves to the centre (or back to the icon's). */
+    public void foldOnRotationChanged() {
+        updateFoldPivot();
     }
 
     @Override
