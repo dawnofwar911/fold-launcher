@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: a tonal pill button on the 2-row At a Glance; GlanceBoldView draws its pill. -->
+<app.lawnchair.smartspace.DoubleShadowTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/GlanceBoldButton"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/glance_bold_button_height"
+    android:paddingStart="@dimen/glance_bold_button_padding_horizontal"
+    android:paddingEnd="@dimen/glance_bold_button_padding_horizontal"
+    android:clickable="true"
+    android:focusable="true" />

@@ -16,6 +16,7 @@ import android.provider.ContactsContract
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.lawnchair.BlankActivity
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -123,7 +124,13 @@ class BirthdayProvider(context: Context) :
         } else {
             context.getString(R.string.smartspace_birthday_today, firstName(b.name))
         }
-        return target("birthday-today-${b.name}-$today", title, b.contactUri, SCORE_TODAY)
+        // Fold: 2-row Glance: "Birthday" above "Emma's birthday", "turns 31" under it
+        val bold = GlanceBold.Info(
+            eyebrow = context.getString(R.string.glance_bold_birthday),
+            headline = context.getString(R.string.smartspace_birthday_today, firstName(b.name)),
+            support = age?.let { title.substringAfter(GlanceBold.SEPARATOR, "").ifBlank { null } },
+        )
+        return target("birthday-today-${b.name}-$today", title, b.contactUri, SCORE_TODAY, bold)
     }
 
     private fun tomorrowTarget(b: Birthday, tomorrow: LocalDate): SmartspaceTarget =
@@ -132,9 +139,13 @@ class BirthdayProvider(context: Context) :
             context.getString(R.string.smartspace_birthday_tomorrow, firstName(b.name)),
             b.contactUri,
             SCORE_TOMORROW,
+            GlanceBold.Info( // Fold
+                eyebrow = context.getString(R.string.glance_bold_tomorrow),
+                headline = context.getString(R.string.smartspace_birthday_today, firstName(b.name)),
+            ),
         )
 
-    private fun target(id: String, title: String, contactUri: Uri?, score: Float) = SmartspaceTarget(
+    private fun target(id: String, title: String, contactUri: Uri?, score: Float, bold: GlanceBold.Info? = null) = SmartspaceTarget(
         id = id,
         headerAction = SmartspaceAction(
             id = "${id}Action",
@@ -144,6 +155,7 @@ class BirthdayProvider(context: Context) :
         ),
         score = score,
         featureType = SmartspaceTarget.FeatureType.FEATURE_REMINDER,
+        bold = bold, // Fold
     )
 
     private fun firstName(name: String) = name.trim().substringBefore(' ').ifBlank { name }

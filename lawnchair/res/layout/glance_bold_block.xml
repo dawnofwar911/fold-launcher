@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: the 2-row At a Glance's bold layout; BcSmartspaceCard shows it in place of its 1-row content. -->
+<app.lawnchair.smartspace.glance.GlanceBoldView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/glance_bold"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:id="@+id/glance_bold_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/glance_bold_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical">
+
+            <app.lawnchair.smartspace.DoubleShadowTextView
+                android:id="@+id/glance_bold_eyebrow"
+                style="@style/GlanceBoldEyebrow"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/glance_bold_eyebrow_slot" />
+
+            <FrameLayout
+                android:id="@+id/glance_bold_headline_frame"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/glance_bold_headline_gap"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <app.lawnchair.smartspace.DoubleShadowTextView
+                    android:id="@+id/glance_bold_headline"
+                    style="@style/GlanceBoldHeadline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <app.lawnchair.smartspace.IcuDateTextView
+                    android:id="@+id/glance_bold_date"
+                    style="@style/GlanceBoldHeadline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <app.lawnchair.smartspace.glance.GlanceBoldProgress
+                android:id="@+id/glance_bold_progress"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/glance_bold_progress_height"
+                android:visibility="gone" />
+
+            <app.lawnchair.smartspace.DoubleShadowTextView
+                android:id="@+id/glance_bold_support"
+                style="@style/GlanceBoldSupport"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/glance_bold_support_slot" />
+
+            <LinearLayout
+                android:id="@+id/glance_bold_buttons"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/glance_bold_buttons_margin_top"
+                android:orientation="horizontal"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/glance_bold_visual"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/glance_bold_visual_gap"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone" />
+    </LinearLayout>
+</app.lawnchair.smartspace.glance.GlanceBoldView>

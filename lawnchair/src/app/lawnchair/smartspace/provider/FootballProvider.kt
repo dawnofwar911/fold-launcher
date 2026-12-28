@@ -9,8 +9,10 @@ import android.text.format.DateUtils
 import android.util.Log
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.GlanceBackoff
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceFootball
 import app.lawnchair.smartspace.glance.GlanceFootballTeams
+import app.lawnchair.smartspace.glance.GlanceImages
 import app.lawnchair.smartspace.glance.GlanceNet
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -142,6 +144,10 @@ class FootballProvider(context: Context) :
                 }
             }
             val phases = phasesFor(teams, matches.values, now) { fullTimeAt[it.id] ?: (it.kickOff + 115 * MINUTE) }
+            // Fold: the 2-row Glance shows both crests; fetch them once (cached) before the cards.
+            phases.forEach { (phase, _) ->
+                listOf(phase.match.home, phase.match.away).forEach { GlanceImages.load(context, crestUrl(it, teams)) }
+            }
             emit(phases.map { (phase, priority) -> toTarget(phase, now, teams, priority) })
             val retries = states.values.map { it.retryAt }.filter { it > now }
             val next = (listOf(nextChange(phases.map { it.first }, matches.values, fullTimeAt, now)) + retries).min()
@@ -223,8 +229,43 @@ class FootballProvider(context: Context) :
             // Earlier teams in the list win a tie.
             score = GlanceFootball.score(phase) - PRIORITY_STEP * priority.coerceAtMost(GlanceFootballTeams.MAX_TEAMS),
             featureType = SmartspaceTarget.FeatureType.FEATURE_SPORTS,
+            bold = boldInfo(phase, home, away, teams), // Fold
         )
     }
+
+    /**
+     * Fold: the 2-row Glance: the competition above, the fixture or the score (in big numerals)
+     * as the headline, kick-off or the clock under it, and both crests at the end.
+     */
+    private fun boldInfo(
+        phase: GlanceFootball.Phase,
+        home: String,
+        away: String,
+        teams: List<GlanceFootballTeams.Team>,
+    ): GlanceBold.Info {
+        val m = phase.match
+        val score = context.getString(R.string.smartspace_football_score, home, m.home.score ?: "0", m.away.score ?: "0", away)
+        // An upcoming fixture splits its own title ("Spurs v Arsenal · 8:45pm").
+        val (headline, support) = when (phase) {
+            is GlanceFootball.Phase.Upcoming -> null to null
+            is GlanceFootball.Phase.Live -> score to listOfNotNull(context.getString(R.string.glance_bold_live), m.clock).joinToString(GlanceBold.SEPARATOR)
+            is GlanceFootball.Phase.FullTime -> score to context.getString(R.string.glance_bold_full_time)
+        }
+        val crests = listOf(m.home, m.away).mapNotNull { GlanceImages.cached(crestUrl(it, teams)) }
+        return GlanceBold.Info(
+            eyebrow = m.competition,
+            headline = headline,
+            support = support,
+            visuals = crests,
+            numeric = phase !is GlanceFootball.Phase.Upcoming,
+        )
+    }
+
+    /** Fold: a tracked team's own crest, else ESPN's crest for that team id. */
+    private fun crestUrl(side: GlanceFootball.Side, teams: List<GlanceFootballTeams.Team>): String? =
+        teams.firstOrNull { it.espnId == side.teamId }?.logoUrl
+            ?: side.teamId.takeIf { id -> id.isNotEmpty() && id.all { it.isDigit() } }
+                ?.let { "https://a.espncdn.com/i/teamlogos/soccer/500/$it.png" }
 
     /** "17:30" today, "Tue 19:30" otherwise. */
     private fun kickOffText(kickOff: Long, now: Long): String {

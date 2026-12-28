@@ -9,6 +9,7 @@ import android.provider.AlarmClock
 import android.text.format.DateFormat
 import androidx.core.content.getSystemService
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceAlarm
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -107,6 +108,8 @@ class NextAlarmProvider(context: Context) :
             ),
             score = GlanceAlarm.SCORE,
             featureType = SmartspaceTarget.FeatureType.FEATURE_UPCOMING_ALARM,
+            // Fold: 2-row Glance: "Alarm" above the time in big numerals, the day (and app) under it
+            bold = GlanceBold.Info(headline = time, support = subtitle, numeric = true),
         )
     }
 

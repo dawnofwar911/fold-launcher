@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import app.lawnchair.BlankActivity
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceFlights
 import app.lawnchair.smartspace.glance.GlanceLeaveBy
 import app.lawnchair.smartspace.glance.GlanceTiming
@@ -97,7 +98,12 @@ class CalendarEventProvider(context: Context) :
             end = now + 42 * MINUTE,
             location = context.getString(R.string.smartspace_sample_event_room),
         )
-        return listOfNotNull(GlanceTiming.phaseOf(event, now)?.let { toTarget(it) })
+        // Fold: and one already on, so the 2-row Glance's track shows in the preview
+        val onNow = event.copy(id = -2, begin = now - 6 * MINUTE, end = now + 24 * MINUTE)
+        return listOfNotNull(
+            GlanceTiming.phaseOf(event, now)?.let { toTarget(it) },
+            GlanceTiming.phaseOf(onNow, now)?.let { toTarget(it) },
+        )
     }
 
     private fun toTarget(phase: GlanceTiming.Phase): SmartspaceTarget {
@@ -128,6 +134,26 @@ class CalendarEventProvider(context: Context) :
             ),
             score = GlanceTiming.score(phase),
             featureType = SmartspaceTarget.FeatureType.FEATURE_CALENDAR,
+            // Fold: 2-row Glance: the event as the headline, a track while it's on
+            bold = GlanceBold.Info(
+                eyebrow = context.getString(
+                    if (phase is GlanceTiming.Phase.Now) R.string.glance_bold_happening_now else R.string.glance_bold_calendar,
+                ),
+                headline = event.title,
+                support = if (phase is GlanceTiming.Phase.Now) {
+                    listOfNotNull(
+                        context.getString(R.string.glance_bold_until, timeFormat.format(Date(event.end))),
+                        event.location?.takeIf { it.isNotBlank() },
+                    ).joinToString(GlanceBold.SEPARATOR)
+                } else {
+                    subtitle
+                },
+                progress = if (phase is GlanceTiming.Phase.Now && event.end > event.begin) {
+                    ((System.currentTimeMillis() - event.begin).toFloat() / (event.end - event.begin)).coerceIn(0f, 1f)
+                } else {
+                    null
+                },
+            ),
         )
     }
 

@@ -2,6 +2,7 @@ package app.lawnchair.smartspace.provider;
 
 import android.app.Notification;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
@@ -164,6 +165,12 @@ public class MediaListener extends MediaController.Callback {
         private CharSequence title;
         private CharSequence artist;
         private CharSequence album;
+        // Fold: album art for the 2-row Glance (not part of equals: same track, same card)
+        private Bitmap art;
+
+        public Bitmap getArt() {
+            return art;
+        }
 
         public CharSequence getTitle() {
             return title;
@@ -226,6 +233,9 @@ public class MediaListener extends MediaController.Callback {
                 info.title = metadata.getText(MediaMetadata.METADATA_KEY_TITLE);
                 info.artist = metadata.getText(MediaMetadata.METADATA_KEY_ARTIST);
                 info.album = metadata.getText(MediaMetadata.METADATA_KEY_ALBUM);
+                // Fold: album art for the 2-row Glance
+                Bitmap art = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                info.art = art != null ? art : metadata.getBitmap(MediaMetadata.METADATA_KEY_ART);
             } else if (sbn != null) {
                 info = new MediaInfo();
                 info.title = sbn.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);

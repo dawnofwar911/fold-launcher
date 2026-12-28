@@ -13,6 +13,7 @@ import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import app.lawnchair.BlankActivity
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceTimers
 import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeCredentials
@@ -159,6 +160,7 @@ class GoogleHomeTimerProvider(context: Context) :
             ),
             score = GlanceTimers.SCORE,
             featureType = SmartspaceTarget.FeatureType.FEATURE_TIMER,
+            bold = GlanceBold.timerInfo(context, timer, state, speaker.speakerName, now), // Fold
         )
     }
 

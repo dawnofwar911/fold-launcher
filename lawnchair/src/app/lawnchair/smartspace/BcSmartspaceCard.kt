@@ -24,9 +24,13 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.text.layoutDirection
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import app.lawnchair.blur.GlassSurface
+import app.lawnchair.blur.glassConfigFor
+import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.smartspace.glance.GlanceBold
+import app.lawnchair.smartspace.glance.GlanceBoldView
 import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceButtons
-import app.lawnchair.smartspace.glance.GlanceSubtitleRow
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.model.hasIntent
@@ -59,15 +63,14 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var glanceButtons: List<GlanceButton> = emptyList()
     private var glanceTextColor = Color.WHITE
 
-    // Fold: the 2-row Glance layout (see setTall)
+    // Fold: the 2-row Glance's bold layout (see setTall), shown in place of the 1-row content
     private var tall = false
-    private var childHeights: IntArray? = null
-    private var subtitleMarginTop = -1
-    private var titleLineHeight = 0
-    private var titleGravity = -1
     private var reserveButtons = false
     private var tallBottomInset = 0
     private var bottomPadding = 0
+    private var bold: GlanceBoldView? = null
+    private var legacyVisibility: IntArray? = null
+    private var boldTargetId: String? = null
 
     override fun onFinishInflate() {
         super.onFinishInflate()
@@ -79,7 +82,6 @@ class BcSmartspaceCard @JvmOverloads constructor(
         topPadding = paddingTop
         bottomPadding = paddingBottom // Fold
         glanceButtonsGroup = findViewById(R.id.glance_buttons) // Fold
-        titleLineHeight = (titleTextView ?: dateView)?.lineHeight ?: 0 // Fold
         extrasGroup?.let {
             dndImageView = it.findViewById(R.id.dnd_icon)
             nextAlarmImageView = it.findViewById(R.id.alarm_icon)
@@ -88,75 +90,53 @@ class BcSmartspaceCard @JvmOverloads constructor(
     }
 
     /**
-     * Fold: lays the card out for a Glance 2 grid rows tall, like Pixel's large At a Glance: a
-     * fixed block of a one-line title (or date) that shrinks from 28sp to 20sp to fit and then
-     * ellipsizes, a one-line subtitle, and room for a posted card's buttons (reserved on every card
-     * while any card has buttons). The block is the same height on every card and centred in the
-     * space above the page dots, so nothing moves when the cards change.
+     * Fold: lays the card out for a Glance 2 grid rows tall: the bold layout ([GlanceBoldView]:
+     * eyebrow, big headline, supporting line, progress, visual and buttons) replaces the 1-row
+     * content, which stays as it was for the 1-row Glance. The block is the same height on every
+     * card and centred in the space above the page dots, so nothing moves when the cards change.
      */
     fun setTall(tall: Boolean) {
         if (this.tall == tall) return
         this.tall = tall
         gravity = if (tall) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.TOP or Gravity.START
         updateTallPadding()
-        // The content wraps so the card's gravity can centre it.
-        val heights = childHeights ?: IntArray(childCount) { getChildAt(it).layoutParams.height }
-            .also { childHeights = it }
-        for (i in 0 until minOf(childCount, heights.size)) {
-            val child = getChildAt(i)
-            val lp = child.layoutParams
-            lp.height = if (tall) ViewGroup.LayoutParams.WRAP_CONTENT else heights[i]
-            child.layoutParams = lp
-        }
-        findViewById<View>(R.id.top_padding)?.visibility = if (tall) View.GONE else View.VISIBLE
-        extrasGroup?.visibility = if (tall) View.GONE else View.INVISIBLE
-        val subtitleRow = findViewById<View>(R.id.glance_subtitle_row)
-            ?: findViewById(R.id.smartspace_subtitle_group)
-        (subtitleRow as? GlanceSubtitleRow)?.forceStacked = tall
-        (subtitleRow?.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-            if (subtitleMarginTop < 0) subtitleMarginTop = lp.topMargin
-            lp.topMargin = if (tall) {
-                resources.getDimensionPixelSize(R.dimen.glance_tall_subtitle_margin_top)
-            } else {
-                subtitleMarginTop
+        if (tall) {
+            val block = bold ?: (LayoutInflater.from(context).inflate(R.layout.glance_bold_block, this, false) as GlanceBoldView)
+                .also {
+                    addView(it, 0)
+                    bold = it
+                }
+            if (legacyVisibility == null) {
+                legacyVisibility = IntArray(childCount - 1) { getChildAt(it + 1).visibility }
             }
-            subtitleRow.layoutParams = lp
-        }
-
-        val lineHeight = if (tall) {
-            resources.getDimensionPixelSize(R.dimen.glance_tall_title_line_height)
+            for (i in 1 until childCount) getChildAt(i).visibility = View.GONE
+            block.visibility = View.VISIBLE
+            block.setReserveButtons(reserveButtons)
+            block.setPlate(useGlassPlate())
+            if (iconTintColor != 0) block.setTextColor(iconTintColor)
         } else {
-            titleLineHeight
-        }
-        listOfNotNull(titleTextView, dateView).forEach { view ->
-            if (!tall) {
-                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.enhanced_smartspace_title_size))
+            bold?.visibility = View.GONE
+            legacyVisibility?.let { saved ->
+                for (i in 1 until childCount) saved.getOrNull(i - 1)?.let { getChildAt(i).visibility = it }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && lineHeight > 0) view.lineHeight = lineHeight
-            // Fold: one line in a fixed slot, centred in it, so a smaller (fitted) title or a
-            // card without an icon keeps the block the same height
-            if (titleGravity < 0) titleGravity = view.gravity
-            view.gravity = if (tall) (titleGravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL else titleGravity
-            if (tall || view === titleTextView) view.maxLines = 1
-            if (tall) view.ellipsize = TextUtils.TruncateAt.END
-            val lp = view.layoutParams
-            lp.height = if (tall) resources.getDimensionPixelSize(R.dimen.glance_tall_title_slot) else ViewGroup.LayoutParams.WRAP_CONTENT
-            view.layoutParams = lp
+            boldTargetId = null
         }
-        baseActionIconSubtitleView?.setTextSize(
-            TypedValue.COMPLEX_UNIT_PX,
-            resources.getDimension(if (tall) R.dimen.glance_tall_subtitle_size else R.dimen.enhanced_smartspace_subtitle_size),
-        )
-        updateTallSubtitleSlot()
         if (::target.isInitialized) setSmartspaceTarget(target, usePageIndicatorUi)
         requestLayout()
+    }
+
+    /** Fold: a soft glass plate behind the 2-row Glance when Glass and blur is on for widgets. */
+    private fun useGlassPlate(): Boolean = try {
+        PreferenceManager.getInstance(context).glassConfigFor(GlassSurface.WIDGETS) != null
+    } catch (e: Exception) {
+        false
     }
 
     /** Fold: reserve the buttons' row on this card (2-row Glance) because some card has buttons. */
     fun setTallReserveButtons(reserve: Boolean) {
         if (reserveButtons == reserve) return
         reserveButtons = reserve
-        updateTallSubtitleSlot()
+        bold?.setReserveButtons(reserve)
     }
 
     /** Fold: space kept free below the block for the page dots (2-row Glance). */
@@ -173,55 +153,6 @@ class BcSmartspaceCard @JvmOverloads constructor(
             paddingRight,
             if (tall) tallBottomInset else bottomPadding,
         )
-    }
-
-    /** Fold: the subtitle (and buttons) area takes a fixed height in the 2-row Glance. */
-    private fun updateTallSubtitleSlot() {
-        val subtitleSlot = resources.getDimensionPixelSize(R.dimen.glance_tall_subtitle_slot)
-        val buttonsSlot = if (reserveButtons) {
-            resources.getDimensionPixelSize(R.dimen.glance_tall_button_row_gap) +
-                resources.getDimensionPixelSize(R.dimen.glance_button_height)
-        } else {
-            0
-        }
-        val row = findViewById<View>(R.id.glance_subtitle_row)
-        if (row is GlanceSubtitleRow) {
-            row.tallSubtitleSlot = if (tall) subtitleSlot else 0
-            row.tallFixedHeight = if (tall) subtitleSlot + buttonsSlot else 0
-            return
-        }
-        // The date card: no buttons of its own, but the same block height as the others.
-        val group = findViewById<View>(R.id.smartspace_subtitle_group) ?: return
-        val lp = group.layoutParams
-        lp.height = if (tall) subtitleSlot + buttonsSlot else ViewGroup.LayoutParams.WRAP_CONTENT
-        group.layoutParams = lp
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // Fold: 2-row Glance: the title shrinks (28sp down to 20sp) to fit on its line, then
-        // ellipsizes; it never wraps.
-        if (tall && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-            listOfNotNull(titleTextView, dateView).forEach { fitTallTitle(it, MeasureSpec.getSize(widthMeasureSpec)) }
-        }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    private fun fitTallTitle(view: TextView, cardWidth: Int) {
-        val available = cardWidth - paddingLeft - paddingRight -
-            view.compoundPaddingLeft - view.compoundPaddingRight
-        if (available <= 0) return
-        val maxSize = resources.getDimension(R.dimen.glance_tall_title_size)
-        val minSize = resources.getDimension(R.dimen.glance_tall_title_min_size)
-        val step = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics).coerceAtLeast(1f)
-        val text = view.text?.toString().orEmpty()
-        val paint = android.text.TextPaint(view.paint)
-        var size = maxSize
-        while (size > minSize) {
-            paint.textSize = size
-            if (paint.measureText(text) <= available) break
-            size = (size - step).coerceAtLeast(minSize)
-        }
-        if (view.textSize != size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
     fun setSmartspaceTarget(target: SmartspaceTarget, multipleCards: Boolean) {
@@ -283,6 +214,18 @@ class BcSmartspaceCard @JvmOverloads constructor(
                 intent = BcSmartSpaceUtil.getOpenCalendarIntent(),
             )
             BcSmartSpaceUtil.setOnClickListener(it, calendarAction, null, "BcSmartspaceCard")
+            // Fold: the bold layout's big date opens the calendar too, like Pixel's
+            bold?.findViewById<View>(R.id.glance_bold_date)?.let { boldDate ->
+                BcSmartSpaceUtil.setOnClickListener(boldDate, calendarAction, null, "BcSmartspaceCard")
+            }
+        }
+
+        // Fold: the 2-row Glance's bold layout
+        val block = bold
+        if (tall && block != null) {
+            val sameCard = boldTargetId == target.id
+            boldTargetId = target.id
+            block.bind(GlanceBold.contentOf(context, target), target.glanceButtons, sameCard)
         }
 
         when {
@@ -307,6 +250,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         baseActionIconSubtitleView?.setTextColor(textColor)
         iconTintColor = textColor
         updateIconTint()
+        bold?.setTextColor(textColor) // Fold
         // Fold: buttons follow the subtitle's colour (and its shadow, as DoubleShadowTextViews).
         if (glanceTextColor != textColor) {
             glanceTextColor = textColor
@@ -361,7 +305,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
     // Fold: the buttons are 28dp tall; widen what a finger can hit to 48dp around each.
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val group = glanceButtonsGroup
+        val group = if (tall) bold?.buttonsGroup else glanceButtonsGroup
         if (group == null || !group.isVisible || group.childCount == 0) {
             if (touchDelegate is GlanceButtonsTouchDelegate) touchDelegate = null
             return

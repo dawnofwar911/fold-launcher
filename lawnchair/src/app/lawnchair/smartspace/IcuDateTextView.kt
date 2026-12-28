@@ -70,6 +70,13 @@ class IcuDateTextView @JvmOverloads constructor(
         }
     }
 
+    // Fold: the 2-row Glance shows this date after it was hidden; catch up at once instead of
+    // waiting for the next time change.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && ::dateTimeOptions.isInitialized) post { if (isShown) onTimeChanged(true) }
+    }
+
     private fun onTimeChanged(updateFormatter: Boolean) {
         if (isShown) {
             val timeText = getTimeText(updateFormatter)

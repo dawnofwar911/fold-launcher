@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: eyebrow labels on the 2-row At a Glance (bold layout). -->
+<resources>
+    <string name="glance_bold_timer">Timer</string>
+    <string name="glance_bold_alarm">Alarm</string>
+    <string name="glance_bold_flight">Flight</string>
+    <string name="glance_bold_now_playing">Now playing</string>
+    <string name="glance_bold_parcel">Parcel</string>
+    <string name="glance_bold_leave">Time to leave</string>
+    <string name="glance_bold_rain">Rain</string>
+    <string name="glance_bold_weather_warning">Weather warning</string>
+    <string name="glance_bold_battery">Battery</string>
+    <string name="glance_bold_torch">Torch</string>
+    <string name="glance_bold_wallet">Wallet</string>
+    <string name="glance_bold_calendar">Calendar</string>
+    <string name="glance_bold_happening_now">Happening now</string>
+    <string name="glance_bold_birthday">Birthday</string>
+    <string name="glance_bold_tomorrow">Tomorrow</string>
+    <string name="glance_bold_formula1">Formula 1</string>
+    <string name="glance_bold_live">Live</string>
+    <string name="glance_bold_saving_session">Saving Session</string>
+    <string name="glance_bold_cheap_power">Cheap power now</string>
+    <string name="glance_bold_peak_price">Peak price</string>
+    <!-- %1$s: price in pence, e.g. 7.5 -->
+    <string name="glance_bold_pence_kwh">%1$sp/kWh</string>
+    <!-- %1$s: a time, e.g. 9:45pm -->
+    <string name="glance_bold_until">until %1$s</string>
+    <string name="glance_bold_full_time">Full time</string>
+    <string name="glance_bold_left">left</string>
+    <string name="glance_bold_paused">Paused</string>
+    <string name="glance_bold_times_up">Time\'s up</string>
+    <string name="glance_bold_running">Running</string>
+    <string name="glance_bold_sample_track">Midnight City</string>
+    <string name="glance_bold_sample_artist">M83 · Spotify</string>
+    <!-- the preview's sample temperature and conditions -->
+    <string name="glance_bold_sample_weather">9°C · Partly cloudy</string>
+</resources>
