@@ -9,8 +9,11 @@ import kotlin.math.ceil
  * Pure logic (no Android types) so it can be unit tested.
  */
 object GlanceTimers {
-    /** Above every calendar score (max 9.5), below low battery (10) and the torch (11). */
-    const val SCORE = 9.75f
+    /**
+     * Above every calendar score (max 9.5) and low battery (10), below the torch (11).
+     * A running timer is the thing you need right now, Pixel-style; low battery returns when it ends.
+     */
+    const val SCORE = 10.5f
 
     /** A timer still ringing after this long is dropped, in case its source forgot to clear it. */
     const val RINGING_GRACE_MS = 10 * 60_000L
