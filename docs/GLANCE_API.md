@@ -24,6 +24,10 @@ Action: `dev.dawnofwar911.foldlauncher.action.GLANCE_POST`
 | `expires_in_s` | number or string | no | Seconds until the card goes by itself (1 s to 7 days). Without it the card stays until removed. |
 | `tap_uri` | string | no | A link opened on tap (`https://…`, `geo:…`, `homeassistant://navigate/…`). `intent:`, `content:`, `file:` links, and links into Fold Launcher itself, are ignored. |
 | `key` | string | see below | Your key from settings, for apps without the permission. |
+| `action1_label` | string | no | Text of a small button on the card ("Arm"). Up to 20 characters. See [Buttons](#buttons). |
+| `action1_url` | string | with a label | `https://` url the launcher POSTs to when the button is pressed. Other schemes are ignored. |
+| `action1_confirm` | boolean or string | no | `true` (or `"true"`, `"1"`) asks "Arm?" before sending. Default false. |
+| `action2_label`, `action2_url`, `action2_confirm` | | no | A second button, the same way. |
 
 Priority decides where the card sits among the launcher's own:
 
@@ -34,6 +38,32 @@ Priority decides where the card sits among the launcher's own:
 | `high` | 10.3 | In front of almost everything, boarding passes (10.2) included; only running timers (10.5) and the torch (11) beat it. |
 
 At most 10 posted cards are kept; posting an 11th drops the oldest.
+
+### Buttons
+
+A card can carry up to two small buttons, shown after the subtitle (or in a row under it when
+they don't fit). Pressing one makes the launcher send, in the background with no browser:
+
+```
+POST <actionN_url>
+Content-Type: application/json
+
+{}
+```
+
+with a 10 second timeout. A 2xx answer shows a brief "Done" toast; anything else (or no answer)
+shows "Couldn't reach Home Assistant" for a Home Assistant url (`…nabu.casa` or `/api/webhook/…`)
+and "Couldn't send" otherwise. The card stays as it is: remove or replace it from your side once
+the action has happened (Home Assistant usually does this from the same automation).
+
+- The url must be `https://`; a button with any other url (or no label) is dropped, and the
+  launcher logs why (`adb logcat -s GlanceApi`).
+- With `actionN_confirm` true, a small dialog asks first: title is the label plus "?", with the
+  label as the confirm button and Cancel. Use it for anything you wouldn't want a pocket tap to do.
+- A second tap while a request is in flight, or within a second, is ignored.
+- Buttons don't open the card's `tap_uri`; tapping the rest of the card still does.
+- Anyone who can see the card can press its buttons, and the url (with any secret in it, such as a
+  webhook id) is stored on the phone. Use a webhook that does one specific thing.
 
 ### Remove a card
 
@@ -89,6 +119,25 @@ am broadcast -p dev.dawnofwar911.foldlauncher \
 
 To remove it: Send Intent with action `dev.dawnofwar911.foldlauncher.action.GLANCE_REMOVE`,
 extras `id:bins` and `key:<your key>`.
+
+### A button that runs a Tasker task
+
+The launcher POSTs to an https url, so the button needs something listening there. Tasker's
+**HTTP Request** event (Tasker 6.2+) listens on the phone over plain http, which buttons don't
+accept, so point the button at an https endpoint that reaches Tasker or does the work itself, for
+example a Home Assistant webhook (below), or an https tunnel/reverse proxy in front of Tasker's
+HTTP Request server (path `/arm`, method POST). Then post the card from Tasker:
+
+```
+am broadcast -p dev.dawnofwar911.foldlauncher \
+  -a dev.dawnofwar911.foldlauncher.action.GLANCE_POST \
+  --es id alarm --es title "Alarm is off" --es icon home \
+  --es action1_label Arm --es action1_url "https://<your-https-endpoint>/arm" \
+  --ez action1_confirm true --es key <your key>
+```
+
+In the HTTP Request profile's task, finish with **Net → HTTP Response** (status 200) so the
+launcher shows "Done", then remove the card (or post the new state under the same `id`).
 
 ## Home Assistant
 
@@ -146,10 +195,72 @@ Removing it:
 Home Assistant turns `43200` into a number; the launcher accepts numbers and text for
 `expires_in_s` alike.
 
+### A button that runs an automation (webhook)
+
+1. An automation with a **webhook trigger**. `local_only: false` lets the phone reach it from
+   anywhere through your Nabu Casa url; `allowed_methods: [POST]` is what the launcher sends.
+
+```yaml
+automation:
+  - alias: Arm alarm from At a Glance
+    triggers:
+      - trigger: webhook
+        webhook_id: <a-long-random-id>
+        allowed_methods: [POST]
+        local_only: false
+    actions:
+      - action: alarm_control_panel.alarm_arm_away
+        target:
+          entity_id: alarm_control_panel.home
+      # Take the card down once it has done its job.
+      - action: notify.mobile_app_<your_device_id>
+        data:
+          message: command_broadcast_intent
+          data:
+            intent_package_name: dev.dawnofwar911.foldlauncher
+            intent_action: dev.dawnofwar911.foldlauncher.action.GLANCE_REMOVE
+            intent_extras: "id:alarm,key:<your key>"
+```
+
+2. Post the card with the button pointing at the webhook. The url has colons, so it is
+   URL-encoded like `tap_uri`:
+
+```yaml
+automation:
+  - alias: Alarm-off card on At a Glance
+    triggers:
+      - trigger: state
+        entity_id: alarm_control_panel.home
+        to: disarmed
+    actions:
+      - action: notify.mobile_app_<your_device_id>
+        data:
+          message: command_broadcast_intent
+          data:
+            intent_package_name: dev.dawnofwar911.foldlauncher
+            intent_action: dev.dawnofwar911.foldlauncher.action.GLANCE_POST
+            intent_extras: >-
+              id:alarm,title:Alarm is off,icon:home,action1_label:Arm,action1_url:{{ 'https://<your-nabu-casa>.ui.nabu.casa/api/webhook/<a-long-random-id>' | urlencode }}:urlencoded,action1_confirm:true,key:<your key>
+```
+
+Keep `intent_extras` on one line: a folded line break becomes a space, and an extra's name must
+not start with one. Two buttons, such as Arm and Arm home, use `action2_label`,
+`action2_url` and `action2_confirm` alongside.
+
 ## adb (testing)
 
 ```
 adb shell am broadcast -p dev.dawnofwar911.foldlauncher \
   -a dev.dawnofwar911.foldlauncher.action.GLANCE_POST \
   --es id test --es title "Hello from adb" --es key <your key>
+```
+
+With a button:
+
+```
+adb shell am broadcast -p dev.dawnofwar911.foldlauncher \
+  -a dev.dawnofwar911.foldlauncher.action.GLANCE_POST \
+  --es id test --es title "Hello from adb" \
+  --es action1_label Ping --es action1_url https://example.com/ --ez action1_confirm true \
+  --es key <your key>
 ```

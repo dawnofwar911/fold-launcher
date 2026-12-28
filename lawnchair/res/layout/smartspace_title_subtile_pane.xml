@@ -21,22 +21,39 @@
         style="@style/EnhancedSmartspaceTextTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        app:layout_constraintBottom_toTopOf="@+id/smartspace_subtitle_group"
+        app:layout_constraintBottom_toTopOf="@+id/glance_subtitle_row"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/top_padding" />
 
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:id="@+id/smartspace_subtitle_group"
-        android:layout_width="wrap_content"
+    <!-- Fold: the subtitle line, with a posted card's buttons after it (or below, if they don't fit). -->
+    <app.lawnchair.smartspace.glance.GlanceSubtitleRow
+        android:id="@+id/glance_subtitle_row"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/enhanced_smartspace_subtitle_margin_top"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         app:layout_constraintBottom_toTopOf="@+id/smartspace_extras_group"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/title_text">
 
-        <include layout="@layout/smartspace_subtitle_pane" />
-    </androidx.constraintlayout.widget.ConstraintLayout>
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/smartspace_subtitle_group"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+            <include layout="@layout/smartspace_subtitle_pane" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <LinearLayout
+            android:id="@+id/glance_buttons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone" />
+    </app.lawnchair.smartspace.glance.GlanceSubtitleRow>
 
     <LinearLayout
         android:id="@+id/smartspace_extras_group"
@@ -49,7 +66,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintHeight_min="wrap"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/smartspace_subtitle_group">
+        app:layout_constraintTop_toBottomOf="@+id/glance_subtitle_row">
 
         <include layout="@layout/smartspace_extras" />
     </LinearLayout>

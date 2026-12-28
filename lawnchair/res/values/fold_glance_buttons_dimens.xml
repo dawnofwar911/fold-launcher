@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: the small outlined buttons on posted At a Glance cards. -->
+<resources>
+    <dimen name="glance_button_height">28dp</dimen>
+    <dimen name="glance_button_padding_horizontal">10dp</dimen>
+    <dimen name="glance_button_corner_radius">14dp</dimen>
+    <dimen name="glance_button_stroke">1dp</dimen>
+    <dimen name="glance_button_gap">8dp</dimen>
+    <dimen name="glance_button_row_gap">4dp</dimen>
+    <dimen name="glance_button_text_size">13sp</dimen>
+    <dimen name="glance_button_touch_target">48dp</dimen>
+</resources>

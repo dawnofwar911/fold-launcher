@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: buttons on cards other apps post to At a Glance (docs/GLANCE_API.md). -->
+<resources>
+    <string name="glance_button_done">Done</string>
+    <string name="glance_button_failed_home_assistant">Couldn\'t reach Home Assistant</string>
+    <string name="glance_button_failed">Couldn\'t send</string>
+    <!-- Confirm dialog title, from the button's own label: "Disarm?" -->
+    <string name="glance_button_confirm_title">%1$s?</string>
+    <string name="glance_button_sample_title">Alarm is off</string>
+    <string name="glance_button_sample_label">Arm</string>
+</resources>
