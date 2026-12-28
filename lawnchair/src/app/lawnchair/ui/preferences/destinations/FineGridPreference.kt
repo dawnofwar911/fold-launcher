@@ -94,6 +94,14 @@ fun FineGridPreference(
             label = stringResource(id = R.string.fold_fine_grid_precision),
         )
     }
+    // Fold: DIY Home - animate items that overlap an app when it opens (One UI 8 Home Up)
+    val overlapAdapter = prefs.foldDiyOverlapAnimation.getAdapter()
+    SwitchPreference(
+        checked = overlapAdapter.state.value,
+        onCheckedChange = { overlapAdapter.onChange(it) },
+        label = stringResource(id = R.string.fold_diy_overlap_animation),
+        description = stringResource(id = R.string.fold_diy_overlap_animation_description),
+    )
     // Fold: the copy of the layout taken before DIY mode or a precision change (FoldLayoutBackup)
     val context = LocalContext.current
     ClickablePreference(

@@ -109,6 +109,8 @@ public class ItemClickHandler {
 
         Object tag = v.getTag();
         if (tag instanceof WorkspaceItemInfo) {
+            // Fold: DIY Home - items over this app move aside while it opens (setting)
+            app.lawnchair.diy.FoldDiyLaunchAnim.onLaunch(launcher, v);
             onClickAppShortcut(v, (WorkspaceItemInfo) tag, launcher);
         } else if (tag instanceof FolderInfo) {
             onClickFolderIcon(v);
