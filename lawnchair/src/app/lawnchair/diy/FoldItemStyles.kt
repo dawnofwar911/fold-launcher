@@ -301,6 +301,10 @@ object FoldItemStyles {
         if (view is FolderIcon) view.foldOnRotationChanged()
     }
 
+    /** Fold: the highest z order in use (a new DIY sticker goes on top). */
+    @JvmStatic
+    fun styleZMax(): Int = maxZ
+
     /** Fold: also loads sticker styles into the in-memory map (they're not in [TABLE]). */
     @JvmStatic
     fun putForeign(id: Int, style: Style) {

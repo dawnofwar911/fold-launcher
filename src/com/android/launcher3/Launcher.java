@@ -2408,6 +2408,7 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public void finishBindingItems(IntSet pagesBoundFirst) {
         TestEventEmitter.sendEvent(TestEvent.WORKSPACE_FINISH_LOADING);
+        app.lawnchair.diy.FoldStickers.bind(this); // Fold: DIY Home stickers on their pages
     }
 
     private boolean canAnimatePageChange() {
