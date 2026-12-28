@@ -59,18 +59,35 @@ class NextAlarmProvider(context: Context) :
         val alarm = alarmManager?.nextAlarmClock ?: return null
         val hourNow = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
         if (!GlanceAlarm.shouldShow(alarm.triggerTime, now, hourNow)) return null
-        val time = DateFormat.getTimeFormat(context).format(Date(alarm.triggerTime))
-        val subtitle = if (isTomorrow(alarm.triggerTime, now)) context.getString(R.string.smartspace_alarm_tomorrow) else null
+        return alarmTarget(alarm.triggerTime, alarm.showIntent, now)
+    }
+
+    /** Tomorrow at 06:30. */
+    override fun sample(now: Long): List<SmartspaceTarget> {
+        val at = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 6)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return listOf(alarmTarget(at, null, now))
+    }
+
+    private fun alarmTarget(triggerTime: Long, showIntent: android.app.PendingIntent?, now: Long): SmartspaceTarget {
+        val time = DateFormat.getTimeFormat(context).format(Date(triggerTime))
+        val subtitle = if (isTomorrow(triggerTime, now)) context.getString(R.string.smartspace_alarm_tomorrow) else null
         val showAlarms = Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return SmartspaceTarget(
-            id = "nextAlarm-${alarm.triggerTime}",
+            id = "nextAlarm-$triggerTime",
             headerAction = SmartspaceAction(
-                id = "nextAlarmAction-${alarm.triggerTime}",
+                id = "nextAlarmAction-$triggerTime",
                 icon = icon,
                 title = context.getString(R.string.smartspace_alarm_at, time),
                 subtitle = subtitle,
-                pendingIntent = alarm.showIntent,
-                intent = if (alarm.showIntent == null) showAlarms else null,
+                pendingIntent = showIntent,
+                intent = if (showIntent == null) showAlarms else null,
             ),
             score = GlanceAlarm.SCORE,
             featureType = SmartspaceTarget.FeatureType.FEATURE_UPCOMING_ALARM,

@@ -78,4 +78,18 @@
         <item quantity="one">%1$d card showing</item>
         <item quantity="other">%1$d cards showing</item>
     </plurals>
+
+    <!-- Preview cards -->
+    <string name="smartspace_preview_heading">Preview</string>
+    <string name="smartspace_preview_cards">Preview cards</string>
+    <string name="smartspace_preview_cards_description">Shows a sample card from every source on At a Glance, a new one every few seconds, for two minutes</string>
+    <!-- Marks a preview card: "Sample · Departs 18:40" -->
+    <string name="smartspace_sample">Sample</string>
+    <string name="smartspace_sample_event">Design review</string>
+    <string name="smartspace_sample_event_room">Room 3</string>
+    <string name="smartspace_sample_timer">Pasta</string>
+    <string name="smartspace_sample_boarding_details">Gate B32 · Seat 23A</string>
+    <string name="smartspace_sample_buds">Pixel Buds Pro</string>
+    <string name="smartspace_sample_app_card">Bins out tonight</string>
+    <string name="smartspace_sample_app_card_subtitle">From Home Assistant</string>
 </resources>

@@ -131,6 +131,9 @@ class HeadphoneBatteryProvider(context: Context) :
         )
     }
 
+    override fun sample(now: Long): List<SmartspaceTarget> =
+        listOf(buildTarget(Connected("sample", context.getString(R.string.smartspace_sample_buds), now, 80)))
+
     private fun nameOf(device: BluetoothDevice): String = try {
         val alias = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) device.alias else null
         (alias ?: device.name)?.takeIf { it.isNotBlank() } ?: context.getString(R.string.smartspace_headphones)

@@ -140,6 +140,17 @@ class FlightProvider(context: Context) :
         )
     }
 
+    override fun sample(now: Long): List<SmartspaceTarget> {
+        val flight = GlanceFlights.Flight("BA", "31", "London", "Hong Kong")
+        val duration = 12 * 60 * MINUTE + 15 * MINUTE
+        // Before departure, boarding countdown, in the air.
+        return listOf(now + 6 * 60 * MINUTE, now + GlanceFlights.BOARDING_BEFORE_MS + 25 * MINUTE, now - 2 * 60 * MINUTE)
+            .mapIndexedNotNull { i, departs ->
+                val event = FlightEvent(-1L - i, departs, departs + duration, "Europe/London", "Asia/Hong_Kong", flight)
+                GlanceFlights.phaseOf(event.begin, event.end, now)?.let { toTarget(event, null, it) }
+            }
+    }
+
     /** "18:40" in the airport's zone when the calendar knows it, else the phone's. */
     private fun timeIn(time: Long, zone: String?): String {
         val format = DateFormat.getTimeFormat(context)

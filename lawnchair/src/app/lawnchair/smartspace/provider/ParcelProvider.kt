@@ -115,6 +115,15 @@ class ParcelProvider(context: Context) :
         )
     }
 
+    override fun sample(now: Long): List<SmartspaceTarget> = listOfNotNull(
+        card(
+            listOf(Parcel("sample", "DPD", GlanceNotices.ParcelState.ARRIVING_TODAY, now + 60_000L, null)),
+            GlanceNotices.SCORE_PARCEL_TODAY,
+            R.string.smartspace_parcel_today,
+            R.plurals.smartspace_parcels_today,
+        ),
+    )
+
     private fun endOfDay(time: Long): Long = Calendar.getInstance().run {
         timeInMillis = time
         set(Calendar.HOUR_OF_DAY, 23)

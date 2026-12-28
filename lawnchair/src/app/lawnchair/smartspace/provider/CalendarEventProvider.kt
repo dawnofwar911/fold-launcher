@@ -84,6 +84,21 @@ class CalendarEventProvider(context: Context) :
             if (skipFlights) all.filter { GlanceFlights.parse(it.title, it.location) == null } else all
         }
         val phase = GlanceTiming.pick(events, now) ?: return null
+        return toTarget(phase)
+    }
+
+    override fun sample(now: Long): List<SmartspaceTarget> {
+        val event = GlanceTiming.Event(
+            id = -1,
+            title = context.getString(R.string.smartspace_sample_event),
+            begin = now + 12 * MINUTE,
+            end = now + 42 * MINUTE,
+            location = context.getString(R.string.smartspace_sample_event_room),
+        )
+        return listOfNotNull(GlanceTiming.phaseOf(event, now)?.let { toTarget(it) })
+    }
+
+    private fun toTarget(phase: GlanceTiming.Phase): SmartspaceTarget {
         val event = phase.event
         val timeFormat = DateFormat.getTimeFormat(context)
         val whenText = when (phase) {

@@ -66,14 +66,36 @@ class WalletPassProvider(context: Context) :
             .joinToString(" · ")
             .take(MAX_SUBTITLE)
             .ifEmpty { null }
+        return passTarget(sbn.key, kind, cardTitle, subtitle, score, n.contentIntent)
+    }
+
+    override fun sample(now: Long): List<SmartspaceTarget> = listOf(
+        passTarget(
+            "sample",
+            GlanceNotices.PassKind.BOARDING_PASS,
+            context.getString(R.string.smartspace_boarding_pass_for, "BA 31"),
+            context.getString(R.string.smartspace_sample_boarding_details),
+            GlanceNotices.SCORE_BOARDING_PASS,
+            null,
+        ),
+    )
+
+    private fun passTarget(
+        key: String,
+        kind: GlanceNotices.PassKind,
+        cardTitle: String,
+        subtitle: String?,
+        score: Float,
+        contentIntent: android.app.PendingIntent?,
+    ): SmartspaceTarget {
         return SmartspaceTarget(
-            id = "walletPass-${sbn.key}",
+            id = "walletPass-$key",
             headerAction = SmartspaceAction(
-                id = "walletPassAction-${sbn.key}",
+                id = "walletPassAction-$key",
                 icon = if (kind == GlanceNotices.PassKind.BOARDING_PASS) flightIcon else passIcon,
                 title = cardTitle,
                 subtitle = subtitle,
-                pendingIntent = n.contentIntent,
+                pendingIntent = contentIntent,
             ),
             score = score,
             featureType = if (kind == GlanceNotices.PassKind.BOARDING_PASS) {

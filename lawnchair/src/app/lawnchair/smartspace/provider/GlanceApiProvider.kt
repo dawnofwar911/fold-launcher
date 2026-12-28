@@ -60,6 +60,21 @@ class GlanceApiProvider(context: Context) :
         featureType = SmartspaceTarget.FeatureType.FEATURE_REMINDER,
     )
 
+    override fun sample(now: Long): List<SmartspaceTarget> = listOf(
+        toTarget(
+            GlanceApi.Card(
+                id = "sample",
+                title = context.getString(R.string.smartspace_sample_app_card),
+                subtitle = context.getString(R.string.smartspace_sample_app_card_subtitle),
+                icon = "home",
+                score = GlanceApi.SCORE_NORMAL,
+                expiresAt = null,
+                tapUri = null,
+                postedAt = now,
+            ),
+        ),
+    )
+
     /**
      * Only plain VIEW links (https:, geo:, homeassistant:, …) open from a posted card, and never
      * one of the launcher's own screens: the launcher must not become a way for another app to
