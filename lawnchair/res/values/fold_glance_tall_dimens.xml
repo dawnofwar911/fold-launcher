@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: At a Glance laid out across 2 grid rows ("Glance height: 2 rows"), Pixel-style. -->
+<resources>
+    <dimen name="glance_tall_title_size">28sp</dimen>
+    <dimen name="glance_tall_title_line_height">34sp</dimen>
+    <dimen name="glance_tall_subtitle_size">16sp</dimen>
+    <dimen name="glance_tall_weather_text_size">20sp</dimen>
+    <dimen name="glance_tall_subtitle_margin_top">8dp</dimen>
+</resources>

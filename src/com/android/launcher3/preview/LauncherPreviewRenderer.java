@@ -358,7 +358,9 @@ public class LauncherPreviewRenderer extends BaseContext
                 // TODO: set bgHandler on qsb when it is BaseTemplateCard, which requires API
                 //  changes.
                 CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
-                        0, 0, firstScreen.getCountX(), 1);
+                        0, 0, firstScreen.getCountX(),
+                        Math.max(1, Math.min(firstScreen.getCountY() - 1,
+                                GlancePlacement.rows(this)))); // Fold: Glance height
                 lp.canReorder = false;
                 firstScreen.addViewToCellLayout(qsb, 0, R.id.search_container_workspace, lp, true);
             }

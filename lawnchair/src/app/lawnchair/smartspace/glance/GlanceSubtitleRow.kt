@@ -23,6 +23,14 @@ class GlanceSubtitleRow @JvmOverloads constructor(
     private val rowGap = resources.getDimensionPixelSize(R.dimen.glance_button_row_gap)
     private var stacked = false
 
+    /** Fold: always put the buttons on their own line below the subtitle (2-row Glance). */
+    var forceStacked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthMode = MeasureSpec.getMode(widthMeasureSpec)
         val available = if (widthMode == MeasureSpec.UNSPECIFIED) {
@@ -58,7 +66,7 @@ class GlanceSubtitleRow @JvmOverloads constructor(
             contentH = subtitleH
         } else {
             val inlineGap = if (subtitleW > 0) gap else 0
-            stacked = subtitleW + inlineGap + buttonsW > available
+            stacked = (forceStacked && subtitleW > 0) || subtitleW + inlineGap + buttonsW > available
             if (stacked) {
                 contentW = max(subtitleW, buttonsW)
                 contentH = subtitleH + rowGap + buttonsH

@@ -720,7 +720,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         int cellHSpan = mLauncher.getDeviceProfile().inv.numColumns;
-        CellLayoutLayoutParams lp = new CellLayoutLayoutParams(0, 0, cellHSpan, 1);
+        // Fold: 1 or 2 rows tall (Glance height)
+        CellLayoutLayoutParams lp = new CellLayoutLayoutParams(0, 0, cellHSpan,
+                GlancePlacement.rows(getContext()));
         lp.canReorder = false;
         if (!firstPage.addViewToCellLayout(
                 mFirstPagePinnedItem, 0, R.id.search_container_workspace, lp, true)) {
@@ -728,11 +730,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
-    /** Fold: adds an empty, fixed view holding row 0 of {@code page} for the floating Glance. */
+    /**
+     * Fold: adds an empty, fixed view holding the top row(s) of {@code page} (1 or 2, the Glance
+     * height) for the floating Glance.
+     */
     private View addGlanceSlot(CellLayout page) {
         View slot = new View(getContext());
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
-                0, 0, mLauncher.getDeviceProfile().inv.numColumns, 1);
+                0, 0, mLauncher.getDeviceProfile().inv.numColumns,
+                GlancePlacement.rows(getContext()));
         lp.canReorder = false;
         page.addViewToCellLayout(slot, 0, GLANCE_SLOT_ID, lp, true);
         return slot;
