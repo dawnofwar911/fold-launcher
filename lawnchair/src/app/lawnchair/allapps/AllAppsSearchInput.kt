@@ -257,6 +257,10 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                     },
                 )
 
+                // Fold: keep the typed text, cursor and hint between the G and the end icons
+                val endIconCount = state.endIcons.count { it.visible }
+                SideEffect { updateFoldTextMargins(shouldShowIcons, endIconCount) }
+
                 if (glassBackground != null) {
                     SideEffect {
                         glassBackground.setColor(backgroundColor)
@@ -305,9 +309,11 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             if (hasFocus) {
                 if (prefs2.searchAlgorithm.firstCached() != LawnchairSearchAlgorithm.APP_SEARCH) {
                     // Fold: Pixel-style hint
-                    input.setHint(
-                        if (FoldSearch.isPixelSearch(context)) R.string.fold_search_hint else R.string.all_apps_device_search_hint,
-                    )
+                    if (FoldSearch.isPixelSearch(context)) {
+                        applyFoldHint()
+                    } else {
+                        input.setHint(R.string.all_apps_device_search_hint)
+                    }
                 } else {
                     input.setHint(R.string.all_apps_search_bar_hint)
                 }
@@ -373,12 +379,76 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             },
         )
 
+        // Fold: pick the hint that fits whenever the field's width changes (fold/unfold, icons)
+        input.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft && input.hasFocus() && FoldSearch.isPixelSearch(context)) {
+                input.post { if (input.hasFocus()) applyFoldHint() }
+            }
+        }
+
         hideSearchBar = prefs2.hideAppDrawerSearchBar.firstCached()
         if (hideSearchBar) {
             // GONE so top margin/height do not reserve empty space above the app list.
             isGone = true
             layoutParams.height = 0
         }
+    }
+
+    private var foldMarginsKey = -1
+
+    /**
+     * Fold: with the G, mic and Lens shown, the text field (and the autocomplete hint over it)
+     * starts after the G and ends before the end icons, so neither the hint nor the cursor runs
+     * under them. Without icons the original 28dp margins stay.
+     */
+    private fun updateFoldTextMargins(showIcons: Boolean, endIconCount: Int) {
+        if (!::input.isInitialized || !::hint.isInitialized) return
+        val key = if (showIcons) endIconCount else 100
+        if (key == foldMarginsKey) return
+        foldMarginsKey = key
+        val density = resources.displayMetrics.density
+        val fallback = (28 * density).toInt()
+        val wrapper = input.parent as? View ?: return
+        val (start, end) = if (showIcons) {
+            val iconWidth = resources.getDimensionPixelSize(R.dimen.qsb_icon_width)
+            // The G sits in the first icon slot; the last end icon is nudged 6dp inwards.
+            val start = iconWidth - wrapper.paddingStart
+            val end = if (endIconCount > 0) {
+                iconWidth * endIconCount + (6 * density).toInt() - wrapper.paddingEnd
+            } else {
+                fallback
+            }
+            start.coerceAtLeast(0) to end.coerceAtLeast(0)
+        } else {
+            fallback to fallback
+        }
+        listOf<View>(input, hint).forEach { view ->
+            val lp = view.layoutParams as MarginLayoutParams
+            if (lp.marginStart != start || lp.marginEnd != end) {
+                lp.marginStart = start
+                lp.marginEnd = end
+                view.layoutParams = lp
+            }
+        }
+    }
+
+    /**
+     * Fold: the longest hint that fits the field without running under the icons:
+     * "Search apps, settings & web", then "Search apps & web", then "Search".
+     */
+    private fun applyFoldHint() {
+        val available = input.width - input.compoundPaddingLeft - input.compoundPaddingRight
+        val options = listOf(
+            context.getString(R.string.fold_search_hint),
+            context.getString(R.string.fold_search_hint_short),
+            context.getString(R.string.label_search),
+        )
+        val chosen = if (available <= 0) {
+            options.first()
+        } else {
+            options.firstOrNull { input.paint.measureText(it) <= available } ?: options.last()
+        }
+        if (input.hint?.toString() != chosen) input.hint = chosen
     }
 
     private fun setupPadding() {

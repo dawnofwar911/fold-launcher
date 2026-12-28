@@ -27,6 +27,8 @@
         <item quantity="one">+%1$d source</item>
         <item quantity="other">+%1$d sources</item>
     </plurals>
+    <!-- Fold: "+N sources" when there is no room for the word -->
+    <string name="fold_feed_more_sources_short">+%1$d</string>
     <string name="fold_feed_show_coverage">Show other sources</string>
     <string name="fold_feed_hide_coverage">Hide other sources</string>
     <string name="fold_feed_loading">Loading your feed…</string>
