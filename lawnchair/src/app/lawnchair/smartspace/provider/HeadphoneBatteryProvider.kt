@@ -81,12 +81,12 @@ class HeadphoneBatteryProvider(context: Context) :
         return when (intent.action) {
             ACTION_BATTERY_LEVEL_CHANGED -> {
                 val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
-                if (current?.address == address && level in 0..100) current.copy(level = level) else current
+                if (current != null && current.address == address && level in 0..100) current.copy(level = level) else current
             }
             else -> when (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)) {
                 BluetoothProfile.STATE_CONNECTED ->
                     // A2DP and headset both report the same buds; keep the first connection time.
-                    if (current?.address == address) {
+                    if (current != null && current.address == address) {
                         current.copy(level = current.level.takeIf { it >= 0 } ?: batteryLevelOf(device))
                     } else {
                         Connected(address, nameOf(device), System.currentTimeMillis(), batteryLevelOf(device))
