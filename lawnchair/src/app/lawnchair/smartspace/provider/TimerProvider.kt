@@ -249,7 +249,7 @@ class TimerProvider(context: Context) :
         if (remaining == null) {
             // Samsung Clock (One UI 9) posts a bare "Timer" live notification with no time in it
             // anywhere a listener can read, so all we can honestly say is that one is running.
-            if (sbn.packageName == SAMSUNG_CLOCK && !isGroupSummary(n) && !hasGroupChildren(sbn)) {
+            if (sbn.packageName == SAMSUNG_CLOCK && !(isGroupSummary(n) && hasGroupChildren(sbn))) {
                 return PhoneTimer(GlanceTimers.Timer(key, label, endsAt = null), n.contentIntent, untimed = true)
             }
             return null
