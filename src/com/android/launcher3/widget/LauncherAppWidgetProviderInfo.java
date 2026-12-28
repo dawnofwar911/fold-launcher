@@ -149,6 +149,23 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
                             cellSize.y));
         }
 
+        // Fold: DIY fine grid. Spans here count sub-cells (N per visible cell). The default size
+        // and the largest size are kept to whole cells, the same area the widget gets with the
+        // fine grid off: a max size rounded up to the next sub-cell instead of the next cell made
+        // widgets (and the widget stacks that letterbox them at their max size) shorter than
+        // before the grid was switched on. Only the smallest size gets sub-cell precision.
+        final int foldM = Math.max(1, idp.foldGridMultiplier);
+        if (foldM > 1) {
+            spanX = foldWholeCells(spanX, foldM, idp.numColumns);
+            spanY = foldWholeCells(spanY, foldM, idp.numRows);
+            if (maxSpanX < idp.numColumns) {
+                maxSpanX = foldWholeCells(maxSpanX, foldM, idp.numColumns);
+            }
+            if (maxSpanY < idp.numRows) {
+                maxSpanY = foldWholeCells(maxSpanY, foldM, idp.numRows);
+            }
+        }
+
         if (Utilities.ATLEAST_S) {
             // Ensures maxSpan >= minSpan
             maxSpanX = Math.max(maxSpanX, minSpanX);
@@ -156,10 +173,13 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
 
             // Use targetCellWidth/Height if it is within the min/max ranges.
             // Otherwise, use the span of minWidth/Height.
-            if (targetCellWidth >= minSpanX && targetCellWidth <= maxSpanX
-                    && targetCellHeight >= minSpanY && targetCellHeight <= maxSpanY) {
-                spanX = targetCellWidth;
-                spanY = targetCellHeight;
+            // Fold: targetCellWidth/Height are whole cells; in sub-cells with the fine grid on
+            int targetX = targetCellWidth * foldM;
+            int targetY = targetCellHeight * foldM;
+            if (targetX >= minSpanX && targetX <= maxSpanX
+                    && targetY >= minSpanY && targetY <= maxSpanY) {
+                spanX = targetX;
+                spanY = targetY;
             }
         }
 
@@ -184,6 +204,12 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
      */
     public boolean isMinSizeFulfilled() {
         return mIsMinSizeFulfilled;
+    }
+
+    /** Fold: DIY fine grid, {@code span} sub-cells rounded up to whole cells of {@code m}. */
+    private static int foldWholeCells(int span, int m, int limit) {
+        if (span <= 0) return span;
+        return Math.min(limit, ((span + m - 1) / m) * m);
     }
 
     private int getSpanX(Rect widgetPadding, int widgetWidth, int cellSpacing, float cellWidth) {
