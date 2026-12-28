@@ -8,6 +8,7 @@ import android.graphics.drawable.Icon
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import androidx.core.content.getSystemService
+import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.GlanceAlarm
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -52,15 +53,29 @@ class NextAlarmProvider(context: Context) :
     }
 
     override val internalTargets: Flow<List<SmartspaceTarget>> =
-        combine(alarmChanges, minuteTicks) { _, _ -> listOfNotNull(buildTarget(System.currentTimeMillis())) }
+        combine(alarmChanges, minuteTicks, PreferenceManager2.INSTANCE.get(context).smartspaceAlarmApp.get()) { _, _, app ->
+            alarmApp = app
+            listOfNotNull(buildTarget(System.currentTimeMillis()))
+        }
             .distinctUntilChanged()
 
     private fun buildTarget(now: Long): SmartspaceTarget? {
         val alarm = alarmManager?.nextAlarmClock ?: return null
+        // Fold: say which app set it, and honour "Alarm app" (Samsung Clock's bedtime reminders etc.)
+        val creator = alarm.showIntent?.creatorPackage
+        val wanted = alarmApp
+        if (wanted.isNotEmpty() && creator != wanted) return null
         val hourNow = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
         if (!GlanceAlarm.shouldShow(alarm.triggerTime, now, hourNow)) return null
-        return alarmTarget(alarm.triggerTime, alarm.showIntent, now)
+        return alarmTarget(alarm.triggerTime, alarm.showIntent, now, creator?.let(::appLabel))
     }
+
+    @Volatile private var alarmApp: String = ""
+
+    private fun appLabel(pkg: String): String? = runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrNull()
 
     /** Tomorrow at 06:30. */
     override fun sample(now: Long): List<SmartspaceTarget> {
@@ -75,9 +90,10 @@ class NextAlarmProvider(context: Context) :
         return listOf(alarmTarget(at, null, now))
     }
 
-    private fun alarmTarget(triggerTime: Long, showIntent: android.app.PendingIntent?, now: Long): SmartspaceTarget {
+    private fun alarmTarget(triggerTime: Long, showIntent: android.app.PendingIntent?, now: Long, app: String? = null): SmartspaceTarget {
         val time = DateFormat.getTimeFormat(context).format(Date(triggerTime))
-        val subtitle = if (isTomorrow(triggerTime, now)) context.getString(R.string.smartspace_alarm_tomorrow) else null
+        val day = if (isTomorrow(triggerTime, now)) context.getString(R.string.smartspace_alarm_tomorrow) else null
+        val subtitle = listOfNotNull(day, app).joinToString(" · ").ifEmpty { null }
         val showAlarms = Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return SmartspaceTarget(
             id = "nextAlarm-$triggerTime",
@@ -100,7 +116,15 @@ class NextAlarmProvider(context: Context) :
         return a.get(Calendar.DAY_OF_YEAR) != b.get(Calendar.DAY_OF_YEAR) || a.get(Calendar.YEAR) != b.get(Calendar.YEAR)
     }
 
-    private companion object {
-        const val MINUTE = 60_000L
+    companion object {
+        private const val MINUTE = 60_000L
+
+        /** Fold: choices for "Alarm app"; "" = any app. */
+        val APPS = listOf(
+            "" to R.string.glance_alarm_app_any,
+            "com.urbandroid.sleep" to R.string.glance_alarm_app_sleep_as_android,
+            "com.google.android.deskclock" to R.string.glance_alarm_app_google_clock,
+            "com.sec.android.app.clockpackage" to R.string.glance_alarm_app_samsung_clock,
+        )
     }
 }

@@ -104,6 +104,7 @@ fun SmartspacePreferences(
                         adapter = smartspaceModeAdapter,
                     )
                     GlancePlacementPreference()
+                    GlanceAlarmAppPreference() // Fold
                 }
 
                 Crossfade(
@@ -222,6 +223,24 @@ fun SmartspaceProviderPreference(
         adapter = adapter,
         entries = entries,
         label = stringResource(id = R.string.smartspace_mode_label),
+        modifier = modifier,
+    )
+}
+
+/** Fold Launcher: which app's alarms the next-alarm card shows. */
+@Composable
+fun GlanceAlarmAppPreference(
+    modifier: Modifier = Modifier,
+) {
+    val entries = remember {
+        app.lawnchair.smartspace.provider.NextAlarmProvider.APPS.map { (pkg, labelRes) ->
+            ListPreferenceEntry(value = pkg, label = { stringResource(id = labelRes) })
+        }
+    }
+    ListPreference(
+        adapter = preferenceManager2().smartspaceAlarmApp.getAdapter(),
+        entries = entries,
+        label = stringResource(id = R.string.glance_alarm_app),
         modifier = modifier,
     )
 }
