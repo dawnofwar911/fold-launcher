@@ -1,6 +1,7 @@
 package app.lawnchair.backup.layoutimport
 
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ContentValues
 import android.content.Context
@@ -23,6 +24,8 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.widget.LauncherWidgetHolder
+import com.android.launcher3.widget.WidgetAddFlowHandler
+import com.android.launcher3.widget.util.WidgetSizes
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -46,7 +49,8 @@ import org.json.JSONObject
  */
 object LayoutImporter {
 
-    private const val TAG = "LayoutImporter"
+    private const val TAG = "FoldLayoutImport"
+    private const val MODEL_WAIT_MS = 8_000L
     private const val UNDO_DIR = "fold_layout_import"
     private const val UNDO_FILE = "undo.json"
     private const val GRID_WAIT_MS = 5_000L
@@ -73,11 +77,40 @@ object LayoutImporter {
 
     data class PlannedWidget(
         override val source: LayoutItem,
+        val option: LayoutAppResolver.WidgetOption,
+    ) : PlannedItem {
+        val provider: AppWidgetProviderInfo get() = option.info
+        val user: UserHandle get() = option.user
+    }
+
+    /** Each widget in the file and what it matched, for the preview and the summary. */
+    data class WidgetEntry(
+        val source: LayoutItem,
+        /** The installed provider it will use, or null (not installed, or left out by choice). */
+        val match: LayoutAppResolver.WidgetOption?,
+        /** The app the file guesses it belongs to. */
+        val guessedApp: String,
+        /** True when the user picked the match (or chose to leave it out) in the preview. */
+        val chosen: Boolean,
+    ) {
+        val name: String get() = source.label ?: guessedApp
+    }
+
+    /** What happened to one widget on [apply]. */
+    data class WidgetOutcome(
+        val sourceId: Int,
+        /** The row in the launcher's database, or -1 when there was no room for it. */
+        val rowId: Int,
+        val appWidgetId: Int,
         val provider: AppWidgetProviderInfo,
         val user: UserHandle,
-        /** Identifies this widget in the bound ids handed to [apply]. */
-        val key: Int,
-    ) : PlannedItem
+        /** Bound to its provider (else it shows "tap to set up", which asks for the permission). */
+        val bound: Boolean,
+        /** Has its own settings screen to go through ("tap to set up" opens it). */
+        val needsConfigure: Boolean,
+    ) {
+        val placed get() = rowId >= 0
+    }
 
     data class Plan(
         val file: LayoutFile,
@@ -91,6 +124,9 @@ object LayoutImporter {
         val missingWidgets: List<String>,
         val displayMismatch: Boolean,
         val currentDisplay: LayoutFile.Display,
+        val widgetEntries: List<WidgetEntry>,
+        /** Every installed widget provider, for choosing another match. */
+        val widgetOptions: List<LayoutAppResolver.WidgetOption>,
     ) {
         val foundApps get() = hotseat.size + pages.sumOf { page ->
             page.sumOf {
@@ -105,10 +141,12 @@ object LayoutImporter {
         val widgets get() = pages.flatten().filterIsInstance<PlannedWidget>()
     }
 
-    /** A widget ready to be placed: its id is bound, [configured] once set up (or not needed). */
-    data class BoundWidget(val appWidgetId: Int, val configured: Boolean)
-
-    data class Result(val placed: Int, val movedToNewPage: Int, val skippedHotseat: Int)
+    data class Result(
+        val placed: Int,
+        val movedToNewPage: Int,
+        val skippedHotseat: Int,
+        val widgets: List<WidgetOutcome>,
+    )
 
     fun readFile(context: Context, uri: Uri): LayoutFile {
         val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
@@ -123,7 +161,16 @@ object LayoutImporter {
         return if (twoPanels) LayoutFile.Display.INNER else LayoutFile.Display.COVER
     }
 
-    suspend fun plan(context: Context, file: LayoutFile, applyGrid: Boolean): Plan = withContext(Dispatchers.IO) {
+    /**
+     * [widgetChoices] overrides the automatic widget match by [LayoutItem.id]: an option key
+     * ([LayoutAppResolver.WidgetOption.key]), or null to leave that widget out.
+     */
+    suspend fun plan(
+        context: Context,
+        file: LayoutFile,
+        applyGrid: Boolean,
+        widgetChoices: Map<Int, String?> = emptyMap(),
+    ): Plan = withContext(Dispatchers.IO) {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         val display = currentDisplay(context)
         val split = display == LayoutFile.Display.INNER && file.display == LayoutFile.Display.INNER &&
@@ -137,7 +184,24 @@ object LayoutImporter {
         val resolver = LayoutAppResolver(context)
         val missingApps = mutableListOf<String>()
         val missingWidgets = mutableListOf<String>()
-        var widgetKey = 0
+        val widgetEntries = mutableListOf<WidgetEntry>()
+        fun resolveWidget(item: LayoutItem): LayoutAppResolver.WidgetOption? {
+            val chosen = widgetChoices.containsKey(item.id)
+            val match = if (chosen) {
+                widgetChoices[item.id]?.let(resolver::widgetOption)
+            } else {
+                resolver.resolveWidget(item)
+            }
+            widgetEntries += WidgetEntry(item, match, resolver.guessedWidgetApp(item), chosen)
+            if (match == null && !chosen) missingWidgets += item.label ?: resolver.guessedWidgetApp(item)
+            Log.i(
+                TAG,
+                "Plan widget #${item.id} '${item.label}' ${item.spanX}x${item.spanY} at ${item.x},${item.y}: " +
+                    (match?.let { "${it.appLabel} / ${it.widgetLabel} (${it.info.provider}, user ${it.user})" } ?: "no match") +
+                    if (chosen) " (chosen)" else "",
+            )
+            return match
+        }
         fun resolve(app: LayoutApp): PlannedApp? = resolver.resolve(app)?.let { PlannedApp(app, it) }
             ?: run {
                 missingApps += app.label
@@ -153,12 +217,7 @@ object LayoutImporter {
                         val apps = item.apps.mapNotNull(::resolve)
                         if (apps.isEmpty()) null else PlannedFolder(item, item.label.orEmpty(), apps)
                     }
-                    LayoutItem.Type.WIDGET -> resolver.resolveWidget(item)?.let { (info, user) ->
-                        PlannedWidget(item, info, user, widgetKey++)
-                    } ?: run {
-                        missingWidgets += item.label ?: item.widgetAppLabel ?: item.widgetProviderHint ?: "?"
-                        null
-                    }
+                    LayoutItem.Type.WIDGET -> resolveWidget(item)?.let { PlannedWidget(item, it) }
                     // Fold's own Glance stands in for the other launcher's top widget.
                     LayoutItem.Type.GLANCE -> null
                 }
@@ -176,6 +235,8 @@ object LayoutImporter {
             missingWidgets = missingWidgets,
             displayMismatch = file.display != null && file.display != display,
             currentDisplay = display,
+            widgetEntries = widgetEntries.distinctBy { it.source.id }.sortedBy { it.source.id },
+            widgetOptions = resolver.widgetOptions,
         )
     }
 
@@ -192,10 +253,17 @@ object LayoutImporter {
 
     /**
      * Saves the current layout, sets the grid when [Plan.gridChanges], and writes the planned
-     * layout. [widgets] holds the bound ids of the planned widgets by [PlannedWidget.key]; widgets
-     * without one are left out.
+     * layout.
+     *
+     * Widgets: their ids are allocated (and bound, when the system already allows it) on the
+     * model thread inside the same transaction that writes their rows. Ids allocated earlier, before
+     * a grid change, were swept away by the reload's "ghost widget" clean-up (any id of the
+     * launcher's host that isn't in the database is deleted), so the rows then pointed at dead ids
+     * and the loader dropped them. A widget that isn't bound yet is written the way Launcher3
+     * writes a restored widget (id allocated but not valid), so it shows as "tap to set up" in its
+     * cell instead of being removed; [markBound] upgrades it once the permission is given.
      */
-    suspend fun apply(context: Context, plan: Plan, widgets: Map<Int, BoundWidget>): Result {
+    suspend fun apply(context: Context, plan: Plan): Result {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         val model = LauncherAppState.getInstance(context).model
         val oldColumns = idp.numColumns
@@ -205,16 +273,48 @@ object LayoutImporter {
         withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
             saveSnapshot(context, model.modelDbController, oldColumns, oldRows)
         }
-        if (plan.gridChanges) setGrid(context, plan.columns, plan.rows)
+        if (plan.gridChanges) {
+            Log.i(TAG, "Grid ${oldColumns}x$oldRows -> ${plan.columns}x${plan.rows}")
+            setGrid(context, plan.columns, plan.rows)
+            // Let the reload (and grid migration) the grid change started finish before writing.
+            withTimeoutOrNull(MODEL_WAIT_MS) {
+                while (!model.isModelLoaded()) delay(GRID_POLL_MS)
+            } ?: Log.w(TAG, "The launcher didn't finish reloading after the grid change in time")
+        }
 
         // The model thread runs the loader too, so this waits for any grid migration to finish.
         val result = withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
-            writeLayout(context, model.modelDbController, plan, widgets)
+            writeLayout(context, model.modelDbController, plan)
         }
         withContext(Dispatchers.Main) { model.forceReload() }
-        Log.i(TAG, "Imported layout: $result")
+        Log.i(TAG, "Imported layout: placed=${result.placed} moved=${result.movedToNewPage} widgets=${result.widgets}")
         return result
     }
+
+    /**
+     * Records that the widget in [rowId] is now bound (the permission was given in the import
+     * screen), so it loads as a real widget, or as "tap to set up" for its own settings.
+     */
+    suspend fun markBound(context: Context, rowId: Int, needsConfigure: Boolean) {
+        val model = LauncherAppState.getInstance(context).model
+        withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
+            val restored = if (needsConfigure) LauncherAppWidgetInfo.FLAG_UI_NOT_READY else LauncherAppWidgetInfo.RESTORE_COMPLETED
+            val rows = model.modelDbController.update(
+                ContentValues().apply { put(Favorites.RESTORED, restored) },
+                "${BaseColumns._ID}=?",
+                arrayOf(rowId.toString()),
+            )
+            Log.i(TAG, "Widget row $rowId marked bound (restored=$restored, rows=$rows)")
+        }
+    }
+
+    suspend fun reload(context: Context) {
+        val model = LauncherAppState.getInstance(context).model
+        withContext(Dispatchers.Main) { model.forceReload() }
+    }
+
+    /** Whether the launcher needs [info]'s settings screen before the widget works (as Launcher3 decides). */
+    fun needsConfigure(info: AppWidgetProviderInfo): Boolean = WidgetAddFlowHandler(info).needsConfigure()
 
     /** Puts back the layout saved by the last [apply]. Returns false when there is none. */
     suspend fun undo(context: Context): Boolean {
@@ -256,7 +356,6 @@ object LayoutImporter {
         context: Context,
         db: ModelDbController,
         plan: Plan,
-        widgets: Map<Int, BoundWidget>,
     ): Result {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         val columns = idp.numColumns
@@ -266,6 +365,12 @@ object LayoutImporter {
         var placed = 0
         var moved = 0
         var skippedHotseat = 0
+        val widgetOutcomes = mutableListOf<WidgetOutcome>()
+        val host = AppWidgetHost(context, LauncherWidgetHolder.APPWIDGET_HOST_ID)
+        val manager = AppWidgetManager.getInstance(context)
+        val insert = { item: PlannedItem, screen: Int, x: Int, y: Int, spanX: Int, spanY: Int ->
+            insertItem(context, db, host, manager, item, screen, x, y, spanX, spanY)?.also { widgetOutcomes += it }
+        }
 
         sqlDb.beginTransaction()
         try {
@@ -330,7 +435,8 @@ object LayoutImporter {
                         overflow += item
                     } else {
                         grid.markCells(cell[0], cell[1], spanX, spanY, true)
-                        if (insertItem(db, item, screen, cell[0], cell[1], spanX, spanY, widgets)) placed++
+                        insert(item, screen, cell[0], cell[1], spanX, spanY)
+                        placed++
                     }
                 }
             }
@@ -344,13 +450,18 @@ object LayoutImporter {
                 if (!grid.findVacantCell(cell, spanX, spanY)) {
                     screen++
                     grid = occupancyFor(screen)
-                    if (!grid.findVacantCell(cell, spanX, spanY)) continue
+                    if (!grid.findVacantCell(cell, spanX, spanY)) {
+                        if (item is PlannedWidget) {
+                            Log.w(TAG, "No room for widget #${item.source.id} ${spanX}x$spanY")
+                            widgetOutcomes += WidgetOutcome(item.source.id, -1, -1, item.provider, item.user, false, false)
+                        }
+                        continue
+                    }
                 }
                 grid.markCells(cell[0], cell[1], spanX, spanY, true)
-                if (insertItem(db, item, screen, cell[0], cell[1], spanX, spanY, widgets)) {
-                    placed++
-                    moved++
-                }
+                insert(item, screen, cell[0], cell[1], spanX, spanY)
+                placed++
+                moved++
             }
 
             if (replaceHotseat) {
@@ -367,25 +478,28 @@ object LayoutImporter {
         } finally {
             sqlDb.endTransaction()
         }
-        return Result(placed = placed, movedToNewPage = moved, skippedHotseat = skippedHotseat)
+        return Result(placed = placed, movedToNewPage = moved, skippedHotseat = skippedHotseat, widgets = widgetOutcomes)
     }
 
     private fun PlannedItem.spanXFor(columns: Int) = if (this is PlannedWidget) source.spanX.coerceIn(1, columns) else 1
     private fun PlannedItem.spanYFor(rows: Int) = if (this is PlannedWidget) source.spanY.coerceIn(1, rows) else 1
 
+    /** Writes [item]; returns the outcome for a widget, null for anything else. */
     private fun insertItem(
+        context: Context,
         db: ModelDbController,
+        host: AppWidgetHost,
+        manager: AppWidgetManager,
         item: PlannedItem,
         screen: Int,
         x: Int,
         y: Int,
         spanX: Int,
         spanY: Int,
-        widgets: Map<Int, BoundWidget>,
-    ): Boolean = when (item) {
+    ): WidgetOutcome? = when (item) {
         is PlannedShortcut -> {
             insertApp(db, item.app.target, Favorites.CONTAINER_DESKTOP, screen, x, y, 0)
-            true
+            null
         }
         is PlannedFolder -> {
             val folderId = db.generateNewItemId()
@@ -408,38 +522,68 @@ object LayoutImporter {
             item.apps.forEachIndexed { rank, app ->
                 insertApp(db, app.target, folderId, 0, rank % FOLDER_COLUMNS, rank / FOLDER_COLUMNS, rank)
             }
-            true
+            null
         }
-        is PlannedWidget -> {
-            val bound = widgets[item.key]
-            if (bound == null) {
-                false
-            } else {
-                db.insert(
-                    ContentValues().apply {
-                        put(BaseColumns._ID, db.generateNewItemId())
-                        put(Favorites.CONTAINER, Favorites.CONTAINER_DESKTOP)
-                        put(Favorites.SCREEN, screen)
-                        put(Favorites.CELLX, x)
-                        put(Favorites.CELLY, y)
-                        put(Favorites.SPANX, spanX)
-                        put(Favorites.SPANY, spanY)
-                        put(Favorites.ITEM_TYPE, Favorites.ITEM_TYPE_APPWIDGET)
-                        put(Favorites.APPWIDGET_ID, bound.appWidgetId)
-                        put(Favorites.APPWIDGET_PROVIDER, item.provider.provider.flattenToString())
-                        put(Favorites.PROFILE_ID, db.getSerialNumberForUser(item.user))
-                        // Not set up yet: the launcher shows "tap to set up", which opens its settings.
-                        put(
-                            Favorites.RESTORED,
-                            if (bound.configured) 0 else LauncherAppWidgetInfo.FLAG_UI_NOT_READY,
-                        )
-                        put(Favorites.RANK, 0)
-                        put(Favorites.OPTIONS, 0)
-                    },
-                )
-                true
-            }
+        is PlannedWidget -> insertWidget(context, db, host, manager, item, screen, x, y, spanX, spanY)
+    }
+
+    private fun insertWidget(
+        context: Context,
+        db: ModelDbController,
+        host: AppWidgetHost,
+        manager: AppWidgetManager,
+        item: PlannedWidget,
+        screen: Int,
+        x: Int,
+        y: Int,
+        spanX: Int,
+        spanY: Int,
+    ): WidgetOutcome {
+        val provider = item.provider
+        val needsConfigure = LayoutImporter.needsConfigure(provider)
+        val appWidgetId = runCatching { host.allocateAppWidgetId() }
+            .onFailure { Log.w(TAG, "Couldn't allocate a widget id for ${provider.provider}", it) }
+            .getOrDefault(-1)
+        val options = runCatching {
+            WidgetSizes.getWidgetSizeOptions(context, provider.provider, spanX, spanY)
+        }.getOrNull()
+        val bound = appWidgetId > 0 && runCatching {
+            manager.bindAppWidgetIdIfAllowed(appWidgetId, item.user, provider.provider, options)
+        }.onFailure { Log.w(TAG, "bindAppWidgetIdIfAllowed failed for ${provider.provider}", it) }
+            .getOrDefault(false)
+        val restored = when {
+            bound && needsConfigure -> LauncherAppWidgetInfo.FLAG_UI_NOT_READY
+            bound -> LauncherAppWidgetInfo.RESTORE_COMPLETED
+            // Shown as "tap to set up", which asks for the bind permission with this id.
+            appWidgetId > 0 -> LauncherAppWidgetInfo.FLAG_ID_NOT_VALID or LauncherAppWidgetInfo.FLAG_ID_ALLOCATED
+            // The loader allocates an id (and tries to bind) itself.
+            else -> LauncherAppWidgetInfo.FLAG_ID_NOT_VALID
         }
+        val rowId = db.generateNewItemId()
+        db.insert(
+            ContentValues().apply {
+                put(BaseColumns._ID, rowId)
+                put(Favorites.CONTAINER, Favorites.CONTAINER_DESKTOP)
+                put(Favorites.SCREEN, screen)
+                put(Favorites.CELLX, x)
+                put(Favorites.CELLY, y)
+                put(Favorites.SPANX, spanX)
+                put(Favorites.SPANY, spanY)
+                put(Favorites.ITEM_TYPE, Favorites.ITEM_TYPE_APPWIDGET)
+                put(Favorites.APPWIDGET_ID, appWidgetId)
+                put(Favorites.APPWIDGET_PROVIDER, provider.provider.flattenToString())
+                put(Favorites.PROFILE_ID, db.getSerialNumberForUser(item.user))
+                put(Favorites.RESTORED, restored)
+                put(Favorites.RANK, 0)
+                put(Favorites.OPTIONS, 0)
+            },
+        )
+        Log.i(
+            TAG,
+            "Widget #${item.source.id} ${provider.provider} -> row $rowId id $appWidgetId at $screen:$x,$y ${spanX}x$spanY " +
+                "bound=$bound needsConfigure=$needsConfigure restored=$restored",
+        )
+        return WidgetOutcome(item.source.id, rowId, appWidgetId, provider, item.user, bound, needsConfigure)
     }
 
     private fun insertApp(db: ModelDbController, target: Target, container: Int, screen: Int, x: Int, y: Int, rank: Int) {

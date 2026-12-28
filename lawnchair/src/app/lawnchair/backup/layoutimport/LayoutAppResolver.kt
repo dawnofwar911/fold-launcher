@@ -101,53 +101,125 @@ class LayoutAppResolver(private val context: Context) {
         return null
     }
 
-    /**
-     * The installed provider for [item]: from the package hint, or else the app named by
-     * `widgetAppLabel`, the one closest in size (and, among those, whose name fits `widgetKind`).
-     */
-    fun resolveWidget(item: LayoutItem): Pair<AppWidgetProviderInfo, UserHandle>? {
-        val manager = AppWidgetManager.getInstance(context)
-        val packages = buildList {
-            item.widgetProviderHint?.let { hint ->
-                add(ComponentName.unflattenFromString(hint)?.packageName ?: hint)
-            }
-            item.widgetAppLabel?.let { label ->
-                resolve(LayoutApp(label, null, null, false))?.let { add(it.component.packageName) }
-            }
-        }.distinct()
-        if (packages.isEmpty()) return null
-        val exactComponent = item.widgetProviderHint?.let(ComponentName::unflattenFromString)
-        val keywords = kindKeywords(item.widgetKind)
-        val pm = context.packageManager
+    /** One installed widget provider, as offered in the preview's list. */
+    data class WidgetOption(
+        val info: AppWidgetProviderInfo,
+        val user: UserHandle,
+        val appLabel: String,
+        val widgetLabel: String,
+        /** Default size in cells, or null when it couldn't be worked out. */
+        val spanX: Int?,
+        val spanY: Int?,
+        val minSpanX: Int?,
+        val minSpanY: Int?,
+    ) {
+        val key: String get() = optionKey(info, user)
+        val packageName: String get() = info.provider.packageName
+    }
 
-        for (pkg in packages) {
-            val candidates = profiles.flatMap { user ->
-                runCatching { manager.getInstalledProvidersForPackage(pkg, user) }
-                    .getOrDefault(emptyList())
-                    .map { it to user }
-            }
-            if (candidates.isEmpty()) continue
-            candidates.firstOrNull { it.first.provider == exactComponent }?.let { return it }
-            return candidates.minByOrNull { (info, user) ->
-                val spans = runCatching { LauncherAppWidgetProviderInfo.fromProviderInfo(context, info) }.getOrNull()
-                val sizeScore = if (spans == null) {
-                    SIZE_UNKNOWN
-                } else {
-                    abs(spans.spanX - item.spanX) + abs(spans.spanY - item.spanY) +
-                        // Too big to fit where it was costs more than leaving space.
-                        (if (spans.minSpanX > item.spanX || spans.minSpanY > item.spanY) TOO_BIG else 0)
+    /** Every widget provider installed, in every profile (personal first), by app and widget name. */
+    val widgetOptions: List<WidgetOption> by lazy {
+        val manager = AppWidgetManager.getInstance(context)
+        val pm = context.packageManager
+        profiles.sortedBy { if (it == myUser) 0 else 1 }.flatMap { user ->
+            runCatching { manager.getInstalledProvidersForProfile(user) }
+                .onFailure { Log.w(TAG, "Couldn't list the widgets of $user", it) }
+                .getOrDefault(emptyList())
+                .map { info ->
+                    val spans = runCatching { LauncherAppWidgetProviderInfo.fromProviderInfo(context, info) }.getOrNull()
+                    val appLabel = runCatching { info.providerInfo.applicationInfo.loadLabel(pm).toString() }
+                        .getOrNull()?.takeIf { it.isNotBlank() } ?: info.provider.packageName
+                    val widgetLabel = runCatching { info.loadLabel(pm) }.getOrNull()?.takeIf { it.isNotBlank() }
+                        ?: info.provider.shortClassName
+                    WidgetOption(
+                        info = info,
+                        user = user,
+                        appLabel = appLabel,
+                        widgetLabel = widgetLabel,
+                        spanX = spans?.spanX,
+                        spanY = spans?.spanY,
+                        minSpanX = spans?.minSpanX,
+                        minSpanY = spans?.minSpanY,
+                    )
                 }
-                val name = runCatching { info.loadLabel(pm) }.getOrNull()?.lowercase().orEmpty()
-                val kindScore = if (keywords.any { name.contains(it) }) -KIND_BONUS else 0
-                val profileScore = if (user == myUser) 0 else 1
-                sizeScore * 4 + kindScore + profileScore
+        }
+            .sortedWith(compareBy({ it.user != myUser }, { it.appLabel.lowercase() }, { it.widgetLabel.lowercase() }))
+            .also { Log.i(TAG, "Installed widget providers: ${it.size}") }
+    }
+
+    fun widgetOption(key: String): WidgetOption? = widgetOptions.firstOrNull { it.key == key }
+
+    /** The app the file guesses a widget belongs to, for "no matching app installed (…)". */
+    fun guessedWidgetApp(item: LayoutItem): String =
+        item.widgetAppLabel ?: item.widgetProviderHint?.let { ComponentName.unflattenFromString(it)?.packageName ?: it }
+            ?: item.widgetKind ?: "?"
+
+    /**
+     * The installed provider for [item]. Candidates come from, in order of trust: the exact
+     * component in the hint; the hinted package; the app named by `widgetAppLabel`; apps that
+     * usually carry this kind of widget (Samsung and Google clocks, weather, photos, calendars);
+     * and last any installed widget whose name (or app name) fits `widgetKind`. Among them, a
+     * widget whose name fits the kind and whose size is closest wins.
+     */
+    fun resolveWidget(item: LayoutItem): WidgetOption? {
+        val options = widgetOptions
+        val exactComponent = item.widgetProviderHint?.let(ComponentName::unflattenFromString)
+        if (exactComponent != null) {
+            options.firstOrNull { it.info.provider == exactComponent }?.let {
+                Log.d(TAG, "Widget '${item.label}': exact component ${it.info.provider}")
+                return it
             }
         }
-        return null
+        val hintPackage = item.widgetProviderHint?.let { exactComponent?.packageName ?: it }
+        val labelPackages = item.widgetAppLabel?.let { appLabel ->
+            val byLauncher = resolve(LayoutApp(appLabel, null, null, false))?.component?.packageName
+            val wanted = normalize(appLabel)
+            // Apps without a launcher icon still own widgets; match those by their app name too.
+            val byWidgetApp = options.filter { wanted.length >= MIN_FUZZY_LENGTH && normalize(it.appLabel) == wanted }
+                .map { it.packageName }
+            listOfNotNull(byLauncher) + byWidgetApp
+        }.orEmpty().toSet()
+        val keywords = kindKeywords(item.widgetKind)
+        val fallbackPackages = kindPackages(item.widgetKind)
+
+        fun rank(option: WidgetOption): Int? {
+            val pkg = option.packageName
+            val nameFits = keywords.any { k -> option.widgetLabel.lowercase().contains(k) || option.appLabel.lowercase().contains(k) }
+            return when {
+                pkg == hintPackage -> 0
+                pkg in labelPackages -> 1
+                pkg in fallbackPackages -> 2 + fallbackPackages.indexOf(pkg).coerceAtMost(3)
+                nameFits -> 6
+                else -> null
+            }
+        }
+
+        val scored = options.mapNotNull { option ->
+            val rank = rank(option) ?: return@mapNotNull null
+            val sizeScore = if (option.spanX == null || option.spanY == null) {
+                SIZE_UNKNOWN
+            } else {
+                abs(option.spanX - item.spanX) + abs(option.spanY - item.spanY) +
+                    // Too big to fit where it was costs more than leaving space.
+                    (if ((option.minSpanX ?: 1) > item.spanX || (option.minSpanY ?: 1) > item.spanY) TOO_BIG else 0)
+            }
+            val label = option.widgetLabel.lowercase()
+            val kindScore = if (keywords.any { label.contains(it) }) -KIND_BONUS else 0
+            val profileScore = if (option.user == myUser) 0 else 1
+            option to rank * RANK_WEIGHT + sizeScore * 2 + kindScore + profileScore
+        }
+        val best = scored.minByOrNull { it.second }?.first
+        Log.d(
+            TAG,
+            "Widget '${item.label}' (kind=${item.widgetKind}, hint=$hintPackage, app=${item.widgetAppLabel}): " +
+                "${scored.size} candidates, chose ${best?.let { "${it.appLabel} / ${it.widgetLabel} (${it.info.provider})" }}",
+        )
+        return best
     }
 
     companion object {
-        private const val TAG = "LayoutAppResolver"
+        private const val TAG = "FoldLayoutImport"
+        private const val RANK_WEIGHT = 10
         private const val MIN_FUZZY_LENGTH = 4
         private const val MAX_EDITS = 2
         private const val SIZE_UNKNOWN = 3
@@ -162,13 +234,35 @@ class LayoutAppResolver(private val context: Context) {
         private fun kindKeywords(kind: String?): List<String> = when (kind?.lowercase()) {
             null -> emptyList()
             "alarm" -> listOf("alarm")
-            "clock" -> listOf("clock", "time", "digital")
+            "clock", "time" -> listOf("clock", "digital", "time")
+            "date" -> listOf("date", "clock", "digital")
             "weather" -> listOf("weather", "forecast")
-            "photos" -> listOf("people", "memories", "photo")
-            "countdown" -> listOf("countdown", "race", "next")
+            "photos", "photo", "gallery" -> listOf("photo", "memories", "people")
+            "countdown" -> listOf("countdown", "race", "grand prix", "formula", "f1")
             "calendar" -> listOf("calendar", "agenda", "schedule")
+            "unknown", "" -> emptyList()
             else -> listOf(kind.lowercase())
         }
+
+        /** Apps that usually carry this kind of widget, most likely first (Samsung, then Google). */
+        private fun kindPackages(kind: String?): List<String> = when (kind?.lowercase()) {
+            "alarm", "clock", "time", "date" -> listOf(
+                "com.sec.android.app.clockpackage",
+                "com.google.android.deskclock",
+                "com.android.deskclock",
+            )
+            "weather" -> listOf(
+                "com.sec.android.daemonapp",
+                "com.google.android.googlequicksearchbox",
+                "com.google.android.apps.weather",
+            )
+            "photos", "photo", "gallery" -> listOf("com.google.android.apps.photos", "com.sec.android.gallery3d")
+            "calendar" -> listOf("com.samsung.android.calendar", "com.google.android.calendar")
+            else -> emptyList()
+        }
+
+        fun optionKey(info: AppWidgetProviderInfo, user: UserHandle) =
+            "${info.provider.flattenToString()}#${user.hashCode()}"
 
         /** Edit distance, or [limit] + 1 once it is certainly larger than [limit]. */
         fun levenshtein(a: String, b: String, limit: Int): Int {

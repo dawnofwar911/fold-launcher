@@ -40,6 +40,7 @@ data class LayoutFile(
             val root = JSONObject(text)
             val grid = root.optJSONObject("grid")
             val pagesJson = root.optJSONArray("pages") ?: JSONArray()
+            var nextId = 0
             val pages = (0 until pagesJson.length()).map { index ->
                 val page = pagesJson.get(index)
                 // A page is {"items":[...]} or just the array of items.
@@ -49,6 +50,8 @@ data class LayoutFile(
                     else -> JSONArray()
                 }
                 (0 until items.length()).mapNotNull { items.optJSONObject(it)?.let(LayoutItem::parse) }
+                    // A stable id per item, in file order, so a widget's chosen match survives re-planning.
+                    .map { it.copy(id = nextId++) }
             }
             val hotseatJson = root.optJSONArray("hotseat") ?: JSONArray()
             val hotseat = (0 until hotseatJson.length()).mapNotNull { LayoutApp.parse(hotseatJson.opt(it)) }
@@ -108,6 +111,8 @@ data class LayoutItem(
     val widgetProviderHint: String?,
     val widgetAppLabel: String?,
     val widgetKind: String?,
+    /** Position in the file (see [LayoutFile.parse]), -1 until assigned. */
+    val id: Int = -1,
 ) {
     enum class Type { APP, FOLDER, WIDGET, GLANCE }
 
