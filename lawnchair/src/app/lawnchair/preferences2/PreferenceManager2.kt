@@ -504,7 +504,24 @@ class PreferenceManager2 @Inject constructor(
 
     val autoShowKeyboardInDrawer = preference(
         key = booleanPreferencesKey(name = "auto_show_keyboard_in_drawer"),
-        defaultValue = context.resources.getBoolean(R.bool.config_default_auto_show_keyboard_in_drawer),
+        // Fold: Pixel's "Always show keyboard" is on by default in the fold build
+        defaultValue = context.resources.getBoolean(R.bool.config_default_auto_show_keyboard_in_drawer) ||
+            app.lawnchair.feed.FoldFeed.isFoldBuild(context),
+    )
+
+    // Fold: Pixel-style drawer search (result order, Enter behaviour, Google intents, named
+    // system settings). On by default in the fold build.
+    val foldPixelSearch = preference(
+        key = booleanPreferencesKey(name = "fold_pixel_search"),
+        defaultValue = app.lawnchair.feed.FoldFeed.isFoldBuild(context),
+        onSet = { reloadHelper.recreate() },
+    )
+
+    // Fold: tapping the dock search bar opens the drawer search with the keyboard up instead of
+    // the search provider's app. Long-press keeps "Open Google app".
+    val dockSearchOpensDrawer = preference(
+        key = booleanPreferencesKey(name = "fold_dock_search_opens_drawer"),
+        defaultValue = app.lawnchair.feed.FoldFeed.isFoldBuild(context),
     )
 
     val workspaceTextColor = preference(

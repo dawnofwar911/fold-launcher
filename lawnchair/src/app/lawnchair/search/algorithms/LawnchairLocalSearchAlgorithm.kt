@@ -13,6 +13,11 @@ import app.lawnchair.search.algorithms.engine.CalculationSectionBuilder
 import app.lawnchair.search.algorithms.engine.ContactsSectionBuilder
 import app.lawnchair.search.algorithms.engine.EmptyStateSectionBuilder
 import app.lawnchair.search.algorithms.engine.FilesSectionBuilder
+import app.lawnchair.search.algorithms.engine.FoldAppsSectionBuilder
+import app.lawnchair.search.algorithms.engine.FoldContactsSectionBuilder
+import app.lawnchair.search.algorithms.engine.FoldSettingsSectionBuilder
+import app.lawnchair.search.algorithms.engine.FoldWebSearchSectionBuilder
+import app.lawnchair.search.algorithms.engine.FoldWebSuggestionsSectionBuilder
 import app.lawnchair.search.algorithms.engine.HistorySectionBuilder
 import app.lawnchair.search.algorithms.engine.SearchProvider
 import app.lawnchair.search.algorithms.engine.SearchResult
@@ -29,6 +34,9 @@ import app.lawnchair.search.algorithms.engine.provider.ShortcutSearchProvider
 import app.lawnchair.search.algorithms.engine.provider.apps.AppSearchProvider
 import app.lawnchair.search.algorithms.engine.provider.web.CustomWebSearchProvider
 import app.lawnchair.search.algorithms.engine.provider.web.WebSuggestionProvider
+import app.lawnchair.allapps.views.SearchResultView.Companion.EXTRA_QUICK_LAUNCH
+import app.lawnchair.search.fold.FoldSearch
+import app.lawnchair.search.fold.FoldSettingsIndex
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.R
 import com.android.launcher3.allapps.BaseAllAppsAdapter
@@ -66,7 +74,15 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         modelRetryJob?.cancel()
         modelRetryJob = appState.model.runWhenModelLoaded(coroutineScope) { apps ->
             val appResults = appSearchProvider.search(context, query, apps)
-            val shortcutResults = shortcutSearchProvider.search(context, appResults)
+            // Fold: Pixel-style search shows the top app's shortcuts for any strong match, and
+            // App info / App notifications for it under Settings.
+            val pixelSearch = FoldSearch.isPixelSearch(context)
+            val shortcutResults = if (pixelSearch) {
+                shortcutSearchProvider.searchTopApp(context, query, appResults)
+            } else {
+                shortcutSearchProvider.search(context, appResults)
+            }
+            val appSettingResults = if (pixelSearch) foldAppSettings(query, appResults) else emptyList()
 
             currentJob?.cancel()
             currentJob = coroutineScope.launch {
@@ -88,10 +104,21 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
                     val calcResult = CalculatorSearchProvider.search(context, query)
                         .firstOrNull()
 
-                    val allResults = appResults + shortcutResults + (calcResult ?: emptyList()) + nonAppResults + generateActionResults(query)
+                    val allResults = if (pixelSearch) {
+                        // Named system settings first, then the top app's own pages
+                        val (settings, others) = nonAppResults.partition { it is SearchResult.Setting }
+                        appResults + shortcutResults + settings + appSettingResults + (calcResult ?: emptyList()) + others +
+                            generateActionResults(query, pixelSearch = true)
+                    } else {
+                        appResults + shortcutResults + (calcResult ?: emptyList()) + nonAppResults + generateActionResults(query)
+                    }
 
-                    val searchTargets = translateToSearchTargets(allResults)
-                    setFirstItemQuickLaunch(searchTargets)
+                    val searchTargets = translateToSearchTargets(allResults, pixelSearch)
+                    if (pixelSearch) {
+                        setExactAppQuickLaunch(searchTargets, query, appResults)
+                    } else {
+                        setFirstItemQuickLaunch(searchTargets)
+                    }
                     val adapterItems = transformSearchResults(searchTargets)
                     withContext(Dispatchers.Main) {
                         callback.onSearchResult(query, ArrayList(adapterItems))
@@ -117,6 +144,12 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
 
                 val historyResults = historySearchProvider.getRecentKeywords(context, maxHistory)
 
+                // Fold: with Pixel-style search an empty query shows the predicted apps and the
+                // A-Z grid, not a "no recent searches" card
+                if (historyResults.isEmpty() && FoldSearch.isPixelSearch(context)) {
+                    withContext(Dispatchers.Main) { callback.clearSearchResult() }
+                    return@launch
+                }
                 val resultsToTranslate = if (historyResults.isNotEmpty()) {
                     historyResults + listOf(SearchResult.Action.SearchSettings)
                 } else {
@@ -143,7 +176,37 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         currentJob?.cancel()
     }
 
-    private fun generateActionResults(query: String): List<SearchResult.Action> {
+    /** Fold: App info / App notifications for the top app when it is a strong match. */
+    private fun foldAppSettings(query: String, appResults: List<SearchResult.App>): List<SearchResult.Setting> {
+        val prefs = PreferenceManager.getInstance(context)
+        if (!prefs.searchResultSettingsEntry.get()) return emptyList()
+        val top = appResults.firstOrNull()?.data ?: return emptyList()
+        if (appResults.size != 1 && !FoldSearch.isPrefixMatch(query, top.title)) return emptyList()
+        return runCatching { FoldSettingsIndex.appPages(context, top) }
+            .getOrDefault(emptyList())
+            .map { SearchResult.Setting(it) }
+    }
+
+    /**
+     * Fold: Pixel's Enter rule. Only an exact app-name match is marked for quick launch; with
+     * none, Enter falls through to a Google search (see AllAppsSearchInput).
+     */
+    private fun setExactAppQuickLaunch(
+        searchTargets: List<SearchTargetCompat>,
+        query: String,
+        appResults: List<SearchResult.App>,
+    ) {
+        val exact = appResults.firstOrNull { FoldSearch.isExactMatch(query, it.data.title) }?.data ?: return
+        val key = exact.componentName ?: return
+        searchTargets.firstOrNull {
+            it.resultType == SearchTargetCompat.RESULT_TYPE_APPLICATION &&
+                it.packageName == key.packageName &&
+                it.extras.getString("class") == key.className &&
+                it.userHandle == exact.user
+        }?.extras?.putBoolean(EXTRA_QUICK_LAUNCH, true)
+    }
+
+    private fun generateActionResults(query: String, pixelSearch: Boolean = false): List<SearchResult.Action> {
         val actions = mutableListOf<SearchResult.Action>()
         val prefs = PreferenceManager.getInstance(context)
         val prefs2 = PreferenceManager2.getInstance(context)
@@ -169,6 +232,28 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
             )
         }
 
+        if (pixelSearch) {
+            // Fold: Pixel-style search ends on "Search Google for “query”", even when web
+            // suggestions are switched off
+            if (actions.isEmpty()) {
+                val webProvider = prefs2.webSuggestionProvider.firstCached().configure(context)
+                actions.add(
+                    SearchResult.Action.WebSearch(
+                        query = query,
+                        providerName = if (webProvider is CustomWebSearchProvider) {
+                            webProvider.getDisplayName()
+                        } else {
+                            context.getString(webProvider.label)
+                        },
+                        searchUrl = webProvider.getSearchUrl(query),
+                        providerIconRes = webProvider.iconRes,
+                        tintIcon = webProvider is CustomWebSearchProvider,
+                    ),
+                )
+            }
+            return actions
+        }
+
         if (SearchLinksTarget.resolveMarketSearchActivity(context) != null) {
             actions.add(SearchResult.Action.MarketSearch(query = query))
         }
@@ -191,13 +276,29 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         SearchSettingsSectionBuilder,
     )
 
+    // Fold: Pixel-style order. Apps row, shortcuts, settings, contacts, calculator, files, web
+    // suggestions, history, then "Search Google for “query”" last.
+    private val foldSectionBuilders: List<SectionBuilder> = listOf(
+        FoldAppsSectionBuilder,
+        FoldSettingsSectionBuilder,
+        FoldContactsSectionBuilder,
+        CalculationSectionBuilder,
+        FilesSectionBuilder,
+        FoldWebSuggestionsSectionBuilder,
+        HistorySectionBuilder,
+        FoldWebSearchSectionBuilder,
+        EmptyStateSectionBuilder,
+    )
+
     private fun translateToSearchTargets(
         results: List<SearchResult>,
+        pixelSearch: Boolean = false,
     ): List<SearchTargetCompat> {
         val factory = SearchTargetFactory(context)
+        val builders = if (pixelSearch) foldSectionBuilders else sectionBuilders
 
         // The new function is just a flatMap. It's declarative and beautiful.
-        return sectionBuilders.flatMap { builder ->
+        return builders.flatMap { builder ->
             builder.build(context, factory, results)
         }
     }

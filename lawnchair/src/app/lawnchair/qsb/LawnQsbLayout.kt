@@ -29,6 +29,7 @@ import app.lawnchair.qsb.providers.AppSearch
 import app.lawnchair.qsb.providers.Google
 import app.lawnchair.qsb.providers.PixelSearch
 import app.lawnchair.qsb.providers.QsbSearchProvider
+import app.lawnchair.search.fold.FoldSearch
 import app.lawnchair.theme.blur.BlurTokens
 import app.lawnchair.theme.blur.GlassDrawable
 import app.lawnchair.ui.preferences.PreferenceActivity
@@ -81,7 +82,12 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
 
                         val supportsLens = searchProvider == Google || searchProvider == PixelSearch
                         val voiceIntent = remember(searchProvider, context) {
-                            getVoiceIntent(searchProvider, context)
+                            // Fold: with Google, the mic opens Google voice search (hands-free)
+                            if (searchProvider == Google) {
+                                FoldSearch.googleVoiceIntent(context) ?: getVoiceIntent(searchProvider, context)
+                            } else {
+                                getVoiceIntent(searchProvider, context)
+                            }
                         }
                         val lensIntent = remember(supportsLens, context) {
                             if (supportsLens) getLensIntent(context) else null
@@ -115,7 +121,11 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
                             onQsbClick = {
                                 val launcher = context.launcher
                                 launcher.lifecycleScope.launch {
-                                    if (prefs2.matchHotseatQsbStyle.firstCached()) {
+                                    if (prefs2.dockSearchOpensDrawer.firstCached()) {
+                                        // Fold: open the drawer search with the keyboard rising
+                                        // alongside the drawer (SearchBarStateHandler)
+                                        openDrawerSearch(launcher)
+                                    } else if (prefs2.matchHotseatQsbStyle.firstCached()) {
                                         val searchUiManager = launcher.appsView.searchUiManager
                                         searchUiManager.setDirectFocus(true)
                                         searchUiManager.editText?.showKeyboard()
@@ -189,7 +199,29 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
         val launcher = context.launcher
         val pos = Rect()
         launcher.dragLayer.getDescendantRectRelativeToSelf(composeView, pos)
-        OptionsPopupView.show<LawnchairLauncher>(launcher, RectF(pos), listOf(getCustomizeOption()), true)
+        // Fold: when a tap opens the drawer search, long-press offers the provider's own app
+        val options = buildList {
+            if (preferenceManager2.dockSearchOpensDrawer.firstCached() && searchProvider != AppSearch) {
+                add(getOpenProviderOption())
+            }
+            add(getCustomizeOption())
+        }
+        OptionsPopupView.show<LawnchairLauncher>(launcher, RectF(pos), options, true)
+    }
+
+    // Fold: "Open Google app" (or the chosen provider) from the dock search bar's long-press
+    private fun getOpenProviderOption(): OptionsPopupView.OptionItem {
+        val provider = getSearchProvider(context, preferenceManager2)
+        val label = context.getString(R.string.fold_search_open_provider, context.getString(provider.name))
+        return OptionsPopupView.OptionItem(
+            label,
+            context.getDrawable(R.drawable.ic_allapps_search),
+            StatsLogManager.LauncherEvent.IGNORE,
+        ) {
+            val launcher = context.launcher
+            launcher.lifecycleScope.launch { provider.launch(launcher) }
+            true
+        }
     }
 
     private fun getCustomizeOption() = OptionsPopupView.OptionItem(
@@ -239,6 +271,32 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
     }
 
     companion object {
+        /**
+         * Fold: open the drawer straight into search mode with the keyboard up, like tapping
+         * Pixel's dock search bar. The keyboard is shown by SearchBarStateHandler during the
+         * drawer animation so it rises with the drawer; if the drawer is already open, it is
+         * shown directly.
+         */
+        suspend fun openDrawerSearch(launcher: LawnchairLauncher) {
+            val searchUiManager = launcher.appsView.searchUiManager
+            if (launcher.isInState(com.android.launcher3.LauncherState.ALL_APPS)) {
+                searchUiManager.setDirectFocus(true)
+                searchUiManager.editText?.showKeyboard()
+                return
+            }
+            // No direct focus here: that would pop the keyboard up at once (AllAppsSearchInput's
+            // focus listener) and fight the controlled animation.
+            FoldSearch.keyboardRequestedForNextOpen = true
+            try {
+                launcher.animateToAllApps()
+            } finally {
+                FoldSearch.keyboardRequestedForNextOpen = false
+            }
+            // Safety net: the state handler normally did this already
+            val editText = searchUiManager.editText
+            if (editText != null && !editText.hasFocus()) editText.showKeyboard()
+        }
+
         private const val LENS_PACKAGE = "com.google.ar.lens"
         private const val LENS_ACTIVITY = "com.google.vr.apps.ornament.app.lens.LensLauncherActivity"
 

@@ -9,6 +9,8 @@ import app.lawnchair.preferences2.firstCached
 import app.lawnchair.search.algorithms.data.SettingInfo
 import app.lawnchair.search.algorithms.engine.SearchProvider
 import app.lawnchair.search.algorithms.engine.SearchResult
+import app.lawnchair.search.fold.FoldSearch
+import app.lawnchair.search.fold.FoldSettingsIndex
 import java.lang.reflect.Modifier
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +36,18 @@ object SettingsSearchProvider : SearchProvider {
         }
 
         val maxResults = prefs2.maxSettingsEntryResultCount.firstCached()
-        val settingsInfoList = findSettingsByNameAndAction(query, maxResults)
+        // Fold: Pixel-style search uses the named settings index first; the constant-name
+        // matcher below only fills in when the index finds nothing.
+        val settingsInfoList = if (FoldSearch.isPixelSearch(context)) {
+            val named = withContext(Dispatchers.IO) {
+                runCatching { FoldSettingsIndex.search(context, query, maxResults) }
+                    .onFailure { Log.e("SettingSearch", "Settings index failed", it) }
+                    .getOrDefault(emptyList())
+            }
+            named.ifEmpty { findSettingsByNameAndAction(query, maxResults) }
+        } else {
+            findSettingsByNameAndAction(query, maxResults)
+        }
 
         val searchResults = settingsInfoList.map { settingInfo ->
             SearchResult.Setting(data = settingInfo)
