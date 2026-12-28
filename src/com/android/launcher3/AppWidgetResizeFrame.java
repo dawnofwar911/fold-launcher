@@ -252,8 +252,6 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         dl.addView(frame);
         frame.mIsOpen = true;
         frame.post(() -> frame.snapToWidget(false));
-        // Fold: a long press let go in place also shows the widget stack menu
-        launcher.getWorkspace().getStackDropHelper().onResizeFrameShown(widget);
     }
 
     private void setCornerRadiusFromWidget() {

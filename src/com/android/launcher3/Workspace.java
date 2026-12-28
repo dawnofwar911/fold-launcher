@@ -2074,10 +2074,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     + "View: " + child + "  tag: " + child.getTag();
             throw new IllegalStateException(msg);
         }
-        // Fold: a widget stack is lifted as a bitmap of itself (see WidgetStackDragPreview)
-        DragPreviewProvider previewProvider = child instanceof WidgetStackView
-                ? new app.lawnchair.widgetstack.WidgetStackDragPreview(child)
-                : new DragPreviewProvider(child);
+        // Fold: a long press on a home screen widget or widget stack is a pre-drag with its popup
+        // (FoldWidgetLongPress); the widget is lifted as a bitmap of itself at its real size and
+        // position (see WidgetStackDragPreview) so it stays in place until the drag starts.
+        DragPreviewProvider previewProvider;
+        if (app.lawnchair.widgetstack.FoldWidgetLongPress.handles(child, options)) {
+            options.preDragCondition = app.lawnchair.widgetstack.FoldWidgetLongPress
+                    .createPreDragCondition(mLauncher, (LauncherAppWidgetHostView) child);
+            previewProvider = new app.lawnchair.widgetstack.WidgetStackDragPreview(child);
+        } else if (child instanceof WidgetStackView) {
+            previewProvider = new app.lawnchair.widgetstack.WidgetStackDragPreview(child);
+        } else {
+            previewProvider = new DragPreviewProvider(child);
+        }
         beginDragShared(child, null, source, (ItemInfo) dragObject, previewProvider, options);
     }
 
@@ -2150,12 +2159,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (!dragOptions.isAccessibleDrag) {
                 dragOptions.preDragCondition = ((FolderIcon) child).startLongPressAction();
             }
-        } else if (child instanceof WidgetStackView stackView && !dragOptions.isAccessibleDrag
-                && dragOptions.preDragCondition == null) {
-            // Fold: long press and let go shows the stack menu without the spring-loaded zoom;
-            // the drag (and spring-loaded state) starts only once the finger moves.
-            dragOptions.preDragCondition = app.lawnchair.widgetstack.WidgetStackDragPreview
-                    .createPreDragCondition(mLauncher, stackView);
         }
 
         boolean lockHomeScreen = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getLockHomeScreen());
@@ -2718,6 +2721,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Nullable
     private Runnable getWidgetResizeFrameRunnable(DragOptions options,
             LauncherAppWidgetHostView hostView, CellLayout cellLayout, boolean force) {
+        // Fold: the resize frame shows only from Resize in the widget's long-press popup, not
+        // after every drop (One UI / Pixel); accessibility drags keep their own resize actions.
+        if (!options.isAccessibleDrag) return null;
         AppWidgetProviderInfo pInfo = hostView.getAppWidgetInfo();
         boolean shouldResize = (pInfo.resizeMode != AppWidgetProviderInfo.RESIZE_NONE) || force;
         if (pInfo != null && shouldResize && !options.isAccessibleDrag) {

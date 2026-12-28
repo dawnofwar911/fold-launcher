@@ -325,6 +325,7 @@ public class WidgetStackView extends LauncherAppWidgetHostView
             if (!keep.contains(id)) {
                 View v = mChildViews.remove(id);
                 if (v != null) removeView(v);
+                dropPreview(id); // Fold
             }
         }
         if (!dead.isEmpty()) {
@@ -366,9 +367,94 @@ public class WidgetStackView extends LauncherAppWidgetHostView
         requestLayout();
     }
 
+    // Fold: previews shown over widgets just added, until their first content arrives
+    private static final long PREVIEW_TIMEOUT_MS = 3000;
+    private static final long PREVIEW_FADE_MS = 260;
+    private final Map<Integer, View> mPreviewViews = new HashMap<>();
+
+    /**
+     * Adopts a widget just added from the picker: its preview from the picker shows in its place
+     * at once, and the widget crossfades in when its provider sends the first content (or after
+     * a few seconds), so its loading layout (often a coloured tile with a spinner) never shows.
+     */
+    public void adoptChildViewWithPreview(@NonNull LauncherAppWidgetInfo child, @Nullable View v) {
+        adoptChildView(child, v);
+        View cv = mChildViews.get(child.id);
+        if (!(cv instanceof LauncherAppWidgetHostView hv) || hv.foldHasContent()) return;
+        LauncherAppWidgetProviderInfo provider =
+                hv.getAppWidgetInfo() instanceof LauncherAppWidgetProviderInfo lp ? lp
+                        : providerOf(child);
+        View preview = provider == null ? null : WidgetPreviews.createPreviewView(getContext(),
+                provider, getWidth(), getHeight());
+        if (preview == null) return;
+        dropPreview(child.id);
+        preview.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(preview, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER));
+        mPreviewViews.put(child.id, preview);
+        hv.setAlpha(0f);
+        final int id = child.id;
+        hv.setFoldOnFirstContent(() -> revealChild(id));
+        postDelayed(() -> revealChild(id), PREVIEW_TIMEOUT_MS);
+        applyPagePositions();
+    }
+
+    private void revealChild(int id) {
+        View preview = mPreviewViews.remove(id);
+        View cv = mChildViews.get(id);
+        if (cv instanceof LauncherAppWidgetHostView hv) hv.setFoldOnFirstContent(null);
+        if (preview == null) return;
+        if (cv != null) {
+            cv.animate().alpha(1f).setDuration(PREVIEW_FADE_MS).start();
+        }
+        preview.animate().alpha(0f).setDuration(PREVIEW_FADE_MS)
+                .withEndAction(() -> removeView(preview)).start();
+    }
+
+    private void dropPreview(int id) {
+        View preview = mPreviewViews.remove(id);
+        if (preview != null) {
+            preview.animate().cancel();
+            removeView(preview);
+        }
+        View cv = mChildViews.get(id);
+        if (cv != null && cv.getAlpha() < 1f) cv.setAlpha(1f);
+        if (cv instanceof LauncherAppWidgetHostView hv) hv.setFoldOnFirstContent(null);
+    }
+
+    /**
+     * Fold: a bitmap of a widget of the stack as it shows now (for the Edit sheet), or null when
+     * it has no laid-out view (widgets far from the one showing aren't inflated).
+     */
+    @Nullable
+    public android.graphics.Bitmap snapshotChild(@NonNull LauncherAppWidgetInfo child,
+            int maxWidthPx) {
+        View v = mChildViews.get(child.id);
+        if (v == null || v.getWidth() <= 0 || v.getHeight() <= 0
+                || mPreviewViews.containsKey(child.id)) {
+            return null;
+        }
+        float scale = Math.min(1f, maxWidthPx / (float) v.getWidth());
+        int w = Math.max(1, Math.round(v.getWidth() * scale));
+        int h = Math.max(1, Math.round(v.getHeight() * scale));
+        try {
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h,
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            c.scale(scale, scale);
+            v.draw(c);
+            return b;
+        } catch (RuntimeException | OutOfMemoryError e) {
+            Log.w(TAG, "Couldn't snapshot a widget of the stack", e);
+            return null;
+        }
+    }
+
     /** Detaches and returns the view of a widget leaving the stack, if it has one. */
     @Nullable
     public View releaseChildView(@NonNull LauncherAppWidgetInfo child) {
+        dropPreview(child.id); // Fold
         View v = mChildViews.remove(child.id);
         if (v != null) {
             removeView(v);
@@ -529,6 +615,11 @@ public class WidgetStackView extends LauncherAppWidgetHostView
             v.setTranslationX(tx);
             boolean show = rel == 0 || (moving && Math.abs(tx) < width);
             v.setVisibility(show ? VISIBLE : INVISIBLE);
+            View preview = mPreviewViews.get(contents.get(i).id); // Fold
+            if (preview != null) {
+                preview.setTranslationX(tx);
+                preview.setVisibility(show ? VISIBLE : INVISIBLE);
+            }
         }
         invalidate();
     }

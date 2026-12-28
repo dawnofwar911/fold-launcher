@@ -21,4 +21,15 @@
     <string name="fold_widget_stack_pick_hint">Tap Add on a widget to put it in the stack</string>
     <string name="fold_widget_stack_gone">The widget stack is gone, so the widget wasn\'t added</string>
     <string name="fold_widget_stack_page_announce">Widget %1$d of %2$d</string>
+    <!-- Fold: widget and stack long-press popup -->
+    <string name="fold_widget_resize">Resize</string>
+    <string name="fold_widget_settings">Widget settings</string>
+    <string name="fold_widget_remove">Remove</string>
+    <string name="fold_widget_stack_add_title">Add to stack</string>
+    <string name="fold_widget_stack_add_hint">Widgets that fit this stack. Tap one, or drag it up, to add it.</string>
+    <string name="fold_widget_stack_add_none">No other widgets fit this stack</string>
+    <string name="fold_widget_stack_show">Show on Home screen</string>
+    <string name="fold_widget_stack_remove_desc">Remove %1$s from the stack</string>
+    <string name="fold_widget_stack_size">%1$d × %2$d</string>
+    <string name="fold_widget_stack_reorder_hint">Touch and hold a widget to move it.</string>
 </resources>

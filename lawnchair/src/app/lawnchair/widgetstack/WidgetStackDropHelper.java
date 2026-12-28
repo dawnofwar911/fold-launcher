@@ -6,12 +6,9 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DropTarget.DragObject;
 import com.android.launcher3.Launcher;
-import com.android.launcher3.LauncherSettings.Favorites;
-import com.android.launcher3.LauncherState;
 import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
@@ -38,11 +35,6 @@ public final class WidgetStackDropHelper {
 
     @Nullable private View mHoverTarget;
     @Nullable private View mDropTarget;
-
-    // Long press menu bookkeeping
-    private int mDragStartId = ItemInfo.NO_ID;
-    private int mStartContainer, mStartScreen, mStartX, mStartY;
-    private int mMenuCandidateId = ItemInfo.NO_ID;
 
     public WidgetStackDropHelper(@NonNull Launcher launcher) {
         mLauncher = launcher;
@@ -143,80 +135,15 @@ public final class WidgetStackDropHelper {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Long press menu
+    // Drag lifecycle
 
-    /** Workspace#onDragStart. */
+    /** Workspace#onDragStart (a real drag: the finger moved past the long-press popup). */
     public void onDragStart(@NonNull DragObject d) {
         WidgetStackController.clearPick();
-        mMenuCandidateId = ItemInfo.NO_ID;
-        mDragStartId = ItemInfo.NO_ID;
-        ItemInfo info = d.dragInfo;
-        if (info == null || d.dragSource != mLauncher.getWorkspace()) return;
-        boolean menuItem = info instanceof WidgetStackInfo
-                || (WidgetStackController.isStackableWidget(info)
-                        && info.container == Favorites.CONTAINER_DESKTOP);
-        if (!menuItem) return;
-        mDragStartId = info.id;
-        mStartContainer = info.container;
-        mStartScreen = info.screenId;
-        mStartX = info.cellX;
-        mStartY = info.cellY;
     }
 
-    /** Workspace#onDragEnd: a widget let go where it was picked up gets the menu. */
+    /** Workspace#onDragEnd. The long-press popup is FoldWidgetLongPress's, not shown here. */
     public void onDragEnd() {
         mHoverTarget = null;
-        int id = mDragStartId;
-        mDragStartId = ItemInfo.NO_ID;
-        if (id == ItemInfo.NO_ID) return;
-        View v = mLauncher.getWorkspace().getViewByItemId(id);
-        if (v == null || !(v.getTag() instanceof ItemInfo info)) return;
-        if (info.container != mStartContainer || info.screenId != mStartScreen
-                || info.cellX != mStartX || info.cellY != mStartY) {
-            return;
-        }
-        mMenuCandidateId = id;
-        scheduleMenuCheck(0);
-    }
-
-    /** AppWidgetResizeFrame#showForWidget: show the menu alongside the frame. */
-    public void onResizeFrameShown(@NonNull View widget) {
-        if (mMenuCandidateId == ItemInfo.NO_ID) return;
-        if (!(widget.getTag() instanceof ItemInfo info) || info.id != mMenuCandidateId) return;
-        mMenuCandidateId = ItemInfo.NO_ID;
-        widget.post(() -> {
-            if (widget.isAttachedToWindow()) WidgetStackController.showMenu(mLauncher, widget);
-        });
-    }
-
-    private void scheduleMenuCheck(int attempt) {
-        mLauncher.getWorkspace().postDelayed(() -> {
-            if (mMenuCandidateId == ItemInfo.NO_ID) return;
-            if (attempt > 30) {
-                mMenuCandidateId = ItemInfo.NO_ID;
-                return;
-            }
-            boolean settled = !mLauncher.getStateManager().isInTransition()
-                    && (mLauncher.isInState(LauncherState.NORMAL)
-                            || mLauncher.isInState(LauncherState.EDIT_MODE));
-            // Give the resize frame (shown when the state settles) a chance to claim it first.
-            if (!settled || attempt < 3) {
-                scheduleMenuCheck(attempt + 1);
-                return;
-            }
-            int id = mMenuCandidateId;
-            mMenuCandidateId = ItemInfo.NO_ID;
-            View v = mLauncher.getWorkspace().getViewByItemId(id);
-            if (v != null && v.isAttachedToWindow()
-                    && AbstractFloatingView.getTopOpenViewWithType(mLauncher,
-                            AbstractFloatingView.TYPE_ALL
-                                    & ~AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME
-                                    & ~AbstractFloatingView.TYPE_LISTENER
-                                    & ~AbstractFloatingView.TYPE_SNACKBAR
-                                    & ~AbstractFloatingView.TYPE_DISCOVERY_BOUNCE)
-                            == null) {
-                WidgetStackController.showMenu(mLauncher, v);
-            }
-        }, 120);
     }
 }

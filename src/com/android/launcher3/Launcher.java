@@ -1556,11 +1556,17 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
     }
 
+    // Fold: see showWidgetResizeFrame
+    private static final boolean FOLD_NO_AUTO_RESIZE_FRAME = true;
+
     /** Show widget resize frame. */
     private void showWidgetResizeFrame(
             LauncherAppWidgetHostView launcherHostView,
             LauncherAppWidgetInfo launcherInfo,
             CellPos presenterPos) {
+        // Fold: the resize frame shows only from Resize in the widget's long-press popup
+        // (app.lawnchair.widgetstack.FoldWidgetLongPress), not after a widget is added.
+        if (FOLD_NO_AUTO_RESIZE_FRAME || launcherHostView == null) return;
         CellLayout cellLayout = getCellLayout(launcherInfo.container, presenterPos.screenId);
         // We should wait until launcher is not animating to show resize frame so that
         // {@link View#hasIdentityMatrix()} returns true (no scale effect) from CellLayout and

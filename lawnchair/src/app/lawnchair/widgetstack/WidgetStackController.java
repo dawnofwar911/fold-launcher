@@ -2,9 +2,6 @@ package app.lawnchair.widgetstack;
 
 import android.appwidget.AppWidgetHostView;
 import android.content.Context;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
@@ -13,7 +10,6 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.CellLayout;
@@ -23,12 +19,10 @@ import com.android.launcher3.PendingAddItemInfo;
 import com.android.launcher3.R;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.celllayout.CellPosMapper.CellPos;
-import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.ModelWriter;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.util.IntArray;
-import com.android.launcher3.views.OptionsPopupView;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
@@ -60,6 +54,9 @@ public final class WidgetStackController {
     private static int sArmedTargetId = ItemInfo.NO_ID;
     private static long sArmedSince;
     private static int sArmedAppWidgetId = -1;
+    // Fold: reopen the stack's Edit sheet once the picked widget is in
+    private static boolean sReturnToEditSheet;
+    private static boolean sArmedReturnToSheet;
 
     private WidgetStackController() { }
 
@@ -152,9 +149,16 @@ public final class WidgetStackController {
         if (oldSpanX != info.spanX || oldSpanY != info.spanY || isNew) {
             updateSizeOptions(launcher, info, infoView);
         }
-        stackView.adoptChildView(info, infoView);
-        // The widget just added goes on top, like One UI.
-        stackView.showPage(stack.size() - 1, true);
+        if (isNew) {
+            // Fold: a widget just bound shows its picker preview until its first content
+            // arrives, then crossfades in; its loading layout is never shown.
+            stackView.adoptChildViewWithPreview(info, infoView);
+        } else {
+            stackView.adoptChildView(info, infoView);
+        }
+        // The widget just added goes on top, like One UI. A new one jumps there at once rather
+        // than sliding past the other widgets of the stack.
+        stackView.showPage(stack.size() - 1, !isNew);
         return stackView;
     }
 
@@ -366,18 +370,51 @@ public final class WidgetStackController {
     // ---------------------------------------------------------------------------------------
     // Widget picker: "Create stack" and "Add widget"
 
-    /** Opens the widget picker; the widget added next joins {@code target}. */
+    /**
+     * "Create stack": opens the compact picker of widgets that fit {@code target}; the widget
+     * picked joins it.
+     */
     public static void pickWidgetFor(@NonNull Launcher launcher, @NonNull View target) {
+        pickWidgetFor(launcher, target, false);
+    }
+
+    /**
+     * Opens the compact picker of widgets that fit {@code target} (falls back to the full widget
+     * picker when the widget list isn't loaded yet). {@code returnToEditSheet}: the stack's Edit
+     * sheet opens again once the widget is in.
+     */
+    public static void pickWidgetFor(@NonNull Launcher launcher, @NonNull View target,
+            boolean returnToEditSheet) {
         if (!(target.getTag() instanceof ItemInfo info)) return;
+        AbstractFloatingView.closeAllOpenViews(launcher);
+        if (WidgetStackAddSheet.show(launcher, target, returnToEditSheet)) return;
         sPickTargetId = info.id;
         sPickSince = SystemClock.uptimeMillis();
         sArmedTargetId = ItemInfo.NO_ID;
-        AbstractFloatingView.closeAllOpenViews(launcher);
+        sReturnToEditSheet = returnToEditSheet;
         if (!launcher.openWidgetPicker()) {
             clearPick();
         } else {
             Toast.makeText(launcher, R.string.fold_widget_stack_pick_hint, Toast.LENGTH_SHORT)
                     .show();
+        }
+    }
+
+    /**
+     * A widget picked in the compact picker: bind it (and run its configuration activity if it
+     * has one) and add it to {@code target} straight away.
+     */
+    public static void addPickedWidget(@NonNull Launcher launcher, @NonNull View target,
+            @NonNull LauncherAppWidgetProviderInfo provider, boolean returnToEditSheet) {
+        if (!(target.getTag() instanceof ItemInfo info) || !isStackTarget(target)) return;
+        sPickTargetId = info.id;
+        sPickSince = SystemClock.uptimeMillis();
+        sArmedTargetId = ItemInfo.NO_ID;
+        sReturnToEditSheet = returnToEditSheet;
+        PendingAddWidgetInfo pw = new PendingAddWidgetInfo(provider,
+                Favorites.CONTAINER_WIDGETS_TRAY);
+        if (!onPickerAdd(launcher, pw)) {
+            clearPick();
         }
     }
 
@@ -393,6 +430,8 @@ public final class WidgetStackController {
         if (sPickTargetId == ItemInfo.NO_ID) return false;
         int targetId = sPickTargetId;
         sPickTargetId = ItemInfo.NO_ID;
+        boolean returnToSheet = sReturnToEditSheet;
+        sReturnToEditSheet = false;
         if (SystemClock.uptimeMillis() - sPickSince > PICK_TIMEOUT_MS) return false;
         if (!(item instanceof PendingAddWidgetInfo pw)
                 || pw.itemType != Favorites.ITEM_TYPE_APPWIDGET) {
@@ -408,6 +447,7 @@ public final class WidgetStackController {
         sArmedTargetId = targetId;
         sArmedSince = SystemClock.uptimeMillis();
         sArmedAppWidgetId = -1;
+        sArmedReturnToSheet = returnToSheet;
         launcher.addPendingItem(pw, targetInfo.container, pos.screenId,
                 new int[] {pos.cellX, pos.cellY}, targetInfo.spanX, targetInfo.spanY);
         return true;
@@ -450,9 +490,17 @@ public final class WidgetStackController {
             if (hostView instanceof AppWidgetHostView hv) {
                 launcher.getItemInflater().prepareAppWidget(hv, launcherInfo);
             }
-            if (join(launcher, target, launcherInfo, hostView, true) == null) {
+            WidgetStackView sv = join(launcher, target, launcherInfo, hostView, true);
+            if (sv == null) {
                 launcher.getAppWidgetHolder().deleteAppWidgetId(launcherInfo.appWidgetId);
+            } else if (sArmedReturnToSheet) {
+                sv.post(() -> {
+                    if (sv.isAttachedToWindow() && sv.getStackInfo().size() > 1) {
+                        WidgetStackEditSheet.show(launcher, sv);
+                    }
+                });
             }
+            sArmedReturnToSheet = false;
         } catch (RuntimeException e) {
             Log.e(TAG, "Couldn't add the widget to the stack", e);
         }
@@ -460,88 +508,11 @@ public final class WidgetStackController {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Long-press menus
+    // Long-press popup
 
-    /** Shows the menu for a widget or stack the user long-pressed and let go of. */
+    /** Shows the long-press popup of a widget or stack (see {@link FoldWidgetLongPress}). */
     public static void showMenu(@NonNull Launcher launcher, @NonNull View view) {
-        List<OptionsPopupView.OptionItem> items = new ArrayList<>();
-        if (view instanceof WidgetStackView sv) {
-            WidgetStackInfo stack = sv.getStackInfo();
-            items.add(item(launcher, R.string.fold_widget_stack_edit, R.drawable.ic_edit, v -> {
-                WidgetStackEditSheet.show(launcher, sv);
-                return true;
-            }));
-            if (stack.size() < MAX_WIDGETS) {
-                items.add(item(launcher, R.string.fold_widget_stack_add,
-                        R.drawable.ic_fold_stack_add, v -> {
-                            pickWidgetFor(launcher, sv);
-                            return true;
-                        }));
-            }
-            items.add(item(launcher, R.string.fold_widget_stack_remove_current,
-                    R.drawable.ic_fold_stack_remove, v -> {
-                        LauncherAppWidgetInfo active = stack.getActive();
-                        if (active != null) removeWidget(launcher, sv, active);
-                        return true;
-                    }));
-            boolean rotate = stack.hasOption(WidgetStackInfo.FLAG_AUTO_ROTATE);
-            items.add(item(launcher, launcher.getString(rotate
-                            ? R.string.fold_widget_stack_auto_rotate_on
-                            : R.string.fold_widget_stack_auto_rotate_off),
-                    R.drawable.ic_fold_stack_rotate, v -> {
-                        setOption(launcher, sv, WidgetStackInfo.FLAG_AUTO_ROTATE, !rotate);
-                        return true;
-                    }));
-            boolean smart = stack.hasOption(WidgetStackInfo.FLAG_SMART_ORDER);
-            items.add(item(launcher, launcher.getString(smart
-                            ? R.string.fold_widget_stack_smart_on
-                            : R.string.fold_widget_stack_smart_off),
-                    R.drawable.ic_fold_stack_smart, v -> {
-                        setOption(launcher, sv, WidgetStackInfo.FLAG_SMART_ORDER, !smart);
-                        return true;
-                    }));
-        } else if (isStackTarget(view)) {
-            items.add(item(launcher, R.string.fold_widget_stack_create, R.drawable.ic_fold_stack,
-                    v -> {
-                        pickWidgetFor(launcher, view);
-                        return true;
-                    }));
-        }
-        // Fold: DIY grid, draw a widget's contents smaller or bigger in its cells
-        if (view instanceof LauncherAppWidgetHostView && !(view instanceof WidgetStackView)
-                && view.getTag() instanceof ItemInfo wi
-                && wi.container == Favorites.CONTAINER_DESKTOP) {
-            items.add(item(launcher, R.string.fold_widget_scale, R.drawable.ic_aspect_ratio,
-                    v -> {
-                        app.lawnchair.diy.ItemResizeSheet.showWidgetSheet(launcher, view);
-                        return true;
-                    }));
-        }
-        if (items.isEmpty()) return;
-        Rect bounds = new Rect();
-        launcher.getDragLayer().getDescendantRectRelativeToSelf(view, bounds);
-        // Fold: anchor the popup to the widget's leading edge like an app icon's popup (above the
-        // widget when there's room, else below), instead of hanging it off the widget's middle.
-        int anchor = Math.min(bounds.width(), launcher.getDeviceProfile().iconSizePx);
-        boolean rtl = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        if (rtl) {
-            bounds.left = bounds.right - anchor;
-        } else {
-            bounds.right = bounds.left + anchor;
-        }
-        OptionsPopupView.show(launcher, new RectF(bounds), items, true);
-    }
-
-    private static OptionsPopupView.OptionItem item(Launcher launcher, int labelRes, int iconRes,
-            View.OnLongClickListener click) {
-        return item(launcher, launcher.getString(labelRes), iconRes, click);
-    }
-
-    private static OptionsPopupView.OptionItem item(Launcher launcher, CharSequence label,
-            int iconRes, View.OnLongClickListener click) {
-        Drawable icon = ContextCompat.getDrawable(launcher, iconRes);
-        return new OptionsPopupView.OptionItem(label, icon,
-                StatsLogManager.LauncherEvent.IGNORE, click);
+        FoldWidgetLongPress.showPopup(launcher, view);
     }
 
     // ---------------------------------------------------------------------------------------
