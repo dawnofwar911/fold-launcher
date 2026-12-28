@@ -1,7 +1,11 @@
 package app.lawnchair.feed
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.size.Precision
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -9,7 +13,14 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -53,6 +64,87 @@ object FeedImages {
 
     private val gnewsCalls = ArrayDeque<Long>()
     @Volatile private var gnewsPausedUntil = 0L
+
+    // ---- Prefetch (ahead of the viewport) ----
+
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val inFlight = ConcurrentHashMap<String, Job>()
+
+    /** When the feed first asked for a story's picture ([SystemClock.elapsedRealtime]). */
+    private val requestedAt = ConcurrentHashMap<String, Long>()
+
+    /** Stories whose picture is decoded into Coil's caches, or known to have none / to have failed. */
+    private val settledIds = ConcurrentHashMap.newKeySet<String>()
+
+    private val _settled = MutableStateFlow(0)
+
+    /** Bumps each time a prefetch settles, so the feed can reveal the next cards. */
+    val settledCount: StateFlow<Int> = _settled.asStateFlow()
+
+    /**
+     * Gets a story's picture ready before its card shows: finds the URL (og:image or the Google
+     * News lookup) if needed, then has Coil download and decode it at [widthPx]×[heightPx] into
+     * its memory and disk caches, which the card's AsyncImage then hits instantly (same data key,
+     * a decoded size at least as large as the card's).
+     */
+    fun prefetch(context: Context, item: FeedItem, widthPx: Int, heightPx: Int) {
+        requestedAt.putIfAbsent(item.id, SystemClock.elapsedRealtime())
+        if (item.id in settledIds || inFlight.containsKey(item.id)) return
+        val known = item.imageUrl ?: cached(context, item)
+        if (known == NONE || (known == null && !mayFind(context, item))) {
+            markSettled(item.id)
+            return
+        }
+        val app = context.applicationContext
+        inFlight[item.id] = prefetchScope.launch {
+            try {
+                val url = known ?: resolve(app, item)
+                if (url != null && widthPx > 0 && heightPx > 0) {
+                    val request = ImageRequest.Builder(app)
+                        .data(url)
+                        .size(widthPx, heightPx)
+                        .precision(Precision.INEXACT)
+                        .build()
+                    app.imageLoader.execute(request)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(TAG, "prefetch failed: ${e.javaClass.simpleName}")
+            } finally {
+                inFlight.remove(item.id)
+                markSettled(item.id)
+            }
+        }
+    }
+
+    private fun markSettled(id: String) {
+        if (settledIds.add(id)) _settled.value = _settled.value + 1
+    }
+
+    /** Whether a story's picture question is answered: decoded, none, or failed. */
+    fun isSettled(context: Context, item: FeedItem): Boolean {
+        if (item.id in settledIds) return true
+        if (inFlight.containsKey(item.id)) return false
+        if (item.imageUrl != null) return false
+        val known = cached(context, item)
+        return known == NONE || (known == null && !mayFind(context, item))
+    }
+
+    /** How long ago the feed first asked for this story's picture, or 0. */
+    fun waitedMs(item: FeedItem): Long = requestedAt[item.id]?.let { SystemClock.elapsedRealtime() - it } ?: 0L
+
+    // ---- Card layout, decided once per story ----
+
+    /** Whether each story's card was first shown with a picture slot, so it never changes shape. */
+    private val layouts = ConcurrentHashMap<String, Boolean>()
+
+    fun layoutFor(id: String): Boolean? = layouts[id]
+
+    fun rememberLayout(id: String, withPicture: Boolean): Boolean = layouts.putIfAbsent(id, withPicture) ?: withPicture
+
+    /** The feed went back to the top with a fresh list: cards may be laid out afresh. */
+    fun forgetLayouts() = layouts.clear()
 
     /** The cached answer without any network: null = not looked up yet, "" = no picture. */
     fun cached(context: Context, item: FeedItem): String? {

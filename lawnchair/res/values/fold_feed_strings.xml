@@ -68,4 +68,8 @@
     <string name="fold_feed_unmute">Unmute</string>
     <string name="fold_feed_reset_learning">Reset what the feed has learned</string>
     <string name="fold_feed_reset_learning_confirm">Forget every topic and source preference and show hidden stories again?</string>
+    <string name="fold_feed_new_stories">New stories</string>
+    <string name="fold_feed_look_heading">Look</string>
+    <string name="fold_feed_background_opacity">Background opacity</string>
+    <string name="fold_feed_background_opacity_description">How much the backdrop hides the blurred wallpaper when Glass &amp; blur is on</string>
 </resources>

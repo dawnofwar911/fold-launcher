@@ -53,7 +53,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -116,6 +115,22 @@ import app.lawnchair.smartspace.glance.GlanceF1
 import app.lawnchair.ui.theme.LawnchairTheme
 import app.lawnchair.ui.theme.isSelectedThemeDark
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import com.android.launcher3.R
 import java.time.Instant
 import java.time.LocalDate
@@ -212,10 +227,28 @@ private fun alphaFor(text: Color, backgrounds: List<Color>, from: Float, min: Fl
     return a.coerceAtMost(1f)
 }
 
+/**
+ * One colour equal to [black] of black, then [white] of white, layered over anything: what a card
+ * draws behind its text so it stays readable however bright the wallpaper under the glass is.
+ */
+private fun layeredTint(black: Float, white: Float): Color {
+    val alpha = 1f - (1f - white) * (1f - black)
+    if (alpha <= 0f) return Color.Transparent
+    val grey = (white / alpha).coerceIn(0f, 1f)
+    return Color(grey, grey, grey, alpha)
+}
+
+/** The lightest black tint (with [white] on top) that keeps [text] at [min]:1 over [page]. */
+private fun darkSurface(text: Color, page: Color, white: Float, from: Float, min: Float = 4.5f): Color {
+    var black = from
+    while (black < 0.85f && contrast(text, layeredTint(black, white).compositeOver(page)) < min) black += 0.02f
+    return layeredTint(black, white)
+}
+
 @Composable
-private fun rememberFeedPalette(look: FeedLook, dark: Boolean): FeedPalette {
+private fun rememberFeedPalette(look: FeedLook, dark: Boolean, opacity: Float): FeedPalette {
     val cs = MaterialTheme.colorScheme
-    return remember(look, dark, cs) {
+    return remember(look, dark, cs, opacity) {
         val text = if (dark) Color.White else InkLight
         val scrim: Color?
         val page: Color
@@ -225,14 +258,17 @@ private fun rememberFeedPalette(look: FeedLook, dark: Boolean): FeedPalette {
         val pillFill: Color
         val placeholder: Color
         if (look.glass) {
-            scrim = if (dark) ScrimDark.copy(alpha = 0.80f) else ScrimLight.copy(alpha = 0.88f)
+            // The "Background opacity" setting: how much of the blurred wallpaper the scrim hides.
+            scrim = if (dark) ScrimDark.copy(alpha = opacity) else ScrimLight.copy(alpha = opacity)
             // Worst case behind the scrim: the opposite extreme of wallpaper.
             page = scrim.compositeOver(if (dark) Color.White else Color.Black)
             // The usual case: a blurred wallpaper averages out to something mid-grey.
             pageTypical = scrim.compositeOver(Color(0xFF808080))
-            cardFill = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.94f)
+            // Dark cards: a black tint under a faint white frost, as dark as it must be for the
+            // headline to read at 4.5:1 even over a white wallpaper at this opacity.
+            cardFill = if (dark) darkSurface(text, page, white = 0.10f, from = 0.20f) else Color.White.copy(alpha = 0.94f)
             cardRim = if (dark) Color.White.copy(alpha = 0.19f) else Color.Black.copy(alpha = 0.08f)
-            pillFill = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.98f)
+            pillFill = if (dark) darkSurface(text, page, white = 0.13f, from = 0.16f) else Color.White.copy(alpha = 0.98f)
             placeholder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
         } else {
             scrim = null
@@ -323,13 +359,17 @@ fun FeedScreen(panel: FeedPanelView, overlay: FoldFeedOverlay) {
     val dark = isSelectedThemeDark
     SideEffect { overlay.panelIsDark = dark }
 
+    val store = remember { FeedStore.get(context) }
+    val opacitySetting by store.backgroundOpacity.collectAsState()
+    val opacity = remember(opacitySetting, dark) { store.backgroundOpacityFor(dark) }
+
     LawnchairTheme(darkTheme = dark) {
-        val palette = rememberFeedPalette(look, dark)
+        val palette = rememberFeedPalette(look, dark, opacity)
         MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = palette.accent, onSurface = palette.text, onSurfaceVariant = palette.textSecondary)) {
             CompositionLocalProvider(
                 LocalFeedPalette provides palette,
                 LocalContentColor provides palette.text,
-                LocalFeedShown provides (panel.feedProgress.value >= 1f),
+                LocalFeedShown provides panel.shown.value,
             ) {
                 FeedContent(panel, overlay, look)
             }
@@ -349,7 +389,8 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
         val liked by store.liked.collectAsState()
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
-        val gridState = rememberLazyStaggeredGridState()
+        // Owned by the panel view, not this composition (see FeedPanelView.gridState).
+        val gridState = panel.gridState
         val insets = panel.insets.value
         val density = LocalDensity.current
         val top = with(density) { insets.top.toDp() }
@@ -357,8 +398,50 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
         val start = with(density) { insets.left.toDp() }
         val end = with(density) { insets.right.toDp() }
 
-        LaunchedEffect(panel.scrollToTopRequest.value) {
-            if (panel.scrollToTopRequest.value > 0) gridState.scrollToItem(0)
+        // Cards are revealed progressively: the first screen at once, each later one only when its
+        // picture question is settled (decoded, or none) or after REVEAL_TIMEOUT_MS, so a card
+        // never appears and then changes shape. Appending at the end never moves what is above.
+        val allStories = state.items
+        val revealedCount = FeedViewMemory.revealed.value.coerceAtLeast(FIRST_SCREEN)
+        val stories = if (allStories.size > revealedCount) allStories.take(revealedCount) else allStories
+        val gated = stories.size < allStories.size
+
+        // Remember where the list is (first visible key + offset), and tell the repository
+        // whether it may reorder (only while the list sits at the very top).
+        LaunchedEffect(gridState) {
+            snapshotFlow {
+                val index = gridState.firstVisibleItemIndex
+                val offset = gridState.firstVisibleItemScrollOffset
+                val key = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key
+                Triple(index, offset, key)
+            }.collect { (index, offset, key) ->
+                repo.scrolledDown = index > 0 || offset > 0
+                if (key != null) {
+                    FeedViewMemory.anchorKey = key
+                    FeedViewMemory.anchorOffset = offset
+                }
+            }
+        }
+
+        // A new panel (the launcher was recreated) puts the list back where it was, by key.
+        LaunchedEffect(Unit) {
+            val key = FeedViewMemory.anchorKey ?: return@LaunchedEffect
+            if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) return@LaunchedEffect
+            val items = snapshotFlow { repo.state.value.items }.first { it.isNotEmpty() }
+            val storyIndex = items.indexOfFirst { it.id == key }
+            if (storyIndex >= 0 && storyIndex + REVEAL_AHEAD > FeedViewMemory.revealed.value) {
+                FeedViewMemory.revealed.value = storyIndex + REVEAL_AHEAD
+            }
+            val headerCount = if (repo.state.value.strip.isNotEmpty()) 3 else 2
+            val index = when {
+                storyIndex >= 0 -> headerCount + storyIndex
+                key == "header" -> 0
+                key == "strip" -> 1
+                key == "foryou" -> headerCount - 1
+                else -> return@LaunchedEffect
+            }
+            snapshotFlow { gridState.layoutInfo.totalItemsCount }.first { it > index }
+            gridState.scrollToItem(index, FeedViewMemory.anchorOffset)
         }
 
         // A reaction on a card applies to the whole cluster; source and heart follow the lead story.
@@ -415,6 +498,43 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val wide = maxWidth >= 600.dp
                 val side = if (wide) 24.dp else 16.dp
+                // Picture sizes, exactly as the cards lay them out, so prefetched bitmaps are
+                // decoded at display size and hit Coil's memory cache when the card shows.
+                val contentWidth = maxWidth - start - end - side * 2
+                val laneWidth = if (wide) (contentWidth - 12.dp) / 2 else contentWidth
+                val laneW = with(density) { laneWidth.roundToPx() }
+                val leadW = with(density) { contentWidth.roundToPx() }
+                val leadH = if (wide) leadW / 2 else leadW * 9 / 16
+                val laneH = laneW * 9 / 16
+
+                // Ahead of the viewport: find and decode the next REVEAL_AHEAD cards' pictures,
+                // and reveal cards as their pictures settle.
+                LaunchedEffect(allStories, laneW, leadW) {
+                    if (allStories.isEmpty() || laneW <= 0) return@LaunchedEffect
+                    val indexOf = HashMap<Any, Int>(allStories.size).apply { allStories.forEachIndexed { i, c -> put(c.id, i) } }
+                    val lastVisible = snapshotFlow {
+                        gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { indexOf[it.key] ?: -1 } ?: -1
+                    }.distinctUntilChanged()
+                    combine(lastVisible, FeedImages.settledCount) { last, _ -> last }.collectLatest { last ->
+                        while (true) {
+                            val shown = FeedViewMemory.revealed.value.coerceAtLeast(FIRST_SCREEN).coerceAtMost(allStories.size)
+                            val window = (maxOf(last, shown - 1) + REVEAL_AHEAD).coerceAtMost(allStories.lastIndex)
+                            for (i in 0..window) {
+                                val item = allStories[i].lead
+                                if (i == 0) FeedImages.prefetch(context, item, leadW, leadH) else FeedImages.prefetch(context, item, laneW, laneH)
+                            }
+                            var r = shown
+                            while (r < allStories.size && r <= window) {
+                                val item = allStories[r].lead
+                                if (!FeedImages.isSettled(context, item) && FeedImages.waitedMs(item) < REVEAL_TIMEOUT_MS) break
+                                r++
+                            }
+                            if (r > FeedViewMemory.revealed.value) FeedViewMemory.revealed.value = r
+                            if (r >= allStories.size || r > window) break
+                            delay((REVEAL_TIMEOUT_MS - FeedImages.waitedMs(allStories[r].lead)).coerceIn(50L, REVEAL_TIMEOUT_MS))
+                        }
+                    }
+                }
                 PullToRefreshBox(
                     isRefreshing = state.refreshing && state.items.isNotEmpty(),
                     onRefresh = { repo.refresh() },
@@ -458,18 +578,17 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                             ) {
                                 Text(
                                     text = stringResource(R.string.fold_feed_for_you),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleMedium.withShadow(backdropShadow()),
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.text,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = overlay::openSettings) {
-                                    Text(stringResource(R.string.fold_feed_customise), color = palette.accent, fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.fold_feed_customise), color = palette.accent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge.withShadow(backdropShadow()))
                                 }
                             }
                         }
 
-                        val stories = state.items
                         if (stories.isEmpty()) {
                             item(key = "status", span = StaggeredGridItemSpan.FullLine) {
                                 StatusCard(state = state, look = look, onRetry = { repo.refresh() }, onCustomise = overlay::openSettings)
@@ -483,6 +602,7 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                                 StoryCard(
                                     cluster = cluster,
                                     look = look,
+                                    allowPendingSlot = remember(cluster.id) { stories.indexOfFirst { it.id == cluster.id } in 0 until FIRST_SCREEN },
                                     lead = cluster.id == stories.first().id,
                                     wide = wide,
                                     liked = cluster.items.any { it.id in liked },
@@ -492,12 +612,38 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                                     onReact = { react(cluster, it) },
                                 )
                             }
-                            item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
-                                Footer(state = state, onCustomise = overlay::openSettings)
+                            if (gated) {
+                                item(key = "more", span = StaggeredGridItemSpan.FullLine) {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = palette.textSecondary)
+                                    }
+                                }
+                            } else {
+                                item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
+                                    Footer(state = state, onCustomise = overlay::openSettings)
+                                }
                             }
                         }
                     }
                 }
+            }
+            // Stories that arrived while you were reading wait here instead of reshuffling the list.
+            AnimatedVisibility(
+                visible = state.newStories,
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = top + 12.dp),
+            ) {
+                NewStoriesPill(onClick = {
+                    scope.launch {
+                        FeedImages.forgetLayouts()
+                        FeedViewMemory.revealed.value = 0
+                        repo.applyPending()
+                        gridState.scrollToItem(0)
+                    }
+                })
             }
             SnackbarHost(
                 hostState = snackbar,
@@ -510,6 +656,47 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
 }
 
 enum class Reaction { MORE, LESS, MUTE, HIDE }
+
+/** Story cards shown at once when the feed opens; later ones wait for their picture. */
+private const val FIRST_SCREEN = 6
+
+/** How many cards beyond the last visible one get their pictures ready (and may be revealed). */
+private const val REVEAL_AHEAD = 6
+
+/** The longest a card waits for its picture before it is shown without one. */
+private const val REVEAL_TIMEOUT_MS = 1500L
+
+@Composable
+private fun NewStoriesPill(onClick: () -> Unit) {
+    val palette = LocalFeedPalette.current
+    Row(
+        modifier = Modifier
+            .clip(PillShape)
+            .background(palette.accent, PillShape)
+            .clickable(onClick = onClick)
+            .padding(start = 14.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val on = if (palette.accent.luminance() > 0.4f) InkLight else Color.White
+        Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = on, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.fold_feed_new_stories), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = on)
+    }
+}
+
+/** A soft shadow under text drawn straight on the see-through backdrop (not on a card). */
+@Composable
+private fun backdropShadow(): Shadow? {
+    val palette = LocalFeedPalette.current
+    if (palette.scrim == null) return null
+    return if (palette.dark) {
+        Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 8f)
+    } else {
+        Shadow(color = Color.White.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 8f)
+    }
+}
+
+private fun TextStyle.withShadow(shadow: Shadow?): TextStyle = if (shadow == null) this else copy(shadow = shadow)
 
 // ---- Header ----
 
@@ -536,7 +723,7 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
         Column(Modifier.weight(1f)) {
             Text(
                 text = name?.let { stringResource(R.string.fold_feed_greeting_named, greeting, it) } ?: greeting,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.withShadow(backdropShadow()),
                 fontWeight = FontWeight.SemiBold,
                 color = LocalFeedPalette.current.text,
                 maxLines = 2,
@@ -544,7 +731,7 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
             val weatherText = weather?.let { "  ·  ${it.temperatureC}°  ${FeedStrip.describe(it.code)}" }.orEmpty()
             Text(
                 text = date + weatherText,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.withShadow(backdropShadow()),
                 color = LocalFeedPalette.current.textSecondary,
             )
         }
@@ -778,6 +965,7 @@ private fun Modifier.shimmer(active: Boolean, base: Color, highlight: Color): Mo
 private fun StoryCard(
     cluster: FeedCluster,
     look: FeedLook,
+    allowPendingSlot: Boolean,
     lead: Boolean,
     wide: Boolean,
     liked: Boolean,
@@ -792,7 +980,18 @@ private fun StoryCard(
     val image = rememberStoryImage(item)
     var loading by remember(image.url) { mutableStateOf(image.url != null) }
     var failed by remember(image.url) { mutableStateOf(false) }
-    val showImage = image.pending || (image.url != null && !failed)
+    // The card's shape is decided the first time it shows and kept for the session: with a
+    // picture slot when the picture is known (or, on the first screen, still being looked up),
+    // else as a text card, even if a picture turns up later. Only a first-screen lookup that
+    // finds nothing can still drop its slot.
+    val withSlot = remember(item.id) {
+        FeedImages.layoutFor(item.id) ?: FeedImages.rememberLayout(item.id, image.url != null || (image.pending && allowPendingSlot))
+    }
+    val showImage = withSlot && (image.pending || image.url != null)
+    val context = LocalContext.current
+    val request = remember(image.url) {
+        image.url?.let { ImageRequest.Builder(context).data(it).crossfade(150).build() }
+    }
 
     Column(
         modifier = Modifier
@@ -807,9 +1006,15 @@ private fun StoryCard(
                         .aspectRatio(if (lead && wide) 2f else 16f / 9f)
                         .shimmer(active = image.pending || loading, base = palette.placeholder, highlight = palette.shimmer),
                 ) {
-                    if (image.url != null) {
+                    if (request != null && failed) {
+                        // Keep the reserved space rather than collapsing the card under the finger.
+                        val favicon = remember(item.publisherSite) { FeedParser.faviconUrl(item.publisherSite) }
+                        if (favicon != null) {
+                            Box(Modifier.align(Alignment.Center)) { LogoBadge(favicon, 40.dp, padding = 4.dp) }
+                        }
+                    } else if (request != null) {
                         AsyncImage(
-                            model = image.url,
+                            model = request,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             onLoading = { loading = true },
@@ -867,6 +1072,16 @@ private fun SourceStack(sources: List<FeedItem>, expanded: Boolean, onToggle: ()
     val palette = LocalFeedPalette.current
     val label = context.resources.getQuantityString(R.plurals.fold_feed_more_sources, sources.size, sources.size)
     val action = stringResource(if (expanded) R.string.fold_feed_hide_coverage else R.string.fold_feed_show_coverage)
+    BoxWithConstraints {
+    // Narrow: fewer icons, then no label, then nothing; never squeezes the source name.
+    val room = maxWidth
+    if (room < 32.dp) return@BoxWithConstraints
+    val iconCount = when {
+        room >= 120.dp -> 3
+        room >= 100.dp -> 2
+        else -> 1
+    }
+    val showLabel = room >= 72.dp
     Row(
         modifier = Modifier
             .clip(PillShape)
@@ -874,7 +1089,7 @@ private fun SourceStack(sources: List<FeedItem>, expanded: Boolean, onToggle: ()
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shown = sources.take(3)
+        val shown = sources.take(iconCount)
         val icon = 20.dp
         val step = 13.dp
         Box(Modifier.width(icon + step * (shown.size - 1)).height(icon)) {
@@ -907,13 +1122,18 @@ private fun SourceStack(sources: List<FeedItem>, expanded: Boolean, onToggle: ()
                 }
             }
         }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = palette.textSecondary,
-            maxLines = 1,
-        )
+        if (showLabel) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = palette.textSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
     }
 }
 
@@ -1005,32 +1225,43 @@ private fun StoryFooter(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val favicon = remember(item.publisherSite) { FeedParser.faviconUrl(item.publisherSite) }
-        if (favicon != null) {
-            LogoBadge(favicon, 22.dp)
-        } else {
-            Dot(palette.accent, 16.dp)
+        // Source, age and the other outlets share what the action buttons leave. The source name
+        // comes first (up to 62% of that space, at least ~80 dp on any card), then the age; the
+        // "+N sources" stack takes the rest and shrinks (fewer icons, then no label) before the
+        // name is ever ellipsised to nothing.
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val nameMax = (maxWidth * 0.62f).coerceAtLeast(minOf(80.dp, maxWidth - 44.dp).coerceAtLeast(0.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val favicon = remember(item.publisherSite) { FeedParser.faviconUrl(item.publisherSite) }
+                if (favicon != null) {
+                    LogoBadge(favicon, 22.dp)
+                } else {
+                    Dot(palette.accent, 16.dp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = item.publisher,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = nameMax),
+                )
+                Text(
+                    text = " \u00B7 " + timeAgo(item.publishedAt),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (otherSources.isNotEmpty()) {
+                    Box(Modifier.weight(1f).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
+                        SourceStack(otherSources, expanded, onToggleSources)
+                    }
+                }
+            }
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = item.publisher,
-            style = MaterialTheme.typography.labelLarge,
-            color = palette.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Text(
-            text = " \u00B7 " + timeAgo(item.publishedAt),
-            style = MaterialTheme.typography.labelLarge,
-            color = palette.textSecondary,
-            maxLines = 1,
-        )
-        if (otherSources.isNotEmpty()) {
-            Spacer(Modifier.width(4.dp))
-            SourceStack(otherSources, expanded, onToggleSources)
-        }
-        Spacer(Modifier.weight(1f))
         val likeLabel = stringResource(R.string.fold_feed_more_like_this)
         IconToggleButton(checked = liked, onCheckedChange = { onLike() }, modifier = Modifier.size(44.dp)) {
             Icon(

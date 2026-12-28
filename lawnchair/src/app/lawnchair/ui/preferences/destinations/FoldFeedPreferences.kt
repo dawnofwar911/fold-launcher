@@ -34,6 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import app.lawnchair.preferences.PreferenceAdapter
+import app.lawnchair.ui.preferences.components.controls.SliderPreference
+import app.lawnchair.ui.theme.isSelectedThemeDark
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +94,21 @@ fun FoldFeedPreferences(
     val topicSources = sources.filter { it.kind == FeedSource.Kind.GOOGLE_NEWS }
     val feedSources = sources.filter { it.kind == FeedSource.Kind.RSS }
     val muted = remember(weights) { store.mutedPublishers() }
+    // -1 means "the default for the theme", shown as that default until the slider is moved.
+    val opacitySetting by store.backgroundOpacity.collectAsState()
+    val dark = isSelectedThemeDark
+    val opacityValue = if (opacitySetting < 0) {
+        if (dark) FeedStore.DEFAULT_OPACITY_DARK else FeedStore.DEFAULT_OPACITY_LIGHT
+    } else {
+        opacitySetting
+    }
+    val opacityState = rememberUpdatedState(opacityValue)
+    val opacityAdapter = remember(store) {
+        object : PreferenceAdapter<Int> {
+            override val state: State<Int> = opacityState
+            override fun onChange(newValue: Int) = store.setBackgroundOpacity(newValue)
+        }
+    }
 
     fun addTopic(text: String) {
         val q = text.trim()
@@ -252,6 +272,21 @@ fun FoldFeedPreferences(
                     2 -> SwitchRow(stringResource(R.string.fold_feed_strip_f1), strip.f1) { store.saveStrip(strip.copy(f1 = it)) }
                     else -> SwitchRow(stringResource(R.string.fold_feed_strip_weather), strip.weather) { store.saveStrip(strip.copy(weather = it)) }
                 }
+            }
+
+            // ---- Look ----
+            preferenceGroupItems(
+                count = 1,
+                isFirstChild = false,
+                heading = { context.getString(R.string.fold_feed_look_heading) },
+            ) {
+                SliderPreference(
+                    label = stringResource(R.string.fold_feed_background_opacity),
+                    adapter = opacityAdapter,
+                    valueRange = FeedStore.MIN_OPACITY..FeedStore.MAX_OPACITY,
+                    step = 1,
+                    showUnit = "%",
+                )
             }
 
             // ---- Learning ----

@@ -1,6 +1,7 @@
 package app.lawnchair.feed
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import app.lawnchair.smartspace.glance.GlanceNet
 import kotlinx.coroutines.CancellationException
@@ -40,6 +41,11 @@ class FeedRepository private constructor(private val context: Context) {
         val updatedAt: Long = 0L,
         /** True once the cache (or a first fetch) has been read. */
         val loaded: Boolean = false,
+        /**
+         * A refresh or re-rank arrived while the list was held (see [isHeld]) and brought stories
+         * the list doesn't show yet: the feed offers a "New stories" pill instead of reordering.
+         */
+        val newStories: Boolean = false,
     )
 
     private val store = FeedStore.get(context)
@@ -51,13 +57,83 @@ class FeedRepository private constructor(private val context: Context) {
     private var refreshJob: Job? = null
     private var sourcesChanged = false
 
+    /** The ranking held back while the list is held, applied by [applyPending]. */
+    private var pending: List<FeedCluster>? = null
+
+    /** Set by the feed while the list is scrolled away from the top. */
+    @Volatile var scrolledDown = false
+
+    /** The order on screen when the hold began, hidden cards included (so Undo brings one back). */
+    private var heldOrder: List<FeedCluster>? = null
+
+    /** When a story was last opened from the feed ([SystemClock.elapsedRealtime]), or 0. */
+    @Volatile private var storyOpenedAt = 0L
+
+    /**
+     * Whether the list must keep its order: the user has scrolled down, or opened a story in the
+     * last [HOLD_AFTER_STORY_MS]. A held list never reorders under the user; new rankings wait in
+     * [pending] behind the "New stories" pill.
+     */
+    fun isHeld(): Boolean =
+        scrolledDown || (storyOpenedAt > 0 && SystemClock.elapsedRealtime() - storyOpenedAt < HOLD_AFTER_STORY_MS)
+
+    /** Called just before a story opens, so the learning nudge it triggers doesn't reorder the list. */
+    fun noteStoryOpened() {
+        storyOpenedAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Forgets the story hold (the feed was reset to the top after a long time away). */
+    fun clearStoryHold() {
+        storyOpenedAt = 0L
+    }
+
+    /**
+     * Shows [ranked]: straight away when the list is free to change (or empty), else keeps the
+     * current order, drops only what was hidden, muted or switched off, and holds [ranked] back.
+     */
+    private fun publish(ranked: List<FeedCluster>, base: State = _state.value, force: Boolean = false): State {
+        val current = base.items
+        if (force || current.isEmpty() || !isHeld()) {
+            pending = null
+            heldOrder = null
+            return base.copy(items = ranked, newStories = false)
+        }
+        pending = ranked
+        val order = heldOrder ?: current.also { heldOrder = it }
+        val kept = order.filter { visible(it) }
+        val shown = kept.mapTo(HashSet()) { it.id }
+        val shownStories = kept.flatMapTo(HashSet()) { c -> c.items.map { it.id } }
+        val fresh = ranked.any { c -> c.id !in shown && c.items.none { it.id in shownStories } }
+        return base.copy(items = kept, newStories = base.newStories || fresh)
+    }
+
+    /** Whether a card already on screen may stay: not hidden, its source on, its outlet not muted. */
+    private fun visible(cluster: FeedCluster): Boolean {
+        val lead = cluster.lead
+        if (lead.id in store.hidden.value) return false
+        if (store.sources.value.none { it.id == lead.sourceId && it.enabled }) return false
+        return store.weight(FeedStore.publisherKey(lead.publisher)) > 0.0
+    }
+
+    /** Shows the held-back ranking (the "New stories" pill, or the feed reset to the top). */
+    fun applyPending() {
+        val next = pending
+        pending = null
+        heldOrder = null
+        if (next != null) {
+            _state.value = _state.value.copy(items = next, newStories = false)
+        } else if (_state.value.newStories) {
+            _state.value = _state.value.copy(newStories = false)
+        }
+    }
+
     init {
         scope.launch {
             val (time, cached) = withContext(Dispatchers.IO) { store.readCache() }
             if (raw.isEmpty() && cached.isNotEmpty()) {
                 raw = cached
                 val ranked = withContext(Dispatchers.Default) { rerank(cached) }
-                _state.value = _state.value.copy(items = ranked, updatedAt = time, loaded = true)
+                _state.value = publish(ranked).copy(updatedAt = time, loaded = true)
             }
         }
         // Learning or hidden stories changed: re-rank what we have.
@@ -65,7 +141,7 @@ class FeedRepository private constructor(private val context: Context) {
             .drop(1)
             .onEach {
                 val ranked = withContext(Dispatchers.Default) { rerank(raw) }
-                _state.value = _state.value.copy(items = ranked)
+                _state.value = publish(ranked)
             }
             .launchIn(scope)
         // Sources changed in settings: refresh next time the feed shows.
@@ -79,14 +155,18 @@ class FeedRepository private constructor(private val context: Context) {
         return FeedRanker.rank(items.filter { it.sourceId in enabled }, store.weights.value, store.hidden.value)
     }
 
-    /** Refreshes when the feed is older than [maxAgeMs], when sources changed, or when [force]d. */
+    /**
+     * A background refresh, when the feed is older than [maxAgeMs] or sources changed. While the
+     * list is held its result waits behind the "New stories" pill.
+     */
     fun refreshIfStale(maxAgeMs: Long = STALE_MS) {
         val s = _state.value
         if (s.refreshing) return
-        if (sourcesChanged || System.currentTimeMillis() - s.updatedAt > maxAgeMs) refresh()
+        if (sourcesChanged || System.currentTimeMillis() - s.updatedAt > maxAgeMs) refresh(userInitiated = false)
     }
 
-    fun refresh() {
+    /** [userInitiated]: pull to refresh or the Refresh menu item, which always shows the result. */
+    fun refresh(userInitiated: Boolean = true) {
         if (refreshJob?.isActive == true) return
         sourcesChanged = false
         _state.value = _state.value.copy(refreshing = true)
@@ -99,8 +179,7 @@ class FeedRepository private constructor(private val context: Context) {
                 withContext(Dispatchers.IO) { store.writeCache(fetched) }
             }
             val ranked = withContext(Dispatchers.Default) { rerank(raw) }
-            _state.value = _state.value.copy(
-                items = ranked,
+            _state.value = publish(ranked, force = userInitiated).copy(
                 strip = strip ?: _state.value.strip,
                 refreshing = false,
                 error = fetched.isEmpty() && store.sources.value.any { it.enabled },
@@ -173,6 +252,9 @@ class FeedRepository private constructor(private val context: Context) {
     companion object {
         private const val TAG = "FeedRepository"
         const val STALE_MS = 60 * 60_000L
+
+        /** After opening a story the list keeps its order this long. */
+        const val HOLD_AFTER_STORY_MS = 30 * 60_000L
 
         @Volatile private var instance: FeedRepository? = null
 

@@ -38,6 +38,26 @@ class FeedStore private constructor(private val context: Context) {
     private val _strip = MutableStateFlow(loadStrip())
     val strip: StateFlow<StripSettings> = _strip.asStateFlow()
 
+    private val _backgroundOpacity = MutableStateFlow(prefs.getInt(KEY_BACKGROUND_OPACITY, -1))
+
+    /**
+     * How opaque the feed's backdrop is over the blurred wallpaper, in percent (30-90), or -1 for
+     * the default ([DEFAULT_OPACITY_DARK] / [DEFAULT_OPACITY_LIGHT]).
+     */
+    val backgroundOpacity: StateFlow<Int> = _backgroundOpacity.asStateFlow()
+
+    fun setBackgroundOpacity(percent: Int) {
+        val v = percent.coerceIn(MIN_OPACITY, MAX_OPACITY)
+        prefs.edit().putInt(KEY_BACKGROUND_OPACITY, v).apply()
+        _backgroundOpacity.value = v
+    }
+
+    /** The backdrop opacity to use, 0..1, for the dark or light theme. */
+    fun backgroundOpacityFor(dark: Boolean): Float {
+        val v = _backgroundOpacity.value
+        return (if (v < 0) (if (dark) DEFAULT_OPACITY_DARK else DEFAULT_OPACITY_LIGHT) else v) / 100f
+    }
+
     data class StripSettings(val football: Boolean = true, val f1: Boolean = true, val weather: Boolean = true)
 
     /** What an action changed, so the feed can offer Undo. */
@@ -219,6 +239,11 @@ class FeedStore private constructor(private val context: Context) {
         private const val KEY_STRIP_F1 = "strip_f1"
         private const val KEY_STRIP_WEATHER = "strip_weather"
         private const val MAX_HIDDEN = 500
+        private const val KEY_BACKGROUND_OPACITY = "background_opacity"
+        const val MIN_OPACITY = 30
+        const val MAX_OPACITY = 90
+        const val DEFAULT_OPACITY_DARK = 58
+        const val DEFAULT_OPACITY_LIGHT = 65
 
         const val MIN_WEIGHT = 0.25
         const val MAX_WEIGHT = 4.0
