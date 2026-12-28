@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
@@ -16,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import app.lawnchair.BlankActivity
 import app.lawnchair.NotificationManager
 import app.lawnchair.smartspace.glance.GlanceTimers
@@ -169,6 +171,11 @@ class TimerProvider(context: Context) :
         val key = "${sbn.packageName}:${sbn.key}"
         val paused = looksPaused(n)
 
+        // 0. Android 17 MetricStyle (Google Clock on SDK 37): the timer is a TimeDifference metric.
+        if (Build.VERSION.SDK_INT >= 37) {
+            metricTimer(n, key)?.let { return PhoneTimer(it, n.contentIntent) }
+        }
+
         // 1. A standard counting-down chronometer: `when` is the end time.
         if (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) &&
             extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)
@@ -199,6 +206,30 @@ class TimerProvider(context: Context) :
             GlanceTimers.Timer(key, label, sbn.postTime + remaining)
         }
         return PhoneTimer(timer, n.contentIntent)
+    }
+
+    /** A running or paused timer from a [Notification.MetricStyle] notification. */
+    @RequiresApi(37)
+    private fun metricTimer(n: Notification, key: String): GlanceTimers.Timer? {
+        val style = Notification.Builder.recoverBuilder(context, n).style as? Notification.MetricStyle
+            ?: return null
+        val metrics = style.metrics
+        val critical = metrics.getOrNull(style.criticalMetric)
+        val ordered = listOfNotNull(critical) + metrics
+        val metric = ordered.firstOrNull { (it.value as? Notification.Metric.TimeDifference)?.isTimer == true }
+            ?: return null
+        val value = metric.value as Notification.Metric.TimeDifference
+        val label = metric.label?.toString()?.trim()?.trimEnd(':')
+            ?.takeIf { l -> l.isNotEmpty() && GENERIC_TITLES.none { l.equals(it, ignoreCase = true) } }
+            ?.take(MAX_LABEL)
+            ?: labelOf(n)
+        value.pausedDuration?.let { paused ->
+            return GlanceTimers.Timer(key, label, endsAt = null, pausedRemaining = paused.toMillis())
+        }
+        val endsAt = value.zeroTime?.toEpochMilli()
+            ?: value.zeroElapsedRealtime?.let { System.currentTimeMillis() + (it - SystemClock.elapsedRealtime()) }
+            ?: return null
+        return GlanceTimers.Timer(key, label, endsAt)
     }
 
     /** End time (epoch ms) of a counting-down Chronometer in the notification's own views, and what was left when posted. */
