@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold Launcher: import a home screen layout from a JSON file. English only for now. -->
+<resources>
+    <string name="fold_import_layout">Import layout</string>
+    <string name="fold_import_layout_description">Rebuild your home screen from a layout file, such as one copied from another launcher</string>
+    <string name="fold_import_layout_summary">In this file</string>
+    <string name="fold_import_layout_grid">Grid</string>
+    <string name="fold_import_layout_pages">Pages</string>
+    <string name="fold_import_layout_found_of">%1$d of %2$d found</string>
+    <string name="fold_import_layout_use_grid">Use the file\'s %1$d x %2$d grid</string>
+    <string name="fold_import_layout_use_grid_description">Your grid is %1$d x %2$d now. Without this, items are moved to fit.</string>
+    <string name="fold_import_layout_note_split">This layout is made for the inner screen, so each page becomes a pair of pages side by side.</string>
+    <string name="fold_import_layout_note_made_for_inner">This layout is made for the inner screen. The cover and inner screens share one layout, so it replaces both.</string>
+    <string name="fold_import_layout_note_made_for_cover">This layout is made for the cover screen. The cover and inner screens share one layout, so it replaces both.</string>
+    <string name="fold_import_layout_note_glance">At a Glance keeps its place, and your dock search bar stays.</string>
+    <string name="fold_import_layout_not_found">Not installed (skipped)</string>
+    <string name="fold_import_layout_action">Import</string>
+    <string name="fold_import_layout_footer">Your current home screen is saved first, so you can undo the import. Widgets may ask for permission, or for their own settings, one at a time.</string>
+    <string name="fold_import_layout_done">Imported</string>
+    <string name="fold_import_layout_placed">Items placed</string>
+    <string name="fold_import_layout_moved">Moved to a new page (no room)</string>
+    <string name="fold_import_layout_dock_full">Dock apps left out (dock full)</string>
+    <string name="fold_import_layout_widgets_skipped">Widgets left out (permission not given)</string>
+    <string name="fold_import_layout_close">Done</string>
+    <string name="fold_import_layout_invalid">This isn\'t a layout file</string>
+    <string name="fold_import_layout_error">Couldn\'t import the layout</string>
+    <string name="fold_undo_layout_import">Undo import</string>
+    <string name="fold_undo_layout_import_description">Put back the home screen from before the last layout import</string>
+    <string name="fold_undo_layout_import_confirm">Your home screen goes back to how it was before the last import.</string>
+    <string name="fold_undo_layout_import_done">Home screen put back</string>
+    <string name="fold_undo_layout_import_error">Couldn\'t undo the import</string>
+</resources>

@@ -1,0 +1,886 @@
+{
+  "version": 1,
+  "source": "Samsung One UI Home (Galaxy Z Fold8 Ultra cover screen), transcribed from 14 screenshots on 2026-12-28",
+  "display": "cover",
+  "grid": {
+    "cols": 5,
+    "rows": 7,
+    "confidence": "medium",
+    "note": "5 columns certain; 7 rows inferred from page 1 spacing (top glance = 2 rows + 5 icon rows). Page 2 spacing is slightly different, so its rows are by order (0,1,2)."
+  },
+  "hotseat": [
+    {
+      "label": "WhatsApp",
+      "pkgHint": "com.whatsapp",
+      "confidence": "high"
+    },
+    {
+      "label": "Messages",
+      "pkgHint": "com.google.android.apps.messaging",
+      "confidence": "high",
+      "note": "unlabelled; Google Messages blue bubble"
+    },
+    {
+      "label": "Settings",
+      "pkgHint": "com.android.settings",
+      "confidence": "medium",
+      "note": "unlabelled; dark themed gear"
+    },
+    {
+      "label": "Spark",
+      "pkgHint": "com.readdle.spark",
+      "confidence": "high",
+      "note": "unlabelled; Spark mail paper plane"
+    },
+    {
+      "label": "Spotify",
+      "pkgHint": "com.spotify.music",
+      "confidence": "high"
+    }
+  ],
+  "skipped": [
+    {
+      "what": "One UI Finder search bar",
+      "why": "fixed bar above the dock on every page, not a grid item; Fold's dock search bar replaces it"
+    },
+    {
+      "what": "Notification badges, status bar (Relaxing Sounds chip)",
+      "why": "not layout"
+    }
+  ],
+  "pages": [
+    {
+      "items": [
+        {
+          "type": "glance",
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 2,
+          "label": "Top glance (\"Cloudy afternoon\" greeting, weather icon, photo suggestion)",
+          "widgetAppLabel": "One UI Now Brief / glance",
+          "confidence": "low",
+          "note": "replaced by Fold's own Glance; importer keeps the current Glance placement and imports nothing for it"
+        },
+        {
+          "type": "app",
+          "x": 0,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Phone",
+          "pkgHint": "com.samsung.android.dialer",
+          "confidence": "high"
+        },
+        {
+          "type": "app",
+          "x": 1,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Calendar",
+          "pkgHint": "com.samsung.android.calendar",
+          "confidence": "medium",
+          "note": "Samsung Calendar icon (green day header); falls back by label"
+        },
+        {
+          "type": "app",
+          "x": 2,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Keep Notes",
+          "pkgHint": "com.google.android.keep",
+          "confidence": "high"
+        },
+        {
+          "type": "app",
+          "x": 3,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Photos",
+          "pkgHint": "com.google.android.apps.photos",
+          "confidence": "high"
+        },
+        {
+          "type": "widget",
+          "x": 4,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Next alarm 1x1 (\"5:30 MON\", day dots)",
+          "widgetProviderHint": "com.google.android.deskclock",
+          "widgetAppLabel": "Clock",
+          "widgetKind": "alarm",
+          "confidence": "low",
+          "note": "Material You tinted; could be Samsung Clock (com.sec.android.app.clockpackage) instead"
+        },
+        {
+          "type": "widget",
+          "x": 0,
+          "y": 3,
+          "w": 2,
+          "h": 2,
+          "label": "Photos people/memories widget (flower shape, photo of Clara)",
+          "widgetProviderHint": "com.google.android.apps.photos",
+          "widgetAppLabel": "Photos",
+          "widgetKind": "photos",
+          "confidence": "medium"
+        },
+        {
+          "type": "app",
+          "x": 2,
+          "y": 3,
+          "w": 1,
+          "h": 1,
+          "label": "Chrome",
+          "pkgHint": "com.android.chrome",
+          "confidence": "high"
+        },
+        {
+          "type": "widget",
+          "x": 3,
+          "y": 3,
+          "w": 1,
+          "h": 1,
+          "label": "Digital clock 1x1 (\"04 10 PM\")",
+          "widgetProviderHint": "com.google.android.deskclock",
+          "widgetAppLabel": "Clock",
+          "widgetKind": "clock",
+          "confidence": "low",
+          "note": "Material You tinted big-digit clock; provider uncertain"
+        },
+        {
+          "type": "app",
+          "x": 4,
+          "y": 3,
+          "w": 1,
+          "h": 1,
+          "label": "YouTube",
+          "pkgHint": "com.google.android.youtube",
+          "confidence": "high"
+        },
+        {
+          "type": "widget",
+          "x": 2,
+          "y": 4,
+          "w": 1,
+          "h": 1,
+          "label": "Round status widget (blue heart-chevron, blue dot)",
+          "widgetAppLabel": "OwletDream",
+          "widgetKind": "unknown",
+          "confidence": "low",
+          "note": "unlabelled 1x1; best guess the Owlet Dream sock status widget; could be another app"
+        },
+        {
+          "type": "folder",
+          "x": 3,
+          "y": 4,
+          "w": 1,
+          "h": 1,
+          "label": "Social",
+          "apps": [
+            {
+              "label": "IMDb",
+              "pkgHint": "com.imdb.mobile"
+            },
+            {
+              "label": "Facebook",
+              "pkgHint": "com.facebook.katana"
+            },
+            {
+              "label": "Messenger",
+              "pkgHint": "com.facebook.orca"
+            },
+            {
+              "label": "TikTok",
+              "pkgHint": "com.zhiliaoapp.musically"
+            },
+            {
+              "label": "Instagram",
+              "pkgHint": "com.instagram.android"
+            },
+            {
+              "label": "LinkedIn",
+              "pkgHint": "com.linkedin.android"
+            },
+            {
+              "label": "Reddit",
+              "pkgHint": "com.reddit.frontpage"
+            },
+            {
+              "label": "Discord",
+              "pkgHint": "com.discord"
+            },
+            {
+              "label": "GitHub",
+              "pkgHint": "com.github.android"
+            },
+            {
+              "label": "Patreon",
+              "pkgHint": "com.patreon.android"
+            },
+            {
+              "label": "Relay",
+              "pkgHint": "reddit.news",
+              "confidence": "medium",
+              "note": "Relay for Reddit"
+            },
+            {
+              "label": "Meet",
+              "pkgHint": "com.google.android.apps.tachyon"
+            },
+            {
+              "label": "Threads",
+              "pkgHint": "com.instagram.barcelona"
+            },
+            {
+              "label": "Telegram",
+              "pkgHint": "org.telegram.messenger"
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "x": 4,
+          "y": 4,
+          "w": 1,
+          "h": 1,
+          "label": "Home",
+          "apps": [
+            {
+              "label": "Home Assistant",
+              "pkgHint": "io.homeassistant.companion.android",
+              "shown": "Home Assist..."
+            },
+            {
+              "label": "Easee"
+            },
+            {
+              "label": "Remote",
+              "note": "Jaguar Remote (JLR)"
+            },
+            {
+              "label": "Home Connect",
+              "pkgHint": "com.bshg.homeconnect.android.release",
+              "shown": "Home Conne..."
+            },
+            {
+              "label": "Gemini",
+              "pkgHint": "com.google.android.apps.bard"
+            },
+            {
+              "label": "OwletDream"
+            },
+            {
+              "label": "Yoto"
+            },
+            {
+              "label": "MyMazda",
+              "pkgHint": "com.interrait.mymazda",
+              "confidence": "medium"
+            },
+            {
+              "label": "Home",
+              "pkgHint": "com.google.android.apps.chromecast.app"
+            },
+            {
+              "label": "Hark"
+            },
+            {
+              "label": "Antigravity"
+            },
+            {
+              "label": "Sorted",
+              "confidence": "low",
+              "note": "icon carries a small Home Assistant badge; may be a pinned shortcut rather than an app"
+            }
+          ]
+        },
+        {
+          "type": "app",
+          "x": 0,
+          "y": 5,
+          "w": 1,
+          "h": 1,
+          "label": "Maps",
+          "pkgHint": "com.google.android.apps.maps",
+          "confidence": "high"
+        },
+        {
+          "type": "app",
+          "x": 1,
+          "y": 5,
+          "w": 1,
+          "h": 1,
+          "label": "Play Store",
+          "pkgHint": "com.android.vending",
+          "confidence": "high"
+        },
+        {
+          "type": "widget",
+          "x": 2,
+          "y": 5,
+          "w": 3,
+          "h": 1,
+          "label": "Weather 3x1 (\"10° Waddesdon\")",
+          "widgetProviderHint": "com.sec.android.daemonapp",
+          "widgetAppLabel": "Weather",
+          "widgetKind": "weather",
+          "confidence": "medium",
+          "note": "One UI weather widget style; Google weather possible"
+        },
+        {
+          "type": "folder",
+          "x": 0,
+          "y": 6,
+          "w": 1,
+          "h": 1,
+          "label": "Work",
+          "apps": [
+            {
+              "label": "Play Store",
+              "pkgHint": "com.android.vending",
+              "profile": "work"
+            },
+            {
+              "label": "Teams",
+              "pkgHint": "com.microsoft.teams",
+              "profile": "work"
+            },
+            {
+              "label": "Outlook",
+              "pkgHint": "com.microsoft.office.outlook",
+              "profile": "work"
+            },
+            {
+              "label": "Authenticator",
+              "pkgHint": "com.azure.authenticator",
+              "profile": "work"
+            },
+            {
+              "label": "ForgeRock Authenticator",
+              "shown": "ForgeRock A...",
+              "profile": "work"
+            },
+            {
+              "label": "PowerPoint",
+              "pkgHint": "com.microsoft.office.powerpoint",
+              "profile": "work"
+            },
+            {
+              "label": "Word",
+              "pkgHint": "com.microsoft.office.word",
+              "profile": "work"
+            },
+            {
+              "label": "OneDrive",
+              "pkgHint": "com.microsoft.skydrive",
+              "profile": "work"
+            },
+            {
+              "label": "OneNote",
+              "pkgHint": "com.microsoft.office.onenote",
+              "profile": "work"
+            },
+            {
+              "label": "Lucidchart",
+              "profile": "work"
+            },
+            {
+              "label": "Lucidspark",
+              "profile": "work"
+            },
+            {
+              "label": "Edge",
+              "pkgHint": "com.microsoft.emmx",
+              "profile": "work"
+            },
+            {
+              "label": "Slack",
+              "pkgHint": "com.Slack",
+              "profile": "work"
+            }
+          ],
+          "note": "work-profile apps (briefcase badges)"
+        },
+        {
+          "type": "app",
+          "x": 1,
+          "y": 6,
+          "w": 1,
+          "h": 1,
+          "label": "Wallet",
+          "pkgHint": "com.google.android.apps.walletnfcrel",
+          "confidence": "high"
+        },
+        {
+          "type": "widget",
+          "x": 2,
+          "y": 6,
+          "w": 3,
+          "h": 1,
+          "label": "Date + time 3x1 (\"Mon 28 December 4:10\", right aligned)",
+          "widgetProviderHint": "com.sec.android.app.clockpackage",
+          "widgetAppLabel": "Clock",
+          "widgetKind": "clock",
+          "confidence": "medium"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "type": "folder",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "label": "Money",
+          "apps": [
+            {
+              "label": "Nationwide"
+            },
+            {
+              "label": "Plum"
+            },
+            {
+              "label": "Octopus",
+              "note": "Octopus Energy"
+            },
+            {
+              "label": "ClearScore"
+            },
+            {
+              "label": "HMRC"
+            },
+            {
+              "label": "Moneybox"
+            },
+            {
+              "label": "Monzo",
+              "pkgHint": "co.uk.getmondo"
+            },
+            {
+              "label": "PayPal",
+              "pkgHint": "com.paypal.android.p2pmobile"
+            },
+            {
+              "label": "Uswitch"
+            },
+            {
+              "label": "Barclaycard"
+            },
+            {
+              "label": "Emma"
+            },
+            {
+              "label": "Curve Pay",
+              "pkgHint": "com.imaginecurve.curve.prd",
+              "confidence": "medium"
+            },
+            {
+              "label": "HL",
+              "note": "Hargreaves Lansdown"
+            },
+            {
+              "label": "Snoop"
+            }
+          ]
+        },
+        {
+          "type": "widget",
+          "x": 1,
+          "y": 0,
+          "w": 4,
+          "h": 2,
+          "label": "F1 race countdown 4x2 (\"BAH 04 Bahrain GP, Race 14 Mar 3pm, 75 days\")",
+          "widgetAppLabel": "Box Box",
+          "widgetKind": "countdown",
+          "confidence": "low",
+          "note": "countdown with track map; Box Box is in the Sport folder and has race widgets, but provider is a guess"
+        },
+        {
+          "type": "folder",
+          "x": 0,
+          "y": 1,
+          "w": 1,
+          "h": 1,
+          "label": "Tools",
+          "apps": [
+            {
+              "label": "Calculator",
+              "pkgHint": "com.sec.android.app.popupcalculator"
+            },
+            {
+              "label": "Voice Recorder",
+              "pkgHint": "com.sec.android.app.voicenote",
+              "shown": "Voice Record..."
+            },
+            {
+              "label": "Compass"
+            },
+            {
+              "label": "Translate",
+              "pkgHint": "com.google.android.apps.translate"
+            },
+            {
+              "label": "Google One",
+              "pkgHint": "com.google.android.apps.subscriptions.red"
+            },
+            {
+              "label": "LADB",
+              "pkgHint": "com.draco.ladb"
+            },
+            {
+              "label": "Shizuku",
+              "pkgHint": "moe.shizuku.privileged.api"
+            },
+            {
+              "label": "Watch",
+              "pkgHint": "com.google.android.apps.wearables.maestro.companion",
+              "confidence": "medium",
+              "note": "Pixel Watch app"
+            },
+            {
+              "label": "AccuBattery",
+              "pkgHint": "com.digibites.accubattery"
+            },
+            {
+              "label": "Family Link",
+              "pkgHint": "com.google.android.apps.kids.familylink"
+            },
+            {
+              "label": "Owlfiles"
+            },
+            {
+              "label": "Adobe Acrobat",
+              "pkgHint": "com.adobe.reader"
+            },
+            {
+              "label": "Prog Calc"
+            },
+            {
+              "label": "Island",
+              "pkgHint": "com.oasisfeng.island"
+            },
+            {
+              "label": "Linksys"
+            },
+            {
+              "label": "Dropbox",
+              "pkgHint": "com.dropbox.android"
+            },
+            {
+              "label": "Termux",
+              "pkgHint": "com.termux"
+            },
+            {
+              "label": "Pyramide"
+            },
+            {
+              "label": "MT Capsule"
+            },
+            {
+              "label": "Material You",
+              "shown": "Material You ...",
+              "confidence": "low",
+              "note": "label truncated; full name unknown"
+            },
+            {
+              "label": "Play Console",
+              "pkgHint": "com.google.android.apps.playconsole"
+            },
+            {
+              "label": "BuzzKill",
+              "pkgHint": "com.samruston.buzzkill"
+            },
+            {
+              "label": "Good Lock",
+              "pkgHint": "com.samsung.android.goodlock"
+            },
+            {
+              "label": "My Files",
+              "pkgHint": "com.sec.android.app.myfiles"
+            },
+            {
+              "label": "Files",
+              "pkgHint": "com.google.android.apps.nbu.files"
+            },
+            {
+              "label": "Ambient Music Mod",
+              "pkgHint": "com.kieronquinn.app.pixelambientmusic",
+              "shown": "Ambient Mu...",
+              "confidence": "medium"
+            },
+            {
+              "label": "Tasker",
+              "pkgHint": "net.dinglisch.android.taskerm"
+            },
+            {
+              "label": "Modes and Routines",
+              "pkgHint": "com.samsung.android.app.routines",
+              "shown": "Modes and R..."
+            },
+            {
+              "label": "Morphe"
+            },
+            {
+              "label": "Gmail",
+              "pkgHint": "com.google.android.gm"
+            },
+            {
+              "label": "Now Playing",
+              "shown": "Now Playing ...",
+              "confidence": "low",
+              "note": "label truncated; icon has a small music badge (likely a Now Playing history app/shortcut)"
+            }
+          ],
+          "note": "two folder pages, both seen"
+        },
+        {
+          "type": "folder",
+          "x": 0,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Sport",
+          "apps": [
+            {
+              "label": "BBC Sport",
+              "pkgHint": "uk.co.bbc.android.sportdomestic"
+            },
+            {
+              "label": "Formula 1",
+              "pkgHint": "com.softpauer.f1timingapp2014.basic"
+            },
+            {
+              "label": "The Athletic",
+              "pkgHint": "com.theathletic"
+            },
+            {
+              "label": "McLaren"
+            },
+            {
+              "label": "Box Box"
+            },
+            {
+              "label": "FotMob",
+              "pkgHint": "com.mobilefootie.wc2010"
+            },
+            {
+              "label": "Silverstone",
+              "note": "Silverstone Tickets"
+            },
+            {
+              "label": "P10 Racing"
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "x": 1,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Shopping",
+          "apps": [
+            {
+              "label": "Amazon Shopping",
+              "pkgHint": "com.amazon.mShop.android.shopping",
+              "shown": "Amazon Sho..."
+            },
+            {
+              "label": "Argos",
+              "pkgHint": "com.homeretailgroup.argos.android"
+            },
+            {
+              "label": "Currys"
+            },
+            {
+              "label": "IKEA",
+              "pkgHint": "com.ingka.ikea.app"
+            },
+            {
+              "label": "John Lewis & Partners",
+              "shown": "John Lewis &..."
+            },
+            {
+              "label": "M&S"
+            },
+            {
+              "label": "Next"
+            },
+            {
+              "label": "Shop",
+              "pkgHint": "com.shopify.arrive"
+            },
+            {
+              "label": "Tesco",
+              "pkgHint": "com.tesco.grocery.view"
+            },
+            {
+              "label": "UPS",
+              "pkgHint": "com.ups.mobile.android"
+            },
+            {
+              "label": "Waitrose"
+            },
+            {
+              "label": "Harrods"
+            },
+            {
+              "label": "Engage"
+            },
+            {
+              "label": "My O2",
+              "pkgHint": "uk.co.o2.android.myo2"
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "x": 2,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Security",
+          "apps": [
+            {
+              "label": "Authenticator",
+              "pkgHint": "com.azure.authenticator"
+            },
+            {
+              "label": "NordVPN",
+              "pkgHint": "com.nordvpn.android"
+            },
+            {
+              "label": "Malwarebytes",
+              "pkgHint": "org.malwarebytes.antimalware"
+            },
+            {
+              "label": "TeamViewer",
+              "pkgHint": "com.teamviewer.teamviewer.market.mobile"
+            },
+            {
+              "label": "Speedtest",
+              "pkgHint": "org.zwanoo.android.speedtest"
+            },
+            {
+              "label": "EE Cyber Security",
+              "shown": "EE Cyber Sec...",
+              "confidence": "low"
+            },
+            {
+              "label": "Norton Password Manager",
+              "pkgHint": "com.symantec.mobile.idsafe",
+              "shown": "Norton Pass...",
+              "confidence": "medium"
+            },
+            {
+              "label": "Bitwarden",
+              "pkgHint": "com.x8bit.bitwarden"
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "x": 3,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "TV and Film",
+          "apps": [
+            {
+              "label": "BBC iPlayer",
+              "pkgHint": "bbc.iplayer.android"
+            },
+            {
+              "label": "Disney+",
+              "pkgHint": "com.disney.disneyplus"
+            },
+            {
+              "label": "Netflix",
+              "pkgHint": "com.netflix.mediaclient"
+            },
+            {
+              "label": "NOW"
+            },
+            {
+              "label": "Channel 4",
+              "pkgHint": "com.channel4.ondemand"
+            },
+            {
+              "label": "Prime Video",
+              "pkgHint": "com.amazon.avod.thirdpartyclient"
+            },
+            {
+              "label": "Google TV",
+              "pkgHint": "com.google.android.videos"
+            },
+            {
+              "label": "ITVX",
+              "pkgHint": "air.ITVMobilePlayer"
+            },
+            {
+              "label": "JustWatch",
+              "pkgHint": "com.justwatch.justwatch"
+            },
+            {
+              "label": "Twitch",
+              "pkgHint": "tv.twitch.android.app"
+            },
+            {
+              "label": "Paramount+"
+            },
+            {
+              "label": "ODEON"
+            },
+            {
+              "label": "EE"
+            },
+            {
+              "label": "discovery+"
+            },
+            {
+              "label": "BRAVIA Connect",
+              "shown": "BRAVIA Con..."
+            },
+            {
+              "label": "HBO Max",
+              "pkgHint": "com.wbd.stream",
+              "confidence": "medium"
+            },
+            {
+              "label": "Apple TV"
+            }
+          ],
+          "note": "two folder pages, both seen"
+        },
+        {
+          "type": "folder",
+          "x": 4,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "label": "Games",
+          "apps": [
+            {
+              "label": "Steam",
+              "pkgHint": "com.valvesoftware.android.steam.community"
+            },
+            {
+              "label": "PS App",
+              "pkgHint": "com.scee.psxandroid"
+            },
+            {
+              "label": "Gaming Hub",
+              "pkgHint": "com.samsung.android.game.gamehome"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
