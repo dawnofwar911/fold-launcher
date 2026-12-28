@@ -17,6 +17,16 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
     private var smartspaceTargets = targets
     private val holders = SparseArray<ViewHolder>()
 
+    // Fold: cards use the 2-row Glance layout
+    private var tall = false
+
+    /** Fold: switches every card, and the ones created later, to/from the 2-row Glance layout. */
+    fun setTall(tall: Boolean) {
+        if (this.tall == tall) return
+        this.tall = tall
+        for (i in 0 until holders.size()) holders.valueAt(i).card.setTall(tall)
+    }
+
     fun setTargets(newTargets: List<SmartspaceTarget>) {
         targets.clear()
         targets.addAll(newTargets)
@@ -26,6 +36,7 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
     override fun instantiateItem(container: ViewGroup, position: Int): ViewHolder {
         val target = smartspaceTargets[position]
         val card = createBaseCard(container, getFeatureType(target))
+        card.setTall(tall) // Fold
         val viewHolder = ViewHolder(position, card, target)
         onBindViewHolder(viewHolder)
         container.addView(card)

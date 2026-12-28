@@ -231,6 +231,11 @@ public class DeviceProfile {
     public int hotseatBarBottomSpacePx;
     public int hotseatQsbSpace;
     public int hotseatQsbWidth; // only used when isQsbInline
+    // Fold: "Search bar position: Above dock (One UI)": the QSB sits between the workspace and the
+    // dock icons, using the layout Lawnchair already has for foldables/tablets (isQsbOnTop()).
+    private boolean mFoldQsbAboveDock;
+    // Fold: space under the dock icons with the QSB above them, kept clear of the nav inset
+    private int mFoldDockBottomSpacePx;
     public int hotseatBorderSpace;
     // Space required for the bubble bar between the hotseat and the edge of the screen. If there's
     // not enough space, the hotseat will adjust itself for the bubble bar.
@@ -576,6 +581,16 @@ public class DeviceProfile {
                 mIsScalableGrid
         );
 
+        // Fold: only where the QSB would otherwise sit below the icons (not inline, not the
+        // landscape side bar), and only with a QSB and a dock to put it above.
+        mFoldQsbAboveDock = PreferenceCacheExtensionsKt.firstCached(
+                        preferenceManager2.getDockSearchAboveDock())
+                && isQsbEnable
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.isHotseatEnabled())
+                && !isQsbInline
+                && !inv.isFixedLandscape
+                && !isVerticalBarLayout();
+
         if (!isVerticalBarLayout()) {
             // Have a little space between the inset and the QSB
             if (!isQsbEnable && mInsets.bottom + minQsbMargin > hotseatBarBottomSpace) {
@@ -914,6 +929,13 @@ public class DeviceProfile {
         // Extra height needed for additional dock rows
         int extraRowsHeight = (numHotseatRows - 1) * hotseatCellHeightPx;
 
+        // Fold: with the QSB above the dock, the icons (and their labels, if shown) are the
+        // bottom-most thing, so keep them above the gesture/nav bar inset.
+        int iconCellSlack = Math.max(0, (hotseatCellHeightPx - hotseatIconSizePx) / 2);
+        mFoldDockBottomSpacePx = mFoldQsbAboveDock
+                ? Math.max(hotseatBarBottomSpacePx, mInsets.bottom + (isLabelInDock ? iconCellSlack : 0))
+                : hotseatBarBottomSpacePx;
+
         if (isVerticalBarLayout()) {
             hotseatBarSizePx = hotseatIconSizePx + getHotseatProfile().getBarEdgePaddingPx()
                     + getHotseatProfile().getBarWorkspaceSpacePx()
@@ -926,7 +948,7 @@ public class DeviceProfile {
             hotseatBarSizePx = hotseatIconSizePx
                     + hotseatQsbSpace
                     + getHotseatProfile().getQsbVisualHeight()
-                    + hotseatBarBottomSpacePx
+                    + mFoldDockBottomSpacePx // Fold: hotseatBarBottomSpacePx unless above dock
                     + extraRowsHeight;
         } else {
             hotseatBarSizePx = hotseatIconSizePx
@@ -2031,9 +2053,15 @@ public class DeviceProfile {
                 + additionalQsbSpace;
     }
 
+    /** Fold: whether the dock's search bar sits above the dock icons (One UI) by the user's choice. */
+    public boolean isFoldQsbAboveDock() {
+        return mFoldQsbAboveDock;
+    }
+
     /** LC-Note: For ID'ing tablet/foldable mode */
     private boolean isQsbOnTop() {
-        return isTaskbarPresent || mDeviceProperties.isTwoPanels();
+        // Fold: or the user put the dock's search bar above the dock (One UI)
+        return isTaskbarPresent || mDeviceProperties.isTwoPanels() || mFoldQsbAboveDock;
     }
 
     /**
@@ -2056,7 +2084,9 @@ public class DeviceProfile {
      */
     private int getHotseatBarBottomPadding() {
         if (isQsbOnTop() || isQsbInline) { // LC-Note: isQsbOnTop
-            return hotseatBarBottomSpacePx - (Math.abs(hotseatCellHeightPx - iconSizePx) / 2);
+            // Fold: mFoldDockBottomSpacePx is hotseatBarBottomSpacePx unless the QSB is above dock
+            int bottomSpace = mFoldQsbAboveDock ? mFoldDockBottomSpacePx : hotseatBarBottomSpacePx;
+            return bottomSpace - (Math.abs(hotseatCellHeightPx - iconSizePx) / 2);
         } else {
             return hotseatBarSizePx - hotseatCellHeightPx * numHotseatRows;
         }

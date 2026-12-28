@@ -432,7 +432,18 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         mBaselineX.set(getLeft(), getRight());
 
         if (mTopBorderActive) {
-            mDeltaYRange.set(-getTop(), getHeight() - 2 * mTouchTargetWidth);
+            // Fold: the top edge stops below the rows kept for the Glance
+            int minDeltaY = -getTop();
+            int reservedRows = mCellLayout.getFoldReservedRows();
+            if (reservedRows > 0
+                    && mWidgetView.getLayoutParams() instanceof CellLayoutLayoutParams wlp) {
+                int cellY = wlp.useTmpCoords ? wlp.getTmpCellY() : wlp.getCellY();
+                float yThreshold = mCellLayout.getCellHeight()
+                        + mLauncher.getDeviceProfile().cellLayoutBorderSpacePx.y;
+                minDeltaY = Math.max(minDeltaY,
+                        -Math.round(Math.max(0, cellY - reservedRows) * yThreshold));
+            }
+            mDeltaYRange.set(Math.min(0, minDeltaY), getHeight() - 2 * mTouchTargetWidth);
         } else if (mBottomBorderActive) {
             mDeltaYRange.set(2 * mTouchTargetWidth - getHeight(), mDragLayer.getHeight() - getBottom());
         } else {
@@ -566,6 +577,20 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 vSpanInc, mMinVSpan, mMaxVSpan, mCellLayout.getCountY(), mTempRange2);
         cellY = mTempRange2.start;
         spanY = mTempRange2.size();
+        // Fold: keep the widget out of the rows kept for the Glance (a widget already in them is
+        // pushed down, or shrunk from the top)
+        int reservedRows = mCellLayout.getFoldReservedRows();
+        if (cellY < reservedRows) {
+            int bottom = cellY + spanY;
+            cellY = reservedRows;
+            spanY = bottom - reservedRows;
+            if (spanY < Math.max(1, mMinVSpan)) {
+                spanY = Math.min(Math.max(1, Math.max(mMinVSpan, lp.cellVSpan)),
+                        mCellLayout.getCountY() - reservedRows);
+            }
+            if (spanY < 1) return;
+            vSpanDelta = spanY - lp.cellVSpan;
+        }
         if (vSpanDelta != 0) {
             mDirectionVector[1] = mTopBorderActive ? -1 : 1;
         }

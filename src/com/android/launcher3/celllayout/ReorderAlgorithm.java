@@ -129,6 +129,8 @@ public class ReorderAlgorithm {
             View ignoreView, ItemConfiguration solution) {
         // Return early if get invalid cell positions
         if (cellX < 0 || cellY < 0) return false;
+        // Fold: nothing goes into the rows kept for the Glance (checked before widget overlap)
+        if (cellY < mCellLayout.getFoldReservedRows()) return false;
 
         ArrayList<View> intersectingViews = new ArrayList<>();
         Rect occupiedRect = new Rect(cellX, cellY, cellX + spanX, cellY + spanY);

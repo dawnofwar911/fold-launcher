@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: Glance height and dock search bar position (Settings > Home screen). -->
+<resources>
+    <string name="glance_height">Glance height</string>
+    <string name="glance_height_one_row">1 row</string>
+    <string name="glance_height_two_rows">2 rows</string>
+    <string name="glance_height_two_rows_description">Bigger text, with the details on their own lines</string>
+    <string name="dock_search_position">Search bar position</string>
+    <string name="dock_search_position_below">Below dock (Pixel)</string>
+    <string name="dock_search_position_above">Above dock (One UI)</string>
+</resources>

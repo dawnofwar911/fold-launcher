@@ -104,7 +104,8 @@ public class WorkspaceItemSpaceFinder {
         if (GlancePlacement.isPinned(context)) {
             screensToExclude.add(FIRST_SCREEN_ID);
         }
-        boolean reserveTopRow = GlancePlacement.isOnEveryPage(context);
+        int reserveTopRow = GlancePlacement.isOnEveryPage(context)
+                ? GlancePlacement.rows(context) : 0; // Fold: Glance height in rows
 
         for (int screen = 0; screen < screenCount; screen++) {
             screenId = workspaceScreens.get(screen);
@@ -135,10 +136,10 @@ public class WorkspaceItemSpaceFinder {
 
     private boolean findNextAvailableIconSpaceInScreen(
             ArrayList<ItemInfo> occupiedPos, int[] xy, int spanX, int spanY,
-            boolean reserveTopRow) {
+            int reserveTopRow) {
         GridOccupancy occupied = new GridOccupancy(mIDP.numColumns, mIDP.numRows);
-        if (reserveTopRow) {
-            occupied.markCells(0, 0, mIDP.numColumns, 1, true); // Fold: Glance row
+        if (reserveTopRow > 0) {
+            occupied.markCells(0, 0, mIDP.numColumns, reserveTopRow, true); // Fold: Glance rows
         }
         if (occupiedPos != null) {
             for (ItemInfo r : occupiedPos) {

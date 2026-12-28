@@ -518,13 +518,11 @@ class GridSizeMigrationLogic {
         val occupied = GridOccupancy(trgX, trgY)
         val trg = Point(trgX, trgY)
 
-        // Fold: row 0 is kept for the Glance on the first page, every page, or none
-        val next: Point =
-            if (GlancePlacement.reservesTopRow(context, screenId)) {
-                Point(0, 1 /* smartspace */)
-            } else {
-                Point(0, 0)
-            }
+        // Fold: the top row(s) are kept for the Glance on the first page, every page, or none
+        val next = Point(
+            0,
+            GlancePlacement.reservedRows(context, screenId).coerceAtMost(maxOf(0, trgY - 1)), /* smartspace */
+        )
         if (existedEntries != null) {
             for (entry in existedEntries) {
                 occupied.markCells(entry, true)

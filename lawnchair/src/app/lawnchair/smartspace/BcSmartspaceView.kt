@@ -13,6 +13,7 @@ import android.view.View.MeasureSpec.makeMeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.viewpager.widget.ViewPager
+import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.provider.SmartspaceProvider
 import app.lawnchair.util.repeatOnAttached
@@ -20,6 +21,7 @@ import com.android.app.animation.Interpolators
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.ShortcutAndWidgetContainer
+import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -38,6 +40,9 @@ class BcSmartspaceView @JvmOverloads constructor(
     private var scrollState = ViewPager.SCROLL_STATE_IDLE
     private var pendingTargets: List<SmartspaceTarget>? = null
     private var runningAnimation: Animator? = null
+
+    // Fold: laid out for a 2-row Glance (bigger title, subtitle and buttons stacked, centred)
+    private var tall = false
 
     override fun onFinishInflate() {
         super.onFinishInflate()
@@ -81,6 +86,23 @@ class BcSmartspaceView @JvmOverloads constructor(
         val height = MeasureSpec.getSize(heightMeasureSpec)
         val smartspaceHeight =
             context.resources.getDimensionPixelSize(R.dimen.enhanced_smartspace_height)
+        // Fold: a Glance 2 rows tall fills them, Pixel-style, instead of a 1-row card plus space
+        val wantTall = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+            height >= (smartspaceHeight * TALL_MIN_HEIGHT_FACTOR).roundToInt() &&
+            glanceRowSpan() >= 2
+        if (wantTall != tall) {
+            tall = wantTall
+            adapter.setTall(wantTall)
+        }
+        val pagerLp = viewPager.layoutParams
+        val pagerHeight = if (tall) height else smartspaceHeight
+        if (pagerLp.height != pagerHeight) pagerLp.height = pagerHeight
+        if (tall) {
+            super.onMeasure(widthMeasureSpec, makeMeasureSpec(height, EXACTLY))
+            scaleX = 1f
+            scaleY = 1f
+            return
+        }
         if (height <= 0 || height >= smartspaceHeight) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             scaleX = 1f
@@ -103,6 +125,23 @@ class BcSmartspaceView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         alignToWorkspaceGrid()
+    }
+
+    /**
+     * Fold: how many grid rows this Glance spans: its cell's span in the workspace grid (pinned,
+     * or the "Move anywhere" widget), or the Glance height when it floats above every page.
+     */
+    private fun glanceRowSpan(): Int {
+        if (previewMode) return 1
+        var view: View = this
+        while (true) {
+            val parent = view.parent as? View
+                ?: return if (GlancePlacement.isOnEveryPage(context)) GlancePlacement.rows(context) else 1
+            if (parent is ShortcutAndWidgetContainer) {
+                return (view.layoutParams as? CellLayoutLayoutParams)?.cellVSpan ?: 1
+            }
+            view = parent
+        }
     }
 
     // Fold: like Pixel, start the text where the app icons below start (the icon's left edge
@@ -231,5 +270,8 @@ class BcSmartspaceView @JvmOverloads constructor(
         const val TRANSITION_OUT_MS = 150L
         const val TRANSITION_IN_DELAY_MS = 100L
         const val TRANSITION_IN_MS = 250L
+
+        // Fold: the height (x the 1-row card's) from which a 2-row Glance uses the tall layout
+        const val TALL_MIN_HEIGHT_FACTOR = 1.3f
     }
 }

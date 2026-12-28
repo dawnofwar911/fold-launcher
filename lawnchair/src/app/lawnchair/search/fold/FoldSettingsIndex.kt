@@ -95,14 +95,14 @@ object FoldSettingsIndex {
 
     private val launcherPages = listOf(
         LauncherPage("root", "Launcher settings", "launcher settings, home settings, fold launcher", Root),
-        LauncherPage("home", "Home screen", "home screen, launcher, layout", HomeScreen),
+        LauncherPage("home", "Home screen", "home screen, launcher, layout, search bar position, glance height", HomeScreen), // Fold: + new layout options
         LauncherPage("grid", "Home screen grid", "grid, columns, rows, icon size", HomeScreenGrid),
         LauncherPage("dock", "Dock", "dock, hotseat, search bar", Dock),
         LauncherPage("drawer", "App drawer", "app drawer, drawer, hidden apps", AppDrawer),
         LauncherPage("search", "Search", "search, keyboard, search bar", Search()),
         LauncherPage("glass", "Glass & blur", "glass, blur, liquid glass, transparency", GlassBlur),
         LauncherPage("gestures", "Gestures", "gestures, swipe, double tap", Gestures),
-        LauncherPage("glance", "At a Glance", "at a glance, glance, smartspace", Smartspace),
+        LauncherPage("glance", "At a Glance", "at a glance, glance, smartspace, glance height", Smartspace),
         LauncherPage("feed", "Feed", "feed, discover, news, minus one", FoldFeedSettings),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
     )

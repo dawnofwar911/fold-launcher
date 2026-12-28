@@ -399,12 +399,13 @@ public class GridSizeMigrationDBController {
             @NonNull final DbReader srcReader, @NonNull final DbReader destReader,
             final int screenId, final int trgX, final int trgY,
             @NonNull final List<DbEntry> sortedItemsToPlace, List<Integer> idsInUse, Context context) {
-        // Fold: row 0 is kept for the Glance on the first page, every page, or none
-        boolean reserveTopRow = GlancePlacement.reservesTopRow(context, screenId);
+        // Fold: the top row(s) are kept for the Glance on the first page, every page, or none
+        int reservedRows = Math.min(GlancePlacement.reservedRows(context, screenId),
+                Math.max(0, trgY - 1));
 
         final GridOccupancy occupied = new GridOccupancy(trgX, trgY);
         final Point trg = new Point(trgX, trgY);
-        final Point next = new Point(0, reserveTopRow ? 1 /* smartspace */ : 0);
+        final Point next = new Point(0, reservedRows /* smartspace */);
         List<DbEntry> existedEntries = destReader.mWorkspaceEntriesByScreenId.get(screenId);
         if (existedEntries != null) {
             for (DbEntry entry : existedEntries) {
