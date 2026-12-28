@@ -51,7 +51,7 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         }
         if (target == null ||
             getFeatureType(target) !== getFeatureType(viewHolder.target) ||
-            target.id != viewHolder.target.id
+            (target.id != viewHolder.target.id && !isSameDateCard(target, viewHolder.target))
         ) {
             return POSITION_NONE
         }
@@ -59,6 +59,12 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         onBindViewHolder(viewHolder)
         return POSITION_UNCHANGED
     }
+
+    // Fold: the date/weather card is one card on Pixel, whichever source fills it (date only
+    // while weather loads, then date + weather), so rebind it in place instead of swapping it.
+    private fun isSameDateCard(a: SmartspaceTarget, b: SmartspaceTarget) =
+        a.featureType == SmartspaceTarget.FeatureType.FEATURE_WEATHER &&
+            b.featureType == SmartspaceTarget.FeatureType.FEATURE_WEATHER
 
     private fun getTargetAtPosition(position: Int): SmartspaceTarget? {
         if (position !in 0 until smartspaceTargets.size) {
