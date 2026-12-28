@@ -128,6 +128,9 @@ class PreferenceManager @Inject constructor(
 
     // Fold: the precision picked last, used when the fine grid is turned back on.
     val foldFineGridLast = IntPref("pref_foldFineGridLast", 4)
+
+    // Fold: DIY Home - items over an app move aside while it opens (One UI 8 Home Up toggle)
+    val foldDiyOverlapAnimation = BoolPref("pref_foldDiyOverlapAnimation", false)
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)
