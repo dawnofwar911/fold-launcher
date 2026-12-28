@@ -34,4 +34,9 @@
     <string name="fold_fine_grid_off_title">Turn off the fine grid?</string>
     <string name="fold_fine_grid_off_message">Apps and widgets go back to whole cells. Free placement will be rounded to the nearest cell, and items that overlap are moved apart.</string>
     <string name="fold_fine_grid_off_confirm">Turn off</string>
+    <string name="fold_diy_restore_layout">Restore layout from before DIY</string>
+    <string name="fold_diy_restore_layout_description">Put back the home screen as it was before DIY mode was last opened or the precision was changed</string>
+    <string name="fold_diy_restore_layout_confirm">Your home screen goes back to how it was before DIY mode was last opened. Changes made since then are lost.</string>
+    <string name="fold_diy_restore_layout_done">Layout restored</string>
+    <string name="fold_diy_restore_layout_none">No saved layout yet. One is saved each time DIY mode opens.</string>
 </resources>

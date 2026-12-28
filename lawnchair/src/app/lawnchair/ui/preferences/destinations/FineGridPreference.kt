@@ -10,9 +10,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import app.lawnchair.diy.FineGrid
+import app.lawnchair.diy.FoldLayoutBackup
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
@@ -90,4 +94,20 @@ fun FineGridPreference(
             label = stringResource(id = R.string.fold_fine_grid_precision),
         )
     }
+    // Fold: the copy of the layout taken before DIY mode or a precision change (FoldLayoutBackup)
+    val context = LocalContext.current
+    ClickablePreference(
+        label = stringResource(id = R.string.fold_diy_restore_layout),
+        subtitle = stringResource(id = R.string.fold_diy_restore_layout_description),
+        confirmationText = stringResource(id = R.string.fold_diy_restore_layout_confirm),
+        onClick = {
+            FoldLayoutBackup.restoreAsync(context) { ok ->
+                Toast.makeText(
+                    context,
+                    if (ok) R.string.fold_diy_restore_layout_done else R.string.fold_diy_restore_layout_none,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+    )
 }

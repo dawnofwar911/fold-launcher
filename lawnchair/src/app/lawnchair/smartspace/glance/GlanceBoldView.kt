@@ -341,6 +341,7 @@ class GlanceBoldView @JvmOverloads constructor(
             view.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             val lp = LinearLayout.LayoutParams(size, size)
             if (i > 0) lp.marginStart = visualGap / 2
+            view.layoutParams = lp // Fold: styleVisual sizes the crest's disc from it
             styleVisual(view, content.visualStyle)
             visual.addView(view, lp)
         }
@@ -350,11 +351,21 @@ class GlanceBoldView @JvmOverloads constructor(
     private fun styleVisual(view: ImageView, style: GlanceBold.VisualStyle) {
         when (style) {
             GlanceBold.VisualStyle.PLAIN -> {
-                view.background = null
                 view.imageTintList = null
                 view.clipToOutline = false
-                view.setPadding(0, 0, 0, 0)
                 view.elevation = 0f
+                // Fold: a crest that barely shows over the wallpaper (a navy crest on a dark
+                // one) gets a soft light disc behind it (dark disc over light wallpapers)
+                val darkBackdrop = isLight(textColor)
+                if (GlanceCrestContrast.needsBacking(view.drawable, darkBackdrop)) {
+                    view.background = GlanceCrestContrast.backing(darkBackdrop)
+                    val size = view.layoutParams?.width?.takeIf { it > 0 } ?: visualSize
+                    val pad = (size * GlanceCrestContrast.PAD_FRACTION).roundToInt()
+                    view.setPadding(pad, pad, pad, pad)
+                } else {
+                    view.background = null
+                    view.setPadding(0, 0, 0, 0)
+                }
             }
 
             GlanceBold.VisualStyle.ROUNDED -> {

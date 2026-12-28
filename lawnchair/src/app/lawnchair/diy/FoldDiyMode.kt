@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.lawnchair.preferences.PreferenceManager
+import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.R
@@ -82,6 +83,9 @@ object FoldDiyMode {
         val wanted = prefs(launcher).getInt(KEY_PRECISION, FineGrid.FREE)
             .let { if (FineGrid.isPrecision(it)) it else FineGrid.FREE }
         prefs.foldFineGridLast.set(wanted)
+        // Fold: a copy of the layout from before DIY (Settings → Layout → Restore layout from
+        // before DIY), queued on the model thread ahead of the grid rebuild below
+        FoldLayoutBackup.saveAsync(launcher, "enter DIY mode")
         if (current != wanted) prefs.foldFineGrid.set(wanted) // rebuilds the grid; the loader converts
         launcherRef = WeakReference(launcher)
         FoldDiyUndo.clear()
@@ -108,6 +112,9 @@ object FoldDiyMode {
     @JvmStatic
     fun exit(launcher: Launcher) {
         FoldIconResizeFrame.dismiss()
+        // Fold: an open widget resize frame commits its size now, while the page is still a
+        // free canvas, so the size set in DIY mode is the one kept after Done
+        AbstractFloatingView.closeOpenViews(launcher, false, AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME)
         bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
         bar = null
         launcherRef = null
@@ -142,6 +149,7 @@ object FoldDiyMode {
         val workspace = launcher.workspace ?: return
         for (i in 0 until workspace.childCount) {
             (workspace.getChildAt(i) as? CellLayout)?.let {
+                it.foldResetTempCoords() // Fold: every item back on its own cell
                 it.foldSyncFreeCanvas()
                 it.invalidate()
             }

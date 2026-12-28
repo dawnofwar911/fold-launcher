@@ -72,6 +72,13 @@ public final class FoldWidgetLongPress {
      * vanished, the workspace went spring-loaded and the widget was dropped elsewhere. The
      * straight-line distance from the long-press position is used instead, with the deep
      * shortcut drag threshold (16dp) or 2.5 x touch slop, whichever is larger.
+     *
+     * <p>Fold (Dec 2026, bundle 2): that alone didn't hold for widget stacks. A stack claims the
+     * gesture on ACTION_DOWN (requestDisallowInterceptTouchEvent, so it can page), so the drag
+     * layer never intercepted it and the drag controller's "long-press position" was where an
+     * earlier gesture had ended: the first jitter measured hundreds of px and started the drag.
+     * The drag controller now takes the position from the drag layer's dispatch, which sees
+     * every event (LauncherDragController#startDrag).
      */
     @NonNull
     public static DragOptions.PreDragCondition createPreDragCondition(@NonNull Launcher launcher,
@@ -96,6 +103,12 @@ public final class FoldWidgetLongPress {
                 // The widget stays on screen; the lifted copy shows only once a drag starts.
                 widget.setVisibility(View.VISIBLE);
                 if (dragObject.dragView != null) dragObject.dragView.setAlpha(0f);
+                // Fold: a paging stack claimed the gesture on ACTION_DOWN; hand it back so the
+                // drag layer (and its drag controller) sees the rest of it, as upstream does for
+                // scrollable widgets in LauncherAppWidgetHostView#onLongClick
+                if (widget.getParent() != null) {
+                    widget.getParent().requestDisallowInterceptTouchEvent(false);
+                }
                 mPopup = showPopup(launcher, widget);
             }
 
