@@ -30,6 +30,20 @@ class PageIndicator @JvmOverloads constructor(
     private var diameter = 0f
     private var gapWidth = 0f
 
+    /**
+     * Fold: show at most this many dots (0 = all), like Pixel's condensed indicator: a window
+     * that follows the current page, with the end dots smaller while more pages lie beyond.
+     */
+    var maxVisibleDots = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
+    private val visibleDots get() = if (maxVisibleDots in 1 until numPages) maxVisibleDots else numPages
+
     fun setNumPages(numPages: Int) {
         if (this.numPages != numPages) {
             this.numPages = numPages
@@ -77,7 +91,8 @@ class PageIndicator @JvmOverloads constructor(
         }
         updateDotMetrics()
 
-        val contentWidth = (numPages + 1) * diameter + (numPages - 1) * gapWidth
+        val dots = visibleDots // Fold: condensed
+        val contentWidth = (dots + 1) * diameter + (dots - 1) * gapWidth
         val contentHeight = diameter
 
         val width = resolveSize((contentWidth + paddingLeft + paddingRight).toInt(), widthMeasureSpec)
@@ -89,7 +104,8 @@ class PageIndicator @JvmOverloads constructor(
         super.onDraw(canvas)
         if (numPages < 2) return
 
-        val contentWidth = (numPages + 1) * diameter + (numPages - 1) * gapWidth
+        val dots = visibleDots // Fold: condensed
+        val contentWidth = (dots + 1) * diameter + (dots - 1) * gapWidth
         val contentHeight = diameter
 
         val startX = paddingLeft + (width - paddingLeft - paddingRight - contentWidth) / 2f
@@ -105,8 +121,12 @@ class PageIndicator @JvmOverloads constructor(
         paint.color = primaryColor
         val baseAlpha = Color.alpha(primaryColor)
 
+        // Fold: the window of dots shown, centred on the current page where possible
+        val windowStart = if (dots < numPages) (activeIndex - dots / 2).coerceIn(0, numPages - dots) else 0
+        val windowEnd = windowStart + dots - 1
+
         var currentX = startX
-        for (i in 0 until numPages) {
+        for (i in windowStart..windowEnd) {
             val activeFraction = when (i) {
                 activeIndex -> 1f - offset
                 nextActiveIndex -> offset
@@ -115,12 +135,16 @@ class PageIndicator @JvmOverloads constructor(
 
             val alphaFraction = 0.5f + 0.5f * activeFraction
             val dotWidth = diameter * (1f + activeFraction)
+            // Fold: the end dots of a condensed row shrink when more pages lie beyond them
+            val edge = activeFraction == 0f &&
+                ((i == windowStart && windowStart > 0) || (i == windowEnd && windowEnd < numPages - 1))
+            val inset = if (edge) diameter * 0.2f else 0f
 
             rect.set(
-                currentX,
-                startY,
-                currentX + dotWidth,
-                startY + diameter,
+                currentX + inset,
+                startY + inset,
+                currentX + dotWidth - inset,
+                startY + diameter - inset,
             )
             paint.alpha = (baseAlpha * alphaFraction).roundToInt()
 

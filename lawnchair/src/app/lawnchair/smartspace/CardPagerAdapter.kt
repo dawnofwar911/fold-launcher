@@ -27,9 +27,25 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         for (i in 0 until holders.size()) holders.valueAt(i).card.setTall(tall)
     }
 
+    // Fold: space under each tall card's block for the page dots
+    private var tallBottomInset = 0
+
+    /** Fold: keeps [inset] free under the block of every 2-row Glance card (the page dots). */
+    fun setTallBottomInset(inset: Int) {
+        if (tallBottomInset == inset) return
+        tallBottomInset = inset
+        for (i in 0 until holders.size()) holders.valueAt(i).card.setTallBottomInset(inset)
+    }
+
+    /** Fold: whether any card has buttons, so every 2-row Glance card reserves their row. */
+    private fun anyCardHasButtons() = smartspaceTargets.any { it.glanceButtons.isNotEmpty() }
+
     fun setTargets(newTargets: List<SmartspaceTarget>) {
         targets.clear()
         targets.addAll(newTargets)
+        // Fold: cards kept in place (not rebound) still follow whether any card has buttons
+        val reserve = anyCardHasButtons()
+        for (i in 0 until holders.size()) holders.valueAt(i).card.setTallReserveButtons(reserve)
         notifyDataSetChanged()
     }
 
@@ -37,6 +53,7 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         val target = smartspaceTargets[position]
         val card = createBaseCard(container, getFeatureType(target))
         card.setTall(tall) // Fold
+        card.setTallBottomInset(tallBottomInset) // Fold
         val viewHolder = ViewHolder(position, card, target)
         onBindViewHolder(viewHolder)
         container.addView(card)
@@ -87,6 +104,7 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
     private fun onBindViewHolder(viewHolder: ViewHolder) {
         val target = smartspaceTargets[viewHolder.position]
         val card = viewHolder.card
+        card.setTallReserveButtons(anyCardHasButtons()) // Fold
         card.setSmartspaceTarget(target, smartspaceTargets.size > 1)
         card.setPrimaryTextColor(currentTextColor)
     }
