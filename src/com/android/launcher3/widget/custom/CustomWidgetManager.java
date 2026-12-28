@@ -52,6 +52,8 @@ import java.util.stream.Stream;
 
 import javax.inject.Inject;
 
+import app.lawnchair.smartspace.glance.GlanceWidget;
+
 /**
  * CustomWidgetManager handles custom widgets implemented as a plugin.
  */
@@ -84,6 +86,8 @@ public class CustomWidgetManager implements PluginListener<CustomWidgetPlugin> {
         mAppWidgetManager = widgetManager;
         mPlugins = new HashMap<>();
         mCustomWidgets = new ArrayList<>();
+        // Fold: register built-in widgets first so they keep the lowest custom widget ids
+        addBuiltInWidgets();
 
         pluginManager.addPluginListener(this, CustomWidgetPlugin.class, true);
         tracker.addCloseable(() -> pluginManager.removePluginListener(this));
@@ -138,6 +142,7 @@ public class CustomWidgetManager implements PluginListener<CustomWidgetPlugin> {
      */
     @NonNull
     public Stream<CustomAppWidgetProviderInfo> stream() {
+        addBuiltInWidgets(); // Fold
         return mCustomWidgets.stream();
     }
 
@@ -146,6 +151,7 @@ public class CustomWidgetManager implements PluginListener<CustomWidgetPlugin> {
      */
     @Nullable
     public LauncherAppWidgetProviderInfo getWidgetProvider(ComponentName cn) {
+        addBuiltInWidgets(); // Fold
         LauncherAppWidgetProviderInfo info = mCustomWidgets.stream()
                 .filter(w -> w.getComponent().equals(cn)).findAny().orElse(null);
         if (info == null) {
@@ -161,6 +167,28 @@ public class CustomWidgetManager implements PluginListener<CustomWidgetPlugin> {
      */
     public int allocateCustomAppWidgetId(ComponentName componentName) {
         return CUSTOM_WIDGET_ID - mCustomWidgets.indexOf(getWidgetProvider(componentName));
+    }
+
+    /**
+     * Fold: adds the widgets the launcher implements itself (At a Glance), which need no plugin.
+     * Retried on later calls if the system could not list our own provider yet.
+     */
+    private synchronized void addBuiltInWidgets() {
+        if (mPlugins.containsKey(GlanceWidget.COMPONENT)) return;
+        CustomAppWidgetProviderInfo info =
+                GlanceWidget.createProviderInfo(mContext, mAppWidgetManager);
+        if (info == null) return;
+        int placeholder = -1;
+        for (int i = 0; i < mCustomWidgets.size(); i++) {
+            if (mCustomWidgets.get(i).provider.equals(info.provider)) placeholder = i;
+        }
+        if (placeholder >= 0) {
+            // Replace a placeholder made before we could build the info, keeping its id
+            mCustomWidgets.set(placeholder, info);
+        } else {
+            mCustomWidgets.add(info);
+        }
+        mPlugins.put(info.provider, GlanceWidget.INSTANCE);
     }
 
     @Nullable

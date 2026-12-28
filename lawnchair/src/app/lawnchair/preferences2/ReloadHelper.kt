@@ -48,6 +48,18 @@ class ReloadHelper(private val context: Context) {
     }
 
     /**
+     * Fold: reloads the workspace from the DB (so the loader re-applies the Glance placement)
+     * once the cache has the new value, then recreates the launcher.
+     */
+    fun reloadWorkspace() {
+        PreferenceManager2.getInstance(context).withFreshCache {
+            LauncherAppState.INSTANCE.get(context).model.forceReload()
+            reloadGrid()
+            recreate()
+        }
+    }
+
+    /**
      * This doesn't work, please migrate this to being a [ThemeManager] reload,
      * as of right now the behaviour is defaulted to L3 that listens on prefs changes
      */

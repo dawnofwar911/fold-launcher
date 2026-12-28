@@ -27,6 +27,13 @@ class SmartspaceViewContainer @JvmOverloads constructor(
     private val longPressHelper = CheckLongPressHelper(this) { performLongClick() }
     private val smartspaceView: View
 
+    /** Fold: true inside the Glance widget, whose host view owns long-press (drag, resize). */
+    var hostedAsWidget = false
+        set(value) {
+            field = value
+            isLongClickable = !value
+        }
+
     init {
         val inflater = LayoutInflater.from(context)
         smartspaceView = inflater.inflate(R.layout.smartspace_enhanced, this, false) as BcSmartspaceView
@@ -62,11 +69,13 @@ class SmartspaceViewContainer @JvmOverloads constructor(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (hostedAsWidget) return false // Fold
         longPressHelper.onTouchEvent(ev)
         return longPressHelper.hasPerformedLongPress()
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (hostedAsWidget) return super.onTouchEvent(ev) // Fold
         longPressHelper.onTouchEvent(ev)
         return true
     }

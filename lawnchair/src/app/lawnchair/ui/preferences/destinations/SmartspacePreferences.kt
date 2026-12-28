@@ -44,6 +44,7 @@ import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
+import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeCredentials
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeTimers
@@ -102,6 +103,7 @@ fun SmartspacePreferences(
                     SmartspaceProviderPreference(
                         adapter = smartspaceModeAdapter,
                     )
+                    GlancePlacementPreference()
                 }
 
                 Crossfade(
@@ -218,6 +220,29 @@ fun SmartspaceProviderPreference(
         adapter = adapter,
         entries = entries,
         label = stringResource(id = R.string.smartspace_mode_label),
+        modifier = modifier,
+    )
+}
+
+/** Fold Launcher: top of the first page, a movable widget, or fixed on every page. */
+@Composable
+fun GlancePlacementPreference(
+    modifier: Modifier = Modifier,
+) {
+    val entries = remember {
+        GlancePlacement.values().map { placement ->
+            ListPreferenceEntry(
+                value = placement,
+                description = placement.descriptionResId?.let { id -> { stringResource(id = id) } },
+                label = { stringResource(id = placement.labelResId) },
+            )
+        }
+    }
+
+    ListPreference(
+        adapter = preferenceManager2().glancePlacement.getAdapter(),
+        entries = entries,
+        label = stringResource(id = R.string.glance_placement),
         modifier = modifier,
     )
 }

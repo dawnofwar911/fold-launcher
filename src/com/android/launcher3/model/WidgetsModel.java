@@ -60,6 +60,9 @@ import java.util.stream.Stream;
 import javax.inject.Inject;
 
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.smartspace.SmartspaceAppWidgetProvider;
+import app.lawnchair.smartspace.glance.GlancePlacement;
+import app.lawnchair.smartspace.glance.GlanceWidget;
 
 /**
  * Widgets data model that is used by the adapters of the widget views and controllers.
@@ -310,6 +313,15 @@ public class WidgetsModel {
 
         @Override
         public boolean test(WidgetItem item) {
+            // Fold: offer the built-in Glance widget only in "Move anywhere", where it also
+            // stands in for Lawnchair's own At a Glance widget so the picker lists it once.
+            if (GlanceWidget.COMPONENT.equals(item.componentName)) {
+                return GlancePlacement.isFree(mContext);
+            }
+            if (SmartspaceAppWidgetProvider.componentName.equals(item.componentName)
+                    && GlancePlacement.isFree(mContext)) {
+                return false;
+            }
             if (item.widgetInfo != null) {
                 if ((item.widgetInfo.getWidgetFeatures() & WIDGET_FEATURE_HIDE_FROM_PICKER) != 0) {
                     boolean isSelf = item.componentName.getPackageName().equals(BuildConfig.APPLICATION_ID);

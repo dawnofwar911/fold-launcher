@@ -292,6 +292,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import app.lawnchair.LawnchairApp;
+import app.lawnchair.smartspace.glance.GlanceWidget;
 
 /**
  * Default launcher application.
@@ -1938,6 +1939,12 @@ public class Launcher extends StatefulActivity<LauncherState>
      * Process a widget drop.
      */
     private void addAppWidgetFromDrop(PendingAddWidgetInfo info) {
+        // Fold: only one At a Glance widget
+        if (GlanceWidget.COMPONENT.equals(info.componentName)
+                && mWorkspace.mapOverItems((i, v) -> GlanceWidget.isGlance(i)) != null) {
+            Toast.makeText(this, R.string.glance_widget_already_added, Toast.LENGTH_SHORT).show();
+            return;
+        }
         AppWidgetHostView hostView = info.boundWidget;
         final int appWidgetId;
         WidgetAddFlowHandler addFlowHandler = info.getHandler();

@@ -154,6 +154,9 @@ import app.lawnchair.preferences.PreferenceManager;
 import app.lawnchair.preferences2.PreferenceManager2;
 import app.lawnchair.theme.blur.BlurTokens;
 import app.lawnchair.smartspace.SmartspaceAppWidgetProvider;
+import app.lawnchair.smartspace.glance.GlanceOverlay;
+import app.lawnchair.smartspace.glance.GlancePlacement;
+import app.lawnchair.smartspace.glance.GlanceWidget;
 import app.lawnchair.smartspace.model.LawnchairSmartspace;
 import app.lawnchair.smartspace.model.SmartspaceMode;
 
@@ -277,6 +280,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private float mYDown;
     private View mFirstPagePinnedItem;
     private boolean mIsEventOverFirstPagePinnedItem;
+    // Fold: "Every page" Glance placement: the live Glance floats above an empty slot on each page
+    private static final int GLANCE_SLOT_ID = View.generateViewId();
+    private GlanceOverlay mGlanceOverlay;
 
     final static float START_DAMPING_TOUCH_SLOP_ANGLE = (float) Math.PI / 6;
     final static float MAX_SWIPE_ANGLE = (float) Math.PI / 3;
@@ -683,7 +689,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public void bindAndInitFirstWorkspaceScreen() {
         // Add the first page
         CellLayout firstPage = insertNewWorkspaceScreen(Workspace.FIRST_SCREEN_ID, getChildCount());
-        if (!PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getEnableSmartspace())) {
+        // Fold: nothing is pinned when the Glance is off or a widget ("Move anywhere")
+        if (!GlancePlacement.isPinned(getContext())) {
             mFirstPagePinnedItem = null;
             return;
         }
@@ -703,6 +710,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     .inflate(smartspaceMode.getLayoutResourceId(), firstPage, false);
         }
 
+        // Fold: on every page, the live Glance moves to an overlay and row 0 keeps a slot
+        if (GlancePlacement.isOnEveryPage(getContext())) {
+            if (mGlanceOverlay == null) {
+                mGlanceOverlay = new GlanceOverlay(this, mFirstPagePinnedItem);
+            }
+            mFirstPagePinnedItem = addGlanceSlot(firstPage);
+            return;
+        }
+
         int cellHSpan = mLauncher.getDeviceProfile().inv.numColumns;
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(0, 0, cellHSpan, 1);
         lp.canReorder = false;
@@ -710,6 +726,28 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 mFirstPagePinnedItem, 0, R.id.search_container_workspace, lp, true)) {
             Log.e(TAG, "Failed to add to item at (0, 0) to CellLayout");
         }
+    }
+
+    /** Fold: adds an empty, fixed view holding row 0 of {@code page} for the floating Glance. */
+    private View addGlanceSlot(CellLayout page) {
+        View slot = new View(getContext());
+        CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
+                0, 0, mLauncher.getDeviceProfile().inv.numColumns, 1);
+        lp.canReorder = false;
+        page.addViewToCellLayout(slot, 0, GLANCE_SLOT_ID, lp, true);
+        return slot;
+    }
+
+    /** Fold: the Glance slot of the page in view, or null unless the Glance is on every page. */
+    @Nullable
+    public View getCurrentGlanceSlot() {
+        View page = getChildAt(getCurrentPage());
+        return page == null ? null : page.findViewById(GLANCE_SLOT_ID);
+    }
+
+    /** Fold: the number of items in {@code items}, not counting a Glance slot. */
+    private static int getItemCount(ShortcutAndWidgetContainer items) {
+        return items.getChildCount() - (items.findViewById(GLANCE_SLOT_ID) != null ? 1 : 0);
     }
 
     public void removeAllWorkspaceScreens() {
@@ -766,6 +804,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     R.layout.workspace_screen, this, false /* attachToRoot */);
         }
         newScreen.setCellLayoutContainer(this);
+        // Fold: with the Glance on every page, row 0 of each page keeps an empty slot for it
+        if (screenId != FIRST_SCREEN_ID && GlancePlacement.isOnEveryPage(getContext())) {
+            addGlanceSlot(newScreen);
+        }
 
         mWorkspaceScreens.put(screenId, newScreen);
         mScreenOrder.add(insertIndex, screenId);
@@ -783,7 +825,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         boolean childOnFinalScreen = false;
 
         if (mDragSourceInternal != null) {
-            int dragSourceChildCount = mDragSourceInternal.getChildCount();
+            int dragSourceChildCount = getItemCount(mDragSourceInternal); // Fold
 
             // If the icon was dragged from Hotseat, there is no page pair
             if (isTwoPanelEnabled() && !mLauncher.isHotseatLayout(
@@ -791,7 +833,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 int pagePairScreenId = getScreenPair(getCellPosMapper().mapModelToPresenter(
                         dragObject.dragInfo).screenId);
                 CellLayout pagePair = mWorkspaceScreens.get(pagePairScreenId);
-                dragSourceChildCount += pagePair.getShortcutsAndWidgets().getChildCount();
+                dragSourceChildCount += getItemCount(pagePair.getShortcutsAndWidgets()); // Fold
             }
 
             // When the drag view content is a LauncherAppWidgetHostView, we should increment the
@@ -879,7 +921,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         for (int pageIndex = pageCount - panelCount; pageIndex < pageCount; pageIndex++) {
             int screenId = mScreenOrder.get(pageIndex);
             CellLayout screen = mWorkspaceScreens.get(screenId);
-            if (screen == null || screen.getShortcutsAndWidgets().getChildCount() != 0
+            if (screen == null || getItemCount(screen.getShortcutsAndWidgets()) != 0 // Fold
                     || screen.isDropPending()) {
                 // Final screen doesn't exist or it isn't empty or there's a pending drop
                 return;
@@ -1139,8 +1181,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     id, persistedScreenIds, isExtraEmptyScreen(id))) {
                 continue;
             }
-            if ((!PreferenceCacheExtensionsKt.firstCached(PreferenceManager2.INSTANCE.get(getContext()).getEnableSmartspace(), PreferenceManager2.INSTANCE.get(getContext())) || id > FIRST_SCREEN_ID)
-                    && cl.getShortcutsAndWidgets().getChildCount() == 0) {
+            // Fold: the first page is kept only while the Glance is pinned to it
+            if ((!GlancePlacement.isPinned(getContext()) || id > FIRST_SCREEN_ID)
+                    && getItemCount(cl.getShortcutsAndWidgets()) == 0) {
                 removeScreens.add(id);
             }
         }
@@ -1402,7 +1445,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (!(tag instanceof LauncherAppWidgetInfo))
                 continue;
             LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) tag;
-            if (!info.providerName.equals(SmartspaceAppWidgetProvider.componentName))
+            // Fold: also the built-in Glance widget ("Move anywhere"), so its cards can be swiped
+            if (!info.providerName.equals(SmartspaceAppWidgetProvider.componentName)
+                    && !GlanceWidget.isGlance(info))
                 continue;
 
             boolean isOverQsb = child.getLeft() <= mTempFXY[0] && child.getRight() >= mTempFXY[0]

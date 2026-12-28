@@ -33,6 +33,7 @@ import com.android.launcher3.util.IntSet;
 
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.smartspace.glance.GlancePlacement;
 import java.util.ArrayList;
 
 import javax.inject.Inject;
@@ -98,16 +99,17 @@ public class WorkspaceItemSpaceFinder {
         // First check the preferred screen.
         IntSet screensToExclude = new IntSet();
         
-        PreferenceManager2 prefs = PreferenceManager2.INSTANCE.get(context);
-        boolean smartspaceEnabled = PreferenceCacheExtensionsKt.firstCached(prefs.getEnableSmartspace());
-        if (smartspaceEnabled) {
+        // Fold: the first page stays clear only while the Glance is pinned; with the Glance on
+        // every page, row 0 of each page is kept for it.
+        if (GlancePlacement.isPinned(context)) {
             screensToExclude.add(FIRST_SCREEN_ID);
         }
+        boolean reserveTopRow = GlancePlacement.isOnEveryPage(context);
 
         for (int screen = 0; screen < screenCount; screen++) {
             screenId = workspaceScreens.get(screen);
             if (!screensToExclude.contains(screenId) && findNextAvailableIconSpaceInScreen(
-                    screenItems.get(screenId), coordinates, spanX, spanY)) {
+                    screenItems.get(screenId), coordinates, spanX, spanY, reserveTopRow)) {
                 // We found a space for it
                 found = true;
                 break;
@@ -124,7 +126,7 @@ public class WorkspaceItemSpaceFinder {
 
             // If we still can't find an empty space, then God help us all!!!
             if (!findNextAvailableIconSpaceInScreen(
-                    screenItems.get(screenId), coordinates, spanX, spanY)) {
+                    screenItems.get(screenId), coordinates, spanX, spanY, reserveTopRow)) {
                 throw new RuntimeException("Can't find space to add the item");
             }
         }
@@ -132,8 +134,12 @@ public class WorkspaceItemSpaceFinder {
     }
 
     private boolean findNextAvailableIconSpaceInScreen(
-            ArrayList<ItemInfo> occupiedPos, int[] xy, int spanX, int spanY) {
+            ArrayList<ItemInfo> occupiedPos, int[] xy, int spanX, int spanY,
+            boolean reserveTopRow) {
         GridOccupancy occupied = new GridOccupancy(mIDP.numColumns, mIDP.numRows);
+        if (reserveTopRow) {
+            occupied.markCells(0, 0, mIDP.numColumns, 1, true); // Fold: Glance row
+        }
         if (occupiedPos != null) {
             for (ItemInfo r : occupiedPos) {
                 occupied.markCells(r, true);

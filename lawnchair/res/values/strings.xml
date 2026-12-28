@@ -551,6 +551,13 @@
 
     <!-- Fold Launcher: At a Glance -->
     <string name="smartspace_single_line">Most important first</string>
+    <string name="glance_placement">Placement</string>
+    <string name="glance_placement_pinned">Top of first page</string>
+    <string name="glance_placement_free">Move anywhere</string>
+    <string name="glance_placement_free_description">Long-press to drag and resize it like a widget</string>
+    <string name="glance_placement_every_page">Every page</string>
+    <string name="glance_placement_every_page_description">Stays at the top while you swipe between pages</string>
+    <string name="glance_widget_already_added">At a Glance is already on your home screen</string>
     <string name="smartspace_single_line_description">Keep what matters right now in front, and swipe for the rest</string>
     <string name="smartspace_calendar_in_minutes">In %1$d min</string>
     <string name="smartspace_calendar_now_until">Now · until %1$s</string>
