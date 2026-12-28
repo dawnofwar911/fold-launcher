@@ -1,19 +1,30 @@
 package app.lawnchair.smartspace
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.core.text.layoutDirection
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import app.lawnchair.smartspace.glance.GlanceButton
+import app.lawnchair.smartspace.glance.GlanceButtons
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.model.hasIntent
@@ -41,6 +52,11 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var topPadding = 0
     private var usePageIndicatorUi = false
 
+    // Fold: a posted card's buttons (open cards API), shown after the subtitle.
+    private var glanceButtonsGroup: ViewGroup? = null
+    private var glanceButtons: List<GlanceButton> = emptyList()
+    private var glanceTextColor = Color.WHITE
+
     override fun onFinishInflate() {
         super.onFinishInflate()
         dateView = findViewById(R.id.date)
@@ -49,6 +65,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         baseActionIconSubtitleView = findViewById(R.id.base_action_icon_subtitle)
         extrasGroup = findViewById(R.id.smartspace_extras_group)
         topPadding = paddingTop
+        glanceButtonsGroup = findViewById(R.id.glance_buttons) // Fold
         extrasGroup?.let {
             dndImageView = it.findViewById(R.id.dnd_icon)
             nextAlarmImageView = it.findViewById(R.id.alarm_icon)
@@ -106,6 +123,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
             }
         }
 
+        setGlanceButtons(target.glanceButtons) // Fold
+
         dateView?.let {
             val calendarAction = SmartspaceAction(
                 id = headerAction?.id ?: baseAction?.id ?: UUID.randomUUID().toString(),
@@ -137,6 +156,96 @@ class BcSmartspaceCard @JvmOverloads constructor(
         baseActionIconSubtitleView?.setTextColor(textColor)
         iconTintColor = textColor
         updateIconTint()
+        // Fold: buttons follow the subtitle's colour (and its shadow, as DoubleShadowTextViews).
+        if (glanceTextColor != textColor) {
+            glanceTextColor = textColor
+            glanceButtonsGroup?.let { group -> (0 until group.childCount).forEach { styleGlanceButton(group.getChildAt(it) as TextView) } }
+        }
+    }
+
+    // Fold: small outlined buttons from a posted card. Rebuilt only when they change, so
+    // same-card updates don't relayout. Taps on them never reach the card's own tap.
+    private fun setGlanceButtons(buttons: List<GlanceButton>) {
+        val group = glanceButtonsGroup ?: return
+        if (buttons == glanceButtons && group.childCount == buttons.size) return
+        glanceButtons = buttons
+        group.removeAllViews()
+        val gap = resources.getDimensionPixelSize(R.dimen.glance_button_gap)
+        buttons.forEachIndexed { i, button ->
+            val view = LayoutInflater.from(context).inflate(R.layout.glance_button, group, false) as TextView
+            view.text = button.label
+            view.contentDescription = button.label
+            (view.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = if (i == 0) 0 else gap
+            styleGlanceButton(view)
+            view.setOnClickListener { GlanceButtons.press(it.context, button) }
+            group.addView(view)
+        }
+        group.isVisible = buttons.isNotEmpty()
+        requestLayout()
+    }
+
+    private fun styleGlanceButton(view: TextView) {
+        val color = glanceTextColor
+        // Slightly lower emphasis than the subtitle.
+        view.setTextColor(ColorUtils.setAlphaComponent(color, (Color.alpha(color) * 0.9f).toInt()))
+        val radius = resources.getDimension(R.dimen.glance_button_corner_radius)
+        val pill = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(Color.TRANSPARENT)
+            setStroke(
+                resources.getDimensionPixelSize(R.dimen.glance_button_stroke),
+                ColorUtils.setAlphaComponent(color, (Color.alpha(color) * 0.4f).toInt()),
+            )
+        }
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(Color.WHITE)
+        }
+        val ripple = ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, 0x33))
+        view.background = RippleDrawable(ripple, pill, mask)
+    }
+
+    // Fold: the buttons are 28dp tall; widen what a finger can hit to 48dp around each.
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val group = glanceButtonsGroup
+        if (group == null || !group.isVisible || group.childCount == 0) {
+            if (touchDelegate is GlanceButtonsTouchDelegate) touchDelegate = null
+            return
+        }
+        val target = resources.getDimensionPixelSize(R.dimen.glance_button_touch_target)
+        val areas = (0 until group.childCount).map { i ->
+            val child = group.getChildAt(i)
+            val rect = Rect()
+            child.getDrawingRect(rect)
+            offsetDescendantRectToMyCoords(child, rect)
+            val growY = ((target - rect.height()) / 2).coerceAtLeast(0)
+            val growX = ((target - rect.width()) / 2).coerceAtLeast(0)
+            rect.inset(-growX, -growY)
+            TouchDelegate(rect, child)
+        }
+        touchDelegate = GlanceButtonsTouchDelegate(areas, this)
+    }
+
+    /** One TouchDelegate per button; a view takes only one, so this forwards to each in turn. */
+    private class GlanceButtonsTouchDelegate(
+        private val delegates: List<TouchDelegate>,
+        view: View,
+    ) : TouchDelegate(Rect(), view) {
+        private var active: TouchDelegate? = null
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                active = delegates.firstOrNull { it.onTouchEvent(event) }
+                return active != null
+            }
+            val delegate = active ?: return false
+            val handled = delegate.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) active = null
+            return handled
+        }
     }
 
     fun setTitle(title: CharSequence?, contentDescription: CharSequence?, hasIcon: Boolean) {

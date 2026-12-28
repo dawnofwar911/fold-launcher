@@ -47,6 +47,12 @@ class SmartspaceProvider @Inject constructor(
         NextAlarmProvider(context),
         HeadphoneBatteryProvider(context),
         GlanceApiProvider(context),
+        // Fold: F1, football, Octopus Energy, birthdays, Met Office warnings
+        F1Provider(context),
+        FootballProvider(context),
+        OctopusEnergyProvider(context),
+        BirthdayProvider(context),
+        WeatherWarningProvider(context),
         OnboardingProvider(context),
     )
 

@@ -60,6 +60,8 @@ object GlanceApi {
         val expiresAt: Long?,
         val tapUri: String?,
         val postedAt: Long,
+        /** Up to two buttons (action1_* / action2_*) that POST to an https url. */
+        val buttons: List<GlanceButton> = emptyList(),
     )
 
     fun scoreFor(priority: String?): Float = when (priority?.trim()?.lowercase()) {
@@ -87,6 +89,7 @@ object GlanceApi {
             expiresAt = expiresIn?.let { now + it * 1000 },
             tapUri = extras.text(EXTRA_TAP_URI)?.takeIf { it.isNotBlank() },
             postedAt = now,
+            buttons = GlanceButtons.from(extras),
         )
     }
 
@@ -185,7 +188,8 @@ class GlanceCardStore private constructor(context: Context) {
                     .put("score", c.score.toDouble())
                     .putOpt("expiresAt", c.expiresAt)
                     .putOpt("tapUri", c.tapUri)
-                    .put("postedAt", c.postedAt),
+                    .put("postedAt", c.postedAt)
+                    .apply { if (c.buttons.isNotEmpty()) put("buttons", GlanceButtons.toJson(c.buttons)) },
             )
         }
         prefs.edit().putString(KEY_CARDS, array.toString()).apply()
@@ -205,6 +209,7 @@ class GlanceCardStore private constructor(context: Context) {
                 expiresAt = if (o.has("expiresAt")) o.getLong("expiresAt") else null,
                 tapUri = o.optString("tapUri").takeIf { o.has("tapUri") },
                 postedAt = o.getLong("postedAt"),
+                buttons = GlanceButtons.fromJson(o.optJSONArray("buttons")),
             )
         }
     }.getOrElse {

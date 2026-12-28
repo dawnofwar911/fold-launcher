@@ -159,6 +159,7 @@ private fun LawnchairSmartspaceSettings(
         }
         GoogleHomeSpeakerPreferences()
         GlancePreviewPreferences() // Fold: sample of every source for two minutes
+        GlanceSources2Preferences() // Fold: football team, Octopus Energy key, Met Office region
         GlanceApiPreferences() // Fold: cards other apps post (docs/GLANCE_API.md)
         SmartspaceDateAndTimePreferences()
     }

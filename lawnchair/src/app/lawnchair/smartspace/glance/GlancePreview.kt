@@ -82,7 +82,7 @@ object GlancePreview {
         }
     }
 
-    /** "Sample" goes in front of the subtitle; ids are kept apart from real cards; taps do nothing. */
+    /** "Sample" goes in front of the subtitle; ids are kept apart from real cards; taps (buttons too) do nothing. */
     private fun mark(target: SmartspaceTarget, sampleLabel: String): SmartspaceTarget {
         val header = target.headerAction ?: return target.copy(id = "sample-${target.id}")
         val subtitle = header.subtitle?.takeIf { it.isNotBlank() }?.let { "$sampleLabel · $it" } ?: sampleLabel
@@ -96,6 +96,8 @@ object GlancePreview {
                 onClick = null,
             ),
             baseAction = null,
+            // Buttons still show, so a sample looks like the real card, but send nothing.
+            glanceButtons = target.glanceButtons.map { it.copy(url = null) },
         )
     }
 }
