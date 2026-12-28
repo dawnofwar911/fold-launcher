@@ -252,6 +252,8 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         dl.addView(frame);
         frame.mIsOpen = true;
         frame.post(() -> frame.snapToWidget(false));
+        // Fold: a long press let go in place also shows the widget stack menu
+        launcher.getWorkspace().getStackDropHelper().onResizeFrameShown(widget);
     }
 
     private void setCornerRadiusFromWidget() {
@@ -306,7 +308,8 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             mMaxVSpan = info.maxSpanY;
         }
 
-        LauncherAppWidgetInfo widgetInfoOnView = (LauncherAppWidgetInfo) mWidgetView.getTag();
+        // Fold: a widget stack's view is a host view whose tag is the stack, not a widget
+        ItemInfo widgetInfoOnView = (ItemInfo) mWidgetView.getTag();
         // Only show resize handles for the directions in which resizing is possible.
 
         // on font / display change, the dp/px size of a cell changes, which means, existing spans
