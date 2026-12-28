@@ -193,6 +193,10 @@ data class SearchProviderPreference(val id: SearchProviderId) :
 @Serializable
 data object SmartspaceWidget : PreferenceRoute
 
+// Fold: football teams picker for the At a Glance football source
+@Serializable
+data object SmartspaceFootballTeams : PreferenceRoute
+
 // Gestures section routes
 @Serializable
 data object GesturesPickApp : PreferenceRoute

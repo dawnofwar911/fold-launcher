@@ -39,6 +39,7 @@ import app.lawnchair.ui.preferences.destinations.FolderPreferences
 import app.lawnchair.ui.preferences.destinations.FontSelection
 import app.lawnchair.ui.preferences.destinations.GeneralPreferences
 import app.lawnchair.ui.preferences.destinations.GesturePreferences
+import app.lawnchair.ui.preferences.destinations.GlanceFootballTeamsPreferences
 import app.lawnchair.ui.preferences.destinations.GlassBlurPreferences
 import app.lawnchair.ui.preferences.destinations.HiddenAppsPreferences
 import app.lawnchair.ui.preferences.destinations.HomeScreenGridPreferences
@@ -162,6 +163,7 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(Smartspace),
         ) { SmartspacePreferences(fromWidget = false) }
         composable<SmartspaceWidget> { SmartspacePreferences(fromWidget = true) }
+        composable<SmartspaceFootballTeams> { GlanceFootballTeamsPreferences() } // Fold: football teams picker
 
         composable<AppDrawer>(
             deepLinks = getDeepLink(AppDrawer),
