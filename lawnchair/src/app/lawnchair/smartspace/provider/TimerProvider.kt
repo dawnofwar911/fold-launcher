@@ -96,7 +96,9 @@ class TimerProvider(context: Context) :
                 val n = sbn.notification ?: return@forEach
                 val e = n.extras
                 @Suppress("DEPRECATION")
-                val views = listOfNotNull(n.contentView, n.bigContentView, n.headsUpContentView).size
+                // Samsung Clock (One UI 9) keeps its live chronometer in the Now Bar extras, not the content views.
+        val samsungChip = n.extras.get(EXTRA_SAMSUNG_CHRONOMETER) as? android.widget.RemoteViews
+        val views = listOfNotNull(samsungChip, n.contentView, n.bigContentView, n.headsUpContentView).size
                 val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
                 val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.take(20)
                 val text = e.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.take(20)
@@ -246,6 +248,10 @@ class TimerProvider(context: Context) :
         if (!isClockApp || category == CATEGORY_STOPWATCH) return null
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0 || !mentionsTimer(n)) return null
         val remaining = textRemaining(n)
+        if (remaining == null && sbn.packageName == SAMSUNG_CLOCK && !paused) {
+            // Fallback when the chip can't be inflated: "15 m / 7:58 am" carries the end clock time.
+            samsungEndFromText(n, now)?.let { return PhoneTimer(GlanceTimers.Timer(key, label, it), n.contentIntent) }
+        }
         if (remaining == null) {
             // Samsung Clock (One UI 9) posts a bare "Timer" live notification with no time in it
             // anywhere a listener can read, so all we can honestly say is that one is running.
@@ -300,7 +306,9 @@ class TimerProvider(context: Context) :
     /** End time (epoch ms) of a counting-down Chronometer in the notification's own views, and what was left when posted. */
     @Suppress("DEPRECATION")
     private fun chronometerEnd(sbn: StatusBarNotification, n: Notification, now: Long): Pair<Long, Long>? {
-        val views = listOfNotNull(n.contentView, n.bigContentView, n.headsUpContentView)
+        // Samsung Clock (One UI 9) keeps its live chronometer in the Now Bar extras, not the content views.
+        val samsungChip = n.extras.get(EXTRA_SAMSUNG_CHRONOMETER) as? android.widget.RemoteViews
+        val views = listOfNotNull(samsungChip, n.contentView, n.bigContentView, n.headsUpContentView)
         if (views.isEmpty()) return null
         val parent = FrameLayout(context)
         lastViewError = null
@@ -323,6 +331,27 @@ class TimerProvider(context: Context) :
             return endsAt to (chronometer.base - elapsedAtPost)
         }
         return null
+    }
+
+    /** End time from Samsung's "15 m / 7:58 am" secondary info, to the minute. */
+    private fun samsungEndFromText(n: Notification, now: Long): Long? {
+        val info = n.extras.getCharSequence(EXTRA_SAMSUNG_SECONDARY)?.toString() ?: return null
+        val match = SAMSUNG_END_TIME.find(info.substringAfterLast('/')) ?: return null
+        var hour = match.groupValues[1].toInt()
+        val minute = match.groupValues[2].toInt()
+        val meridiem = match.groupValues[3].lowercase().filter { it == 'a' || it == 'p' }
+        if (meridiem == "p" && hour < 12) hour += 12
+        if (meridiem == "a" && hour == 12) hour = 0
+        if (hour > 23 || minute > 59) return null
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        if (cal.timeInMillis < now - 60_000) cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        return cal.timeInMillis
     }
 
     private fun findChronometer(view: View): Chronometer? {
@@ -451,6 +480,9 @@ class TimerProvider(context: Context) :
         private const val EXTRA_METRICS_CRITICAL = "android.metrics.criticalIndex"
         private const val METRIC_TYPE_TIME_DIFFERENCE = 1
         private const val SAMSUNG_CLOCK = "com.sec.android.app.clockpackage"
+        private const val EXTRA_SAMSUNG_CHRONOMETER = "ongoingActivityNoti.chronometerRemoteView"
+        private const val EXTRA_SAMSUNG_SECONDARY = "ongoingActivityNoti.secondaryInfo"
+        private val SAMSUNG_END_TIME = Regex("""(\d{1,2})[:.](\d{2})\s*([AaPp]\.?\s*[Mm]\.?)?""")
 
         val CLOCK_PACKAGES = setOf(
             "com.sec.android.app.clockpackage",
