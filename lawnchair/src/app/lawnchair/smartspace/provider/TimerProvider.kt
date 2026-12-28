@@ -7,7 +7,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
@@ -17,7 +16,6 @@ import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.annotation.RequiresApi
 import app.lawnchair.BlankActivity
 import app.lawnchair.NotificationManager
 import app.lawnchair.smartspace.glance.GlanceTimers
@@ -65,6 +63,8 @@ class TimerProvider(context: Context) :
     private data class PhoneTimer(
         val timer: GlanceTimers.Timer,
         val contentIntent: PendingIntent?,
+        /** Known to be running, but the app doesn't say how long is left. */
+        val untimed: Boolean = false,
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -146,9 +146,11 @@ class TimerProvider(context: Context) :
         while (true) {
             val now = System.currentTimeMillis()
             val urgent = GlanceTimers.mostUrgent(timers.map { it.timer }, now)
-            val phoneTimer = timers.firstOrNull { it.timer == urgent }
-            emit(listOfNotNull(phoneTimer?.let { buildTarget(it, now) }) + debug)
-            if (urgent == null) return@flow
+            val phoneTimer = timers.firstOrNull { it.timer == urgent && !it.untimed }
+            val target = phoneTimer?.let { buildTarget(it, now) }
+                ?: timers.firstOrNull { it.untimed }?.let { buildUntimedTarget(it) }
+            emit(listOfNotNull(target) + debug)
+            if (urgent == null || phoneTimer == null) return@flow
             delay(GlanceTimers.delayToNextSecond(urgent, now))
         }
     }.flowOn(Dispatchers.Default)
@@ -183,9 +185,7 @@ class TimerProvider(context: Context) :
         val paused = looksPaused(n)
 
         // 0. Android 17 MetricStyle (Google Clock on SDK 37): the timer is a TimeDifference metric.
-        if (Build.VERSION.SDK_INT >= 37) {
-            metricTimer(n, key)?.let { return PhoneTimer(it, n.contentIntent) }
-        }
+        metricTimer(n, key)?.let { return PhoneTimer(it, n.contentIntent) }
 
         // 1. A standard counting-down chronometer: `when` is the end time.
         if (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) &&
@@ -210,7 +210,15 @@ class TimerProvider(context: Context) :
         // Kept narrow so an alarm ("7:00") or a stopwatch never reads as a timer.
         if (!isClockApp || category == CATEGORY_STOPWATCH) return null
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0 || !mentionsTimer(n)) return null
-        val remaining = textRemaining(n) ?: return null
+        val remaining = textRemaining(n)
+        if (remaining == null) {
+            // Samsung Clock (One UI 9) posts a bare "Timer" live notification with no time in it
+            // anywhere a listener can read, so all we can honestly say is that one is running.
+            if (sbn.packageName == SAMSUNG_CLOCK) {
+                return PhoneTimer(GlanceTimers.Timer(key, label, endsAt = null), n.contentIntent, untimed = true)
+            }
+            return null
+        }
         val timer = if (paused) {
             GlanceTimers.Timer(key, label, endsAt = null, pausedRemaining = remaining)
         } else {
@@ -219,31 +227,40 @@ class TimerProvider(context: Context) :
         return PhoneTimer(timer, n.contentIntent)
     }
 
-    /** A running or paused timer from a [Notification.MetricStyle] notification. */
-    @RequiresApi(37)
+    /**
+     * A running or paused timer from an Android 17 MetricStyle notification (Google Clock).
+     * Read straight from the extras the style writes ("android.metrics"), which works even
+     * where rebuilding the style through Notification.Builder doesn't.
+     */
+    @Suppress("DEPRECATION")
     private fun metricTimer(n: Notification, key: String): GlanceTimers.Timer? {
-        val style = Notification.Builder.recoverBuilder(context, n).style as? Notification.MetricStyle
-            ?: return null
-        val metric = style.metrics.firstOrNull { (it.value as? Notification.Metric.TimeDifference)?.isTimer == true }
-            ?: return null
-        val value = metric.value as Notification.Metric.TimeDifference
-        val label = metric.label?.toString()?.trim()?.trimEnd(':')
+        val extras = n.extras
+        val metrics = (extras.get(EXTRA_METRICS) as? ArrayList<*>)?.filterIsInstance<Bundle>()
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        val critical = metrics.getOrNull(extras.getInt(EXTRA_METRICS_CRITICAL, 0))
+        val timers = (listOfNotNull(critical) + metrics).mapNotNull { metric ->
+            val value = metric.getBundle("value") ?: return@mapNotNull null
+            if (value.getInt("_type") != METRIC_TYPE_TIME_DIFFERENCE || !value.getBoolean("countDown")) {
+                return@mapNotNull null
+            }
+            metric to value
+        }
+        val (metric, value) = timers.firstOrNull() ?: return null
+        val label = metric.getCharSequence("label")?.toString()?.trim()?.trimEnd(':')?.trim()
             ?.takeIf { l -> l.isNotEmpty() && GENERIC_TITLES.none { l.equals(it, ignoreCase = true) } }
             ?.take(MAX_LABEL)
             ?: labelOf(n)
-        value.pausedDuration?.let { paused ->
-            return GlanceTimers.Timer(key, label, endsAt = null, pausedRemaining = paused.toMillis())
+        if (value.containsKey("pausedDuration")) {
+            return GlanceTimers.Timer(key, label, endsAt = null, pausedRemaining = value.getLong("pausedDuration"))
         }
-        val endsAt = value.zeroTime?.toEpochMilli()
-            ?: zeroElapsedRealtimeOf(value)?.let { System.currentTimeMillis() + (it - SystemClock.elapsedRealtime()) }
-            ?: return null
+        val endsAt = when {
+            value.containsKey("zeroTime") -> value.getLong("zeroTime")
+            value.containsKey("zeroElapsedRealtime") ->
+                System.currentTimeMillis() + (value.getLong("zeroElapsedRealtime") - SystemClock.elapsedRealtime())
+            else -> return null
+        }
         return GlanceTimers.Timer(key, label, endsAt)
     }
-
-    // Not in the SDK 37.2 stubs we compile against yet, though the platform has it.
-    private fun zeroElapsedRealtimeOf(value: Any): Long? = runCatching {
-        value.javaClass.getMethod("getZeroElapsedRealtime").invoke(value) as? Long
-    }.getOrNull()
 
     /** End time (epoch ms) of a counting-down Chronometer in the notification's own views, and what was left when posted. */
     @Suppress("DEPRECATION")
@@ -320,6 +337,22 @@ class TimerProvider(context: Context) :
         return canResume && !canPause
     }
 
+    private fun buildUntimedTarget(phoneTimer: PhoneTimer): SmartspaceTarget {
+        val timer = phoneTimer.timer
+        val name = timer.label ?: context.getString(R.string.smartspace_timer)
+        return SmartspaceTarget(
+            id = "phoneTimer-${timer.key}",
+            headerAction = SmartspaceAction(
+                id = "phoneTimerAction-${timer.key}",
+                icon = icon,
+                title = context.getString(R.string.smartspace_timer_running, name),
+                pendingIntent = phoneTimer.contentIntent,
+            ),
+            score = GlanceTimers.SCORE,
+            featureType = SmartspaceTarget.FeatureType.FEATURE_TIMER,
+        )
+    }
+
     private fun buildTarget(phoneTimer: PhoneTimer, now: Long): SmartspaceTarget? {
         val timer = phoneTimer.timer
         val state = GlanceTimers.stateOf(timer, now) ?: return null
@@ -378,6 +411,11 @@ class TimerProvider(context: Context) :
 
         // Notification.CATEGORY_STOPWATCH is API 36; the value is stable.
         private const val CATEGORY_STOPWATCH = "stopwatch"
+
+        private const val EXTRA_METRICS = "android.metrics"
+        private const val EXTRA_METRICS_CRITICAL = "android.metrics.criticalIndex"
+        private const val METRIC_TYPE_TIME_DIFFERENCE = 1
+        private const val SAMSUNG_CLOCK = "com.sec.android.app.clockpackage"
 
         val CLOCK_PACKAGES = setOf(
             "com.sec.android.app.clockpackage",

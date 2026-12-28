@@ -565,6 +565,7 @@
     <string name="smartspace_timer_paused">%1$s · Paused · %2$s</string>
     <!-- "Timer · Time's up" -->
     <string name="smartspace_timer_done">%1$s · Time\'s up</string>
+    <string name="smartspace_timer_running">%1$s · Running</string>
     <!-- "Kitchen timer" -->
     <string name="smartspace_speaker_timer">%1$s timer</string>
     <!-- "Kitchen · Pasta" -->
