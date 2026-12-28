@@ -1,7 +1,8 @@
 name: Fold Launcher build
 
 # Builds the signed Fold Launcher APK (package dev.dawnofwar911.foldlauncher).
-# - Every push and pull request: APK attached to the run as an artifact.
+# - Every pull request (and push to 16-dev): APK attached to the run as an artifact.
+#   fold/** branches build through their PR only, so a commit isn't built twice.
 # - Every push to 16-dev: APK also published to the rolling "fold-nightly" pre-release,
 #   so the phone (or Obtainium) can always grab the latest build from one link.
 
@@ -9,7 +10,6 @@ on:
   push:
     branches:
       - '16-dev'
-      - 'fold/**'
     paths-ignore:
       - '**.md'
       - 'docs/**'

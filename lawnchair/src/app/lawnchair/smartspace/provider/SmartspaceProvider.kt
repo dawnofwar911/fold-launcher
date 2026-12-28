@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.GlanceRanker
+import app.lawnchair.smartspace.glance.GlanceTimers
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.ui.preferences.PreferenceActivity
@@ -33,6 +34,8 @@ class SmartspaceProvider @Inject constructor(
         TorchProvider(context),
         NowPlayingProvider(context),
         CalendarEventProvider(context),
+        TimerProvider(context),
+        GoogleHomeTimerProvider(context),
         OnboardingProvider(context),
     )
 
@@ -49,7 +52,16 @@ class SmartspaceProvider @Inject constructor(
 
     val targets = state
         .combine(singleLine) { current, oneCard ->
-            val shown = if (oneCard) ranker.pick(current.targets) else current.targets
+            val all = GlanceTimers.dedupe(
+                current.targets,
+                endsAtOf = { target ->
+                    target.headerAction?.extras?.getLong(GlanceTimers.EXTRA_ENDS_AT, -1L)?.takeIf { it > 0 }
+                },
+                fromSpeaker = { target ->
+                    target.headerAction?.extras?.getBoolean(GlanceTimers.EXTRA_FROM_SPEAKER, false) == true
+                },
+            )
+            val shown = if (oneCard) ranker.pick(all) else all
             if (current.requiresSetup.isNotEmpty()) {
                 listOf(setupTarget) + shown
             } else {

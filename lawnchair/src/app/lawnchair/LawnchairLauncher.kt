@@ -49,6 +49,7 @@ import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.root.RootHelperManager
 import app.lawnchair.root.RootNotAvailableException
+import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.theme.blur.ContentBackdrop
 import app.lawnchair.theme.blur.HomeBackdrop
@@ -515,6 +516,7 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun onResume() {
         super.onResume()
+        LauncherVisibility.setVisible(true)
         restartIfPending()
         refreshPredictionContainersFromModel()
         // Wallpaper access may have been granted in settings since.
@@ -548,6 +550,7 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun onPause() {
         super.onPause()
+        LauncherVisibility.setVisible(false)
         homeBackdrop?.onPause()
     }
 

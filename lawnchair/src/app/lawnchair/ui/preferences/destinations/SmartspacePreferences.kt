@@ -17,6 +17,7 @@
 package app.lawnchair.ui.preferences.destinations
 
 import android.app.Activity
+import android.content.Intent
 import android.view.ContextThemeWrapper
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -29,8 +30,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -40,6 +44,9 @@ import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
+import app.lawnchair.smartspace.glance.googlehome.GoogleHomeCredentials
+import app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity
+import app.lawnchair.smartspace.glance.googlehome.GoogleHomeTimers
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
@@ -60,6 +67,7 @@ import app.lawnchair.ui.theme.isSelectedThemeDark
 import app.lawnchair.ui.theme.preferenceGroupColor
 import com.android.launcher3.R
 import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants
+import kotlinx.coroutines.launch
 
 @Composable
 fun SmartspacePreferences(
@@ -146,7 +154,46 @@ private fun LawnchairSmartspaceSettings(
                 description = stringResource(id = R.string.smartspace_single_line_description),
             )
         }
+        GoogleHomeSpeakerPreferences()
         SmartspaceDateAndTimePreferences()
+    }
+}
+
+/** Fold Launcher: sign in or out of Google Home for speaker timers. */
+@Composable
+fun GoogleHomeSpeakerPreferences(
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val credentials = remember { GoogleHomeCredentials.get(context) }
+    val signedIn by credentials.signedIn.collectAsState()
+    val speakerPref = preferenceManager2().smartspaceGoogleHomeTimers
+    val scope = rememberCoroutineScope()
+
+    PreferenceGroup(
+        heading = stringResource(id = R.string.google_home_speakers),
+        modifier = modifier.padding(top = 8.dp),
+    ) {
+        if (signedIn) {
+            ClickablePreference(
+                label = stringResource(id = R.string.google_home_sign_out),
+                subtitle = stringResource(id = R.string.google_home_sign_out_description),
+                confirmationText = stringResource(id = R.string.google_home_sign_out_confirm),
+            ) {
+                scope.launch {
+                    speakerPref.set(false)
+                    GoogleHomeTimers.get(context).reset()
+                    credentials.signOut()
+                }
+            }
+        } else {
+            ClickablePreference(
+                label = stringResource(id = R.string.google_home_sign_in),
+                subtitle = stringResource(id = R.string.google_home_sign_in_description),
+            ) {
+                context.startActivity(Intent(context, GoogleHomeSignInActivity::class.java))
+            }
+        }
     }
 }
 
