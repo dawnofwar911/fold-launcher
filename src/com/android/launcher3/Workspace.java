@@ -539,6 +539,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 && mFoldDragItem.container == CONTAINER_DESKTOP
                 && app.lawnchair.diy.FineGrid.isIconLike(mFoldDragItem)
                 ? new int[]{mFoldDragItem.spanX, mFoldDragItem.spanY} : null;
+        // Fold: DIY free canvas - where the footprint's centre is relative to what is lifted,
+        // and the item's place before the move (for Undo)
+        foldPrepareFreeDrag(dragObject);
 
         if (mDragInfo != null && mDragInfo.cell != null) {
             CellLayout layout = (CellLayout) (mDragInfo.cell instanceof LauncherAppWidgetHostView
@@ -629,8 +632,177 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         // LC-Note: For tilt to pan feature
         mPanToMoveController.onDragEnded();
         foldRestoreDragSpans();
+        foldEndFreeDrag(); // Fold: DIY free canvas
         mDragInfo = null;
         mDragSourceInternal = null;
+    }
+
+    // Fold: DIY free canvas (see CellLayout#isFoldFreeCanvas). Dragging places the item where
+    // it is, snapped to alignment guides, with no reorder and overlap allowed.
+    private final app.lawnchair.diy.FoldSnap.Guides mFoldGuides =
+            new app.lawnchair.diy.FoldSnap.Guides();
+    private long mFoldSnapSignature = 0L;
+    private final float[] mFoldVisualOffset = new float[2];
+    private final int[] mFoldFreeCell = new int[2];
+    private CellLayout mFoldGuideLayout;
+    private app.lawnchair.diy.FoldDiyUndo.Snapshot mFoldUndoSnapshot;
+    private DragObject mFoldDragObject;
+
+    private void foldPrepareFreeDrag(DragObject d) {
+        mFoldVisualOffset[0] = mFoldVisualOffset[1] = 0f;
+        mFoldSnapSignature = 0L;
+        mFoldDragObject = d;
+        mFoldUndoSnapshot = null;
+        app.lawnchair.diy.FoldIconResizeFrame.dismiss();
+        if (mDragInfo == null || mDragInfo.cell == null) return;
+        View cell = mDragInfo.cell;
+        if (cell.getTag() instanceof ItemInfo info) {
+            mFoldUndoSnapshot = app.lawnchair.diy.FoldDiyUndo.capture(info, cell);
+        }
+        // The drag's visual centre is the centre of what is lifted (an icon without its label);
+        // the footprint's centre can be lower. Keep the difference so the item lands where it is.
+        if (cell instanceof DraggableView dv && dv.getViewType() == DraggableView.DRAGGABLE_ICON
+                && cell.getWidth() > 0) {
+            Rect vb = new Rect();
+            dv.getWorkspaceVisualDragBounds(vb);
+            if (!vb.isEmpty()) {
+                float s = cell.getScaleX();
+                mFoldVisualOffset[0] = (cell.getWidth() / 2f - vb.exactCenterX()) * s;
+                mFoldVisualOffset[1] = (cell.getHeight() / 2f - vb.exactCenterY()) * s;
+            }
+        }
+    }
+
+    private void foldClearGuides() {
+        if (mFoldGuideLayout != null) {
+            mFoldGuideLayout.setFoldGuides(null);
+            mFoldGuideLayout = null;
+        }
+        if (mFoldDragObject != null && mFoldDragObject.dragView != null) {
+            mFoldDragObject.dragView.setFoldSnapOffset(0f, 0f);
+        }
+        mFoldSnapSignature = 0L;
+    }
+
+    private void foldEndFreeDrag() {
+        foldClearGuides();
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof CellLayout cl) cl.clearFoldFreeTarget();
+        }
+        mFoldDragObject = null;
+        mFoldUndoSnapshot = null;
+    }
+
+    /** The top-most visible app or folder on {@code layout} whose footprint holds (x, y). */
+    private View foldIconUnder(CellLayout layout, float x, float y, View ignore) {
+        ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
+        Rect r = new Rect();
+        for (int i = container.getChildCount() - 1; i >= 0; i--) {
+            View c = container.getChildAt(i);
+            if (c == ignore || c.getVisibility() != VISIBLE) continue;
+            if (!(c instanceof DraggableView dv) || dv.getViewType() != DraggableView.DRAGGABLE_ICON
+                    || !(c.getLayoutParams() instanceof CellLayoutLayoutParams lp)) {
+                continue;
+            }
+            layout.cellToRect(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, r);
+            if (r.contains((int) x, (int) y)) return c;
+        }
+        return null;
+    }
+
+    /**
+     * Fold: drag over a free-canvas page. Returns false (and does nothing) on other layouts.
+     * An app or folder held over another one still makes or fills a folder; anything else goes
+     * where it is, snapped to the alignment guides ({@link app.lawnchair.diy.FoldSnap}).
+     */
+    private boolean foldFreeDragOver(DragObject d, ItemInfo item, View child) {
+        CellLayout layout = mDragTargetLayout;
+        if (layout == null || mLauncher.isHotseatLayout(layout) || !layout.isFoldFreeCanvas()) {
+            foldClearGuides();
+            return false;
+        }
+        if (mFoldGuideLayout != null && mFoldGuideLayout != layout) foldClearGuides();
+        mReorderAlarm.cancelAlarm();
+        float cx = mDragViewVisualCenter[0];
+        float cy = mDragViewVisualCenter[1];
+
+        if (app.lawnchair.diy.FineGrid.isIconLike(item)) {
+            View over = foldIconUnder(layout, cx, cy, child);
+            if (over != null) {
+                CellLayoutLayoutParams olp = (CellLayoutLayoutParams) over.getLayoutParams();
+                mTargetCell[0] = olp.getCellX() + olp.cellHSpan / 2;
+                mTargetCell[1] = olp.getCellY() + olp.cellVSpan / 2;
+                float distance = layout.getDistanceFromWorkspaceCellVisualCenter(cx, cy,
+                        mTargetCell);
+                manageFolderFeedback(distance, d);
+                if (mDragMode == DRAG_MODE_CREATE_FOLDER
+                        || mDragMode == DRAG_MODE_ADD_TO_FOLDER) {
+                    layout.setFoldFreeTarget(mTargetCell[0], mTargetCell[1], item.spanX,
+                            item.spanY);
+                    layout.clearDragOutlines();
+                    foldClearGuides();
+                    return true;
+                }
+            } else if (mDragMode == DRAG_MODE_CREATE_FOLDER
+                    || mDragMode == DRAG_MODE_ADD_TO_FOLDER) {
+                setDragMode(DRAG_MODE_NONE);
+            }
+        }
+
+        Point border = mLauncher.getDeviceProfile().cellLayoutBorderSpacePx;
+        float w = item.spanX * layout.getFoldPitchX() - border.x;
+        float h = item.spanY * layout.getFoldPitchY() - border.y;
+        float fx = cx + mFoldVisualOffset[0];
+        float fy = cy + mFoldVisualOffset[1];
+        android.graphics.RectF r = new android.graphics.RectF(fx - w / 2f, fy - h / 2f,
+                fx + w / 2f, fy + h / 2f);
+        float rawLeft = r.left;
+        float rawTop = r.top;
+        if (app.lawnchair.diy.FoldFreeCanvas.snapEnabled(mLauncher)) {
+            app.lawnchair.diy.FoldSnap.snapMove(r,
+                    app.lawnchair.diy.FoldFreeCanvas.itemRects(layout, child),
+                    app.lawnchair.diy.FoldFreeCanvas.frame(mLauncher, layout),
+                    app.lawnchair.diy.FoldFreeCanvas.threshold(mLauncher, layout), mFoldGuides);
+        } else {
+            mFoldGuides.clear();
+        }
+        layout.foldFreeCellAt(r.left, r.top, item.spanX, item.spanY, mFoldFreeCell);
+        layout.setFoldFreeTarget(mFoldFreeCell[0], mFoldFreeCell[1], item.spanX, item.spanY);
+        mTargetCell[0] = mFoldFreeCell[0];
+        mTargetCell[1] = mFoldFreeCell[1];
+        setCurrentDropOverCell(mTargetCell[0], mTargetCell[1]);
+        if (mDragMode != DRAG_MODE_NONE && mDragMode != DRAG_MODE_CREATE_STACK) {
+            setDragMode(DRAG_MODE_NONE);
+        }
+
+        layout.setFoldGuides(mFoldGuides);
+        mFoldGuideLayout = layout;
+        mFoldSnapSignature = app.lawnchair.diy.FoldFreeCanvas.tickOnNewSnap(layout, mFoldGuides,
+                mFoldSnapSignature);
+        // The lifted item jumps onto the guide it snapped to (page px to screen px).
+        if (d.dragView != null) {
+            float scale = app.lawnchair.diy.FoldFreeCanvas.scaleOf(mLauncher, layout);
+            if (mFoldGuides.isEmpty()) {
+                d.dragView.setFoldSnapOffset(0f, 0f);
+            } else {
+                d.dragView.setFoldSnapOffset((r.left - rawLeft) * scale, (r.top - rawTop) * scale);
+            }
+        }
+        layout.visualizeDropLocation(mTargetCell[0], mTargetCell[1], item.spanX, item.spanY, d);
+        return true;
+    }
+
+    /** Fold: after a drop on a free-canvas page - last moved on top, and Undo. */
+    private void foldAfterFreeDrop(CellLayout layout, View cell, ItemInfo info,
+            boolean droppedOnOriginalCell) {
+        if (layout == null || !layout.isFoldFreeCanvas()
+                || info.container != CONTAINER_DESKTOP) {
+            return;
+        }
+        app.lawnchair.diy.FoldItemStyles.bringToFront(mLauncher, info.id);
+        layout.foldApplyZ(cell);
+        if (!droppedOnOriginalCell) app.lawnchair.diy.FoldDiyUndo.push(mFoldUndoSnapshot);
+        mFoldUndoSnapshot = null;
     }
 
     // Fold: DIY fine grid. An app or folder takes N x N sub-cells over the desktop (or the
@@ -2591,6 +2763,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     }
                     mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
                             lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
+                    // Fold: DIY free canvas, last moved on top + Undo
+                    foldAfterFreeDrop(dropTargetLayout, cell, info, droppedOnOriginalCell);
                 } else {
                     if (!returnToOriginalCellToPreventShuffling) {
                         onNoCellFound(dropTargetLayout, d.dragInfo, d.logInstanceId);
@@ -2786,6 +2960,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mAddToExistingFolderOnDrop = true;
         }
 
+        foldClearGuides(); // Fold: DIY free canvas
         // Reset the previous drag target
         setCurrentDropLayout(null);
         setCurrentDragOverlappingLayout(null);
@@ -2988,6 +3163,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 mLastReorderY = -1;
                 return;
             }
+
+            // Fold: DIY free canvas - no reorder, the item goes where it is (snapped)
+            if (foldFreeDragOver(d, item, child)) return;
 
             int minSpanX = item.spanX;
             int minSpanY = item.spanY;

@@ -343,7 +343,13 @@ class LawnchairLauncher : QuickstepLauncher() {
         Stream.concat(
             Stream.of(LawnchairShortcut.UNINSTALL, LawnchairShortcut.CUSTOMIZE, LawnchairShortcut.OPEN_IN_STORE),
             // Fold: DIY grid per-item size
-            Stream.of(LawnchairShortcut.PAUSE_APPS, app.lawnchair.diy.ItemResizeSheet.RESIZE),
+            Stream.of(
+                LawnchairShortcut.PAUSE_APPS,
+                app.lawnchair.diy.ItemResizeSheet.RESIZE,
+                // Fold: DIY free canvas z order
+                app.lawnchair.diy.FoldZOrderShortcut.BRING_TO_FRONT,
+                app.lawnchair.diy.FoldZOrderShortcut.SEND_TO_BACK,
+            ),
         ),
     )
 

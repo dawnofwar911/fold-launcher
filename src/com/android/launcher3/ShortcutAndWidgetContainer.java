@@ -87,7 +87,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        boolean mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap());
+        boolean mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap())
+                || mFoldFreeCanvas; // Fold: DIY free canvas
         setClipChildren(!mAllowWidgetOverlap);
         setClipToPadding(!mAllowWidgetOverlap);
         setClipToOutline(!mAllowWidgetOverlap);
@@ -102,8 +103,72 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         mBorderSpace = borderSpace;
     }
 
+    // Fold: DIY fine grid. The exact sub-cell pitch (0 = whole-cell layout as upstream), and
+    // whether this page is a free canvas (items may overlap: top-most first, nothing clipped).
+    private float mFoldPitchX = 0f;
+    private float mFoldPitchY = 0f;
+    private boolean mFoldFreeCanvas = false;
+
+    /** Fold: lays children out from the exact sub-cell pitch; 0 turns it off. */
+    public void setFoldPitch(float pitchX, float pitchY) {
+        mFoldPitchX = pitchX;
+        mFoldPitchY = pitchY;
+    }
+
+    /** Fold: free canvas (DIY) - overlapping items, the one on top is hit first. */
+    public void setFoldFreeCanvas(boolean free) {
+        if (mFoldFreeCanvas == free) return;
+        mFoldFreeCanvas = free;
+        boolean overlap = free || PreferenceCacheExtensionsKt.firstCached(
+                mPreferenceManager2.getAllowWidgetOverlap());
+        setClipChildren(!overlap);
+        setClipToPadding(!overlap);
+        setClipToOutline(!overlap);
+    }
+
+    /**
+     * Fold: moves {@code child} to {@code index} in the drawing (and touch) order without
+     * detaching it from the window, so widgets don't reload. Higher index = on top.
+     */
+    public void foldMoveChildTo(View child, int index) {
+        int from = indexOfChild(child);
+        if (from < 0) return;
+        index = Math.max(0, Math.min(index, getChildCount() - 1));
+        if (from == index) return;
+        detachViewFromParent(from);
+        attachViewToParent(child, index, child.getLayoutParams());
+        invalidate();
+    }
+
+    private void foldSetupLp(CellLayoutLayoutParams lp, float scaleX, float scaleY,
+            @Nullable android.graphics.Rect inset) {
+        if (mFoldPitchX > 0 && mFoldPitchY > 0 && mBorderSpace != null) {
+            lp.setupFoldPitch(mFoldPitchX, mFoldPitchY, invertLayoutHorizontally(), mCountX,
+                    scaleX, scaleY, mBorderSpace, inset);
+        } else if (inset == null && scaleX == 1f && scaleY == 1f) {
+            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                    mBorderSpace);
+        } else {
+            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                    scaleX, scaleY, mBorderSpace, inset);
+        }
+    }
+
     public View getChildAt(int cellX, int cellY) {
         final int count = getChildCount();
+        if (mFoldFreeCanvas) {
+            // Fold: free canvas, the visible item on top at that cell
+            for (int i = count - 1; i >= 0; i--) {
+                View child = getChildAt(i);
+                if (child.getVisibility() != VISIBLE) continue;
+                CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+                if ((lp.getCellX() <= cellX) && (cellX < lp.getCellX() + lp.cellHSpan)
+                        && (lp.getCellY() <= cellY) && (cellY < lp.getCellY() + lp.cellVSpan)) {
+                    return child;
+                }
+            }
+            return null;
+        }
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
             CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
@@ -149,11 +214,9 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         if (child instanceof NavigableAppWidgetHostView) {
             DeviceProfile profile = mActivity.getDeviceProfile();
             final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, profile.widgetPadding);
+            foldSetupLp(lp, appWidgetScale.x, appWidgetScale.y, profile.widgetPadding); // Fold
         } else {
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    mBorderSpace);
+            foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
         }
     }
 
@@ -174,17 +237,14 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
 
         if (child instanceof NavigableAppWidgetHostView) {
             final PointF appWidgetScale = dp.getAppWidgetScale((ItemInfo) child.getTag());
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, dp.widgetPadding);
+            foldSetupLp(lp, appWidgetScale.x, appWidgetScale.y, dp.widgetPadding); // Fold
         } else if (isChildQsb(child)) {
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    mBorderSpace);
+            foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
             // No need to add padding for Qsb, which is either Smartspace (actual or
             // preview), or
             // QsbContainerView.
         } else {
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    mBorderSpace);
+            foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
             // Center the icon/folder
             int cHeight = getCellContentHeight();
             int cellPaddingY = dp.cellYPaddingPx >= 0 && mContainerType == WORKSPACE

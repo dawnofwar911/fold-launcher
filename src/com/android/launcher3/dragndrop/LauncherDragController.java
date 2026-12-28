@@ -182,6 +182,7 @@ public class LauncherDragController extends DragController<Launcher> {
         mActivity.getDragLayer().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         dragView.show(mLastTouch.x, mLastTouch.y);
         mDistanceSinceScroll = 0;
+        mFoldPreDragOrigin.set(mLastTouch.x, mLastTouch.y); // Fold: long-press position
 
         if (!mIsInPreDrag) {
             callOnDragStart();

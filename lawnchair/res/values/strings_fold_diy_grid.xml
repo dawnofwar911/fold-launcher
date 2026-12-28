@@ -22,5 +22,16 @@
     <string name="fold_diy_mode">DIY mode</string>
     <string name="fold_diy_mode_done">Done</string>
     <string name="fold_diy_mode_grid_on">Fine grid on (%1$d×)</string>
-    <string name="fold_diy_mode_explainer">Drag and resize apps and widgets freely: they snap to the small dots. Pick a precision, then tap Done. The fine grid stays on; turn it off in Settings &gt; Home screen.</string>
+    <string name="fold_diy_mode_explainer">Place and resize apps and widgets anywhere, even on top of each other. They line up with guides as you drag; hold a second finger (or turn Snap off) to place freely. Tap an app to resize it, or pinch it. Done keeps your layout.</string>
+    <string name="fold_diy_mode_grid_on_free">Free placement on</string>
+    <string name="fold_fine_grid_precision_free">Free</string>
+    <string name="fold_fine_grid_precision_free_description">Place items anywhere, no visible steps</string>
+    <string name="fold_diy_snap">Snap</string>
+    <string name="fold_diy_grid">Grid</string>
+    <string name="fold_diy_nothing_to_undo">Nothing to undo</string>
+    <string name="fold_diy_bring_front">Bring to front</string>
+    <string name="fold_diy_send_back">Send to back</string>
+    <string name="fold_fine_grid_off_title">Turn off the fine grid?</string>
+    <string name="fold_fine_grid_off_message">Apps and widgets go back to whole cells. Free placement will be rounded to the nearest cell, and items that overlap are moved apart.</string>
+    <string name="fold_fine_grid_off_confirm">Turn off</string>
 </resources>

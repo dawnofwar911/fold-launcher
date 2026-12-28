@@ -129,6 +129,27 @@ object FolderLongPress {
                     ItemResizeSheet.showIconSheet(launcher, folderIcon)
                     true
                 }.takeIf { ItemResizeSheet.canResize(launcher, folderInfo) },
+                // Fold: DIY free canvas z order
+                OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.fold_diy_bring_front,
+                    R.drawable.ic_fold_bring_front,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    AbstractFloatingView.closeAllOpenViews(launcher)
+                    app.lawnchair.diy.FoldZOrder.bringToFront(launcher, folderIcon)
+                    true
+                }.takeIf { app.lawnchair.diy.FoldZOrder.offers(folderIcon) },
+                OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.fold_diy_send_back,
+                    R.drawable.ic_fold_send_back,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    AbstractFloatingView.closeAllOpenViews(launcher)
+                    app.lawnchair.diy.FoldZOrder.sendToBack(launcher, folderIcon)
+                    true
+                }.takeIf { app.lawnchair.diy.FoldZOrder.offers(folderIcon) },
             ),
             true,
         ) ?: return null

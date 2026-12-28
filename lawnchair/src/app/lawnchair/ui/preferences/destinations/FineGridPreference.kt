@@ -1,7 +1,13 @@
 package app.lawnchair.ui.preferences.destinations
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.lawnchair.diy.FineGrid
@@ -26,13 +32,31 @@ fun FineGridPreference(
     val adapter = prefs.foldFineGrid.getAdapter()
     val lastAdapter = prefs.foldFineGridLast.getAdapter()
     val value = adapter.state.value
-    val on = value >= FineGrid.MIN
+    val on = FineGrid.isPrecision(value)
+    // Fold: turning it off rounds free placement to whole cells - say so first
+    var confirmOff by remember { mutableStateOf(false) }
+    if (confirmOff) {
+        AlertDialog(
+            onDismissRequest = { confirmOff = false },
+            title = { Text(stringResource(id = R.string.fold_fine_grid_off_title)) },
+            text = { Text(stringResource(id = R.string.fold_fine_grid_off_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmOff = false
+                    adapter.onChange(FineGrid.OFF)
+                }) { Text(stringResource(id = R.string.fold_fine_grid_off_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmOff = false }) { Text(stringResource(id = android.R.string.cancel)) }
+            },
+        )
+    }
 
     SwitchPreference(
         checked = on,
         onCheckedChange = { checked ->
-            val last = lastAdapter.state.value.let { if (it in FineGrid.MIN..FineGrid.MAX) it else FineGrid.DEFAULT }
-            adapter.onChange(if (checked) last else FineGrid.OFF)
+            val last = lastAdapter.state.value.let { if (FineGrid.isPrecision(it)) it else FineGrid.DEFAULT }
+            if (checked) adapter.onChange(last) else confirmOff = true
         },
         label = stringResource(id = R.string.fold_fine_grid),
         description = stringResource(id = R.string.fold_fine_grid_description),
@@ -40,12 +64,20 @@ fun FineGridPreference(
     )
     ExpandAndShrink(visible = on) {
         val entries = remember {
-            (FineGrid.MIN..FineGrid.MAX).map { n ->
-                ListPreferenceEntry(
-                    value = n,
-                    description = { stringResource(id = R.string.fold_fine_grid_precision_entry_description, n, n) },
-                    label = { stringResource(id = R.string.fold_fine_grid_precision_entry, n) },
-                )
+            FineGrid.PRECISIONS.map { n ->
+                if (n == FineGrid.FREE) {
+                    ListPreferenceEntry(
+                        value = n,
+                        description = { stringResource(id = R.string.fold_fine_grid_precision_free_description) },
+                        label = { stringResource(id = R.string.fold_fine_grid_precision_free) },
+                    )
+                } else {
+                    ListPreferenceEntry(
+                        value = n,
+                        description = { stringResource(id = R.string.fold_fine_grid_precision_entry_description, n, n) },
+                        label = { stringResource(id = R.string.fold_fine_grid_precision_entry, n) },
+                    )
+                }
             }
         }
         ListPreference(

@@ -57,6 +57,16 @@ public final class WidgetSizes {
 
     /** Returns the size, in pixels, a widget of given spans & {@code profile}. */
     public static Size getWidgetSizePx(DeviceProfile profile, int spanX, int spanY) {
+        // Fold: DIY fine grid, sizes from the exact sub-cell pitch (see DeviceProfile#getFoldPitch)
+        if (profile.inv.foldGridMultiplier > 1) {
+            android.graphics.PointF pitch = profile.getFoldPitch();
+            Rect pad = profile.widgetPadding;
+            return new Size(
+                    Math.max(1, Math.round(spanX * pitch.x - profile.cellLayoutBorderSpacePx.x)
+                            - pad.left - pad.right),
+                    Math.max(1, Math.round(spanY * pitch.y - profile.cellLayoutBorderSpacePx.y)
+                            - pad.top - pad.bottom));
+        }
         final int hBorderSpacing = (spanX - 1) * profile.cellLayoutBorderSpacePx.x;
         final int vBorderSpacing = (spanY - 1) * profile.cellLayoutBorderSpacePx.y;
 

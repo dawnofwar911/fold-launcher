@@ -159,6 +159,39 @@ public class CellLayoutLayoutParams extends ViewGroup.MarginLayoutParams {
     }
 
     /**
+     * Fold: DIY fine grid. Same as {@link #setup(int, int, boolean, int, int, float, float, Point,
+     * Rect)} but from the exact sub-cell pitch (sub-cell + border, unrounded): left edge at
+     * {@code x * pitch}, size {@code span * pitch - border}. Both edges are rounded, so items on
+     * the same sub-cell edge line up to the pixel at any precision.
+     */
+    public void setupFoldPitch(float pitchX, float pitchY, boolean invertHorizontally,
+            int colCount, float cellScaleX, float cellScaleY, Point borderSpace,
+            @Nullable Rect inset) {
+        if (!isLockedToGrid) return;
+        int myCellX = useTmpCoords ? getTmpCellX() : getCellX();
+        int myCellY = useTmpCoords ? getTmpCellY() : getCellY();
+        if (invertHorizontally) {
+            myCellX = colCount - myCellX - cellHSpan;
+        }
+        int left = Math.round(myCellX * pitchX);
+        int top = Math.round(myCellY * pitchY);
+        int right = Math.round(myCellX * pitchX + cellHSpan * pitchX - borderSpace.x);
+        int bottom = Math.round(myCellY * pitchY + cellVSpan * pitchY - borderSpace.y);
+        width = Math.max(1, Math.round(Math.max(1, right - left) / cellScaleX)
+                - leftMargin - rightMargin);
+        height = Math.max(1, Math.round(Math.max(1, bottom - top) / cellScaleY)
+                - topMargin - bottomMargin);
+        x = leftMargin + left;
+        y = topMargin + top;
+        if (inset != null) {
+            x += inset.left;
+            y += inset.top;
+            width -= inset.left + inset.right;
+            height -= inset.top + inset.bottom;
+        }
+    }
+
+    /**
      * Sets the position to the provided point
      */
     public void setCellXY(Point point) {
