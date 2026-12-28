@@ -268,8 +268,8 @@ public class CellLayout extends ViewGroup {
 
         mCountX = deviceProfile.inv.numColumns;
         mCountY = deviceProfile.inv.numRows;
-        mOccupied =  new GridOccupancy(mCountX, mCountY);
-        mTmpOccupied = new GridOccupancy(mCountX, mCountY);
+        mOccupied = new FoldOccupancy(mCountX, mCountY); // Fold: keeps the Glance rows occupied
+        mTmpOccupied = new FoldOccupancy(mCountX, mCountY);
 
         mFolderLeaveBehind.mDelegateCellX = -1;
         mFolderLeaveBehind.mDelegateCellY = -1;
@@ -445,8 +445,8 @@ public class CellLayout extends ViewGroup {
     public void setGridSize(int x, int y) {
         mCountX = x;
         mCountY = y;
-        mOccupied = new GridOccupancy(mCountX, mCountY);
-        mTmpOccupied = new GridOccupancy(mCountX, mCountY);
+        mOccupied = new FoldOccupancy(mCountX, mCountY); // Fold: keeps the Glance rows occupied
+        mTmpOccupied = new FoldOccupancy(mCountX, mCountY);
         mShortcutsAndWidgets.setCellDimensions(mCellWidth, mCellHeight, mCountX, mCountY,
                 mBorderSpace);
         requestLayout();
@@ -1319,7 +1319,8 @@ public class CellLayout extends ViewGroup {
             return bestXY;
         }
 
-        for (int y = 0; y < countY - (minSpanY - 1); y++) {
+        // Fold: never in the rows kept for the Glance, even when ignoring occupancy
+        for (int y = getFoldReservedRows(); y < countY - (minSpanY - 1); y++) {
             inner:
             for (int x = 0; x < countX - (minSpanX - 1); x++) {
                 int ySize = -1;
@@ -1485,6 +1486,7 @@ public class CellLayout extends ViewGroup {
 
     private void commitTempPlacement(View dragView) {
         mTmpOccupied.copyTo(mOccupied);
+        markFoldReservedRows(mOccupied); // Fold: a plain temp grid (multi-cell) may lack them
 
         int screenId = mCellLayoutContainer.getCellLayoutId(this);
         int container = Favorites.CONTAINER_DESKTOP;
@@ -1943,6 +1945,7 @@ public class CellLayout extends ViewGroup {
 
     public boolean isOccupied(int x, int y) {
         if (x >= 0 && x < mCountX && y >= 0 && y < mCountY) {
+            if (y < getFoldReservedRows()) return true; // Fold: Glance rows, even with overlap on
             return mOccupied.cells[x][y] && !PreferenceCacheExtensionsKt.firstCached(pref.getAllowWidgetOverlap());
         }
         if (BuildConfigs.IS_STUDIO_BUILD) {
@@ -2026,10 +2029,53 @@ public class CellLayout extends ViewGroup {
     }
 
     public boolean isRegionVacant(int x, int y, int spanX, int spanY) {
+        if (y < getFoldReservedRows()) return false; // Fold: Glance rows, even with overlap on
         return mOccupied.isRegionVacant(x, y, spanX, spanY) || PreferenceCacheExtensionsKt.firstCached(pref.getAllowWidgetOverlap());
     }
 
     public void setSpaceBetweenCellLayoutsPx(@Px int spaceBetweenCellLayoutsPx) {
         mSpaceBetweenCellLayoutsPx = spaceBetweenCellLayoutsPx;
+    }
+
+    // Fold: top rows of this page kept for At a Glance (0, or 1-2 with the Glance pinned / on
+    // every page). They stay occupied whatever is dropped, resized, reordered or auto-placed.
+    private int mFoldReservedRows = 0;
+
+    /** Fold: keeps the top {@code rows} rows of this page free for the Glance. */
+    public void setFoldReservedRows(int rows) {
+        mFoldReservedRows = Math.max(0, rows);
+        markFoldReservedRows(mOccupied);
+        markFoldReservedRows(mTmpOccupied);
+    }
+
+    /** Fold: the top rows kept for the Glance, never the whole page. */
+    public int getFoldReservedRows() {
+        return Math.min(mFoldReservedRows, Math.max(0, mCountY - 1));
+    }
+
+    private void markFoldReservedRows(GridOccupancy occupancy) {
+        int rows = getFoldReservedRows();
+        if (rows > 0 && occupancy != null) {
+            occupancy.markCells(0, 0, occupancy.cells.length, rows, true);
+        }
+    }
+
+    /**
+     * Fold: a grid whose Glance rows never become vacant: clearing it or unmarking a view that
+     * covers them (the Glance slot itself, a widget being moved) re-marks them.
+     */
+    private final class FoldOccupancy extends GridOccupancy {
+        FoldOccupancy(int countX, int countY) {
+            super(countX, countY);
+        }
+
+        @Override
+        public void markCells(int cellX, int cellY, int spanX, int spanY, boolean value) {
+            super.markCells(cellX, cellY, spanX, spanY, value);
+            int rows = getFoldReservedRows();
+            if (!value && rows > 0 && cellY < rows) {
+                super.markCells(0, 0, cells.length, rows, true);
+            }
+        }
     }
 }

@@ -184,12 +184,34 @@ object GlancePlacementMigration {
                 // A widget as tall as the page loses rows so it fits below the Glance.
                 val spanY = minOf(item.spanY, idp.numRows - reserved)
                 val cell = IntArray(2)
+                // Fold: straight down below the Glance rows, keeping its size and column
+                if (item.x + item.spanX <= idp.numColumns &&
+                    occupied.isRegionVacant(item.x, reserved, item.spanX, spanY)
+                ) {
+                    cell[0] = item.x
+                    cell[1] = reserved
+                    occupied.markCells(cell[0], cell[1], item.spanX, spanY, true)
+                    update(db, item, screen, cell, spanY)
+                    continue
+                }
                 if (occupied.findVacantCell(cell, item.spanX, spanY)) {
                     occupied.markCells(cell[0], cell[1], item.spanX, spanY, true)
                     update(db, item, screen, cell, spanY)
                     continue
                 }
-                // The page is full: move it to a new page (reserving its row 0 too).
+                // Fold: no room at full size: a tall item keeps its place, losing the rows that
+                // overlap the Glance (its bottom edge stays put)
+                val keptSpanY = item.y + item.spanY - reserved
+                if (keptSpanY in 1 until spanY && item.x + item.spanX <= idp.numColumns &&
+                    occupied.isRegionVacant(item.x, reserved, item.spanX, keptSpanY)
+                ) {
+                    cell[0] = item.x
+                    cell[1] = reserved
+                    occupied.markCells(cell[0], cell[1], item.spanX, keptSpanY, true)
+                    update(db, item, screen, cell, keptSpanY)
+                    continue
+                }
+                // The page is full: move it to a new page (reserving its Glance rows too).
                 if (overflow == null || !overflow.findVacantCell(cell, item.spanX, spanY)) {
                     overflowScreen = maxOf(db.newScreenId, overflowScreen + 1)
                     overflow = occupancy(idp, emptyList(), reservedRows = reserved)

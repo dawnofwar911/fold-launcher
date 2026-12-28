@@ -810,6 +810,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     R.layout.workspace_screen, this, false /* attachToRoot */);
         }
         newScreen.setCellLayoutContainer(this);
+        // Fold: the Glance rows stay occupied for drops, resizes, reorders and auto-placement
+        newScreen.setFoldReservedRows(GlancePlacement.reservedRows(getContext(), screenId));
         // Fold: with the Glance on every page, row 0 of each page keeps an empty slot for it
         if (screenId != FIRST_SCREEN_ID && GlancePlacement.isOnEveryPage(getContext())) {
             addGlanceSlot(newScreen);
