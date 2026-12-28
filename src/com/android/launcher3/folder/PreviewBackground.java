@@ -206,8 +206,15 @@ public class PreviewBackground extends DelegatedCellDrawing {
             mDotColor = Themes.getAttrColor(context, R.attr.notificationDotColor);
         }
         mStrokeColor = ColorTokens.FolderIconBorderColor.resolveColor(context);
-        mBgColor = LawnchairUtilsKt.resolveFolderPreviewColor(context);
+        // Fold: Folder style plate colour, or this folder's own colour
+        mBgColor = LawnchairUtilsKt.resolveFolderPreviewColor(context,
+                invalidateDelegate instanceof FolderIcon ? ((FolderIcon) invalidateDelegate).mInfo : null);
         GradientDrawable glass = BlurTokens.FolderPreviewBackground.resolve(context);
+        // Fold: Folder style can turn the plate's blur off while the open panel keeps it
+        if (!app.lawnchair.folderstyle.FoldFolderStyle.plateBlur()) {
+            if (glass instanceof GlassDrawable) ((GlassDrawable) glass).release();
+            glass = null;
+        }
         // The old glass still holds blur regions and listeners on its host; drop them first.
         if (mGlass != null) mGlass.release();
         mGlass = glass instanceof GlassDrawable ? (GlassDrawable) glass : null;
@@ -309,6 +316,12 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
     public int getBgColor() {
         return mBgColor;
+    }
+
+    /** Fold: re-reads the plate colour (a folder's own colour changed). */
+    public void refreshBgColor(@Nullable com.android.launcher3.model.data.FolderInfo info) {
+        mBgColor = LawnchairUtilsKt.resolveFolderPreviewColor(mContext, info);
+        invalidate();
     }
 
     public int getDotColor() {

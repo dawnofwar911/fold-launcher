@@ -180,7 +180,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         }
 
         final int paddingOffsetX = (int) (mContent.getPaddingLeft() * initialScale);
-        final int paddingOffsetY = (int) (mContent.getPaddingTop() * initialScale);
+        // Fold: with the title on top, the content starts below it
+        final int paddingOffsetY = (int) (mContent.getPaddingTop() * initialScale)
+                + (mFolder.isFoldTitleOnTop() ? mFolder.getFooterHeight() : 0);
 
         int initialX = folderIconPos.left + mFolder.getPaddingLeft()
                 + Math.round(mPreviewBackground.getOffsetX() * scaleRelativeToDragLayer)
@@ -192,8 +194,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         final float yDistance = initialY - lp.y;
 
         // Set up the Folder background (respects Lawnchair folder color pref).
-        int initialColor = LawnchairUtilsKt.resolveFolderPreviewColor(mContext);
-        int finalColor = LawnchairUtilsKt.resolveFolderBackgroundColor(mContext);
+        // Fold: Folder style colours, or this folder's own
+        int initialColor = LawnchairUtilsKt.resolveFolderPreviewColor(mContext, mFolder.mInfo);
+        int finalColor = LawnchairUtilsKt.resolveFolderBackgroundColor(mContext, mFolder.mInfo);
 
         mFolderBackground.mutate();
         mFolderBackground.setColor(mIsOpening ? initialColor : finalColor);
@@ -396,7 +399,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 isOnFirstPage ? 0 : mFolder.mContent.getCurrentPage());
         final int numItemsInPreview = itemsInPreview.size();
         final int numItemsInFirstPagePreview = isOnFirstPage
-                ? numItemsInPreview : MAX_NUM_ITEMS_IN_PREVIEW;
+                ? numItemsInPreview : ClippedFolderIconLayoutRule.maxPreviewItems(); // Fold: 4, or 9 with a 3x3 preview
 
         TimeInterpolator previewItemInterpolator = getPreviewItemInterpolator();
 
@@ -492,7 +495,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 play(animatorSet, scaleAnimator);
             }
 
-            if (mFolder.getItemCount() > MAX_NUM_ITEMS_IN_PREVIEW) {
+            if (mFolder.getItemCount() > ClippedFolderIconLayoutRule.maxPreviewItems()) { // Fold: 4, or 9 with a 3x3 preview
                 // These delays allows the preview items to move as part of the Folder's motion,
                 // and its only necessary for large folders because of differing interpolators.
                 int delay = mIsOpening ? mDelay : mDelay * 2;
@@ -600,7 +603,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
     }
 
     private boolean isLargeFolder() {
-        return mFolder.getItemCount() > MAX_NUM_ITEMS_IN_PREVIEW;
+        return mFolder.getItemCount() > ClippedFolderIconLayoutRule.maxPreviewItems(); // Fold: 4, or 9 with a 3x3 preview
     }
 
     private Interpolator getPreviewItemInterpolator() {

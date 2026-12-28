@@ -1590,6 +1590,7 @@ public class DeviceProfile {
             folderLabelTextSizePx = Math.max(minLabelTextSize,
                     (int) (folderChildTextSizePx * folderLabelTextScale));
             maxFolderChildTextLineCount = cellContentDimensions.getMaxLineCount();
+            folderChildIconSizePx = foldFolderIconSize(folderChildIconSizePx); // Fold
             return;
         }
 
@@ -1652,6 +1653,13 @@ public class DeviceProfile {
 
         folderLabelTextSizePx *= mTextFactors.getIconFolderTextSizeFactor();
         folderChildTextSizePx *= mTextFactors.getIconFolderTextSizeFactor();
+        folderChildIconSizePx = foldFolderIconSize(folderChildIconSizePx); // Fold
+    }
+
+    /** Fold: Folder style's icon size inside open folders (1 = the grid's own). */
+    private static int foldFolderIconSize(int size) {
+        float scale = app.lawnchair.folderstyle.FoldFolderStyle.folderIconScale();
+        return scale == 1f ? size : Math.max(1, Math.round(size * scale));
     }
 
     public void updateInsets(Rect insets) {

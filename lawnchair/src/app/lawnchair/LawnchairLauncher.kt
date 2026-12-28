@@ -195,8 +195,12 @@ class LawnchairLauncher : QuickstepLauncher() {
     val gestureController by unsafeLazy { GestureController(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Fold: Glance cold start, timed from here to its first card (logcat tag FoldGlance)
+        app.lawnchair.smartspace.glance.GlanceColdStart.markLauncherCreate()
         layoutInflater.factory2 = LawnchairLayoutFactory(this)
         super.onCreate(savedInstanceState)
+        // Fold: start the Glance sources (and read its stored cards) now, not when its view attaches
+        app.lawnchair.smartspace.provider.SmartspaceProvider.INSTANCE.get(this).prewarm()
 
         prefs.launcherTheme.subscribeChanges(this, ::updateTheme)
         // Fold: switching to or from the built-in feed swaps the overlay manager, so recreate

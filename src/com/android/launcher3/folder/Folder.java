@@ -83,6 +83,7 @@ import androidx.core.content.res.ResourcesCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Alarm;
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DragSource;
@@ -357,6 +358,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mFolderName.setTypeface(Typeface.create("google-sans-flex", Typeface.NORMAL));
         }
         mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp.folderLabelTextSizePx);
+        // Fold: Folder style: panel blur and corner radius, title on top, header buttons
+        mBackground = app.lawnchair.folderstyle.FoldFolderChrome.styleBackground(getContext(), mBackground);
+        mBackground.setCallback(this);
+        mBackground.setAlpha(alpha);
+        mFooterHeight = app.lawnchair.folderstyle.FoldFolderChrome.setupHeader(
+                this, mFooter, mFolderName, mFooterHeight);
+        mFoldTitleOnTop = indexOfChild(mFooter) == 0;
         mFolderName.setOnBackKeyListener(this);
         mFolderName.setOnEditorActionListener(this);
         mFolderName.setSelectAllOnFocus(true);
@@ -698,12 +706,44 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             setLayoutParams(lp);
         }
         reapplyItemInfo();
+        foldApplyColors(); // Fold: this folder's own colour, readable text
         // In case any children didn't come across during loading, clean up the folder accordingly
         mFolderIcon.post(() -> {
             if (getItemCount() <= 1) {
                 replaceFolderWithFinalItem();
             }
         });
+    }
+
+    // Fold: Folder style
+    private int mFoldTextColor;
+    private boolean mFoldTitleOnTop;
+
+    /** Fold: the title row sits above the icons (Folder style, One UI). */
+    public boolean isFoldTitleOnTop() {
+        return mFoldTitleOnTop;
+    }
+
+    /** Fold: the colour for labels inside this folder, readable over its panel. */
+    public int getFoldTextColor() {
+        return mFoldTextColor;
+    }
+
+    /** Fold: applies this folder's panel colour (its own, Folder style's, or the theme's) and text colours. */
+    public void foldApplyColors() {
+        if (mInfo == null) return;
+        mBackground.setColor(LawnchairUtilsKt.resolveFolderBackgroundColor(getContext(), mInfo));
+        mFoldTextColor = app.lawnchair.folderstyle.FoldFolderChrome.textColor(getContext(), mInfo);
+        mFolderName.setTextColor(mFoldTextColor);
+        mFolderName.setHintTextColor(ColorUtils.setAlphaComponent(mFoldTextColor, 0x99));
+        app.lawnchair.folderstyle.FoldFolderChrome.updateHeaderButtons(
+                mFooter, isInAppDrawer(), mFoldTextColor);
+        if (mContent != null && mContent.areViewsBound()) {
+            for (View icon : getIconsInReadingOrder()) {
+                if (icon instanceof BubbleTextView btv) btv.setTextColor(mFoldTextColor);
+            }
+        }
+        invalidate();
     }
 
     public void reapplyItemInfo() {
@@ -1418,6 +1458,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         sTempRect.set(mActivityContext.getFolderBoundingBox());
         int left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
         int top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
+        // Fold: Folder style can open folders in the middle of the screen (still expanding from the icon)
+        if (app.lawnchair.folderstyle.FoldFolderStyle.openCentered()) {
+            left = Utilities.boundToRange(sTempRect.centerX() - width / 2, sTempRect.left,
+                    sTempRect.right - width);
+            top = Utilities.boundToRange(sTempRect.centerY() - height / 2, sTempRect.top,
+                    sTempRect.bottom - height);
+        }
         int[] inOutPosition = new int[]{left, top};
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
         left = inOutPosition[0];
