@@ -2,8 +2,17 @@
 <!-- Fold: At a Glance laid out across 2 grid rows ("Glance height: 2 rows"), Pixel-style. -->
 <resources>
     <dimen name="glance_tall_title_size">28sp</dimen>
+    <!-- a long title shrinks to this before it ellipsizes -->
+    <dimen name="glance_tall_title_min_size">20sp</dimen>
     <dimen name="glance_tall_title_line_height">34sp</dimen>
+    <!-- fixed height of the title line, whatever size the title was fitted to -->
+    <dimen name="glance_tall_title_slot">40sp</dimen>
     <dimen name="glance_tall_subtitle_size">16sp</dimen>
     <dimen name="glance_tall_weather_text_size">20sp</dimen>
-    <dimen name="glance_tall_subtitle_margin_top">8dp</dimen>
+    <dimen name="glance_tall_subtitle_margin_top">4dp</dimen>
+    <!-- fixed height of the subtitle line -->
+    <dimen name="glance_tall_subtitle_slot">28sp</dimen>
+    <dimen name="glance_tall_button_row_gap">10dp</dimen>
+    <!-- space between the block and the page dots -->
+    <dimen name="glance_tall_indicator_gap">8dp</dimen>
 </resources>
