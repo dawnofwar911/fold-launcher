@@ -1591,6 +1591,7 @@ public class DeviceProfile {
                     (int) (folderChildTextSizePx * folderLabelTextScale));
             maxFolderChildTextLineCount = cellContentDimensions.getMaxLineCount();
             folderChildIconSizePx = foldFolderIconSize(folderChildIconSizePx); // Fold
+            foldApplyFolderPanelGeometry(scale); // Fold
             return;
         }
 
@@ -1654,6 +1655,32 @@ public class DeviceProfile {
         folderLabelTextSizePx *= mTextFactors.getIconFolderTextSizeFactor();
         folderChildTextSizePx *= mTextFactors.getIconFolderTextSizeFactor();
         folderChildIconSizePx = foldFolderIconSize(folderChildIconSizePx); // Fold
+        foldApplyFolderPanelGeometry(scale); // Fold
+    }
+
+    /**
+     * Fold: Folder style's open folder width and icon spacing. The gaps between icons are set in
+     * dp; a panel width (share of the home screen's width inside its padding) widens or narrows
+     * the cells so the icons spread evenly across it (each icon is centred in its cell). The
+     * panel's height follows from the row gap. Folder and FolderPagedView read these values, so
+     * every page of a multi-page folder gets the same size.
+     */
+    private void foldApplyFolderPanelGeometry(float scale) {
+        int hDp = app.lawnchair.folderstyle.FoldFolderStyle.iconSpacingHDp();
+        int vDp = app.lawnchair.folderstyle.FoldFolderStyle.iconSpacingVDp();
+        float widthFactor = app.lawnchair.folderstyle.FoldFolderStyle.panelWidthFactor();
+        if (hDp < 0 && vDp < 0 && widthFactor <= 0f) return;
+        int gapX = hDp >= 0 ? pxFromDp(hDp, mMetrics, scale) : folderCellLayoutBorderSpacePx.x;
+        int gapY = vDp >= 0 ? pxFromDp(vDp, mMetrics, scale) : folderCellLayoutBorderSpacePx.y;
+        folderCellLayoutBorderSpacePx = new Point(gapX, gapY);
+        int columns = Math.max(1, numFolderColumns);
+        if (widthFactor > 0f) {
+            int area = mDeviceProperties.getAvailableWidthPx() - getTotalWorkspacePadding().x;
+            int target = Math.round(area * widthFactor);
+            int cellWidth = (target - 2 * folderContentPaddingLeftRight - (columns - 1) * gapX)
+                    / columns;
+            folderCellWidthPx = Math.max(folderChildIconSizePx, cellWidth);
+        }
     }
 
     /** Fold: Folder style's icon size inside open folders (1 = the grid's own). */

@@ -232,6 +232,60 @@ internal fun OpenFolderStylePreferences() {
         step = 0.05f,
         showAsPercentage = true,
     )
+    // Fold: how wide the open folder goes and the gaps between its icons (One UI spreads them out)
+    val panelWidth = FoldFolderStyle.panelWidthFactor()
+    SwitchPreference(
+        checked = panelWidth <= 0f,
+        onCheckedChange = { auto ->
+            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, if (auto) 0f else 0.92f, Effect.GRID)
+        },
+        label = stringResource(R.string.fold_folder_panel_width_auto),
+        description = stringResource(R.string.fold_folder_panel_width_auto_desc),
+    )
+    ExpandAndShrink(visible = panelWidth > 0f) {
+        SliderPreference(
+            label = stringResource(R.string.fold_folder_panel_width),
+            adapter = floatAdapter(if (panelWidth > 0f) panelWidth else 0.92f) {
+                FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, it, Effect.GRID)
+            },
+            valueRange = 0.6f..1f,
+            step = 0.01f,
+            showAsPercentage = true,
+        )
+    }
+    val spacingH = FoldFolderStyle.iconSpacingHDp()
+    val spacingV = FoldFolderStyle.iconSpacingVDp()
+    val defaultSpacing = spacingH < 0 && spacingV < 0
+    SwitchPreference(
+        checked = defaultSpacing,
+        onCheckedChange = { useDefault ->
+            FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, if (useDefault) -1 else 8, Effect.GRID)
+            FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, if (useDefault) -1 else 20, Effect.GRID)
+        },
+        label = stringResource(R.string.fold_folder_spacing_default),
+    )
+    ExpandAndShrink(visible = !defaultSpacing) {
+        Column {
+            SliderPreference(
+                label = stringResource(R.string.fold_folder_spacing_h),
+                adapter = intAdapter(spacingH.coerceAtLeast(0)) {
+                    FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, it, Effect.GRID)
+                },
+                valueRange = 0..48,
+                step = 2,
+                showUnit = "dp",
+            )
+            SliderPreference(
+                label = stringResource(R.string.fold_folder_spacing_v),
+                adapter = intAdapter(spacingV.coerceAtLeast(0)) {
+                    FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, it, Effect.GRID)
+                },
+                valueRange = 0..48,
+                step = 2,
+                showUnit = "dp",
+            )
+        }
+    }
     SwitchPreference(
         checked = FoldFolderStyle.addButton(),
         onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_ADD_BUTTON, it) },
