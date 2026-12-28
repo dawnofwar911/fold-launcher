@@ -1552,6 +1552,7 @@ public class DeviceProfile {
     }
 
     private void updateFolderCellSize(float scale, Resources res) {
+        foldRestoreFolderBase(); // Fold
         int minLabelTextSize = pxFromSp(MIN_FOLDER_TEXT_SIZE_SP, mMetrics, scale);
         if (mIsResponsiveGrid) {
             folderChildIconSizePx = getResponsiveIconSizePx();
@@ -1658,29 +1659,68 @@ public class DeviceProfile {
         foldApplyFolderPanelGeometry(scale); // Fold
     }
 
+    // Fold: the grid's own folder cell width, gaps and side padding from before
+    // foldApplyFolderPanelGeometry changed them. updateFolderCellSize runs twice when the folder
+    // has to shrink to fit (scale 1, then the fitting scale) and the scalable path multiplies the
+    // previous values, so they are put back first and the Folder style values are not compounded.
+    private int mFoldBaseFolderCellWidthPx = -1;
+    private Point mFoldBaseFolderBorderSpacePx;
+    private int mFoldBaseFolderPaddingLeftRight = -1;
+
+    private void foldRestoreFolderBase() {
+        if (mFoldBaseFolderBorderSpacePx == null) return;
+        folderCellWidthPx = mFoldBaseFolderCellWidthPx;
+        folderCellLayoutBorderSpacePx = new Point(mFoldBaseFolderBorderSpacePx);
+        folderContentPaddingLeftRight = mFoldBaseFolderPaddingLeftRight;
+        mFoldBaseFolderBorderSpacePx = null;
+    }
+
     /**
-     * Fold: Folder style's open folder width and icon spacing. The gaps between icons are set in
-     * dp; a panel width (share of the home screen's width inside its padding) widens or narrows
-     * the cells so the icons spread evenly across it (each icon is centred in its cell). The
-     * panel's height follows from the row gap. Folder and FolderPagedView read these values, so
-     * every page of a multi-page folder gets the same size.
+     * Fold: Folder style's open folder width and icon spacing.
+     *
+     * The gaps are the space between neighbouring cells (each icon is centred in its cell), set
+     * in dp. A panel width (share of the home screen's width inside its padding) sets how wide
+     * the open folder is:
+     * - with the grid's own spacing, the cells widen so the icons spread evenly across it;
+     * - with a horizontal spacing set, the cells keep the grid's own width and the gap is exactly
+     *   the one chosen, so the slider changes the distance between icons; what is left of the
+     *   panel's width goes to its sides (the icons sit centred). If the icons and gaps don't fit,
+     *   the cells narrow (never below the icon).
+     * Before, the cell width was always (panel - gaps) / columns, so a bigger gap only made the
+     * cells narrower by the same amount and the icons stayed exactly where they were.
+     * The panel's height follows from the row gap. Folder and FolderPagedView read these values,
+     * so every page of a multi-page folder gets the same size.
      */
     private void foldApplyFolderPanelGeometry(float scale) {
         int hDp = app.lawnchair.folderstyle.FoldFolderStyle.iconSpacingHDp();
         int vDp = app.lawnchair.folderstyle.FoldFolderStyle.iconSpacingVDp();
         float widthFactor = app.lawnchair.folderstyle.FoldFolderStyle.panelWidthFactor();
         if (hDp < 0 && vDp < 0 && widthFactor <= 0f) return;
-        int gapX = hDp >= 0 ? pxFromDp(hDp, mMetrics, scale) : folderCellLayoutBorderSpacePx.x;
-        int gapY = vDp >= 0 ? pxFromDp(vDp, mMetrics, scale) : folderCellLayoutBorderSpacePx.y;
+        mFoldBaseFolderCellWidthPx = folderCellWidthPx;
+        mFoldBaseFolderBorderSpacePx = new Point(folderCellLayoutBorderSpacePx);
+        mFoldBaseFolderPaddingLeftRight = folderContentPaddingLeftRight;
+
+        int gapX = hDp >= 0 ? Math.max(0, pxFromDp(hDp, mMetrics, scale))
+                : folderCellLayoutBorderSpacePx.x;
+        int gapY = vDp >= 0 ? Math.max(0, pxFromDp(vDp, mMetrics, scale))
+                : folderCellLayoutBorderSpacePx.y;
         folderCellLayoutBorderSpacePx = new Point(gapX, gapY);
+        if (widthFactor <= 0f) return;
+
         int columns = Math.max(1, numFolderColumns);
-        if (widthFactor > 0f) {
-            int area = mDeviceProperties.getAvailableWidthPx() - getTotalWorkspacePadding().x;
-            int target = Math.round(area * widthFactor);
-            int cellWidth = (target - 2 * folderContentPaddingLeftRight - (columns - 1) * gapX)
-                    / columns;
-            folderCellWidthPx = Math.max(folderChildIconSizePx, cellWidth);
+        int area = mDeviceProperties.getAvailableWidthPx() - getTotalWorkspacePadding().x;
+        int target = Math.round(area * widthFactor);
+        int sidePadding = folderContentPaddingLeftRight;
+        int fitCellWidth = (target - 2 * sidePadding - (columns - 1) * gapX) / columns;
+        if (hDp < 0) {
+            // The grid's own spacing: spread the icons evenly across the panel
+            folderCellWidthPx = Math.max(folderChildIconSizePx, fitCellWidth);
+            return;
         }
+        int cellWidth = Math.max(folderChildIconSizePx, Math.min(folderCellWidthPx, fitCellWidth));
+        folderCellWidthPx = cellWidth;
+        int used = columns * cellWidth + (columns - 1) * gapX;
+        folderContentPaddingLeftRight = Math.max(sidePadding, (target - used) / 2);
     }
 
     /** Fold: Folder style's icon size inside open folders (1 = the grid's own). */

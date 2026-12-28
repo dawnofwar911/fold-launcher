@@ -401,6 +401,14 @@ public class FolderPagedView extends PagedView<PageIndicatorDots> implements Cli
     private CellLayout createAndAddNewPage() {
         DeviceProfile grid = mFolder.mActivityContext.getDeviceProfile();
         CellLayout page = mViewCache.getView(R.layout.folder_page, getContext(), this);
+        // Fold: a page from the view cache keeps the gaps of the device profile it was made
+        // with; take the current ones (Folder style icon spacing) before sizing its cells
+        page.resetCellSize(grid);
+        if (!mFolder.isInAppDrawer() && (getPaddingLeft() != grid.folderContentPaddingLeftRight
+                || getPaddingRight() != grid.folderContentPaddingLeftRight)) {
+            setPadding(grid.folderContentPaddingLeftRight, getPaddingTop(),
+                    grid.folderContentPaddingLeftRight, getPaddingBottom());
+        }
         // Lawnchair: Find the correct folder size depending on which parent owned them
         if (mFolder.isInAppDrawer()) {
             page.setCellDimensions(grid.getAllAppsProfile().getCellWidthPx(), grid.getAllAppsProfile().getCellHeightPx());
