@@ -232,6 +232,13 @@ internal fun OpenFolderStylePreferences() {
         step = 0.05f,
         showAsPercentage = true,
     )
+    // Fold: keep the set columns in every folder (One UI) or fit the grid to the apps (Pixel)
+    SwitchPreference(
+        checked = FoldFolderStyle.fitFolderToContents(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_FIT_CONTENTS, it, Effect.GRID) },
+        label = stringResource(R.string.fold_folder_fit_contents),
+        description = stringResource(R.string.fold_folder_fit_contents_desc),
+    )
     // Fold: how wide the open folder goes and the gaps between its icons (One UI spreads them out)
     val panelWidth = FoldFolderStyle.panelWidthFactor()
     SwitchPreference(

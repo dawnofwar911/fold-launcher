@@ -67,4 +67,6 @@
     <string name="fold_folder_spacing_default">Default icon spacing</string>
     <string name="fold_folder_spacing_h">Spacing between icons</string>
     <string name="fold_folder_spacing_v">Spacing between rows</string>
+    <string name="fold_folder_fit_contents">Fit folder to contents</string>
+    <string name="fold_folder_fit_contents_desc">Folders with few apps get fewer columns and a narrower panel. Off: every folder keeps the set columns and width, filling the first row first</string>
 </resources>

@@ -99,6 +99,15 @@ public class FolderGridOrganizer {
      * maintaining the restrictions of {@link #mMaxCountX} &amp; {@link #mMaxCountY}.
      */
     private void calculateGridSize(int count) {
+        // Fold: with "Fit folder to contents" off, every folder has the configured columns; a
+        // folder with fewer apps fills the first row left to right, rows grow up to the max rows
+        // (then it pages). The width never depends on the app count, so every panel is as wide.
+        if (mMaxCountX > 0 && mMaxCountY > 0
+                && !app.lawnchair.folderstyle.FoldFolderStyle.fitFolderToContents()) {
+            mCountX = mMaxCountX;
+            mCountY = Math.max(1, Math.min(mMaxCountY, (count + mMaxCountX - 1) / mMaxCountX));
+            return;
+        }
         boolean done;
         int gridCountX = mCountX;
         int gridCountY = mCountY;
