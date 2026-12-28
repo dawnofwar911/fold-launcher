@@ -74,6 +74,11 @@ object FoldFolderStyle {
     const val KEY_ADD_BUTTON = "header_add_button"
     const val KEY_COLOR_BUTTON = "header_color_button"
     const val KEY_OPEN_POSITION = "open_position"
+    // Fold: open folder panel width (share of the home screen's width; 0 = automatic) and the
+    // gaps between icons in dp (-1 = the grid's own)
+    const val KEY_PANEL_WIDTH = "panel_width"
+    const val KEY_ICON_SPACING_H = "icon_spacing_h_dp"
+    const val KEY_ICON_SPACING_V = "icon_spacing_v_dp"
 
     /** Set in a folder's options when it has its own colour; the RGB sits in bits 8-31. */
     const val FLAG_FOLD_COLOR = 0x00000040
@@ -155,6 +160,15 @@ object FoldFolderStyle {
     @JvmStatic fun folderIconScale(): Float = float(KEY_ICON_SCALE, 1f).coerceIn(0.6f, 1.2f)
     @JvmStatic fun addButton(): Boolean = bool(KEY_ADD_BUTTON, false)
     @JvmStatic fun colorButton(): Boolean = bool(KEY_COLOR_BUTTON, false)
+    /** Open folder width as a share of the home screen's width inside its padding; 0 = automatic. */
+    @JvmStatic fun panelWidthFactor(): Float = float(KEY_PANEL_WIDTH, 0f).let { if (it <= 0f) 0f else it.coerceIn(0.6f, 1f) }
+
+    /** Gap between icons across, in dp; -1 = the grid's own. */
+    @JvmStatic fun iconSpacingHDp(): Int = int(KEY_ICON_SPACING_H, -1).coerceAtMost(64)
+
+    /** Gap between rows of icons, in dp; -1 = the grid's own. */
+    @JvmStatic fun iconSpacingVDp(): Int = int(KEY_ICON_SPACING_V, -1).coerceAtMost(64)
+
     @JvmStatic fun openCentered(): Boolean = string(KEY_OPEN_POSITION, OPEN_ANCHORED) == OPEN_CENTERED
 
     // ---- Per-folder colour (favorites.options) ----
@@ -315,6 +329,9 @@ object FoldFolderStyle {
             putBoolean(KEY_ADD_BUTTON, p.headerButtons)
             putBoolean(KEY_COLOR_BUTTON, p.headerButtons)
             putString(KEY_OPEN_POSITION, OPEN_ANCHORED)
+            putFloat(KEY_PANEL_WIDTH, p.panelWidth)
+            putInt(KEY_ICON_SPACING_H, p.iconSpacingHDp)
+            putInt(KEY_ICON_SPACING_V, p.iconSpacingVDp)
         }.apply()
         val prefs2 = PreferenceManager2.getInstance(context)
         runCatching {
@@ -345,6 +362,11 @@ object FoldFolderStyle {
         val headerButtons: Boolean,
         val columns: Int?,
         val rows: Int?,
+        /** Open folder width (share of the home screen's width); 0 = automatic. */
+        val panelWidth: Float = 0f,
+        /** Gaps between icons in dp; -1 = the grid's own. */
+        val iconSpacingHDp: Int = -1,
+        val iconSpacingVDp: Int = -1,
     )
 
     fun presetValues(preset: String): Preset = when (preset) {
@@ -364,6 +386,10 @@ object FoldFolderStyle {
             headerButtons = true,
             columns = 4,
             rows = 4,
+            // One UI's open folder spans nearly the whole width with roomy gaps between icons
+            panelWidth = 0.92f,
+            iconSpacingHDp = 8,
+            iconSpacingVDp = 20,
         )
         PRESET_PIXEL -> Preset(
             shapeFollowsIcon = true,

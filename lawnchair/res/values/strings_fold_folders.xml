@@ -60,4 +60,11 @@
     <string name="fold_folder_add_title">Add to %1$s</string>
     <string name="fold_folder_add_confirm">Add</string>
     <string name="fold_folder_color_title">Folder colour</string>
+    <!-- Fold: open folder width and icon spacing -->
+    <string name="fold_folder_panel_width_auto">Automatic panel width</string>
+    <string name="fold_folder_panel_width_auto_desc">Turn off to choose how wide open folders go; icons spread evenly across it</string>
+    <string name="fold_folder_panel_width">Panel width</string>
+    <string name="fold_folder_spacing_default">Default icon spacing</string>
+    <string name="fold_folder_spacing_h">Spacing between icons</string>
+    <string name="fold_folder_spacing_v">Spacing between rows</string>
 </resources>
