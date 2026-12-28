@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold Launcher: DIY mode (home screen long-press menu): a dot grid with a free-placed tile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="#000000"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M3.5,5a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM10.5,5a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM17.5,5a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM3.5,12a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM10.5,12a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM17.5,12a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM3.5,19a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM10.5,19a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0zM17.5,19a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M10,10h8a2,2 0,0 1,2 2v6a2,2 0,0 1,-2 2h-6a2,2 0,0 1,-2 -2z" />
+</vector>

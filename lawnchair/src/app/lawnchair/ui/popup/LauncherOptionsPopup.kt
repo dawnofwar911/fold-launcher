@@ -22,6 +22,7 @@ object LauncherOptionsPopup {
         LauncherOptionPopupItem("edit_mode", false),
         LauncherOptionPopupItem("wallpaper", true),
         LauncherOptionPopupItem("widgets", true),
+        LauncherOptionPopupItem("diy_mode", true), // Fold: DIY fine grid editing
         LauncherOptionPopupItem("all_apps", true),
         LauncherOptionPopupItem("home_settings", true),
         LauncherOptionPopupItem("sys_settings", false),
@@ -43,9 +44,16 @@ object LauncherOptionsPopup {
         }
 
         if (missingItems.isNotEmpty()) {
-            prefs2.launcherPopupOrder.set(
-                (currentOptions + missingItems).toOptionOrderString(),
-            )
+            // Fold: put each new item after the item it follows by default (DIY mode next to
+            // Widgets), not at the end of the menu
+            val merged = currentOptions.toMutableList()
+            missingItems.forEach { item ->
+                val before = DEFAULT_ORDER.indexOf(item) - 1
+                val prevId = DEFAULT_ORDER.getOrNull(before)?.identifier
+                val at = merged.indexOfFirst { it.identifier == prevId }
+                if (at >= 0) merged.add(at + 1, item) else merged.add(item)
+            }
+            prefs2.launcherPopupOrder.set(merged.toOptionOrderString())
         }
     }
 
@@ -122,6 +130,14 @@ object LauncherOptionsPopup {
                 LauncherEvent.LAUNCHER_ALL_APPS_TAP_OR_LONGPRESS,
                 onStartAllApps,
             ),
+            // Fold: DIY mode, free placement and sizes on the fine grid
+            "diy_mode" to OptionItem(
+                launcher,
+                R.string.fold_diy_mode,
+                R.drawable.ic_fold_diy_grid,
+                LauncherEvent.IGNORE,
+                app.lawnchair.diy.FoldDiyMode::onMenuItemClick,
+            ),
             "home_settings" to OptionItem(
                 launcher,
                 R.string.settings_button_text,
@@ -145,7 +161,8 @@ object LauncherOptionsPopup {
             }
             .filter {
                 if (lockHomeScreen) {
-                    it.identifier != "edit_mode" && it.identifier != "widgets"
+                    it.identifier != "edit_mode" && it.identifier != "widgets" &&
+                        it.identifier != "diy_mode"
                 } else {
                     true
                 }
@@ -201,6 +218,11 @@ object LauncherOptionsPopup {
             "all_apps" -> LauncherOptionMetadata(
                 label = R.string.all_apps_button_label,
                 icon = R.drawable.ic_apps,
+            )
+
+            "diy_mode" -> LauncherOptionMetadata(
+                label = R.string.fold_diy_mode,
+                icon = R.drawable.ic_fold_diy_grid,
             )
 
             "home_settings" -> LauncherOptionMetadata(

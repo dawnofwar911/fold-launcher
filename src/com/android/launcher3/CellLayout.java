@@ -604,7 +604,9 @@ public class CellLayout extends ViewGroup {
     }
 
     private void drawFoldFineDots(Canvas canvas) {
-        if (!(mFoldShowFineDots || mDragging) || !isFoldFineGrid()
+        if (!(mFoldShowFineDots || mDragging
+                // Fold: DIY mode (home screen long-press menu) keeps the dot grid on
+                || app.lawnchair.diy.FoldDiyMode.isActive(mActivity)) || !isFoldFineGrid()
                 || mCellWidth <= 0 || mCellHeight <= 0) {
             return;
         }

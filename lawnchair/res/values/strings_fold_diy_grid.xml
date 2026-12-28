@@ -17,4 +17,10 @@
     <string name="fold_widget_scale">Scale contents</string>
     <string name="fold_widget_scale_description">Draw the widget smaller or bigger inside its space, for widgets that don\'t resize well.</string>
     <string name="fold_widget_scale_value">Contents: %1$d%%</string>
+
+    <!-- DIY mode (home screen long-press menu) -->
+    <string name="fold_diy_mode">DIY mode</string>
+    <string name="fold_diy_mode_done">Done</string>
+    <string name="fold_diy_mode_grid_on">Fine grid on (%1$d×)</string>
+    <string name="fold_diy_mode_explainer">Drag and resize apps and widgets freely: they snap to the small dots. Pick a precision, then tap Done. The fine grid stays on; turn it off in Settings &gt; Home screen.</string>
 </resources>
