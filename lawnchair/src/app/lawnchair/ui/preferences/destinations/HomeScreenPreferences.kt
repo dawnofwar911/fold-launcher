@@ -344,7 +344,7 @@ fun EnhancedFeedLink() {
         label = stringResource(if (installed) R.string.origami_enhanced_feed_open else R.string.origami_enhanced_feed_get),
         subtitle = stringResource(if (installed) R.string.origami_enhanced_feed_open_summary else R.string.origami_enhanced_feed_get_summary),
     ) {
-        app.lawnchair.util.EnhancedAppLinks.openOrDownload(
+        app.lawnchair.util.EnhancedAppLinks.openSettingsOrDownload(
             context,
             app.lawnchair.util.EnhancedAppLinks.FEED_PACKAGE,
             app.lawnchair.util.EnhancedAppLinks.FEED_DOWNLOAD,
