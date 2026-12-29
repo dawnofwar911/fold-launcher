@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import app.lawnchair.BlankActivity
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceFlights
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -137,6 +138,22 @@ class FlightProvider(context: Context) :
             ),
             score = GlanceFlights.score(phase),
             featureType = SmartspaceTarget.FeatureType.FEATURE_FLIGHT,
+            bold = boldInfo(flight, phase, subtitle, lands), // Fold
+        )
+    }
+
+    /**
+     * Fold: the 2-row Glance: the flight number above, where it's going as the headline, boarding,
+     * gate or landing time under it, and a track across the flight while it's in the air.
+     */
+    private fun boldInfo(flight: GlanceFlights.Flight, phase: GlanceFlights.Phase, subtitle: String?, lands: String): GlanceBold.Info {
+        val inAir = phase is GlanceFlights.Phase.InFlight
+        val length = (phase.arrival - phase.departure).coerceAtLeast(1L)
+        return GlanceBold.Info(
+            eyebrow = flight.code,
+            headline = flight.to?.let { to -> flight.from?.let { "$it → $to" } ?: to } ?: flight.code,
+            support = if (inAir) context.getString(R.string.smartspace_flight_lands, flight.code, lands).substringAfter(flight.code).trim() else subtitle,
+            progress = if (inAir) ((System.currentTimeMillis() - phase.departure).toFloat() / length).coerceIn(0f, 1f) else null,
         )
     }
 

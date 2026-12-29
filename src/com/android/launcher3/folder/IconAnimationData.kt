@@ -129,10 +129,10 @@ data class IconAnimationData(
                     initialIconScale = iconScale / folderAnimationData.folderScale
 
                     val pageLayoutCount =
-                        if (numItemsOnPage < MAX_NUM_ITEMS_IN_PREVIEW && page > 0) {
+                        if (numItemsOnPage < ClippedFolderIconLayoutRule.maxPreviewItems() && page > 0) { // Fold: 4, or 9 with a 3x3 preview
                             // If not on first page, we don't want preview items to position in a
                             // circle.
-                            MAX_NUM_ITEMS_IN_PREVIEW
+                            ClippedFolderIconLayoutRule.maxPreviewItems() // Fold: 4, or 9 with a 3x3 preview
                         } else {
                             numItemsOnPage
                         }

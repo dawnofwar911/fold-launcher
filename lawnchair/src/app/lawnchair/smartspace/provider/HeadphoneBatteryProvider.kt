@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.lawnchair.BlankActivity
+import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -129,6 +130,14 @@ class HeadphoneBatteryProvider(context: Context) :
             ),
             score = SCORE,
             featureType = SmartspaceTarget.FeatureType.FEATURE_PAIRED_DEVICE_STATE,
+            // Fold: 2-row Glance: the earbuds above, the charge in big numerals with its level as a track
+            bold = GlanceBold.Info(
+                eyebrow = connected.name,
+                headline = state,
+                support = null,
+                progress = connected.level.takeIf { it >= 0 }?.let { it / 100f },
+                numeric = connected.level >= 0,
+            ),
         )
     }
 

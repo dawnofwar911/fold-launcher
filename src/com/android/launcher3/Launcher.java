@@ -757,6 +757,9 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
         mModelWriter = mModel.getWriter(true, mCellPosMapper, this);
         updateFixedLandscape();
+        // Fold: separate settings for the cover and the inner screen follow the screen in use
+        app.lawnchair.preferences.ScreenScope.onDeviceProfile(
+                mDeviceProfile.getDeviceProperties().isTablet());
         return true;
     }
 
@@ -1336,6 +1339,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 }
             });
         }
+        // Fold: DIY Home button in the home screen edit mode
+        app.lawnchair.diy.FoldDiyEntry.install(this);
         mWorkspace.initParentViews(mDragLayer);
         mOverviewPanel = findViewById(R.id.overview_panel);
         mHotseat = findViewById(R.id.hotseat);
@@ -1408,6 +1413,10 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
 
         if (container < 0) {
+            // Fold: DIY fine grid, a new shortcut on the desktop takes one cell (N x N sub-cells)
+            if (container == CONTAINER_DESKTOP) {
+                app.lawnchair.diy.FineGrid.normalizeNewIcon(info, mDeviceProfile.inv);
+            }
             // Adding a shortcut to the Workspace.
             final View view = mItemInflater.inflateItem(info);
             boolean foundCellSpan = false;
@@ -1429,7 +1438,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                     return;
                 }
             } else {
-                foundCellSpan = layout.findCellForSpan(cellXY, 1, 1);
+                foundCellSpan = layout.findCellForSpan(cellXY, info.spanX, info.spanY); // Fold
             }
 
             if (!foundCellSpan) {
@@ -1552,11 +1561,17 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
     }
 
+    // Fold: see showWidgetResizeFrame
+    private static final boolean FOLD_NO_AUTO_RESIZE_FRAME = true;
+
     /** Show widget resize frame. */
     private void showWidgetResizeFrame(
             LauncherAppWidgetHostView launcherHostView,
             LauncherAppWidgetInfo launcherInfo,
             CellPos presenterPos) {
+        // Fold: the resize frame shows only from Resize in the widget's long-press popup
+        // (app.lawnchair.widgetstack.FoldWidgetLongPress), not after a widget is added.
+        if (FOLD_NO_AUTO_RESIZE_FRAME || launcherHostView == null) return;
         CellLayout cellLayout = getCellLayout(launcherInfo.container, presenterPos.screenId);
         // We should wait until launcher is not animating to show resize frame so that
         // {@link View#hasIdentityMatrix()} returns true (no scale effect) from CellLayout and
@@ -1991,7 +2006,18 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
             int cellY) {
+        // Fold: DIY fine grid, a new folder on the desktop takes one cell (N x N sub-cells)
+        int span = container == LauncherSettings.Favorites.CONTAINER_DESKTOP
+                ? Math.max(1, mDeviceProfile.inv.foldGridMultiplier) : 1;
+        return addFolder(layout, container, screenId, cellX, cellY, span, span);
+    }
+
+    /** Fold: adds a folder with the given footprint (DIY fine grid sub-cells on the desktop). */
+    public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
+            int cellY, int spanX, int spanY) {
         final FolderInfo folderInfo = new FolderInfo();
+        folderInfo.spanX = Math.max(1, spanX);
+        folderInfo.spanY = Math.max(1, spanY);
 
         // Update the model
         getModelWriter().addItemToDatabase(folderInfo, container, screenId, cellX, cellY);
@@ -2117,6 +2143,18 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        // Fold: while the launcher rebuilds for the other screen (separate settings for cover and
+        // inner screen) its pages are removed and bound again; drop touches until it's ready.
+        if (app.lawnchair.preferences.ScreenScope.shouldBlockTouches()) {
+            if (mTouchInProgress) {
+                MotionEvent cancel = MotionEvent.obtain(ev);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+                mTouchInProgress = false;
+            }
+            return true;
+        }
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 mTouchInProgress = true;
@@ -2385,6 +2423,7 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public void finishBindingItems(IntSet pagesBoundFirst) {
         TestEventEmitter.sendEvent(TestEvent.WORKSPACE_FINISH_LOADING);
+        app.lawnchair.diy.FoldStickers.bind(this); // Fold: DIY Home stickers on their pages
     }
 
     private boolean canAnimatePageChange() {

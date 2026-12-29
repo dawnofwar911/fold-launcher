@@ -185,14 +185,29 @@ public class ModelWriter {
     public void moveItemInDatabase(final ItemInfo item,
             int container, int screenId, int cellX, int cellY) {
         updateItemInfoProps(item, container, screenId, cellX, cellY);
+        foldNormalizeSpan(item);
         notifyItemModified(item);
 
         enqueueDeleteRunnable(new UpdateItemRunnable(item, () -> new ContentWriter(mContext)
                 .put(Favorites.CONTAINER, item.container)
                 .put(Favorites.CELLX, item.cellX)
                 .put(Favorites.CELLY, item.cellY)
+                .put(Favorites.SPANX, item.spanX) // Fold: DIY grid, icons carry a footprint
+                .put(Favorites.SPANY, item.spanY)
                 .put(Favorites.RANK, item.rank)
                 .put(Favorites.SCREEN, item.screenId)));
+    }
+
+    /**
+     * Fold: DIY fine grid. An app or folder moved into the dock or a folder takes one slot there;
+     * on the desktop it keeps the footprint (sub-cells) the drop gave it.
+     */
+    private static void foldNormalizeSpan(ItemInfo item) {
+        if (item.container != Favorites.CONTAINER_DESKTOP
+                && app.lawnchair.diy.FineGrid.isIconLike(item)) {
+            item.spanX = 1;
+            item.spanY = 1;
+        }
     }
 
     /**
@@ -208,11 +223,14 @@ public class ModelWriter {
         for (int i = 0; i < count; i++) {
             ItemInfo item = items.get(i);
             updateItemInfoProps(item, container, screen, item.cellX, item.cellY);
+            foldNormalizeSpan(item);
 
             final ContentValues values = new ContentValues();
             values.put(Favorites.CONTAINER, item.container);
             values.put(Favorites.CELLX, item.cellX);
             values.put(Favorites.CELLY, item.cellY);
+            values.put(Favorites.SPANX, item.spanX); // Fold: DIY grid
+            values.put(Favorites.SPANY, item.spanY);
             values.put(Favorites.RANK, item.rank);
             values.put(Favorites.SCREEN, item.screenId);
 

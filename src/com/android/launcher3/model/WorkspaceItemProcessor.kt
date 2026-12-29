@@ -178,8 +178,9 @@ class WorkspaceItemProcessor(
         c.applyCommonProperties(info)
         info.intent = intent
         info.rank = c.rank
-        info.spanX = 1
-        info.spanY = 1
+        // Fold: DIY grid, a desktop icon keeps its footprint (sub-cells); 1x1 elsewhere
+        info.spanX = foldIconSpan(c.container, c.spanX)
+        info.spanY = foldIconSpan(c.container, c.spanY)
         info.runtimeStatusFlags = info.runtimeStatusFlags or disabledState
         if (isSafeMode && !appInfoWrapper.isSystem()) {
             info.runtimeStatusFlags =
@@ -434,8 +435,9 @@ class WorkspaceItemProcessor(
             c.applyCommonProperties(info)
             info.intent = intent
             info.rank = c.rank
-            info.spanX = 1
-            info.spanY = 1
+            // Fold: DIY grid, a desktop icon keeps its footprint (sub-cells); 1x1 elsewhere
+            info.spanX = foldIconSpan(c.container, c.spanX)
+            info.spanY = foldIconSpan(c.container, c.spanY)
             info.runtimeStatusFlags = info.runtimeStatusFlags or disabledState
             if (isSafeMode && !appInfoWrapper.isSystem()) {
                 info.runtimeStatusFlags =
@@ -523,8 +525,9 @@ class WorkspaceItemProcessor(
         c.applyCommonProperties(collection)
         // Do not trim the folder label, as is was set by the user.
         collection.title = c.getString(c.mTitleIndex)
-        collection.spanX = 1
-        collection.spanY = 1
+        // Fold: DIY grid, a desktop folder keeps its footprint (sub-cells); 1x1 elsewhere
+        collection.spanX = foldIconSpan(c.container, c.spanX)
+        collection.spanY = foldIconSpan(c.container, c.spanY)
         if (collection is FolderInfo) {
             collection.options = c.options
         } else {
@@ -685,6 +688,13 @@ class WorkspaceItemProcessor(
             widgetStacks.addChild(c.container, appWidgetInfo)
         }
     }
+
+    /**
+     * Fold: DIY fine grid. Apps and folders on the desktop keep the span stored for them (one
+     * cell is N x N sub-cells, and the Resize sheet can change it); anywhere else they take 1.
+     */
+    private fun foldIconSpan(container: Int, stored: Int): Int =
+        if (container == Favorites.CONTAINER_DESKTOP) stored.coerceIn(1, maxOf(1, minOf(idp.numColumns, idp.numRows))) else 1
 
     /** Fold: loads a widget stack row; its widgets are attached as they are processed. */
     private fun processWidgetStack() {

@@ -135,7 +135,12 @@ constructor(
         }
 
         val currentFolderShape: IconShape = try {
-            prefs2.folderShape.firstCached()
+            // Fold: Folder style can make the folder shape follow the app icon shape
+            app.lawnchair.folderstyle.FoldFolderStyle.effectiveFolderShape(
+                context,
+                prefs2.folderShape.firstCached(),
+                currentAppShape,
+            )
         } catch (e: Exception) {
             Log.d(TAG, "Error getting folder shape", e)
             IconShape.Circle

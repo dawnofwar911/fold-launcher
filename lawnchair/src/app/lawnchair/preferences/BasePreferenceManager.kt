@@ -29,6 +29,30 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
     val sp: SharedPreferences = LauncherPrefs.getPrefs(context)
     val prefsMap = mutableMapOf<String, BasePref<*>>()
 
+    // Fold: the preferences read and write [sp] through this, so the cover and the inner screen
+    // each get their own value when separate settings are on (see ScreenScope). [sp] itself
+    // stays the plain file for code that reads it directly.
+    private val scopedSp: SharedPreferences = run {
+        ScreenScope.init(context)
+        ScopedSharedPreferences(sp)
+    }
+
+    // Fold: when the screen in use changes, every preference re-reads its value and the settings
+    // screens showing it refresh (the launcher itself is rebuilt by ScreenScope when needed).
+    private val scopeListener = Runnable {
+        prefsMap.values.toList().forEach { it.onScopeChanged() }
+    }
+
+    init {
+        ScreenScope.addListener(scopeListener)
+    }
+
+    /**
+     * Fold: whether a preference with this change listener only takes effect when the launcher is
+     * recreated (so a fold between screens with different values must recreate it).
+     */
+    protected open fun needsRecreate(listener: ChangeListener?): Boolean = false
+
     private var changedPrefs: MutableSet<BasePref<*>>? = null
     private var editor: SharedPreferences.Editor? = null
     private var inBatchMode = false
@@ -46,7 +70,7 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
                 }
                 field = value
                 if (field) {
-                    editor = sp.edit()
+                    editor = scopedSp.edit()
                     changedPrefs = mutableSetOf()
                 }
             }
@@ -66,7 +90,12 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-        val pref = prefsMap[key] ?: return
+        // Fold: a change to a screen's own copy ("x__inner") is a change to "x", but only for
+        // the screen in use; a change to the other screen's copy doesn't change what's read here.
+        if (key == null) return
+        val baseKey = ScreenScope.baseKeyOf(key)
+        val pref = prefsMap[baseKey] ?: return
+        if (ScreenScope.resolve(baseKey) != key) return
         val changedSet = changedPrefs
         if (changedSet != null) {
             changedSet.add(pref)
@@ -89,7 +118,7 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         if (inBatchMode) {
             block(editor!!)
         } else {
-            sp.edit { block(this) }
+            scopedSp.edit { block(this) }
         }
     }
 
@@ -97,8 +126,22 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         protected var loaded = false
         private val listeners = CopyOnWriteArraySet<PreferenceChangeListener>()
 
+        init {
+            // Fold: settings the launcher only reads when created (see ScreenScope.markNeedsRecreate)
+            @Suppress("LeakingThis")
+            if (needsRecreate(primaryListener)) ScreenScope.markNeedsRecreate(key)
+        }
+
         fun invalidate() {
             loaded = false
+        }
+
+        /** Fold: the screen in use changed; re-read on next get and refresh the settings UI. */
+        fun onScopeChanged() {
+            loaded = false
+            listeners.forEach { listener ->
+                listener.onPreferenceChange()
+            }
         }
 
         fun onSharedPreferenceChange() {
@@ -132,13 +175,15 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
 
         @Suppress("UNCHECKED_CAST")
         override fun get(): T {
-            if (!loaded) {
-                currentValue = if (sp.contains(key)) {
-                    parse(sp.getString(key, null)!!)
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
+                currentValue = if (scopedSp.contains(key)) {
+                    parse(scopedSp.getString(key, null)!!)
                 } else {
                     defaultValue
                 }
-                loaded = true
+                loaded = !building
             }
             return currentValue as T
         }
@@ -173,9 +218,11 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Boolean {
-            if (!loaded) {
-                currentValue = sp.getBoolean(key, defaultValue)
-                loaded = true
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
+                currentValue = scopedSp.getBoolean(key, defaultValue)
+                loaded = !building
             }
             return currentValue
         }
@@ -200,13 +247,15 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Int {
-            if (!loaded) {
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
                 currentValue = try {
-                    sp.getInt(key, defaultValueInternal)
+                    scopedSp.getInt(key, defaultValueInternal)
                 } catch (_: ClassCastException) {
-                    sp.getFloat(key, defaultValueInternal.toFloat()).toInt()
+                    scopedSp.getFloat(key, defaultValueInternal.toFloat()).toInt()
                 }
-                loaded = true
+                loaded = !building
             }
             return currentValue
         }
@@ -267,9 +316,11 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Float {
-            if (!loaded) {
-                currentValue = sp.getFloat(key, defaultValue)
-                loaded = true
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
+                currentValue = scopedSp.getFloat(key, defaultValue)
+                loaded = !building
             }
             return currentValue
         }
@@ -292,9 +343,11 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Set<String> {
-            if (!loaded) {
-                currentValue = sp.getStringSet(key, defaultValue)!!
-                loaded = true
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
+                currentValue = scopedSp.getStringSet(key, defaultValue)!!
+                loaded = !building
             }
             return currentValue
         }
@@ -340,7 +393,7 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         private val valueMap = mutableMapOf<K, V>()
 
         init {
-            val obj = JSONObject(sp.getString(key, "{}")!!)
+            val obj = JSONObject(scopedSp.getString(key, "{}")!!)
             obj.keys().forEach {
                 valueMap[unflattenKey(it)] = unflattenValue(obj.getString(it))
             }

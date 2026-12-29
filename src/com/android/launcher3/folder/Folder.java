@@ -83,6 +83,7 @@ import androidx.core.content.res.ResourcesCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Alarm;
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DragSource;
@@ -357,6 +358,15 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mFolderName.setTypeface(Typeface.create("google-sans-flex", Typeface.NORMAL));
         }
         mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp.folderLabelTextSizePx);
+        // Fold: Folder style: panel blur and corner radius, title on top, header buttons
+        mBackground = app.lawnchair.folderstyle.FoldFolderChrome.styleBackground(getContext(), mBackground);
+        mBackground.setCallback(this);
+        mBackground.setAlpha(alpha);
+        mFooterHeight = app.lawnchair.folderstyle.FoldFolderChrome.setupHeader(
+                this, mFooter, mFolderName, mFooterHeight, dp);
+        mFoldTitleOnTop = indexOfChild(mFooter) == 0;
+        // Fold: with the name on top the page dots sit in a bar centred under the icons
+        mFoldDotsBar = findViewWithTag(app.lawnchair.folderstyle.FoldFolderChrome.TAG_DOTS_BAR);
         mFolderName.setOnBackKeyListener(this);
         mFolderName.setOnEditorActionListener(this);
         mFolderName.setSelectAllOnFocus(true);
@@ -400,6 +410,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * arrows if pointer is enabled and indicator is visible.
      */
     public void onIndicatorVisibilityChanged() {
+        // Fold: the dots aren't in the title row when the name is on top; the name keeps the row
+        if (mFoldDotsBar != null) {
+            ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(0);
+            if (mLeftArrow != null) mLeftArrow.setVisibility(View.GONE);
+            if (mRightArrow != null) mRightArrow.setVisibility(View.GONE);
+            return;
+        }
         if (mPageIndicator.getVisibility() == View.VISIBLE) {
             ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(
                     getResources().getDimensionPixelSize(R.dimen.folder_footer_horiz_padding));
@@ -698,12 +715,86 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             setLayoutParams(lp);
         }
         reapplyItemInfo();
+        foldApplyColors(); // Fold: this folder's own colour, readable text
         // In case any children didn't come across during loading, clean up the folder accordingly
         mFolderIcon.post(() -> {
             if (getItemCount() <= 1) {
                 replaceFolderWithFinalItem();
             }
         });
+    }
+
+    // Fold: the panel's glass re-records and re-blurs the launcher views behind it on every frame
+    // while the folder grows and shrinks (its bounds change each frame), which made opening stutter.
+    // While the open/close animation runs only the compositor (wallpaper) blur and the tint are
+    // drawn; the content blur comes back when it settles.
+    private boolean mFoldContentBlurPaused;
+
+    private void foldPauseContentBlur(boolean pause) {
+        if (!(mBackground instanceof app.lawnchair.theme.blur.GlassDrawable glass)) return;
+        if (pause) {
+            if (!mFoldContentBlurPaused && glass.isBlurWindowContent()) {
+                mFoldContentBlurPaused = true;
+                glass.setBlurWindowContent(false);
+            }
+        } else if (mFoldContentBlurPaused) {
+            mFoldContentBlurPaused = false;
+            glass.setBlurWindowContent(true);
+        }
+    }
+
+    // Fold: Folder style
+    private int mFoldTextColor;
+    private boolean mFoldTitleOnTop;
+    // Fold: the page dots bar under the icons (name on top), or null
+    @Nullable private View mFoldDotsBar;
+
+    /** Fold: height of the page dots bar under the icons (0 with one page or no bar). */
+    private int getFoldDotsBarHeight() {
+        if (mFoldDotsBar == null) return 0;
+        return app.lawnchair.folderstyle.FoldFolderChrome.dotsBarHeight(getContext(),
+                mContent.getPageCount());
+    }
+
+    /** Fold: hides the One UI page dots bar at once (start of a close); the next open shows it. */
+    private void hideFoldDotsBar() {
+        if (mFoldDotsBar == null) return;
+        mFoldDotsBar.animate().cancel();
+        mFoldDotsBar.setAlpha(0f);
+        mFoldDotsBar.setVisibility(View.INVISIBLE);
+    }
+
+    /** Fold: the One UI page dots bar under the icons, or null when the dots are in the title row. */
+    @Nullable
+    public View getFoldDotsBar() {
+        return mFoldDotsBar;
+    }
+
+    /** Fold: the title row sits above the icons (Folder style, One UI). */
+    public boolean isFoldTitleOnTop() {
+        return mFoldTitleOnTop;
+    }
+
+    /** Fold: the colour for labels inside this folder, readable over its panel. */
+    public int getFoldTextColor() {
+        return mFoldTextColor;
+    }
+
+    /** Fold: applies this folder's panel colour (its own, Folder style's, or the theme's) and text colours. */
+    public void foldApplyColors() {
+        if (mInfo == null) return;
+        mBackground.setColor(LawnchairUtilsKt.resolveFolderBackgroundColor(getContext(), mInfo));
+        mFoldTextColor = app.lawnchair.folderstyle.FoldFolderChrome.textColor(getContext(), mInfo);
+        mFolderName.setTextColor(mFoldTextColor);
+        mFolderName.setHintTextColor(ColorUtils.setAlphaComponent(mFoldTextColor, 0x99));
+        app.lawnchair.folderstyle.FoldFolderChrome.updateHeaderButtons(
+                mFooter, isInAppDrawer(), mFoldTextColor);
+        if (mContent != null && mContent.areViewsBound()) {
+            for (View icon : getIconsInReadingOrder()) {
+                if (icon instanceof BubbleTextView btv) btv.setTextColor(mFoldTextColor);
+            }
+        }
+        invalidate();
     }
 
     public void reapplyItemInfo() {
@@ -847,6 +938,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (!shouldAnimateOpen(items)) {
             return;
         }
+        // Fold: the folder icon can be tapped again as soon as the panel has shrunk onto it, while
+        // the spring close still runs for a few hundred ms. Finish that close first, so it removes
+        // and unbinds this folder before the open binds and adds it again; cancelling it later (as
+        // below) ran closeComplete after the bind, leaving an open folder with no parent and no
+        // items and the folder icon's preview hidden.
+        if (mIsAnimatingClosed) {
+            cancelRunningAnimations();
+        }
         Folder openFolder = getOpen(mActivityContext);
         closeOpenFolder(openFolder);
 
@@ -897,10 +996,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             public void onAnimationStart(Animator animation) {
                 mFolderIcon.setIconVisible(false);
                 mFolderIcon.drawLeaveBehindIfExists();
+                foldPauseContentBlur(true); // Fold
             }
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                foldPauseContentBlur(false); // Fold
                 setState(STATE_OPEN);
                 announceAccessibilityChanges();
                 AccessibilityManagerCompat.sendTestProtocolEventToTest(getContext(),
@@ -910,8 +1011,29 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
         });
 
+        // Fold: the page dots under the icons fade in once the panel has expanded
+        if (mFoldDotsBar != null) {
+            mFoldDotsBar.animate().cancel();
+            mFoldDotsBar.setAlpha(0f);
+            mFoldDotsBar.setScaleX(1f);
+            mFoldDotsBar.setScaleY(1f);
+            mFoldDotsBar.setTranslationX(0f);
+            mFoldDotsBar.setTranslationY(0f);
+            mFoldDotsBar.setVisibility(View.VISIBLE);
+            animatorSet.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    // An open cut short by a close must not bring the dots back mid-close
+                    if (!mIsOpen || mIsAnimatingClosed) return;
+                    mFoldDotsBar.animate().alpha(1f).setDuration(FOLDER_NAME_ANIMATION_DURATION);
+                }
+            });
+        }
+
         // Footer animation
-        if (mContent.getPageCount() > 1 && !mInfo.hasOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION)) {
+        // Fold: the name on top stays put at the left (no slide in from the middle)
+        if (!mFoldTitleOnTop && mContent.getPageCount() > 1
+                && !mInfo.hasOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION)) {
             int footerWidth = mContent.getDesiredWidth()
                     - mFooter.getPaddingLeft() - mFooter.getPaddingRight();
 
@@ -1068,6 +1190,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mContent.snapToPageImmediately(mContent.getDestinationPage());
 
         cancelRunningAnimations();
+        // Fold: the One UI page dots bar under the icons is a child of the Folder that neither
+        // close animation (FolderAnimationManager or the spring one) scales with the content,
+        // and closing draws the Folder's children unclipped, so the dots flew off at full
+        // opacity. Hide them before the close starts (after cancelRunningAnimations, whose
+        // open-end listener may have just started their fade-in); the next open shows them.
+        hideFoldDotsBar();
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ false);
 
@@ -1078,10 +1206,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                     setWindowInsetsAnimationCallback(null);
                 }
                 mIsAnimatingClosed = true;
+                foldPauseContentBlur(true); // Fold
             }
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                foldPauseContentBlur(false); // Fold
                 if (mKeyboardInsetAnimationCallback != null) {
                     if (Utilities.ATLEAST_R) {
                         setWindowInsetsAnimationCallback(mKeyboardInsetAnimationCallback);
@@ -1418,10 +1548,39 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         sTempRect.set(mActivityContext.getFolderBoundingBox());
         int left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
         int top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
+        // Fold: Folder style can open folders in the middle of the screen (still expanding from the icon)
+        if (app.lawnchair.folderstyle.FoldFolderStyle.openCentered()) {
+            left = Utilities.boundToRange(sTempRect.centerX() - width / 2, sTempRect.left,
+                    sTempRect.right - width);
+            top = Utilities.boundToRange(sTempRect.centerY() - height / 2, sTempRect.top,
+                    sTempRect.bottom - height);
+        }
         int[] inOutPosition = new int[]{left, top};
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
         left = inOutPosition[0];
         top = inOutPosition[1];
+        // Fold: a fixed panel width (Folder style, "Fit folder to contents" off, One UI) opens
+        // next to its folder like One UI: from the folder's side nearest the screen edge (folder
+        // in the left half: the panel's first app sits over the folder, the panel runs right;
+        // right half: mirrored), kept 12dp inside the screen. Launcher3 would centre it on the
+        // icon and its bounding box / "nearly centred" rule then pushed it to the middle.
+        if (!isInAppDrawer() && !app.lawnchair.folderstyle.FoldFolderStyle.openCentered()
+                && app.lawnchair.folderstyle.FoldFolderStyle.panelWidthFactor() > 0f
+                && !app.lawnchair.folderstyle.FoldFolderStyle.fitFolderToContents()) {
+            DeviceProfile foldDp = mActivityContext.getDeviceProfile();
+            int screenWidth = parent.getWidth() > 0 ? parent.getWidth()
+                    : foldDp.getDeviceProperties().getWidthPx();
+            int margin = Math.round(12 * getResources().getDisplayMetrics().density);
+            int iconHalf = foldDp.folderIconSizePx / 2;
+            int firstAppInset = getPaddingLeft() + foldDp.folderContentPaddingLeftRight
+                    + Math.max(0, (foldDp.folderCellWidthPx - foldDp.folderChildIconSizePx) / 2);
+            left = centerX <= screenWidth / 2
+                    ? centerX - iconHalf - firstAppInset
+                    : centerX + iconHalf + firstAppInset - width;
+            left = width + 2 * margin <= screenWidth
+                    ? Utilities.boundToRange(left, margin, screenWidth - margin - width)
+                    : (screenWidth - width) / 2;
+        }
 
         int folderPivotX = width / 2 + (centeredLeft - left);
         int folderPivotY = height / 2 + (centeredTop - top);
@@ -1446,7 +1605,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     int getMaxContentAreaHeight() {
         DeviceProfile grid = mActivityContext.getDeviceProfile();
         return grid.getDeviceProperties().getAvailableHeightPx() - grid.getTotalWorkspacePadding().y
-                - getFooterHeight();
+                - getFooterHeight() - getFoldDotsBarHeight(); // Fold
     }
 
     @VisibleForTesting
@@ -1466,7 +1625,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @VisibleForTesting
     int getFolderHeight(int contentAreaHeight) {
-        return getPaddingTop() + getPaddingBottom() + contentAreaHeight + getFooterHeight();
+        return getPaddingTop() + getPaddingBottom() + contentAreaHeight + getFooterHeight()
+                + getFoldDotsBarHeight(); // Fold: page dots under the icons
     }
 
     @VisibleForTesting
@@ -1486,6 +1646,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         mFooter.measure(contentAreaWidthSpec,
                 MeasureSpec.makeMeasureSpec(mFooterHeight, MeasureSpec.EXACTLY));
+        if (mFoldDotsBar != null) { // Fold
+            mFoldDotsBar.measure(contentAreaWidthSpec,
+                    MeasureSpec.makeMeasureSpec(getFoldDotsBarHeight(), MeasureSpec.EXACTLY));
+        }
 
         int folderWidth = getPaddingLeft() + getPaddingRight() + contentWidth;
         int folderHeight = getFolderHeight(contentHeight);
@@ -1951,6 +2115,36 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         } else {
             super.onBackInvoked();
         }
+    }
+
+    /**
+     * Fold: a folder is only interactive while it is open. From the moment a close starts
+     * ({@link #close} clears mIsOpen) the folder stays in the drag layer until its close animation
+     * ends, a few hundred ms after the panel has visibly shrunk onto its icon with the spring
+     * close, and it went on taking taps meant for the home screen: they launched the app under
+     * the finger as if the folder were still open, or were swallowed. A new touch on a closing
+     * (or closed) folder now passes through to whatever is under it.
+     */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (!mIsOpen && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            return false;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /**
+     * Fold: whether {@code v} sits inside a folder that is not open (closing, or closed while its
+     * close animation finishes). Clicks and long presses on such items are ignored, so a press
+     * that began before the close can't launch or drag an app after the folder has gone.
+     */
+    public static boolean isInClosedFolder(View v) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) {
+            if (p instanceof Folder f) {
+                return !f.isOpen();
+            }
+        }
+        return false;
     }
 
     @Override

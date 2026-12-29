@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.lawnchair.diy.ItemResizeSheet
 import app.lawnchair.override.CustomizeFolderDialog
 import app.lawnchair.views.ComposeBottomSheet
 import com.android.launcher3.AbstractFloatingView
@@ -115,6 +116,52 @@ object FolderLongPress {
                         )
                     }
                     true
+                },
+            ) + listOfNotNull(
+                // Fold: DIY grid, folder size and label
+                OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.fold_resize,
+                    R.drawable.ic_aspect_ratio,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    AbstractFloatingView.closeAllOpenViews(launcher)
+                    ItemResizeSheet.showIconSheet(launcher, folderIcon)
+                    true
+                }.takeIf { ItemResizeSheet.canResize(launcher, folderInfo) },
+                // Fold: DIY free canvas z order
+                OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.fold_diy_bring_front,
+                    R.drawable.ic_fold_bring_front,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    AbstractFloatingView.closeAllOpenViews(launcher)
+                    app.lawnchair.diy.FoldZOrder.bringToFront(launcher, folderIcon)
+                    true
+                }.takeIf { app.lawnchair.diy.FoldZOrder.offers(folderIcon) },
+                OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.fold_diy_send_back,
+                    R.drawable.ic_fold_send_back,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    AbstractFloatingView.closeAllOpenViews(launcher)
+                    app.lawnchair.diy.FoldZOrder.sendToBack(launcher, folderIcon)
+                    true
+                }.takeIf { app.lawnchair.diy.FoldZOrder.offers(folderIcon) },
+                // Fold: DIY Home editor with this folder selected
+                OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.fold_diy_mode,
+                    R.drawable.ic_fold_diy_grid,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    app.lawnchair.diy.FoldDiyMode.enterAndSelect(launcher, folderIcon)
+                    true
+                }.takeIf {
+                    folderInfo.container == com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP &&
+                        !app.lawnchair.diy.FoldDiyMode.isActive(launcher)
                 },
             ),
             true,

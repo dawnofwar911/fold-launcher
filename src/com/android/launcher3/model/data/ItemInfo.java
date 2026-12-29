@@ -436,6 +436,27 @@ public class ItemInfo {
         return itemBuilder.build();
     }
 
+    /**
+     * Fold: builds the log proto for an item whose parent was looked up by {@link #container}.
+     * A folder or app pair is passed on as the collection; any other parent (a widget stack, whose
+     * children use the stack's id as their container) is not a collection, so the item is logged
+     * at the parent's own place on the desktop or hotseat instead of being cast and crashing.
+     */
+    @NonNull
+    public LauncherAtom.ItemInfo buildProtoWithParent(@Nullable ItemInfo parent, Context context) {
+        if (parent instanceof CollectionInfo cInfo) {
+            return buildProto(cInfo, context);
+        }
+        LauncherAtom.ItemInfo proto = buildProto(null, context);
+        if (parent != null) {
+            ContainerInfo parentContainer = parent.getContainerInfo();
+            if (!parentContainer.getContainerCase().equals(CONTAINER_NOT_SET)) {
+                proto = proto.toBuilder().setContainerInfo(parentContainer).build();
+            }
+        }
+        return proto;
+    }
+
     @NonNull
     protected LauncherAtom.ItemInfo.Builder getDefaultItemInfoBuilder(Context context) {
         LauncherAtom.ItemInfo.Builder itemBuilder = LauncherAtom.ItemInfo.newBuilder();

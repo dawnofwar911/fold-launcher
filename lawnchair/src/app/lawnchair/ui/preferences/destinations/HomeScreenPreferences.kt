@@ -216,6 +216,8 @@ fun HomeScreenPreferences(
             // Fold: dock and dock search bar widths
             DockWidthPreference()
             DockSearchWidthPreference()
+            // Fold: DIY fine grid (sub-cell placement and sizes), right after "Search bar width"
+            FineGridPreference()
             SwitchPreference(
                 adapter = lockHomeScreenAdapter,
                 label = stringResource(id = R.string.home_screen_lock),

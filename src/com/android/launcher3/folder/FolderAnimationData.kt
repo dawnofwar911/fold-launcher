@@ -57,6 +57,8 @@ data class FolderAnimationData(
     val defaultDuration: Int,
     /** LC-Note: cover morph data when closing in cover mode */
     val coverMorphData: CoverCloseMorphData? = null,
+    /** Fold: height of a title row above the content (Folder style title on top), else 0 */
+    val headerOffsetY: Int = 0,
 ) {
 
     companion object Factory {
@@ -93,7 +95,9 @@ data class FolderAnimationData(
                     (layoutParams.width * initialFolderScale - initialFolderSize).toInt()
                 } else 0
             val contentOffsetX = (content.paddingLeft * initialFolderScale).toInt()
-            val contentOffsetY = (content.paddingTop * initialFolderScale).toInt()
+            // Fold: with the title on top, the content starts below it
+            val headerOffsetY = if (isFoldTitleOnTop) footerHeight else 0
+            val contentOffsetY = (content.paddingTop * initialFolderScale).toInt() + headerOffsetY
 
             // Get initial position of folder
             val initialX =
@@ -135,6 +139,7 @@ data class FolderAnimationData(
                     (initialPreviewItemOffsetX / scaleRelativeToDragLayer).toInt() +
                         folderRadiusDifference,
                 contentOffsetY = contentOffsetY,
+                headerOffsetY = headerOffsetY,
                 defaultDuration =
                     getFolderAnimDuration(context),
                 coverMorphData =

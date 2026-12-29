@@ -87,7 +87,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        boolean mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap());
+        boolean mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap())
+                || mFoldFreeCanvas; // Fold: DIY free canvas
         setClipChildren(!mAllowWidgetOverlap);
         setClipToPadding(!mAllowWidgetOverlap);
         setClipToOutline(!mAllowWidgetOverlap);
@@ -102,8 +103,92 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         mBorderSpace = borderSpace;
     }
 
+    // Fold: DIY fine grid. The exact sub-cell pitch (0 = whole-cell layout as upstream), and
+    // whether this page is a free canvas (items may overlap: top-most first, nothing clipped).
+    private float mFoldPitchX = 0f;
+    private float mFoldPitchY = 0f;
+    private boolean mFoldFreeCanvas = false;
+
+    /** Fold: lays children out from the exact sub-cell pitch; 0 turns it off. */
+    public void setFoldPitch(float pitchX, float pitchY) {
+        mFoldPitchX = pitchX;
+        mFoldPitchY = pitchY;
+    }
+
+    /** Fold: free canvas (DIY) - overlapping items, the one on top is hit first. */
+    public void setFoldFreeCanvas(boolean free) {
+        if (mFoldFreeCanvas == free) return;
+        mFoldFreeCanvas = free;
+        boolean overlap = free || PreferenceCacheExtensionsKt.firstCached(
+                mPreferenceManager2.getAllowWidgetOverlap());
+        setClipChildren(!overlap);
+        setClipToPadding(!overlap);
+        setClipToOutline(!overlap);
+    }
+
+    /**
+     * Fold: moves {@code child} to {@code index} in the drawing (and touch) order without
+     * detaching it from the window, so widgets don't reload. Higher index = on top.
+     */
+    public void foldMoveChildTo(View child, int index) {
+        int from = indexOfChild(child);
+        if (from < 0) return;
+        index = Math.max(0, Math.min(index, getChildCount() - 1));
+        if (from == index) return;
+        detachViewFromParent(from);
+        attachViewToParent(child, index, child.getLayoutParams());
+        invalidate();
+    }
+
+    /**
+     * Fold: the widget's draw scale, per axis when DIY "scale to fit" keeps its layout box
+     * (see {@link app.lawnchair.diy.FoldItemStyles#fitWidgetScale}): its cells' size comes from
+     * the layout params, which follow the resize frame live.
+     */
+    private PointF foldWidgetScale(View child, CellLayoutLayoutParams lp) {
+        ItemInfo info = (ItemInfo) child.getTag();
+        PointF base = mActivity.getDeviceProfile().getAppWidgetScale(info);
+        if (mContainerType != WORKSPACE || mBorderSpace == null) return base;
+        float cellW, cellH;
+        if (mFoldPitchX > 0 && mFoldPitchY > 0) {
+            cellW = lp.cellHSpan * mFoldPitchX - mBorderSpace.x;
+            cellH = lp.cellVSpan * mFoldPitchY - mBorderSpace.y;
+        } else {
+            cellW = lp.cellHSpan * mCellWidth + (lp.cellHSpan - 1) * mBorderSpace.x;
+            cellH = lp.cellVSpan * mCellHeight + (lp.cellVSpan - 1) * mBorderSpace.y;
+        }
+        return app.lawnchair.diy.FoldItemStyles.fitWidgetScale(info, base, cellW, cellH);
+    }
+
+    private void foldSetupLp(CellLayoutLayoutParams lp, float scaleX, float scaleY,
+            @Nullable android.graphics.Rect inset) {
+        if (mFoldPitchX > 0 && mFoldPitchY > 0 && mBorderSpace != null) {
+            lp.setupFoldPitch(mFoldPitchX, mFoldPitchY, invertLayoutHorizontally(), mCountX,
+                    scaleX, scaleY, mBorderSpace, inset);
+        } else if (inset == null && scaleX == 1f && scaleY == 1f) {
+            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                    mBorderSpace);
+        } else {
+            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                    scaleX, scaleY, mBorderSpace, inset);
+        }
+    }
+
     public View getChildAt(int cellX, int cellY) {
         final int count = getChildCount();
+        if (mFoldFreeCanvas) {
+            // Fold: free canvas, the visible item on top at that cell
+            for (int i = count - 1; i >= 0; i--) {
+                View child = getChildAt(i);
+                if (child.getVisibility() != VISIBLE) continue;
+                CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+                if ((lp.getCellX() <= cellX) && (cellX < lp.getCellX() + lp.cellHSpan)
+                        && (lp.getCellY() <= cellY) && (cellY < lp.getCellY() + lp.cellVSpan)) {
+                    return child;
+                }
+            }
+            return null;
+        }
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
             CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
@@ -148,12 +233,10 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
         if (child instanceof NavigableAppWidgetHostView) {
             DeviceProfile profile = mActivity.getDeviceProfile();
-            final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, profile.widgetPadding);
+            final PointF appWidgetScale = foldWidgetScale(child, lp); // Fold: DIY scale to fit
+            foldSetupLp(lp, appWidgetScale.x, appWidgetScale.y, profile.widgetPadding); // Fold
         } else {
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    mBorderSpace);
+            foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
         }
     }
 
@@ -173,23 +256,28 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         final DeviceProfile dp = mActivity.getDeviceProfile();
 
         if (child instanceof NavigableAppWidgetHostView) {
-            final PointF appWidgetScale = dp.getAppWidgetScale((ItemInfo) child.getTag());
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, dp.widgetPadding);
+            final PointF appWidgetScale = foldWidgetScale(child, lp); // Fold: DIY scale to fit
+            foldSetupLp(lp, appWidgetScale.x, appWidgetScale.y, dp.widgetPadding); // Fold
         } else if (isChildQsb(child)) {
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    mBorderSpace);
+            foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
             // No need to add padding for Qsb, which is either Smartspace (actual or
             // preview), or
             // QsbContainerView.
         } else {
-            lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    mBorderSpace);
+            foldSetupLp(lp, 1f, 1f, null); // Fold: DIY fine grid pitch
             // Center the icon/folder
             int cHeight = getCellContentHeight();
             int cellPaddingY = dp.cellYPaddingPx >= 0 && mContainerType == WORKSPACE
                     ? dp.cellYPaddingPx
                     : (int) Math.max(0, ((lp.height - cHeight) / 2f));
+            // Fold: DIY grid. An icon bigger or smaller than one cell (its own size, a label
+            // turned off, or a footprint of more or fewer sub-cells) is centred in its area.
+            if (mContainerType == WORKSPACE) {
+                int foldContent = foldContentHeight(child, dp);
+                if (foldContent > 0) {
+                    cellPaddingY = (int) Math.max(0, (lp.height - foldContent) / 2f);
+                }
+            }
 
             // No need to add padding when cell layout border spacing is present.
             boolean noPaddingX = (dp.cellLayoutBorderSpacePx.x > 0 && mContainerType == WORKSPACE)
@@ -205,6 +293,28 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
         int childheightMeasureSpec = MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY);
         child.measure(childWidthMeasureSpec, childheightMeasureSpec);
+    }
+
+    /**
+     * Fold: the height of an icon's content when the DIY grid changes it (per-item size, label
+     * off, or a footprint other than one cell), or 0 to keep the regular padding.
+     */
+    private int foldContentHeight(View child, DeviceProfile dp) {
+        int m = Math.max(1, dp.inv.foldGridMultiplier);
+        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+        if (child instanceof BubbleTextView btv) {
+            boolean label = btv.shouldTextBeVisible();
+            boolean resized = btv.getIconSize() != dp.iconSizePx;
+            if (!resized && label && lp.cellVSpan == m) return 0;
+            int text = label ? Utilities.calculateTextHeight(dp.iconTextSizePx) : 0;
+            return btv.getIconSize() + (label ? dp.iconDrawablePaddingPx + text : 0);
+        }
+        if (child instanceof com.android.launcher3.folder.FolderIcon fi) {
+            if (fi.getTextVisible() && lp.cellVSpan == m) return 0;
+            int text = fi.getTextVisible() ? Utilities.calculateTextHeight(dp.iconTextSizePx) : 0;
+            return dp.folderIconSizePx + (text > 0 ? dp.iconDrawablePaddingPx + text : 0);
+        }
+        return 0;
     }
 
     private boolean isChildQsb(View child) {
@@ -239,7 +349,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
 
             // Scale and center the widget to fit within its cells.
             DeviceProfile profile = mActivity.getDeviceProfile();
-            final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
+            final PointF appWidgetScale = foldWidgetScale(child, lp); // Fold: DIY scale to fit
             float scaleX = appWidgetScale.x;
             float scaleY = appWidgetScale.y;
 

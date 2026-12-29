@@ -54,6 +54,8 @@ public class ShortcutMenuAccessibilityDelegate extends LauncherAccessibilityDele
                 return false;
             }
             final WorkspaceItemInfo info = ((DeepShortcutView) host.getParent()).getFinalInfo();
+            // Fold: DIY fine grid footprint
+            app.lawnchair.diy.FineGrid.normalizeNewIcon(info, mContext.getDeviceProfile().inv);
             final int[] coordinates = new int[2];
             final int screenId = findSpaceOnWorkspace(item, coordinates);
             if (screenId == -1) {

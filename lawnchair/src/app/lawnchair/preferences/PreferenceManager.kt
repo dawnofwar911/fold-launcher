@@ -71,6 +71,10 @@ class PreferenceManager @Inject constructor(
         Unit
     }
 
+    // Fold: see ScreenScope (separate settings for cover and inner screen)
+    override fun needsRecreate(listener: ChangeListener?): Boolean =
+        listener != null && (listener === recreate || listener === reloadIcons)
+
     val iconPackPackage = StringPref("pref_iconPackPackage", "", reloadIcons)
     val themedIconPackPackage = StringPref("pref_themedIconPackPackage", "", reloadIcons)
     val allowRotation = BoolPref("pref_allowRotation", false)
@@ -121,6 +125,16 @@ class PreferenceManager @Inject constructor(
     val workspaceColumns = IntPref("pref_workspaceColumns", calculatedGridSpec.workspaceColumns)
     val workspaceRows = IntPref("pref_workspaceRows", calculatedGridSpec.workspaceRows)
     val workspaceIncreaseMaxGridSize = BoolPref("pref_workspace_increase_max_grid_size", false)
+
+    // Fold: DIY fine grid. 1 = off; 2-4 = sub-cells per cell in each direction. Changing it
+    // re-inits the grid; the loader converts the items (see app.lawnchair.diy.FineGridDb).
+    val foldFineGrid = IntPref("pref_foldFineGrid", 1, reloadGrid)
+
+    // Fold: the precision picked last, used when the fine grid is turned back on.
+    val foldFineGridLast = IntPref("pref_foldFineGridLast", 4)
+
+    // Fold: DIY Home - items over an app move aside while it opens (One UI 8 Home Up toggle)
+    val foldDiyOverlapAnimation = BoolPref("pref_foldDiyOverlapAnimation", false)
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)
@@ -202,6 +216,11 @@ class PreferenceManager @Inject constructor(
     val glassSurfaceSheets = BoolPref("pref_glassSurfaceSheets", true, recreate)
     val glassSurfaceFolders = BoolPref("pref_glassSurfaceFolders", true, recreate)
     val glassSurfaceDock = BoolPref("pref_glassSurfaceDock", true, recreate)
+
+    // Fold: a soft plate behind the 2-row At a Glance. Off by default: on a busy wallpaper even a
+    // faint plate read as a box around Glance, so it is opt-in (At a Glance settings).
+    // Applied live by each Glance card (BcSmartspaceCard listens), no launcher restart.
+    val glanceBoldPlate = BoolPref("pref_foldGlanceBoldPlate", false)
     val glassSurfaceSearch = BoolPref("pref_glassSurfaceSearch", true, recreate)
     val glassSurfaceDrawer = BoolPref("pref_glassSurfaceDrawer", true, recreate)
     val glassSurfacePopups = BoolPref("pref_glassSurfacePopups", true, recreate)

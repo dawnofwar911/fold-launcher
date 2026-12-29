@@ -16,6 +16,20 @@ public class ClippedFolderIconLayoutRule {
     private static final float ITEM_RADIUS_SCALE_FACTOR = 1.15f;
     private static final float ITEM_RADIUS_SCALE_FACTOR_SHAPES = 1.2f;
 
+    /**
+     * Fold: how many mini-icons a closed folder shows: 4, or 9 with Folder style's 3x3 grid.
+     * Use this instead of {@link #MAX_NUM_ITEMS_IN_PREVIEW}.
+     */
+    public static int maxPreviewItems() {
+        return app.lawnchair.folderstyle.FoldFolderStyle.maxPreviewItems();
+    }
+
+    // Fold: Folder style's mini-icon layout, read in init()
+    private boolean mGrid;
+    private int mGridSide = 2;
+    private float mMiniScale = 1f;
+    private float mMiniSpacing = 1f;
+
     public static final int EXIT_INDEX = -2;
     public static final int ENTER_INDEX = -3;
 
@@ -52,6 +66,31 @@ public class ClippedFolderIconLayoutRule {
         mIsRtl = rtl;
         mBaselineIconScale = availableSpace / intrinsicIconSize;
         mNumFolderColumns = numFolderColumns;
+        // Fold: Folder style
+        mGrid = app.lawnchair.folderstyle.FoldFolderStyle.isGridPreview();
+        mGridSide = app.lawnchair.folderstyle.FoldFolderStyle.previewSide();
+        mMiniScale = app.lawnchair.folderstyle.FoldFolderStyle.miniIconScale();
+        mMiniSpacing = app.lawnchair.folderstyle.FoldFolderStyle.miniIconSpacing();
+    }
+
+    /** Fold: size of one cell of the mini-icon grid (One UI style), in px. */
+    private float gridCellSize() {
+        float pad = mAvailableSpace * (mGridSide == 3 ? 0.13f : 0.17f);
+        float gap = mAvailableSpace * (mGridSide == 3 ? 0.045f : 0.06f) * mMiniSpacing;
+        return Math.max(1f, (mAvailableSpace - 2 * pad - (mGridSide - 1) * gap) / mGridSide);
+    }
+
+    /** Fold: top-left of the mini-icon at row, col of the grid. */
+    private void gridPoint(int row, int col, float[] result) {
+        float gap = mAvailableSpace * (mGridSide == 3 ? 0.045f : 0.06f) * mMiniSpacing;
+        float cell = gridCellSize();
+        float icon = cell * mMiniScale;
+        // Centre the grid when the spacing setting makes it wider or narrower than the plate.
+        float used = mGridSide * cell + (mGridSide - 1) * gap;
+        float start = (mAvailableSpace - used) / 2f;
+        if (mIsRtl) col = mGridSide - 1 - col;
+        result[0] = start + col * (cell + gap) + (cell - icon) / 2f;
+        result[1] = start + row * (cell + gap) + (cell - icon) / 2f;
     }
 
     /**
@@ -70,12 +109,12 @@ public class ClippedFolderIconLayoutRule {
         if (index == EXIT_INDEX) {
             // 0 1 * <-- Exit position (row 0, col 2)
             // 2 3
-            getGridPosition(0, 2, mTmpPoint);
+            getGridPosition(0, mGrid ? mGridSide : 2, mTmpPoint);
         } else if (index == ENTER_INDEX) {
             // 0 1
             // 2 3 * <-- Enter position (row 1, col 2)
-            getGridPosition(1, 2, mTmpPoint);
-        } else if (index >= MAX_NUM_ITEMS_IN_PREVIEW) {
+            getGridPosition(1, mGrid ? mGridSide : 2, mTmpPoint);
+        } else if (index >= maxPreviewItems()) {
             // Items beyond those displayed in the preview are animated to the center
             mTmpPoint[0] = mTmpPoint[1] = mAvailableSpace / 2 - (mIconSize * totalScale) / 2;
         } else {
@@ -107,8 +146,12 @@ public class ClippedFolderIconLayoutRule {
         float transX;
         float transY;
 
-        if (numItemsInPage <= MAX_NUM_ITEMS_IN_PREVIEW) {
+        if (numItemsInPage <= maxPreviewItems()) {
             getPosition(index, numItemsInPage, mTmpPoint);
+        } else if (mGrid && page == 0 && index < maxPreviewItems()) {
+            // Fold: grid previews show the first apps in reading order, so the first ones start
+            // from their own preview cell (the rest keep coming from the extended grid)
+            gridPoint(index / mGridSide, index % mGridSide, mTmpPoint);
         } else {
             getGridPosition(index / mNumFolderColumns, index % mNumFolderColumns, mTmpPoint);
         }
@@ -133,6 +176,10 @@ public class ClippedFolderIconLayoutRule {
      * 2 3  // 3 is row 1, col 1`
      */
     private void getGridPosition(int row, int col, float[] result) {
+        if (mGrid) {
+            gridPoint(row, col, result);
+            return;
+        }
         // We use position 0 and 3 to calculate the x and y distances between items.
         getPosition(0, 4, result);
         float left = result[0];
@@ -149,6 +196,11 @@ public class ClippedFolderIconLayoutRule {
     private void getPosition(int index, int curNumItems, float[] result) {
         if (mCenterSingleItem && curNumItems == 1) {
             result[0] = result[1] = mAvailableSpace / 2 - (mIconSize * scaleForItem(1, 0)) / 2;
+            return;
+        }
+        if (mGrid) {
+            // Fold: One UI style, mini-icons fill the grid in reading order from the top left.
+            gridPoint(index / mGridSide, index % mGridSide, result);
             return;
         }
         // The case of two items is homomorphic to the case of one.
@@ -178,7 +230,7 @@ public class ClippedFolderIconLayoutRule {
             index = 3;
         }
 
-        float radius = getRadius(curNumItems);
+        float radius = getRadius(curNumItems) * mMiniSpacing; // Fold: mini-icon spacing
         double theta = theta0 + index * (2 * Math.PI / curNumItems) * direction;
         float halfIconSize = (mIconSize * scaleForItem(curNumItems, 0)) / 2;
 
@@ -209,6 +261,10 @@ public class ClippedFolderIconLayoutRule {
      * @return scale for icons in Folder
      */
     public float scaleForItem(int numItems, int page) {
+        if (mGrid && mIconSize > 0) {
+            // Fold: every mini-icon is one grid cell (times the mini-icon size setting).
+            return gridCellSize() * mMiniScale / mIconSize;
+        }
         float scale;
         if (page > 0) {
             scale = MIN_SCALE;
@@ -217,7 +273,7 @@ public class ClippedFolderIconLayoutRule {
         } else {
             scale = MIN_SCALE;
         }
-        return scale * mBaselineIconScale;
+        return scale * mBaselineIconScale * mMiniScale; // Fold: mini-icon size
     }
 
     private float radiusDilationForItems(int numItems) {

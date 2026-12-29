@@ -145,8 +145,8 @@ class BcSmartspaceView @JvmOverloads constructor(
     private var indicatorPaddingBottom = -1
 
     /**
-     * Fold: 2-row Glance chrome: cards slide with a fade (no text running off the edge while
-     * paging), the dots are condensed to 5 like Pixel's and sit close under the block.
+     * Fold: 2-row Glance chrome: cards change with a shared-axis drift and fade (no text running
+     * off the edge while paging), the dots are condensed to 5 like Pixel's and sit close under the block.
      */
     private fun applyTallChrome(tall: Boolean) {
         if (indicatorPaddingTop < 0) {
@@ -161,12 +161,20 @@ class BcSmartspaceView @JvmOverloads constructor(
         )
         indicator.maxVisibleDots = if (tall) TALL_MAX_VISIBLE_DOTS else 0
         if (tall) {
+            // Fold: Material shared axis (X) between cards: the outgoing card drifts a short way
+            // and fades out by the halfway point, the incoming one drifts in from the other side.
+            val travel = resources.getDimension(R.dimen.glance_bold_page_travel)
             viewPager.setPageTransformer(false) { page, position ->
-                page.alpha = (1f - abs(position) * TALL_PAGE_FADE).coerceIn(0f, 1f)
+                val p = position.coerceIn(-1f, 1f)
+                page.alpha = (1f - abs(p) * TALL_PAGE_FADE).coerceIn(0f, 1f)
+                page.translationX = if (abs(position) >= 1f) 0f else -p * page.width + p * 2f * travel
             }
         } else {
             viewPager.setPageTransformer(false, null)
-            for (i in 0 until viewPager.childCount) viewPager.getChildAt(i).alpha = 1f
+            for (i in 0 until viewPager.childCount) {
+                viewPager.getChildAt(i).alpha = 1f
+                viewPager.getChildAt(i).translationX = 0f
+            }
             adapter.setTallBottomInset(0)
         }
     }
@@ -320,7 +328,9 @@ class BcSmartspaceView @JvmOverloads constructor(
 
         // Fold: 2-row Glance: dots shown at most (Pixel's condensed indicator), and how fast a
         // sliding card fades (fully gone at 1 / TALL_PAGE_FADE of the way across)
-        const val TALL_MAX_VISIBLE_DOTS = 5
-        const val TALL_PAGE_FADE = 1.6f
+        // Fold: one pip per card up to 10, so the active pip shows the real position; past that
+        // a window that only slides between the ends (the active pip reaches the first/last pip).
+        const val TALL_MAX_VISIBLE_DOTS = 10
+        const val TALL_PAGE_FADE = 2f
     }
 }

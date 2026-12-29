@@ -100,12 +100,20 @@ public class ItemClickHandler {
         // Make sure that rogue clicks don't get through while allapps is launching, or after the
         // view has detached (it's possible for this to happen if the view is removed mid touch).
         if (v.getWindowToken() == null) return;
+        // Fold: an app inside a folder only launches while that folder is open, never from one
+        // that is closing (or closed while its close animation finishes).
+        if (Folder.isInClosedFolder(v)) return;
 
         Launcher launcher = Launcher.getLauncher(v.getContext());
         if (!launcher.getWorkspace().isFinishedSwitchingState()) return;
 
+        // Fold: DIY mode, a tap on a desktop app or folder selects it (resize handles)
+        if (app.lawnchair.diy.FoldDiyMode.onItemClick(launcher, v)) return;
+
         Object tag = v.getTag();
         if (tag instanceof WorkspaceItemInfo) {
+            // Fold: DIY Home - items over this app move aside while it opens (setting)
+            app.lawnchair.diy.FoldDiyLaunchAnim.onLaunch(launcher, v);
             onClickAppShortcut(v, (WorkspaceItemInfo) tag, launcher);
         } else if (tag instanceof FolderInfo) {
             onClickFolderIcon(v);

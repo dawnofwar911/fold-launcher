@@ -172,6 +172,26 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
         // The provider info or the views might have changed.
         checkIfAutoAdvance();
+
+        // Fold: a widget just added to a widget stack waits for its first real content
+        if (remoteViews != null && mFoldOnFirstContent != null) {
+            Runnable r = mFoldOnFirstContent;
+            mFoldOnFirstContent = null;
+            post(r);
+        }
+    }
+
+    // Fold: run once the widget shows content from its provider (not its loading layout)
+    private Runnable mFoldOnFirstContent;
+
+    /** Fold: whether the provider has sent this view its content yet. */
+    public boolean foldHasContent() {
+        return mLastRemoteViews != null;
+    }
+
+    /** Fold: runs {@code r} on the next content update from the provider (or clears it). */
+    public void setFoldOnFirstContent(@Nullable Runnable r) {
+        mFoldOnFirstContent = r;
     }
 
     @Override

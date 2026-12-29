@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.getAdapter
+import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
 import app.lawnchair.smartspace.glance.GlancePlacement
@@ -53,6 +54,7 @@ import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.smartspace.model.SmartspaceTimeFormat
 import app.lawnchair.smartspace.model.Smartspacer
+import app.lawnchair.smartspace.provider.NowPlayingProvider
 import app.lawnchair.smartspace.provider.SmartspaceProvider
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
@@ -105,6 +107,7 @@ fun SmartspacePreferences(
                     )
                     GlancePlacementPreference()
                     GlanceHeightPreference() // Fold
+                    GlanceBoldPlatePreference() // Fold
                     GlanceAlarmAppPreference() // Fold
                 }
 
@@ -150,6 +153,8 @@ private fun LawnchairSmartspaceSettings(
                             adapter = it.enabledPref.getAdapter(),
                             label = stringResource(id = it.providerName),
                         )
+                        // Fold: house-wide Now Playing (Google Cast, Home Assistant), under the Now Playing switch
+                        if (it is NowPlayingProvider) HouseNowPlayingPreferences()
                     }
                 }
             SwitchPreference(
@@ -159,6 +164,7 @@ private fun LawnchairSmartspaceSettings(
             )
         }
         GoogleHomeSpeakerPreferences()
+        GlanceHomeAssistantPreferences() // Fold: Home Assistant URL + token (house Now Playing)
         GlancePreviewPreferences() // Fold: sample of every source for two minutes
         GlanceSources2Preferences() // Fold: football team, Octopus Energy key, Met Office region
         GlanceLeaveByPreferences() // Fold: leave-by buffer and travel mode
@@ -293,6 +299,22 @@ fun GlanceHeightPreference(
         label = stringResource(id = R.string.glance_height),
         modifier = modifier,
     )
+}
+
+/** Fold Launcher: opt-in soft plate behind the 2-row At a Glance (off by default). */
+@Composable
+fun GlanceBoldPlatePreference(
+    modifier: Modifier = Modifier,
+) {
+    val twoRows = preferenceManager2().glanceHeight.getAdapter().state.value >= 2
+    ExpandAndShrink(visible = twoRows) {
+        SwitchPreference(
+            adapter = preferenceManager().glanceBoldPlate.getAdapter(),
+            label = stringResource(id = R.string.glance_bold_plate),
+            description = stringResource(id = R.string.glance_bold_plate_description),
+            modifier = modifier,
+        )
+    }
 }
 
 /** Fold Launcher: the dock's search bar below the dock icons (Pixel) or above them (One UI). */

@@ -370,6 +370,16 @@ public class FolderPagedView extends PagedView<PageIndicatorDots> implements Cli
         icon.setOnClickListener(mFolder.mActivityContext.getItemOnClickListener());
         icon.setOnLongClickListener(mFolder);
         icon.setOnFocusChangeListener(mFocusIndicatorHelper);
+        // Fold: labels readable over Folder style's panel colour
+        if (icon instanceof BubbleTextView btv && mFolder.getFoldTextColor() != 0) {
+            btv.setTextColor(mFolder.getFoldTextColor());
+        }
+        // Fold: labels use the whole cell and shrink a little (to 11sp) before they ellipsize
+        if (icon instanceof BubbleTextView btv && !mFolder.isInAppDrawer()) {
+            DeviceProfile foldGrid = mFolder.mActivityContext.getDeviceProfile();
+            app.lawnchair.folderstyle.FoldFolderChrome.fitLabel(btv,
+                    foldGrid.folderChildTextSizePx, foldGrid.folderCellWidthPx);
+        }
 
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) icon.getLayoutParams();
         Point pos = mOrganizer.getPosForRank(item.rank);
@@ -397,6 +407,14 @@ public class FolderPagedView extends PagedView<PageIndicatorDots> implements Cli
     private CellLayout createAndAddNewPage() {
         DeviceProfile grid = mFolder.mActivityContext.getDeviceProfile();
         CellLayout page = mViewCache.getView(R.layout.folder_page, getContext(), this);
+        // Fold: a page from the view cache keeps the gaps of the device profile it was made
+        // with; take the current ones (Folder style icon spacing) before sizing its cells
+        page.resetCellSize(grid);
+        if (!mFolder.isInAppDrawer() && (getPaddingLeft() != grid.folderContentPaddingLeftRight
+                || getPaddingRight() != grid.folderContentPaddingLeftRight)) {
+            setPadding(grid.folderContentPaddingLeftRight, getPaddingTop(),
+                    grid.folderContentPaddingLeftRight, getPaddingBottom());
+        }
         // Lawnchair: Find the correct folder size depending on which parent owned them
         if (mFolder.isInAppDrawer()) {
             page.setCellDimensions(grid.getAllAppsProfile().getCellWidthPx(), grid.getAllAppsProfile().getCellHeightPx());
@@ -506,7 +524,8 @@ public class FolderPagedView extends PagedView<PageIndicatorDots> implements Cli
             mFolder.onIndicatorVisibilityChanged();
         }
         // Set the gravity as LEFT or RIGHT instead of START, as START depends on the actual text.
-        int horizontalGravity = getPageCount() > 1
+        // Fold: a name on top (Folder style, One UI) is always at the left, one page or several
+        int horizontalGravity = getPageCount() > 1 || mFolder.isFoldTitleOnTop()
                 ? (mIsRtl ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER_HORIZONTAL;
         mFolder.getFolderName().setGravity(horizontalGravity | Gravity.CENTER_VERTICAL);
     }

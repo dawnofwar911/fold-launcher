@@ -531,7 +531,7 @@ public class DeviceProfile {
         numShownHotseatIcons = displayOptionSpec.numShownHotseatIcons;
         numHotseatRows = Math.max(1, Math.min(2, PreferenceManager.getInstance(context).getHotseatRows().get()));
         numHotseatPages = Math.max(1, Math.min(5, PreferenceManager.getInstance(context).getDockPages().get()));
-        mHotseatColumnSpan = inv.numColumns;
+        mHotseatColumnSpan = inv.getLogicalColumns();
 
         numShownAllAppsColumns = displayOptionSpec.numAllAppsColumns;
 
@@ -641,7 +641,7 @@ public class DeviceProfile {
         if (mIsResponsiveGrid) {
             int availableResponsiveWidth =
                     mDeviceProperties.getAvailableWidthPx() - (isVerticalBarLayout() ? hotseatBarSizePx : 0);
-            int numWorkspaceColumns = getPanelCount() * inv.numColumns;
+            int numWorkspaceColumns = getPanelCount() * inv.getLogicalColumns();
             // don't use availableHeightPx because it subtracts mInsets.bottom
             int availableResponsiveHeight = mDeviceProperties.getHeightPx() - mInsets.top
                     - (isVerticalBarLayout() ? 0 : hotseatBarSizePx);
@@ -653,7 +653,7 @@ public class DeviceProfile {
             mResponsiveWorkspaceWidthSpec = workspaceSpecs.getCalculatedSpec(responsiveAspectRatio,
                     DimensionType.WIDTH, numWorkspaceColumns, availableResponsiveWidth);
             mResponsiveWorkspaceHeightSpec = workspaceSpecs.getCalculatedSpec(responsiveAspectRatio,
-                    DimensionType.HEIGHT, inv.numRows, availableResponsiveHeight);
+                    DimensionType.HEIGHT, inv.getLogicalRows(), availableResponsiveHeight);
 
             ResponsiveSpecsProvider allAppsSpecs = ResponsiveSpecsProvider.create(
                     new ResourceHelper(context, displayOptionSpec.allAppsSpecsId),
@@ -868,7 +868,7 @@ public class DeviceProfile {
     private int calculateQsbWidth(int hotseatBorderSpace) {
         int iconExtraSpacePx = iconSizePx - getIconVisibleSizePx(iconSizePx);
         if (isQsbInline) {
-            int columns = getPanelCount() * inv.numColumns;
+            int columns = getPanelCount() * inv.getLogicalColumns();
             return getIconToIconWidthForColumns(columns)
                     - iconSizePx * numShownHotseatIcons
                     - hotseatBorderSpace * numShownHotseatIcons
@@ -879,7 +879,7 @@ public class DeviceProfile {
     }
 
     private int getIconToIconWidthForColumns(int columns) {
-        return columns * getCellSize().x
+        return columns * getLogicalCellSize().x
                 + (columns - 1) * cellLayoutBorderSpacePx.x
                 - getCellHorizontalSpace();
     }
@@ -981,8 +981,8 @@ public class DeviceProfile {
     public void recalculateHotseatWidthAndBorderSpace() {
         if (!mIsScalableGrid) return;
 
-        updateHotseatWidthAndBorderSpace(inv.numColumns);
-        int numWorkspaceColumns = getPanelCount() * inv.numColumns;
+        updateHotseatWidthAndBorderSpace(inv.getLogicalColumns());
+        int numWorkspaceColumns = getPanelCount() * inv.getLogicalColumns();
         if (mDeviceProperties.isTwoPanels()) {
             updateHotseatWidthAndBorderSpace(inv.numDatabaseHotseatIcons);
             // If hotseat doesn't fit with current width, increase column span to fit by multiple
@@ -1128,8 +1128,8 @@ public class DeviceProfile {
 
         // We use these scales to measure and layout the widgets using their full invariant profile
         // sizes and then draw them scaled and centered to fit in their multi-window mode cellspans.
-        float appWidgetScaleX = (float) profile.getCellSize().x / getCellSize().x;
-        float appWidgetScaleY = (float) profile.getCellSize().y / getCellSize().y;
+        float appWidgetScaleX = (float) profile.getLogicalCellSize().x / getLogicalCellSize().x;
+        float appWidgetScaleY = (float) profile.getLogicalCellSize().y / getLogicalCellSize().y;
         if (appWidgetScaleX != 1 || appWidgetScaleY != 1) {
             final PointF p = new PointF(appWidgetScaleX, appWidgetScaleY);
             profile = profile.toBuilder(context)
@@ -1149,7 +1149,7 @@ public class DeviceProfile {
      */
     private void hideWorkspaceLabelsIfNotEnoughSpace() {
         float iconTextHeight = Utilities.calculateTextHeight(iconTextSizePx);
-        float workspaceCellPaddingY = getCellSize().y - iconSizePx - iconDrawablePaddingPx
+        float workspaceCellPaddingY = getLogicalCellSize().y - iconSizePx - iconDrawablePaddingPx
                 - iconTextHeight;
 
         // We want enough space so that the text is closer to its corresponding icon.
@@ -1226,12 +1226,12 @@ public class DeviceProfile {
     }
 
     private int getCellLayoutHeightSpecification() {
-        return (cellHeightPx * inv.numRows) + (cellLayoutBorderSpacePx.y * (inv.numRows - 1))
+        return (cellHeightPx * inv.getLogicalRows()) + (cellLayoutBorderSpacePx.y * (inv.getLogicalRows() - 1))
                 + cellLayoutPaddingPx.top + cellLayoutPaddingPx.bottom;
     }
 
     private int getCellLayoutWidthSpecification() {
-        int numColumns = getPanelCount() * inv.numColumns;
+        int numColumns = getPanelCount() * inv.getLogicalColumns();
         return (cellWidthPx * numColumns) + (cellLayoutBorderSpacePx.x * (numColumns - 1))
                 + cellLayoutPaddingPx.left + cellLayoutPaddingPx.right;
     }
@@ -1307,7 +1307,7 @@ public class DeviceProfile {
             maxIconTextLineCount = cellContentDimensions.getMaxLineCount();
 
             if (isVerticalLayout) {
-                cellYPaddingPx = Math.max(0, getCellSize().y - getIconSizeWithOverlap(iconSizePx))
+                cellYPaddingPx = Math.max(0, getLogicalCellSize().y - getIconSizeWithOverlap(iconSizePx))
                         / 2;
             } else {
                 cellYPaddingPx = Math.max(0, cellHeightPx - cellContentHeight) / 2;
@@ -1320,7 +1320,7 @@ public class DeviceProfile {
 
             if (cellWidthPx < iconSizePx) {
                 // If cellWidth no longer fit iconSize, reduce borderSpace to make cellWidth bigger.
-                int numColumns = getPanelCount() * inv.numColumns;
+                int numColumns = getPanelCount() * inv.getLogicalColumns();
                 int numBorders = numColumns - 1;
                 int extraWidthRequired = (iconSizePx - cellWidthPx) * numColumns;
                 if (cellLayoutBorderSpacePx.x * numBorders >= extraWidthRequired) {
@@ -1342,15 +1342,15 @@ public class DeviceProfile {
             if (cellHeightPx < cellContentHeight) {
                 // If cellHeight no longer fit iconSize, reduce borderSpace to make cellHeight
                 // bigger.
-                int numBorders = inv.numRows - 1;
-                int extraHeightRequired = (cellContentHeight - cellHeightPx) * inv.numRows;
+                int numBorders = inv.getLogicalRows() - 1;
+                int extraHeightRequired = (cellContentHeight - cellHeightPx) * inv.getLogicalRows();
                 if (cellLayoutBorderSpacePx.y * numBorders >= extraHeightRequired) {
                     cellHeightPx = cellContentHeight;
                     cellLayoutBorderSpacePx.y -= extraHeightRequired / numBorders;
                 } else {
                     // If it still doesn't fit, set borderSpace to 0 to recover space.
-                    cellHeightPx = (cellHeightPx * inv.numRows
-                            + cellLayoutBorderSpacePx.y * numBorders) / inv.numRows;
+                    cellHeightPx = (cellHeightPx * inv.getLogicalRows()
+                            + cellLayoutBorderSpacePx.y * numBorders) / inv.getLogicalRows();
                     cellLayoutBorderSpacePx.y = 0;
                     // Reduce iconDrawablePaddingPx to make cellContentHeight smaller.
                     int cellContentWithoutPadding = cellContentHeight - iconDrawablePaddingPx;
@@ -1384,7 +1384,7 @@ public class DeviceProfile {
                     + iconDrawablePaddingPx
                     + Utilities.calculateTextHeight(iconTextSizePx);
             maxIconTextLineCount = 1;
-            int cellPaddingY = (getCellSize().y - cellHeightPx) / 2;
+            int cellPaddingY = (getLogicalCellSize().y - cellHeightPx) / 2;
             if (iconDrawablePaddingPx > cellPaddingY && !isVerticalLayout
                     && !mDeviceProperties.isMultiWindowMode()) {
                 // Ensures that the label is closer to its corresponding icon. This is not an issue
@@ -1552,6 +1552,7 @@ public class DeviceProfile {
     }
 
     private void updateFolderCellSize(float scale, Resources res) {
+        foldRestoreFolderBase(); // Fold
         int minLabelTextSize = pxFromSp(MIN_FOLDER_TEXT_SIZE_SP, mMetrics, scale);
         if (mIsResponsiveGrid) {
             folderChildIconSizePx = getResponsiveIconSizePx();
@@ -1590,6 +1591,8 @@ public class DeviceProfile {
             folderLabelTextSizePx = Math.max(minLabelTextSize,
                     (int) (folderChildTextSizePx * folderLabelTextScale));
             maxFolderChildTextLineCount = cellContentDimensions.getMaxLineCount();
+            folderChildIconSizePx = foldFolderIconSize(folderChildIconSizePx); // Fold
+            foldApplyFolderPanelGeometry(scale); // Fold
             return;
         }
 
@@ -1604,8 +1607,8 @@ public class DeviceProfile {
 
         if (mIsScalableGrid) {
             if (inv.folderStyle == INVALID_RESOURCE_HANDLE) {
-                folderCellWidthPx = roundPxValueFromFloat(getCellSize().x * scale);
-                folderCellHeightPx = roundPxValueFromFloat(getCellSize().y * scale);
+                folderCellWidthPx = roundPxValueFromFloat(getLogicalCellSize().x * scale);
+                folderCellHeightPx = roundPxValueFromFloat(getLogicalCellSize().y * scale);
             } else {
                 folderCellWidthPx = roundPxValueFromFloat(folderCellWidthPx * scale);
                 folderCellHeightPx = roundPxValueFromFloat(folderCellHeightPx * scale);
@@ -1652,6 +1655,110 @@ public class DeviceProfile {
 
         folderLabelTextSizePx *= mTextFactors.getIconFolderTextSizeFactor();
         folderChildTextSizePx *= mTextFactors.getIconFolderTextSizeFactor();
+        folderChildIconSizePx = foldFolderIconSize(folderChildIconSizePx); // Fold
+        foldApplyFolderPanelGeometry(scale); // Fold
+    }
+
+    // Fold: the grid's own folder cell width, gaps and side padding from before
+    // foldApplyFolderPanelGeometry changed them. updateFolderCellSize runs twice when the folder
+    // has to shrink to fit (scale 1, then the fitting scale) and the scalable path multiplies the
+    // previous values, so they are put back first and the Folder style values are not compounded.
+    private int mFoldBaseFolderCellWidthPx = -1;
+    private Point mFoldBaseFolderBorderSpacePx;
+    private int mFoldBaseFolderPaddingLeftRight = -1;
+
+    private void foldRestoreFolderBase() {
+        if (mFoldBaseFolderBorderSpacePx == null) return;
+        folderCellWidthPx = mFoldBaseFolderCellWidthPx;
+        folderCellLayoutBorderSpacePx = new Point(mFoldBaseFolderBorderSpacePx);
+        folderContentPaddingLeftRight = mFoldBaseFolderPaddingLeftRight;
+        mFoldBaseFolderBorderSpacePx = null;
+    }
+
+    /**
+     * Fold: Folder style's open folder width and icon spacing.
+     *
+     * The gaps are the space between neighbouring cells (each icon is centred in its cell), set
+     * in dp. A panel width (share of the home screen's width inside its padding) sets how wide
+     * the open folder is:
+     * - with the grid's own spacing, the cells widen so the icons spread evenly across it;
+     * - with a horizontal spacing set, the cells keep the grid's own width and the gap is exactly
+     *   the one chosen, so the slider changes the distance between icons; what is left of the
+     *   panel's width goes to its sides (the icons sit centred). If the icons and gaps don't fit,
+     *   the cells narrow (never below the icon).
+     * Before, the cell width was always (panel - gaps) / columns, so a bigger gap only made the
+     * cells narrower by the same amount and the icons stayed exactly where they were.
+     * The panel's height follows from the row gap. Folder and FolderPagedView read these values,
+     * so every page of a multi-page folder gets the same size.
+     * The configured column count is kept whatever the spacing, icon size or panel width: what
+     * doesn't fit is taken from the gap first, then the icon size (see FolderGridOrganizer for
+     * the column count per folder).
+     */
+    private void foldApplyFolderPanelGeometry(float scale) {
+        int hDp = app.lawnchair.folderstyle.FoldFolderStyle.iconSpacingHDp();
+        int vDp = app.lawnchair.folderstyle.FoldFolderStyle.iconSpacingVDp();
+        float widthFactor = app.lawnchair.folderstyle.FoldFolderStyle.panelWidthFactor();
+        if (hDp < 0 && vDp < 0 && widthFactor <= 0f) return;
+        mFoldBaseFolderCellWidthPx = folderCellWidthPx;
+        mFoldBaseFolderBorderSpacePx = new Point(folderCellLayoutBorderSpacePx);
+        mFoldBaseFolderPaddingLeftRight = folderContentPaddingLeftRight;
+
+        int gapX = hDp >= 0 ? Math.max(0, pxFromDp(hDp, mMetrics, scale))
+                : folderCellLayoutBorderSpacePx.x;
+        int gapY = vDp >= 0 ? Math.max(0, pxFromDp(vDp, mMetrics, scale))
+                : folderCellLayoutBorderSpacePx.y;
+        int columns = Math.max(1, numFolderColumns);
+        int area = mDeviceProperties.getAvailableWidthPx() - getTotalWorkspacePadding().x;
+        // Fold: a set panel width is a share of the screen's width (not of the home grid's,
+        // which made 100% stop at the workspace padding), up to the screen less 8dp a side
+        int screen = mDeviceProperties.getAvailableWidthPx();
+        int target = widthFactor > 0f
+                ? Math.min(Math.round(screen * widthFactor), screen - 2 * pxFromDp(8, mMetrics))
+                : area;
+        int sidePadding = folderContentPaddingLeftRight;
+        int inner = Math.max(columns, target - 2 * sidePadding);
+        // The column count is never reduced to fit: if the icons and gaps are wider than the
+        // panel (or, with an automatic width, the screen), the gap shrinks first, then the icons.
+        if (columns * folderChildIconSizePx + (columns - 1) * gapX > inner) {
+            gapX = columns > 1
+                    ? Math.max(0, (inner - columns * folderChildIconSizePx) / (columns - 1)) : 0;
+            if (columns * folderChildIconSizePx + (columns - 1) * gapX > inner) {
+                folderChildIconSizePx = Math.max(1, (inner - (columns - 1) * gapX) / columns);
+            }
+        }
+        folderCellLayoutBorderSpacePx = new Point(gapX, gapY);
+        int fitCellWidth = Math.max(1, (inner - (columns - 1) * gapX) / columns);
+        if (widthFactor <= 0f) {
+            // Automatic width: the grid's own cells, narrowed only if they would overflow
+            if (columns * folderCellWidthPx + (columns - 1) * gapX > inner) {
+                folderCellWidthPx = Math.max(folderChildIconSizePx, fitCellWidth);
+            }
+            return;
+        }
+        int cellWidth;
+        int padding;
+        if (hDp < 0) {
+            // The grid's own spacing: spread the icons evenly across the panel
+            cellWidth = Math.max(folderChildIconSizePx, fitCellWidth);
+            padding = sidePadding;
+        } else {
+            cellWidth = Math.max(folderChildIconSizePx, Math.min(folderCellWidthPx, fitCellWidth));
+            int used = columns * cellWidth + (columns - 1) * gapX;
+            // The panel is always the full set width (target), whatever the folder holds
+            padding = Math.max(sidePadding, (target - used) / 2);
+        }
+        // Fold: the gap between icons goes into the cells (icons stay centred in them, so they
+        // sit exactly where they did): a label can then use the whole distance between icons
+        // instead of only the icon's cell, so "Paramount+" and "Gaming Hub" fit like on One UI.
+        folderCellWidthPx = cellWidth + gapX;
+        folderCellLayoutBorderSpacePx = new Point(0, gapY);
+        folderContentPaddingLeftRight = Math.max(0, padding - gapX / 2);
+    }
+
+    /** Fold: Folder style's icon size inside open folders (1 = the grid's own). */
+    private static int foldFolderIconSize(int size) {
+        float scale = app.lawnchair.folderstyle.FoldFolderStyle.folderIconScale();
+        return scale == 1f ? size : Math.max(1, Math.round(size * scale));
     }
 
     public void updateInsets(Rect insets) {
@@ -1670,7 +1777,39 @@ public class DeviceProfile {
         return getCellSize(null);
     }
 
+    /**
+     * The size of one cell of the workspace grid. Fold: with the DIY fine grid on, one sub-cell
+     * (the grid CellLayout, widgets and the model use); see {@link #getLogicalCellSize()}.
+     */
     public Point getCellSize(Point result) {
+        return getCellSize(result, inv.numColumns, inv.numRows);
+    }
+
+    /**
+     * Fold: the size of one cell of the visible (logical) grid, which icons, the dock and the
+     * workspace paddings are sized for. Same as {@link #getCellSize()} with the fine grid off.
+     */
+    public Point getLogicalCellSize() {
+        return getCellSize(null, inv.getLogicalColumns(), inv.getLogicalRows());
+    }
+
+    /**
+     * Fold: DIY fine grid. The exact distance from one sub-cell to the next (sub-cell + border),
+     * unrounded. With N sub-cells per cell, N x pitch - border = one cell, so positions and sizes
+     * computed as {@code x * pitch} and {@code span * pitch - border} match the whole-cell grid
+     * exactly at every precision (an int sub-cell width drifts by up to a pixel per sub-cell,
+     * which at 24x is more than 100 px across the screen). The int sub-cell width can be 0 or
+     * negative at 24x (the border is wider than a sub-cell); only the pitch is meaningful.
+     */
+    public android.graphics.PointF getFoldPitch() {
+        int w = getCellLayoutWidth() - (cellLayoutPaddingPx.left + cellLayoutPaddingPx.right);
+        int h = getCellLayoutHeight() - (cellLayoutPaddingPx.top + cellLayoutPaddingPx.bottom);
+        return new android.graphics.PointF(
+                (w + cellLayoutBorderSpacePx.x) / (float) Math.max(1, inv.numColumns),
+                (h + cellLayoutBorderSpacePx.y) / (float) Math.max(1, inv.numRows));
+    }
+
+    private Point getCellSize(Point result, int columns, int rows) {
         if (result == null) {
             result = new Point();
         }
@@ -1678,11 +1817,11 @@ public class DeviceProfile {
         int shortcutAndWidgetContainerWidth =
                 getCellLayoutWidth() - (cellLayoutPaddingPx.left + cellLayoutPaddingPx.right);
         result.x = calculateCellWidth(shortcutAndWidgetContainerWidth, cellLayoutBorderSpacePx.x,
-                inv.numColumns);
+                columns);
         int shortcutAndWidgetContainerHeight =
                 getCellLayoutHeight() - (cellLayoutPaddingPx.top + cellLayoutPaddingPx.bottom);
         result.y = calculateCellHeight(shortcutAndWidgetContainerHeight, cellLayoutBorderSpacePx.y,
-                inv.numRows);
+                rows);
         return result;
     }
 
@@ -1690,7 +1829,7 @@ public class DeviceProfile {
      * Returns the left and right space on the cell, which is the cell width - icon size
      */
     public int getCellHorizontalSpace() {
-        return getCellSize().x - iconSizePx;
+        return getLogicalCellSize().x - iconSizePx;
     }
 
     /**
@@ -1935,7 +2074,7 @@ public class DeviceProfile {
         } else if (inv.isFixedLandscape) {
             // Center the QSB vertically with hotseat
             int hotseatBarBottomPadding = getHotseatBarBottomPadding();
-            int hotseatPlusQSBWidth = getIconToIconWidthForColumns(inv.numColumns);
+            int hotseatPlusQSBWidth = getIconToIconWidthForColumns(inv.getLogicalColumns());
 
             // This is needed because of b/235886078 since QSB needs to span to the icon borders
             int iconExtraSpacePx = iconSizePx - getIconVisibleSizePx(iconSizePx);
@@ -2000,7 +2139,7 @@ public class DeviceProfile {
             // icons in the hotseat are a different size, and so don't line up perfectly. To account
             // for this, we pad the left and right of the hotseat with half of the difference of a
             // workspace cell vs a hotseat cell.
-            float workspaceCellWidth = (float) mDeviceProperties.getWidthPx() / inv.numColumns;
+            float workspaceCellWidth = (float) mDeviceProperties.getWidthPx() / inv.getLogicalColumns();
             float hotseatCellWidth = (float) mDeviceProperties.getWidthPx() / numShownHotseatIcons;
             int hotseatAdjustment = Math.round((workspaceCellWidth - hotseatCellWidth) / 2);
             hotseatBarPadding.set(
@@ -2087,7 +2226,7 @@ public class DeviceProfile {
 
     /** Fold: from the left edge of the first column's icon to the right edge of the last's. */
     private int getFoldQsbMatchGridWidthPx() {
-        return getFoldGridWidthPx() - getCellSize().x + getIconVisibleSizePx(iconSizePx);
+        return getFoldGridWidthPx() - getLogicalCellSize().x + getIconVisibleSizePx(iconSizePx);
     }
 
     /**
@@ -2249,7 +2388,13 @@ public class DeviceProfile {
      */
     @NonNull
     public PointF getAppWidgetScale(@Nullable final ItemInfo itemInfo) {
-        return mViewScaleProvider.getScaleFromItemInfo(itemInfo);
+        PointF scale = mViewScaleProvider.getScaleFromItemInfo(itemInfo);
+        // Fold: DIY grid "scale contents": laid out at its size / s and drawn at s
+        float foldScale = app.lawnchair.diy.FoldItemStyles.widgetScale(itemInfo);
+        if (foldScale != 1f) {
+            return new PointF(scale.x * foldScale, scale.y * foldScale);
+        }
+        return scale;
     }
 
     /**
@@ -2367,8 +2512,8 @@ public class DeviceProfile {
         writer.println(prefix + "\tisResponsiveGrid:" + mIsResponsiveGrid);
         writer.println(prefix + "\tisScalableGrid:" + mIsScalableGrid);
 
-        writer.println(prefix + "\tinv.numRows: " + inv.numRows);
-        writer.println(prefix + "\tinv.numColumns: " + inv.numColumns);
+        writer.println(prefix + "\tinv.getLogicalRows(): " + inv.getLogicalRows());
+        writer.println(prefix + "\tinv.getLogicalColumns(): " + inv.getLogicalColumns());
         writer.println(prefix + "\tinv.numSearchContainerColumns: "
                 + inv.numSearchContainerColumns);
 
@@ -2377,8 +2522,8 @@ public class DeviceProfile {
         writer.println(prefix + pxToDpStr("cellWidthPx", cellWidthPx));
         writer.println(prefix + pxToDpStr("cellHeightPx", cellHeightPx));
 
-        writer.println(prefix + pxToDpStr("getCellSize().x", getCellSize().x));
-        writer.println(prefix + pxToDpStr("getCellSize().y", getCellSize().y));
+        writer.println(prefix + pxToDpStr("getLogicalCellSize().x", getLogicalCellSize().x));
+        writer.println(prefix + pxToDpStr("getLogicalCellSize().y", getLogicalCellSize().y));
 
         writer.println(prefix + pxToDpStr("cellLayoutBorderSpacePx Horizontal",
                 cellLayoutBorderSpacePx.x));
@@ -2783,11 +2928,19 @@ public class DeviceProfile {
                 mDisplayOptionSpec = createDefaultDisplayOptionSpec(mInfo, mWindowBounds,
                         mIsMultiDisplay, mInv);
             }
-            return new DeviceProfile(mContext, mInv, mInfo, mWMProxy, mThemeManager,
-                    mWindowBounds, mDotRendererCache,
-                    mIsMultiWindowMode, mTransposeLayoutWithOrientation, mIsMultiDisplay,
-                    mIsGestureMode, mViewScaleProvider, mOverrideProvider, mIsTransientTaskbar,
-                    mDisplayOptionSpec);
+            // Fold: separate settings for cover and inner screen - the profile of each screen is
+            // built with that screen's settings (see ScreenScope), so a fold just swaps them.
+            Object previousScreen = app.lawnchair.preferences.ScreenScope.beginBuilding(
+                    mInfo.isTablet(mWindowBounds));
+            try {
+                return new DeviceProfile(mContext, mInv, mInfo, mWMProxy, mThemeManager,
+                        mWindowBounds, mDotRendererCache,
+                        mIsMultiWindowMode, mTransposeLayoutWithOrientation, mIsMultiDisplay,
+                        mIsGestureMode, mViewScaleProvider, mOverrideProvider, mIsTransientTaskbar,
+                        mDisplayOptionSpec);
+            } finally {
+                app.lawnchair.preferences.ScreenScope.endBuilding(previousScreen);
+            }
         }
 
         @VisibleForTesting

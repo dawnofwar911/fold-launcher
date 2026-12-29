@@ -252,8 +252,6 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         dl.addView(frame);
         frame.mIsOpen = true;
         frame.post(() -> frame.snapToWidget(false));
-        // Fold: a long press let go in place also shows the widget stack menu
-        launcher.getWorkspace().getStackDropHelper().onResizeFrameShown(widget);
     }
 
     private void setCornerRadiusFromWidget() {
@@ -278,6 +276,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     private void setupForWidget(LauncherAppWidgetHostView widgetView, CellLayout cellLayout,
             DragLayer dragLayer, boolean force, boolean unlimited) {
         mCellLayout = cellLayout;
+        mCellLayout.setFoldShowFineDots(true); // Fold: DIY fine grid dots while resizing
         mWidgetView = widgetView;
         LauncherAppWidgetProviderInfo info = (LauncherAppWidgetProviderInfo)
                 widgetView.getAppWidgetInfo();
@@ -306,6 +305,38 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             mMinVSpan = info.minSpanY;
             mMaxHSpan = info.maxSpanX;
             mMaxVSpan = info.maxSpanY;
+        }
+
+        // Fold: DIY free canvas - resize freely in sub-cell steps, beyond the provider's limits
+        // (its contents are scaled to stay within them, see foldApplyScale)
+        mFoldFree = cellLayout.isFoldFreeCanvas();
+        if (mFoldFree) {
+            mFoldRawMinX = Math.max(1, mMinHSpan);
+            mFoldRawMinY = Math.max(1, mMinVSpan);
+            mFoldRawMaxX = mMaxHSpan;
+            mFoldRawMaxY = mMaxVSpan;
+            int quarter = Math.max(1, idp.foldGridMultiplier / 4);
+            // Fold (Dec 2026): the frame stops at the widget's own minimum size unless Scale
+            // contents is already on for it (then it may go down to a quarter cell, the
+            // contents drawn smaller to fit); dragging a stack's edge used to squash it to a
+            // thin strip with its widgets reflowed into one tiny line.
+            app.lawnchair.diy.FoldItemStyles.Style foldSt = widgetView.getTag() instanceof ItemInfo fi
+                    ? app.lawnchair.diy.FoldItemStyles.get(fi.id) : null;
+            mFoldScaleOn = foldSt != null
+                    && (foldSt.getWidgetScale() != 1f || foldSt.getWidgetAspect() > 0f);
+            if (mFoldScaleOn) {
+                mMinHSpan = quarter;
+                mMinVSpan = quarter;
+            } else {
+                mMinHSpan = Math.max(quarter, Math.min(mFoldRawMinX, idp.numColumns));
+                mMinVSpan = Math.max(quarter, Math.min(mFoldRawMinY, idp.numRows));
+            }
+            mMaxHSpan = idp.numColumns;
+            mMaxVSpan = idp.numRows;
+            resizeMode = AppWidgetProviderInfo.RESIZE_BOTH;
+            if (widgetView.getTag() instanceof ItemInfo foldInfo) {
+                mFoldUndo = app.lawnchair.diy.FoldDiyUndo.capture(foldInfo, widgetView);
+            }
         }
 
         // Fold: a widget stack's view is a host view whose tag is the stack, not a widget
@@ -441,8 +472,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             if (reservedRows > 0
                     && mWidgetView.getLayoutParams() instanceof CellLayoutLayoutParams wlp) {
                 int cellY = wlp.useTmpCoords ? wlp.getTmpCellY() : wlp.getCellY();
-                float yThreshold = mCellLayout.getCellHeight()
-                        + mLauncher.getDeviceProfile().cellLayoutBorderSpacePx.y;
+                float yThreshold = mCellLayout.getFoldPitchY(); // Fold: exact pitch
                 minDeltaY = Math.max(minDeltaY,
                         -Math.round(Math.max(0, cellY - reservedRows) * yThreshold));
             }
@@ -454,6 +484,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         }
         mBaselineY.set(getTop(), getBottom());
 
+        if (mFoldFree && anyBordersActive) foldBeginResize(); // Fold: DIY free canvas
         return anyBordersActive;
     }
 
@@ -544,9 +575,14 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         if (!(wlp instanceof CellLayoutLayoutParams)) {
             return;
         }
+        if (mFoldFree) {
+            foldFreeResize(onDismiss); // Fold: DIY free canvas
+            return;
+        }
         DeviceProfile dp = mLauncher.getDeviceProfile();
-        float xThreshold = mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x;
-        float yThreshold = mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y;
+        // Fold: DIY fine grid, the exact sub-cell pitch (the int sub-cell can be <= 0 at 24x)
+        float xThreshold = mCellLayout.getFoldPitchX();
+        float yThreshold = mCellLayout.getFoldPitchY();
 
         // LC-Note: Horizontal steps use the edge-aware increment, see getHSpanIncrement.
         int hSpanInc = getHSpanIncrement((mDeltaX + mDeltaXAddOn) / xThreshold - mRunningHInc);
@@ -615,11 +651,20 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         // different location for the widget and cause a jump.
         if (!(mWidgetView instanceof PendingAppWidgetHostView) && mCellLayout.createAreaForResize(
                 cellX, cellY, spanX, spanY, mWidgetView, mDirectionVector, onDismiss)) {
-            if (mStateAnnouncer != null && (lp.cellHSpan != spanX || lp.cellVSpan != spanY) ) {
+            // Fold: DIY fine grid - announce whole cells, and only when they change.
+            InvariantDeviceProfile foldIdp = mLauncher.getDeviceProfile().inv;
+            int shownX = app.lawnchair.diy.FineGrid.displaySpan(spanX, foldIdp);
+            int shownY = app.lawnchair.diy.FineGrid.displaySpan(spanY, foldIdp);
+            if (mStateAnnouncer != null
+                    && (app.lawnchair.diy.FineGrid.displaySpan(lp.cellHSpan, foldIdp) != shownX
+                    || app.lawnchair.diy.FineGrid.displaySpan(lp.cellVSpan, foldIdp) != shownY)) {
                 mStateAnnouncer.announce(
-                        mLauncher.getString(R.string.widget_resized, spanX, spanY));
+                        mLauncher.getString(R.string.widget_resized, shownX, shownY));
             }
 
+            if (lp.cellHSpan != spanX || lp.cellVSpan != spanY) {
+                mCellLayout.performFoldFineTick(); // Fold: DIY fine grid, a tick per sub-cell
+            }
             lp.setTmpCellX(cellX);
             lp.setTmpCellY(cellY);
             lp.cellHSpan = spanX;
@@ -632,6 +677,217 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             }
         }
         mWidgetView.requestLayout();
+    }
+
+    // Fold: DIY free canvas resize. The widget follows the finger in sub-cell steps (3-4 dp at
+    // Free), snapping its moving edges to alignment guides; any size from a quarter cell to the
+    // whole page is allowed, with Scale contents keeping the widget's own layout within its
+    // provider's limits.
+    private boolean mFoldFree;
+    private int mFoldRawMinX, mFoldRawMinY, mFoldRawMaxX, mFoldRawMaxY;
+    private final android.graphics.RectF mFoldStartRect = new android.graphics.RectF();
+    private final int[] mFoldStartCell = new int[4];
+    private float mFoldPageScale = 1f;
+    private final app.lawnchair.diy.FoldSnap.Guides mFoldGuides =
+            new app.lawnchair.diy.FoldSnap.Guides();
+    private long mFoldSnapSignature = 0L;
+    private app.lawnchair.diy.FoldDiyUndo.Snapshot mFoldUndo;
+    private boolean mFoldChanged = false;
+    // Fold: DIY scale to fit - whether Scale contents was on when the resize began, and the
+    // widget's layout box then (px, unscaled): outside its own size limits (or with Scale
+    // contents on) it keeps that box, drawn uniformly scaled and centred in its new cells.
+    private boolean mFoldScaleOn = false;
+    private float mFoldBoxW = 0f, mFoldBoxH = 0f;
+    private final int[] mFoldBoxSpans = new int[2];
+
+    private void foldBeginResize() {
+        if (!(mWidgetView.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return;
+        mFoldStartCell[0] = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
+        mFoldStartCell[1] = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
+        mFoldStartCell[2] = lp.cellHSpan;
+        mFoldStartCell[3] = lp.cellVSpan;
+        Rect r = new Rect();
+        mCellLayout.cellToRect(mFoldStartCell[0], mFoldStartCell[1], mFoldStartCell[2],
+                mFoldStartCell[3], r);
+        mFoldStartRect.set(r);
+        mFoldPageScale = app.lawnchair.diy.FoldFreeCanvas.scaleOf(mLauncher, mCellLayout);
+        mFoldSnapSignature = 0L;
+        // Fold: the layout box the widget has now (its cells / scale, or its fit box)
+        float cw = mFoldStartRect.width();
+        float ch = mFoldStartRect.height();
+        app.lawnchair.diy.FoldItemStyles.Style st = mWidgetView.getTag() instanceof ItemInfo bi
+                ? app.lawnchair.diy.FoldItemStyles.get(bi.id) : null;
+        float s0 = st != null && st.getWidgetScale() > 0f ? st.getWidgetScale() : 1f;
+        float a0 = st != null ? st.getWidgetAspect() : 0f;
+        if (a0 > 0f) {
+            mFoldBoxW = Math.min(cw / s0, a0 * ch / s0);
+            mFoldBoxH = mFoldBoxW / a0;
+        } else {
+            mFoldBoxW = cw / s0;
+            mFoldBoxH = ch / s0;
+        }
+        // Resizes don't add up across touches here: each starts from where the widget is.
+        mDeltaXAddOn = 0;
+        mDeltaYAddOn = 0;
+        mRunningHInc = 0;
+        mRunningVInc = 0;
+    }
+
+    private void foldFreeResize(boolean onDismiss) {
+        if (!(mWidgetView.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return;
+        int cellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
+        int cellY = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
+        int spanX = lp.cellHSpan;
+        int spanY = lp.cellVSpan;
+        if (!onDismiss && (mLeftBorderActive || mRightBorderActive || mTopBorderActive
+                || mBottomBorderActive)) {
+            android.graphics.RectF r = new android.graphics.RectF(mFoldStartRect);
+            float dx = mDeltaX / mFoldPageScale;
+            float dy = mDeltaY / mFoldPageScale;
+            int edges = 0;
+            if (mLeftBorderActive) {
+                r.left += dx;
+                edges |= app.lawnchair.diy.FoldSnap.LEFT;
+            } else if (mRightBorderActive) {
+                r.right += dx;
+                edges |= app.lawnchair.diy.FoldSnap.RIGHT;
+            }
+            if (mTopBorderActive) {
+                r.top += dy;
+                edges |= app.lawnchair.diy.FoldSnap.TOP;
+            } else if (mBottomBorderActive) {
+                r.bottom += dy;
+                edges |= app.lawnchair.diy.FoldSnap.BOTTOM;
+            }
+            if (app.lawnchair.diy.FoldFreeCanvas.snapEnabled(mLauncher)) {
+                app.lawnchair.diy.FoldSnap.snapResize(r, edges,
+                        app.lawnchair.diy.FoldFreeCanvas.itemRects(mCellLayout, mWidgetView),
+                        app.lawnchair.diy.FoldFreeCanvas.frame(mLauncher, mCellLayout),
+                        app.lawnchair.diy.FoldFreeCanvas.threshold(mLauncher, mCellLayout),
+                        mFoldGuides);
+            } else {
+                mFoldGuides.clear();
+            }
+            mCellLayout.setFoldGuides(mFoldGuides);
+            mFoldSnapSignature = app.lawnchair.diy.FoldFreeCanvas.tickOnNewSnap(mCellLayout,
+                    mFoldGuides, mFoldSnapSignature);
+
+            float px = mCellLayout.getFoldPitchX();
+            float py = mCellLayout.getFoldPitchY();
+            int bx = mLauncher.getDeviceProfile().cellLayoutBorderSpacePx.x;
+            int by = mLauncher.getDeviceProfile().cellLayoutBorderSpacePx.y;
+            float padL = mCellLayout.getPaddingLeft();
+            float padT = mCellLayout.getPaddingTop();
+            int countX = mCellLayout.getCountX();
+            int countY = mCellLayout.getCountY();
+            int reserved = Math.min(mCellLayout.getFoldReservedRows(), countY - 1);
+            int sx = mFoldStartCell[0];
+            int sy = mFoldStartCell[1];
+            int ex = mFoldStartCell[0] + mFoldStartCell[2];
+            int ey = mFoldStartCell[1] + mFoldStartCell[3];
+            if (mLeftBorderActive) {
+                sx = Math.round((r.left - padL) / px);
+                sx = Math.max(0, Math.min(sx, ex - mMinHSpan));
+            } else if (mRightBorderActive) {
+                ex = Math.round((r.right + bx - padL) / px);
+                ex = Math.min(countX, Math.max(ex, sx + mMinHSpan));
+            }
+            if (mTopBorderActive) {
+                sy = Math.round((r.top - padT) / py);
+                sy = Math.max(reserved, Math.min(sy, ey - mMinVSpan));
+            } else if (mBottomBorderActive) {
+                ey = Math.round((r.bottom + by - padT) / py);
+                ey = Math.min(countY, Math.max(ey, sy + mMinVSpan));
+            }
+            cellX = sx;
+            cellY = sy;
+            spanX = Math.max(1, ex - sx);
+            spanY = Math.max(1, ey - sy);
+            if (cellX == (lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX())
+                    && cellY == (lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY())
+                    && spanX == lp.cellHSpan && spanY == lp.cellVSpan) {
+                return;
+            }
+            mFoldChanged = true;
+        }
+
+        if (mWidgetView instanceof PendingAppWidgetHostView) return;
+        mCellLayout.createAreaForResize(cellX, cellY, spanX, spanY, mWidgetView,
+                mDirectionVector, onDismiss);
+        lp.setTmpCellX(cellX);
+        lp.setTmpCellY(cellY);
+        lp.cellHSpan = spanX;
+        lp.cellVSpan = spanY;
+        foldApplyScale(spanX, spanY, onDismiss);
+        if (!onDismiss) {
+            // Fold: the provider is told the size it is laid out at (its box when scaled to fit)
+            WidgetSizes.updateWidgetSizeRanges(mWidgetView, mLauncher,
+                    mFoldBoxSpans[0], mFoldBoxSpans[1]);
+        } else {
+            mCellLayout.foldResetTempCoords(); // Fold: nothing is left on a temp cell
+            mCellLayout.setFoldGuides(null);
+            if (mFoldChanged) app.lawnchair.diy.FoldDiyUndo.push(mFoldUndo);
+            mFoldChanged = false;
+        }
+        mWidgetView.requestLayout();
+    }
+
+    /**
+     * Fold: Scale contents for a freely resized widget (DIY scale to fit). Inside the provider's
+     * own size limits, with Scale contents off, the widget is simply laid out at its new cells
+     * (scale 1). Otherwise (made smaller than its minimum with Scale contents on, or bigger than
+     * its maximum) it keeps the layout box it had when the resize began, drawn at one uniform
+     * scale that fits the new cells and centred - so it never reflows into a tiny strip. The
+     * scale and the box's aspect ratio are saved in the item's style ([save]) or kept live.
+     * Fills {@link #mFoldBoxSpans} with the spans the widget is laid out at. Returns the scale.
+     */
+    private float foldApplyScale(int spanX, int spanY, boolean save) {
+        mFoldBoxSpans[0] = Math.max(1, spanX);
+        mFoldBoxSpans[1] = Math.max(1, spanY);
+        if (!(mWidgetView.getTag() instanceof ItemInfo info)) return 1f;
+        app.lawnchair.diy.FoldItemStyles.Style st = app.lawnchair.diy.FoldItemStyles.get(info.id);
+        if (st == null) st = new app.lawnchair.diy.FoldItemStyles.Style();
+        // Opened and closed without a resize: its scale stays as it was
+        if (!mFoldChanged || mFoldBoxW <= 0f || mFoldBoxH <= 0f) return st.getWidgetScale();
+        int countX = mCellLayout.getCountX();
+        int countY = mCellLayout.getCountY();
+        int maxX = mFoldRawMaxX > 0 ? Math.min(mFoldRawMaxX, countX) : countX;
+        int maxY = mFoldRawMaxY > 0 ? Math.min(mFoldRawMaxY, countY) : countY;
+        boolean inLimits = spanX >= mFoldRawMinX && spanY >= mFoldRawMinY
+                && spanX <= maxX && spanY <= maxY;
+        float s;
+        float aspect;
+        if ((!mFoldScaleOn && inLimits) || mFoldBoxW <= 0f || mFoldBoxH <= 0f) {
+            s = 1f;
+            aspect = 0f;
+        } else {
+            float px = mCellLayout.getFoldPitchX();
+            float py = mCellLayout.getFoldPitchY();
+            int bx = mLauncher.getDeviceProfile().cellLayoutBorderSpacePx.x;
+            int by = mLauncher.getDeviceProfile().cellLayoutBorderSpacePx.y;
+            float w = Math.max(1f, spanX * px - bx);
+            float h = Math.max(1f, spanY * py - by);
+            s = Math.min(w / mFoldBoxW, h / mFoldBoxH);
+            s = Math.max(app.lawnchair.diy.FoldItemStyles.MIN_WIDGET_SCALE,
+                    Math.min(app.lawnchair.diy.FoldItemStyles.MAX_WIDGET_SCALE, s));
+            s = Math.round(s * 100f) / 100f;
+            aspect = mFoldBoxW / mFoldBoxH;
+            if (Math.abs(s - 1f) < 0.005f && inLimits && !mFoldScaleOn) {
+                s = 1f;
+                aspect = 0f;
+            } else {
+                mFoldBoxSpans[0] = Math.max(1, Math.round((mFoldBoxW + bx) / px));
+                mFoldBoxSpans[1] = Math.max(1, Math.round((mFoldBoxH + by) / py));
+            }
+        }
+        // Fold: rotation, lock and group are kept
+        app.lawnchair.diy.FoldItemStyles.Style ns = st.withWidgetScale(s, aspect);
+        if (save) {
+            app.lawnchair.diy.FoldItemStyles.set(mLauncher, info.id, ns);
+        } else {
+            app.lawnchair.diy.FoldItemStyles.setLive(info.id, ns);
+        }
+        return s;
     }
 
     @Override
@@ -649,11 +905,12 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
     private void onTouchUp() {
         DeviceProfile dp = mLauncher.getDeviceProfile();
-        int xThreshold = mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x;
-        int yThreshold = mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y;
+        // Fold: DIY fine grid, the exact sub-cell pitch
+        float xThreshold = mCellLayout.getFoldPitchX();
+        float yThreshold = mCellLayout.getFoldPitchY();
 
-        mDeltaXAddOn = mRunningHInc * xThreshold;
-        mDeltaYAddOn = mRunningVInc * yThreshold;
+        mDeltaXAddOn = Math.round(mRunningHInc * xThreshold);
+        mDeltaYAddOn = Math.round(mRunningVInc * yThreshold);
         mDeltaX = 0;
         mDeltaY = 0;
         mHorizontalEdgeReached = false; // LC-Note: Reset along with the deltas.
@@ -866,6 +1123,10 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         }
         mDragLayer.removeView(this);
         mWidgetView.removeOnLayoutChangeListener(mWidgetViewLayoutListener);
+        if (mCellLayout != null) {
+            mCellLayout.setFoldShowFineDots(false); // Fold
+            mCellLayout.setFoldGuides(null); // Fold: DIY alignment guides
+        }
     }
 
     private void updateInvalidResizeEffect(CellLayout cellLayout, CellLayout pairedCellLayout,

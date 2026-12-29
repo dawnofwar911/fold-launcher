@@ -101,6 +101,9 @@ public abstract class DragController<T extends ActivityContext>
 
     private int mLastTouchClassification;
     protected int mDistanceSinceScroll = 0;
+    // Fold: where the pre-drag started (the long-press position), for pre-drags that must only
+    // turn into a drag on a deliberate move away from it (widget long-press popup).
+    protected final Point mFoldPreDragOrigin = new Point();
 
     /**
      * This variable is to differentiate between a long press and a drag, if it's true that means
@@ -482,6 +485,35 @@ public abstract class DragController<T extends ActivityContext>
 
     public float getDistanceDragged() {
         return mDistanceSinceScroll;
+    }
+
+    // Fold: the finger as the drag layer dispatches it - every event, even when a child (a
+    // paging widget stack) has disallowed interception, so onControllerInterceptTouchEvent never
+    // saw the gesture and mLastTouch / mMotionDown still hold an older one.
+    protected final Point mFoldDispatchTouch = new Point();
+    protected final Point mFoldDispatchDown = new Point();
+    protected boolean mFoldDispatchValid = false;
+
+    /** Fold: called by the drag layer for every touch it dispatches (outside a drag). */
+    public void foldOnDispatchTouch(MotionEvent ev) {
+        if (mDragDriver != null) return;
+        int action = ev.getActionMasked();
+        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
+        Point p = getClampedDragLayerPos(getX(ev), getY(ev));
+        mFoldDispatchTouch.set(p.x, p.y);
+        if (action == MotionEvent.ACTION_DOWN) {
+            mFoldDispatchDown.set(p.x, p.y);
+            mFoldDispatchValid = true;
+        }
+    }
+
+    /**
+     * Fold: straight-line distance of the finger from where the drag (or pre-drag) began, the
+     * long-press position. Unlike {@link #getDistanceDragged()} it doesn't add up jitter.
+     */
+    public float getFoldDistanceFromPreDragOrigin() {
+        return (float) Math.hypot(mLastTouch.x - mFoldPreDragOrigin.x,
+                mLastTouch.y - mFoldPreDragOrigin.y);
     }
 
     public void forceTouchMove() {

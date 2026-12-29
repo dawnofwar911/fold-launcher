@@ -576,6 +576,213 @@ public class CellLayout extends ViewGroup {
         if (mVisualizeCells || mVisualizeDropLocation) {
             visualizeGrid(canvas);
         }
+        drawFoldFineDots(canvas); // Fold: DIY grid
+    }
+
+    // Fold: DIY fine grid. A subtle dot grid while something is dragged or resized on this page,
+    // with a brighter dot where whole cells meet, and a light haptic tick on every new sub-cell.
+    private boolean mFoldShowFineDots = false;
+    private Paint mFoldDotPaint;
+
+    private boolean isFoldFineGrid() {
+        return mContainerType == WORKSPACE && mActivity.getDeviceProfile().inv.foldGridMultiplier > 1;
+    }
+
+    /** Fold: shows the dot grid (the widget resize frame turns it on while it is open). */
+    public void setFoldShowFineDots(boolean show) {
+        if (mFoldShowFineDots != show) {
+            mFoldShowFineDots = show;
+            invalidate();
+        }
+    }
+
+    /** Fold: a light tick for a step of the fine grid. */
+    public void performFoldFineTick() {
+        if (isFoldFineGrid()) {
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        }
+    }
+
+    private void drawFoldFineDots(Canvas canvas) {
+        boolean diy = app.lawnchair.diy.FoldDiyMode.isActive(mActivity);
+        if (!(mFoldShowFineDots || mDragging
+                // Fold: DIY mode (home screen long-press menu) keeps the dot grid on
+                || diy) || !isFoldFineGrid()
+                || !app.lawnchair.diy.FoldDiyMode.showGrid(getContext())) {
+            return;
+        }
+        int m = mActivity.getDeviceProfile().inv.foldGridMultiplier;
+        // Fold: exact pitch (sub-cell + border); a dot per sub-cell up to 4x, and at Free (24x)
+        // one per quarter cell (a dot every 3-4 dp would be a grey haze and 17k circles a frame)
+        float stepX = mFoldPitchX > 0 ? mFoldPitchX : mCellWidth + mBorderSpace.x;
+        float stepY = mFoldPitchY > 0 ? mFoldPitchY : mCellHeight + mBorderSpace.y;
+        if (stepX <= 0 || stepY <= 0) return;
+        int every = m > app.lawnchair.diy.FineGrid.MAX ? Math.max(1, m / 4) : 1;
+        if (mFoldDotPaint == null) {
+            mFoldDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        }
+        float r = Utilities.dpToPx(1f);
+        int color = Themes.getAttrColor(getContext(), R.attr.workspaceTextColor);
+        int left = getPaddingLeft();
+        int top = getPaddingTop();
+        for (int y = 0; y <= mCountY; y += every) {
+            float cy = top + y * stepY - mBorderSpace.y / 2f;
+            for (int x = 0; x <= mCountX; x += every) {
+                float cx = left + x * stepX - mBorderSpace.x / 2f;
+                boolean major = x % m == 0 && y % m == 0;
+                mFoldDotPaint.setColor(ColorUtils.setAlphaComponent(color, major ? 0x90 : 0x40));
+                canvas.drawCircle(cx, cy, major ? r * 1.5f : r, mFoldDotPaint);
+            }
+        }
+    }
+
+    // Fold: DIY fine grid. Exact sub-cell pitch (sub-cell + border, unrounded), 0 = upstream int
+    // geometry. Positions are x * pitch and sizes span * pitch - border, so every precision
+    // (2x-4x and Free 24x) lines up with the whole-cell grid to the pixel, and the sub-cell
+    // width may be <= 0 at 24x without breaking anything (see DeviceProfile#getFoldPitch).
+    private float mFoldPitchX = 0f;
+    private float mFoldPitchY = 0f;
+
+    public float getFoldPitchX() {
+        return mFoldPitchX > 0 ? mFoldPitchX : mCellWidth + mBorderSpace.x;
+    }
+
+    public float getFoldPitchY() {
+        return mFoldPitchY > 0 ? mFoldPitchY : mCellHeight + mBorderSpace.y;
+    }
+
+    /**
+     * Fold: DIY free canvas. True on a desktop page with the Free precision, or with any fine
+     * precision while DIY mode is on: items never push each other, may overlap, and dragging,
+     * dropping and resizing look up their spot in O(1) instead of running the reorder search
+     * (which is O(cells^2) and would stall a 120 x 144 sub-cell page).
+     */
+    public boolean isFoldFreeCanvas() {
+        if (mContainerType != WORKSPACE || this instanceof MultipageCellLayout
+                || !isFoldFineGrid()) {
+            return false;
+        }
+        return app.lawnchair.diy.FineGrid.isFree(mActivity.getDeviceProfile().inv)
+                || app.lawnchair.diy.FoldDiyMode.isActive(mActivity);
+    }
+
+    /** Fold: keeps the item container's free-canvas mode (hit order, clipping) in step. */
+    public void foldSyncFreeCanvas() {
+        mShortcutsAndWidgets.setFoldFreeCanvas(isFoldFreeCanvas());
+    }
+
+    // Fold: where the free-canvas drag (with its alignment snap) wants the item, so the drop
+    // and every find-nearest call during it agree with what was shown. -1 = none.
+    private final int[] mFoldFreeTarget = new int[] {-1, -1, 0, 0};
+
+    /** Fold: the cell (and spans) the current free-canvas drag snapped to. */
+    public void setFoldFreeTarget(int cellX, int cellY, int spanX, int spanY) {
+        mFoldFreeTarget[0] = cellX;
+        mFoldFreeTarget[1] = cellY;
+        mFoldFreeTarget[2] = spanX;
+        mFoldFreeTarget[3] = spanY;
+    }
+
+    public void clearFoldFreeTarget() {
+        mFoldFreeTarget[0] = mFoldFreeTarget[1] = -1;
+    }
+
+    /**
+     * Fold: the top-left cell of a spanX x spanY item whose footprint is centred on (pixelX,
+     * pixelY), clamped into the page and below the Glance rows. O(1).
+     */
+    public void foldFreeCellFor(float pixelX, float pixelY, int spanX, int spanY, int[] out) {
+        float px = getFoldPitchX();
+        float py = getFoldPitchY();
+        float left = pixelX - (spanX * px - mBorderSpace.x) / 2f - getPaddingLeft();
+        float top = pixelY - (spanY * py - mBorderSpace.y) / 2f - getPaddingTop();
+        out[0] = foldClampX(Math.round(left / px), spanX);
+        out[1] = foldClampY(Math.round(top / py), spanY);
+    }
+
+    /** Fold: the top-left cell for an item whose footprint starts at (left, top) in pixels. */
+    public void foldFreeCellAt(float left, float top, int spanX, int spanY, int[] out) {
+        out[0] = foldClampX(Math.round((left - getPaddingLeft()) / getFoldPitchX()), spanX);
+        out[1] = foldClampY(Math.round((top - getPaddingTop()) / getFoldPitchY()), spanY);
+    }
+
+    private int foldClampX(int x, int spanX) {
+        return Math.max(0, Math.min(x, mCountX - spanX));
+    }
+
+    private int foldClampY(int y, int spanY) {
+        int top = Math.min(getFoldReservedRows(), Math.max(0, mCountY - spanY));
+        return Math.max(top, Math.min(y, mCountY - spanY));
+    }
+
+    // Fold: alignment guides drawn over the items while a free-canvas drag or resize snaps.
+    private final app.lawnchair.diy.FoldSnap.Guides mFoldGuides =
+            new app.lawnchair.diy.FoldSnap.Guides();
+    private Paint mFoldGuidePaint;
+
+    /** Fold: shows these guides (copied), or none for an empty / null set. */
+    public void setFoldGuides(@Nullable app.lawnchair.diy.FoldSnap.Guides guides) {
+        if (guides == null || guides.isEmpty()) {
+            if (mFoldGuides.isEmpty()) return;
+            mFoldGuides.clear();
+        } else {
+            mFoldGuides.set(guides);
+        }
+        invalidate();
+    }
+
+    private void drawFoldGuides(Canvas canvas) {
+        if (mFoldGuides.isEmpty()) return;
+        if (mFoldGuidePaint == null) {
+            mFoldGuidePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mFoldGuidePaint.setStyle(Paint.Style.STROKE);
+            mFoldGuidePaint.setStrokeWidth(Math.max(1f, Utilities.dpToPx(1f)));
+        }
+        mFoldGuidePaint.setColor(Themes.getColorAccent(getContext()));
+        mFoldGuides.draw(canvas, mFoldGuidePaint, getResources().getDisplayMetrics().density);
+    }
+
+    /** Fold: z order (DIY) - the index an item with z goes at, so higher z is drawn on top. */
+    private int foldIndexForZ(View child) {
+        if (mContainerType != WORKSPACE || !(child.getTag() instanceof ItemInfo info)) return -1;
+        int z = app.lawnchair.diy.FoldItemStyles.z(info.id);
+        int count = mShortcutsAndWidgets.getChildCount();
+        if (z == 0) {
+            // Load order, but below anything brought to the front.
+            for (int i = 0; i < count; i++) {
+                if (mShortcutsAndWidgets.getChildAt(i).getTag() instanceof ItemInfo o
+                        && app.lawnchair.diy.FoldItemStyles.z(o.id) > 0) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+        for (int i = 0; i < count; i++) {
+            if (mShortcutsAndWidgets.getChildAt(i).getTag() instanceof ItemInfo o
+                    && app.lawnchair.diy.FoldItemStyles.z(o.id) > z) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Fold: puts {@code child} where its stored z order says (after Bring to front etc.). */
+    public void foldApplyZ(View child) {
+        if (child.getParent() != mShortcutsAndWidgets
+                || !(child.getTag() instanceof ItemInfo info)) {
+            return;
+        }
+        int z = app.lawnchair.diy.FoldItemStyles.z(info.id);
+        int count = mShortcutsAndWidgets.getChildCount();
+        int pos = 0;
+        for (int i = 0; i < count; i++) {
+            View o = mShortcutsAndWidgets.getChildAt(i);
+            if (o == child) continue;
+            int oz = o.getTag() instanceof ItemInfo oi
+                    ? app.lawnchair.diy.FoldItemStyles.z(oi.id) : 0;
+            if (oz <= z) pos++;
+        }
+        mShortcutsAndWidgets.foldMoveChildTo(child, pos);
     }
 
     /**
@@ -635,6 +842,11 @@ public class CellLayout extends ViewGroup {
         DeviceProfile dp = mActivity.getDeviceProfile();
         int paddingX = Math.min((mCellWidth - dp.iconSizePx) / 2, dp.gridVisualizationPaddingX);
         int paddingY = Math.min((mCellHeight - dp.iconSizePx) / 2, dp.gridVisualizationPaddingY);
+        if (isFoldFineGrid()) {
+            // Fold: DIY fine grid, a sub-cell can be smaller than the icon (or <= 0 at Free)
+            paddingX = Math.max(0, Math.min(dp.gridVisualizationPaddingX, paddingX));
+            paddingY = Math.max(0, Math.min(dp.gridVisualizationPaddingY, paddingY));
+        }
 
         mVisualizeGridPaint.setStrokeWidth(8);
 
@@ -685,6 +897,7 @@ public class CellLayout extends ViewGroup {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
+        drawFoldGuides(canvas); // Fold: DIY alignment guides, over the items
 
         for (int i = 0; i < mDelegatedCellDrawings.size(); i++) {
             DelegatedCellDrawing bg = mDelegatedCellDrawings.get(i);
@@ -791,12 +1004,17 @@ public class CellLayout extends ViewGroup {
         if (child instanceof BubbleTextView bubbleChild) {
             boolean enableLabel = mContainerType == HOTSEAT
                     ? PreferenceCacheExtensionsKt.firstCached(pref.getEnableLabelInDock())
-                    : true;
+                    : !(mContainerType == WORKSPACE // Fold: DIY grid, label off for this item
+                            && child.getTag() instanceof ItemInfo info
+                            && app.lawnchair.diy.FoldItemStyles.get(info.id) != null
+                            && app.lawnchair.diy.FoldItemStyles.get(info.id).getHideLabel());
             bubbleChild.setTextVisibility(enableLabel);
         }
 
         child.setScaleX(DEFAULT_SCALE);
         child.setScaleY(DEFAULT_SCALE);
+        // Fold: DIY grid per-item icon size (desktop only)
+        app.lawnchair.diy.FoldItemStyles.apply(child, mContainerType == WORKSPACE);
 
         // Generate an id for each view, this assumes we have at most 256x256 cells
         // per workspace screen
@@ -811,6 +1029,7 @@ public class CellLayout extends ViewGroup {
             if (LOGD) {
                 Log.d(TAG, "Adding view to ShortcutsAndWidgetsContainer: " + child);
             }
+            if (index < 0 && isFoldFineGrid()) index = foldIndexForZ(child); // Fold: DIY z order
             mShortcutsAndWidgets.addView(child, index, lp);
 
             // Whenever an app is added, if Accessibility service is enabled, focus on that app.
@@ -884,8 +1103,14 @@ public class CellLayout extends ViewGroup {
         final int hStartPadding = getPaddingLeft();
         final int vStartPadding = getPaddingTop();
 
-        result[0] = (x - hStartPadding) / (mCellWidth + mBorderSpace.x);
-        result[1] = (y - vStartPadding) / (mCellHeight + mBorderSpace.y);
+        if (mFoldPitchX > 0 && mFoldPitchY > 0) {
+            // Fold: DIY fine grid, exact pitch
+            result[0] = (int) Math.floor((x - hStartPadding) / mFoldPitchX);
+            result[1] = (int) Math.floor((y - vStartPadding) / mFoldPitchY);
+        } else {
+            result[0] = (x - hStartPadding) / (mCellWidth + mBorderSpace.x);
+            result[1] = (y - vStartPadding) / (mCellHeight + mBorderSpace.y);
+        }
 
         final int xAxis = mCountX;
         final int yAxis = mCountY;
@@ -950,6 +1175,11 @@ public class CellLayout extends ViewGroup {
         if (child instanceof DraggableView) {
             DraggableView draggableChild = (DraggableView) child;
             if (draggableChild.getViewType() == DRAGGABLE_ICON) {
+                // Fold: DIY fine grid, the icon starts at its own cell, not at the one asked about
+                if (isFoldFineGrid() && child.getLayoutParams() instanceof CellLayoutLayoutParams clp) {
+                    cellX = clp.useTmpCoords ? clp.getTmpCellX() : clp.getCellX();
+                    cellY = clp.useTmpCoords ? clp.getTmpCellY() : clp.getCellY();
+                }
                 cellToPoint(cellX, cellY, outPoint);
                 draggableChild.getWorkspaceVisualDragBounds(mTempRect);
                 mTempRect.offset(outPoint[0], outPoint[1]);
@@ -967,6 +1197,21 @@ public class CellLayout extends ViewGroup {
     public float getFolderCreationRadius(int[] targetCell) {
         DeviceProfile grid = mActivity.getDeviceProfile();
         float iconVisibleRadius = ICON_VISIBLE_AREA_FACTOR * grid.iconSizePx / 2;
+        // Fold: DIY fine grid, measure against the icon's whole footprint, not one sub-cell
+        View foldChild = getChildAt(targetCell[0], targetCell[1]);
+        if (isFoldFineGrid() && canCreateFolder(foldChild)
+                && foldChild.getLayoutParams() instanceof CellLayoutLayoutParams clp) {
+            int[] center = new int[2];
+            getWorkspaceCellVisualCenter(targetCell[0], targetCell[1], center);
+            Rect bounds = new Rect();
+            cellToRect(clp.useTmpCoords ? clp.getTmpCellX() : clp.getCellX(),
+                    clp.useTmpCoords ? clp.getTmpCellY() : clp.getCellY(),
+                    clp.cellHSpan, clp.cellVSpan, bounds);
+            bounds.inset(-mBorderSpace.x / 2, -mBorderSpace.y / 2);
+            int minRadius = Math.min(Math.min(center[0] - bounds.left, center[1] - bounds.top),
+                    Math.min(bounds.right - center[0], bounds.bottom - center[1]));
+            return (Math.max(0, minRadius) + iconVisibleRadius) / 2;
+        }
         // Halfway between reorder radius and icon.
         return (getReorderRadius(targetCell, 1, 1) + iconVisibleRadius) / 2;
     }
@@ -1030,6 +1275,16 @@ public class CellLayout extends ViewGroup {
                 mShortcutsAndWidgets.setCellDimensions(mCellWidth, mCellHeight, mCountX, mCountY,
                         mBorderSpace);
             }
+            // Fold: DIY fine grid, the exact pitch (see getFoldPitchX)
+            if (isFoldFineGrid() && !(this instanceof MultipageCellLayout)
+                    && mCountX > 0 && mCountY > 0) {
+                mFoldPitchX = (childWidthSize + mBorderSpace.x) / (float) mCountX;
+                mFoldPitchY = (childHeightSize + mBorderSpace.y) / (float) mCountY;
+            } else {
+                mFoldPitchX = mFoldPitchY = 0f;
+            }
+            mShortcutsAndWidgets.setFoldPitch(mFoldPitchX, mFoldPitchY);
+            foldSyncFreeCanvas();
         }
 
         int newWidth = childWidthSize;
@@ -1082,6 +1337,7 @@ public class CellLayout extends ViewGroup {
      * width in {@link deviceprofile#calculateCellWidth(int, int, int)}.
      */
     public int getUnusedHorizontalSpace() {
+        if (mFoldPitchX > 0) return 0; // Fold: DIY fine grid, the exact pitch fills the width
         return getMeasuredWidth() - getPaddingLeft() - getPaddingRight() - (mCountX * mCellWidth)
                 - ((mCountX - 1) * mBorderSpace.x);
     }
@@ -1201,6 +1457,9 @@ public class CellLayout extends ViewGroup {
             if (mPlayDragHaptics && Flags.msdlFeedback()) {
                 mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
             }
+            if (mPlayDragHaptics && !Flags.msdlFeedback() && !isFoldFreeCanvas()) {
+                performFoldFineTick(); // Fold: DIY grid, a tick on each new sub-cell
+            }
             mDragCell[0] = cellX;
             mDragCell[1] = cellY;
             mDragCellSpan[0] = spanX;
@@ -1299,11 +1558,29 @@ public class CellLayout extends ViewGroup {
      */
     protected int[] findNearestArea(int relativeXPos, int relativeYPos, int minSpanX, int minSpanY,
                                     int spanX, int spanY, boolean ignoreOccupied, int[] result, int[] resultSpan) {
+        if (isFoldFreeCanvas()) {
+            // Fold: DIY free canvas, the spot under the item (or the one its drag snapped to),
+            // overlap allowed: O(1) instead of a scan of every sub-cell
+            final int[] xy = result != null ? result : new int[2];
+            if (spanX <= 0 || spanY <= 0) return xy;
+            if (mFoldFreeTarget[0] >= 0 && mFoldFreeTarget[2] == spanX
+                    && mFoldFreeTarget[3] == spanY) {
+                xy[0] = mFoldFreeTarget[0];
+                xy[1] = mFoldFreeTarget[1];
+            } else {
+                foldFreeCellFor(relativeXPos, relativeYPos, spanX, spanY, xy);
+            }
+            if (resultSpan != null) {
+                resultSpan[0] = spanX;
+                resultSpan[1] = spanY;
+            }
+            return xy;
+        }
         // For items with a spanX / spanY > 1, the passed in point (relativeXPos, relativeYPos)
         // corresponds to the center of the item, but we are searching based on the top-left cell,
         // so we translate the point over to correspond to the top-left.
-        relativeXPos = (int) (relativeXPos - (mCellWidth + mBorderSpace.x) * (spanX - 1) / 2f);
-        relativeYPos = (int) (relativeYPos - (mCellHeight + mBorderSpace.y) * (spanY - 1) / 2f);
+        relativeXPos = (int) (relativeXPos - getFoldPitchX() * (spanX - 1) / 2f); // Fold: pitch
+        relativeYPos = (int) (relativeYPos - getFoldPitchY() * (spanY - 1) / 2f);
 
         // Keep track of best-scoring drop area
         final int[] bestXY = result != null ? result : new int[2];
@@ -1519,6 +1796,30 @@ public class CellLayout extends ViewGroup {
         }
     }
 
+    /**
+     * Fold: DIY free canvas - puts every item back on its real cell when no reorder is in
+     * progress: any temp cell left over is dropped (temp = real) and temp coords are turned off.
+     * Called when DIY mode ends and after a free-canvas resize, so a stale temp cell can never
+     * move an item on screen.
+     */
+    public void foldResetTempCoords() {
+        if (isItemPlacementDirty()) return; // a reorder preview owns the temp cells
+        boolean changed = false;
+        int childCount = mShortcutsAndWidgets.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) mShortcutsAndWidgets.getChildAt(
+                    i).getLayoutParams();
+            if (lp.useTmpCoords || lp.getTmpCellX() != lp.getCellX()
+                    || lp.getTmpCellY() != lp.getCellY()) {
+                lp.setTmpCellX(lp.getCellX());
+                lp.setTmpCellY(lp.getCellY());
+                lp.useTmpCoords = false;
+                changed = true;
+            }
+        }
+        if (changed) mShortcutsAndWidgets.requestLayout();
+    }
+
     private void setUseTempCoords(boolean useTempCoords) {
         int childCount = mShortcutsAndWidgets.getChildCount();
         for (int i = 0; i < childCount; i++) {
@@ -1557,6 +1858,7 @@ public class CellLayout extends ViewGroup {
     public boolean isNearestDropLocationOccupied(int pixelX, int pixelY, int spanX, int spanY,
                                                  View dragView, int[] result) {
         result = findNearestAreaIgnoreOccupied(pixelX, pixelY, spanX, spanY, result);
+        if (isFoldFreeCanvas()) return false; // Fold: DIY free canvas, overlap is fine
         return getIntersectingRectanglesInRegion(
                 new Rect(result[0], result[1], result[0] + spanX, result[1] + spanY),
                 dragView
@@ -1584,6 +1886,37 @@ public class CellLayout extends ViewGroup {
 
     boolean createAreaForResize(int cellX, int cellY, int spanX, int spanY,
                                 View dragView, int[] direction, boolean commit) {
+        if (isFoldFreeCanvas()) {
+            // Fold: DIY free canvas, nothing is pushed; a commit saves the resized item itself.
+            // Only the resized view uses temp coords. Fold (Dec 2026): this used to call
+            // setUseTempCoords(true), which switched EVERY item on the page to its temp cell -
+            // never filled in on a free canvas (no reorder solution is copied), so 0,0 for
+            // anything bound since the last reorder: all icons and folders piled up at the top
+            // left, under the Glance, until the next rebind. The rows were never written from
+            // those temp cells, so the layout itself was intact.
+            if (dragView != null
+                    && dragView.getLayoutParams() instanceof CellLayoutLayoutParams dlp) {
+                if (!dlp.useTmpCoords) {
+                    dlp.setTmpCellX(dlp.getCellX());
+                    dlp.setTmpCellY(dlp.getCellY());
+                    dlp.useTmpCoords = true;
+                }
+            }
+            if (commit && dragView != null && dragView.getTag() instanceof ItemInfo info
+                    && dragView.getLayoutParams() instanceof CellLayoutLayoutParams lp) {
+                lp.setCellX(cellX);
+                lp.setTmpCellX(cellX);
+                lp.setCellY(cellY);
+                lp.setTmpCellY(cellY);
+                lp.cellHSpan = spanX;
+                lp.cellVSpan = spanY;
+                lp.useTmpCoords = false;
+                mActivity.getModelWriter().modifyItemInDatabase(info,
+                        Favorites.CONTAINER_DESKTOP, mCellLayoutContainer.getCellLayoutId(this),
+                        cellX, cellY, spanX, spanY);
+            }
+            return true;
+        }
         int[] pixelXY = new int[2];
         regionToCenterPoint(cellX, cellY, spanX, spanY, pixelXY);
 
@@ -1669,6 +2002,12 @@ public class CellLayout extends ViewGroup {
         }
         if (result == null) {
             result = new int[]{-1, -1};
+        }
+        if (isFoldFreeCanvas()) {
+            // Fold: DIY free canvas, no reorder: the item goes where it is (or snapped to)
+            findNearestArea(pixelX, pixelY, spanX, spanY, spanX, spanY, true, result, resultSpan);
+            mPreviousSolution = null;
+            return result;
         }
 
         ItemConfiguration finalSolution = null;
@@ -1857,6 +2196,18 @@ public class CellLayout extends ViewGroup {
      * @param resultRect Rect into which to put the results
      */
     public void cellToRect(int cellX, int cellY, int cellHSpan, int cellVSpan, Rect resultRect) {
+        if (mFoldPitchX > 0 && mFoldPitchY > 0) {
+            // Fold: DIY fine grid, exact pitch (same rounding as CellLayoutLayoutParams)
+            int tx = getTranslationXForCell(cellX, cellY);
+            int l = getPaddingLeft() + Math.round(cellX * mFoldPitchX) + tx;
+            int t = getPaddingTop() + Math.round(cellY * mFoldPitchY);
+            int r = getPaddingLeft() + Math.round(cellX * mFoldPitchX
+                    + cellHSpan * mFoldPitchX - mBorderSpace.x) + tx;
+            int b = getPaddingTop() + Math.round(cellY * mFoldPitchY
+                    + cellVSpan * mFoldPitchY - mBorderSpace.y);
+            resultRect.set(l, t, Math.max(l + 1, r), Math.max(t + 1, b));
+            return;
+        }
         final int cellWidth = mCellWidth;
         final int cellHeight = mCellHeight;
 
@@ -1952,6 +2303,7 @@ public class CellLayout extends ViewGroup {
     public boolean isOccupied(int x, int y) {
         if (x >= 0 && x < mCountX && y >= 0 && y < mCountY) {
             if (y < getFoldReservedRows()) return true; // Fold: Glance rows, even with overlap on
+            if (isFoldFreeCanvas()) return false; // Fold: DIY free canvas, overlap allowed
             return mOccupied.cells[x][y] && !PreferenceCacheExtensionsKt.firstCached(pref.getAllowWidgetOverlap());
         }
         if (BuildConfigs.IS_STUDIO_BUILD) {
@@ -1980,6 +2332,11 @@ public class CellLayout extends ViewGroup {
      * if necessary).
      */
     public boolean hasReorderSolution(ItemInfo itemInfo) {
+        if (isFoldFreeCanvas()) {
+            // Fold: DIY free canvas, anything that fits the page can go anywhere
+            return itemInfo.spanX <= mCountX
+                    && itemInfo.spanY <= mCountY - getFoldReservedRows();
+        }
         int[] cellPoint = new int[2];
         // Check for a solution starting at every cell.
         for (int cellX = 0; cellX < getCountX(); cellX++) {
@@ -2036,6 +2393,7 @@ public class CellLayout extends ViewGroup {
 
     public boolean isRegionVacant(int x, int y, int spanX, int spanY) {
         if (y < getFoldReservedRows()) return false; // Fold: Glance rows, even with overlap on
+        if (isFoldFreeCanvas()) return true; // Fold: DIY free canvas, overlap allowed
         return mOccupied.isRegionVacant(x, y, spanX, spanY) || PreferenceCacheExtensionsKt.firstCached(pref.getAllowWidgetOverlap());
     }
 

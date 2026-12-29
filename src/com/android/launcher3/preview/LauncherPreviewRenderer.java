@@ -360,7 +360,8 @@ public class LauncherPreviewRenderer extends BaseContext
                 CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
                         0, 0, firstScreen.getCountX(),
                         Math.max(1, Math.min(firstScreen.getCountY() - 1,
-                                GlancePlacement.rows(this)))); // Fold: Glance height
+                                GlancePlacement.rows(this)
+                                        * Math.max(1, mDp.inv.foldGridMultiplier)))); // Fold: Glance height, DIY sub-cells
                 lp.canReorder = false;
                 firstScreen.addViewToCellLayout(qsb, 0, R.id.search_container_workspace, lp, true);
             }

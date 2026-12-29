@@ -22,8 +22,8 @@ import com.android.launcher3.taskbar.TaskbarActivityContext
 class TaskbarSpecsEvaluator(
     private val taskbarActivityContext: TaskbarActivityContext,
     private val taskbarFeatureEvaluator: TaskbarFeatureEvaluator,
-    numRows: Int = taskbarActivityContext.deviceProfile.inv.numRows,
-    numColumns: Int = taskbarActivityContext.deviceProfile.inv.numColumns,
+    numRows: Int = taskbarActivityContext.deviceProfile.inv.logicalRows, // Fold
+    numColumns: Int = taskbarActivityContext.deviceProfile.inv.logicalColumns, // Fold
 ) {
     var taskbarIconSize: TaskbarIconSize = getIconSizeByGrid(numColumns, numRows)
     val numShownHotseatIcons

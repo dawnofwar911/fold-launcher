@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fold: text roles of the 2-row At a Glance's bold layout, all Google Sans Flex like the Glance. -->
+<resources>
+    <style name="GlanceBoldEyebrow" parent="@style/EnhancedSmartspaceTextSubtitle">
+        <item name="android:textSize">@dimen/glance_bold_eyebrow_size</item>
+        <item name="android:fontFamily">variable-label-large-emphasized</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:lineHeight">@dimen/glance_bold_eyebrow_slot</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:drawablePadding">@dimen/glance_bold_eyebrow_icon_gap</item>
+    </style>
+
+    <style name="GlanceBoldHeadline" parent="@style/EnhancedSmartspaceTextTitle">
+        <item name="android:textSize">@dimen/glance_bold_headline_size</item>
+        <item name="android:fontFamily">variable-display-small</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:lineHeight">@dimen/glance_bold_headline_slot</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_vertical|start</item>
+    </style>
+
+    <style name="GlanceBoldSupport" parent="@style/EnhancedSmartspaceTextSubtitle">
+        <item name="android:textSize">@dimen/glance_bold_support_size</item>
+        <item name="android:fontFamily">variable-title-medium</item>
+        <item name="android:lineHeight">@dimen/glance_bold_support_slot</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:drawablePadding">@dimen/glance_bold_eyebrow_icon_gap</item>
+    </style>
+
+    <style name="GlanceBoldButton" parent="@style/EnhancedSmartspaceTextSubtitle">
+        <item name="android:textSize">@dimen/glance_bold_button_text_size</item>
+        <item name="android:fontFamily">variable-label-large-emphasized</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+    </style>
+</resources>

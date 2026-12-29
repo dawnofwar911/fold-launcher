@@ -81,10 +81,13 @@ data class ClipRevealData(
                     Rect(
                         (pageStart + (backgroundStartRect.left / initialFolderScale)).toInt() -
                             extraRadius,
-                        (backgroundStartRect.top / initialFolderScale).toInt() - extraRadius,
+                        // Fold: content coordinates start below a title row on top
+                        ((backgroundStartRect.top - headerOffsetY) / initialFolderScale).toInt() -
+                            extraRadius,
                         (pageStart + (backgroundStartRect.right / initialFolderScale)).toInt() +
                             extraRadius,
-                        (backgroundStartRect.bottom / initialFolderScale).toInt() + extraRadius,
+                        ((backgroundStartRect.bottom - headerOffsetY) / initialFolderScale).toInt() +
+                            extraRadius,
                     )
                 val contentEnd =
                     Rect(pageStart, 0, pageStart + layoutParams.width, layoutParams.height)

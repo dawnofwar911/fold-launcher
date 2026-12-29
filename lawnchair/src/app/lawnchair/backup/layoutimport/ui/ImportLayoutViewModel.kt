@@ -12,6 +12,7 @@ import app.lawnchair.backup.layoutimport.LayoutFile
 import app.lawnchair.backup.layoutimport.LayoutImporter
 import app.lawnchair.backup.layoutimport.LayoutImporter.Plan
 import app.lawnchair.backup.layoutimport.LayoutImporter.WidgetOutcome
+import app.lawnchair.diy.FineGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -273,7 +274,12 @@ internal class ImportLayoutViewModel(
 
         fun optionLabel(option: LayoutAppResolver.WidgetOption): String = buildString {
             append(option.appLabel).append(" · ").append(option.widgetLabel)
-            if (option.spanX != null && option.spanY != null) append(" (").append(option.spanX).append("×").append(option.spanY).append(")")
+            if (option.spanX != null && option.spanY != null) {
+                // Fold: DIY fine grid - provider spans count sub-cells; show whole cells.
+                val m = FineGrid.lastMultiplier
+                append(" (").append(FineGrid.displaySpan(option.spanX, m)).append("×")
+                    .append(FineGrid.displaySpan(option.spanY, m)).append(")")
+            }
         }
     }
 }

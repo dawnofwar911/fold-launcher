@@ -408,6 +408,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
      * Find empty space on the workspace and returns the screenId.
      */
     protected int findSpaceOnWorkspace(ItemInfo info, int[] outCoordinates) {
+        // Fold: DIY fine grid, an app or folder added to the desktop takes one cell (N x N)
+        app.lawnchair.diy.FineGrid.normalizeNewIcon(info, mContext.getDeviceProfile().inv);
         Workspace<?> workspace = mContext.getWorkspace();
         IntArray workspaceScreens = workspace.getScreenOrder();
         int screenId;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fold Launcher: Settings > About > Debug -->
+    <string name="fold_debug_heading" translatable="false">Debug</string>
+    <string name="fold_debug_share_logs" translatable="false">Share debug logs</string>
+    <string name="fold_debug_share_logs_summary" translatable="false">Logs, crashes and device info as a zip, for reporting a problem</string>
+    <string name="fold_debug_copy_feed" translatable="false">Copy feed diagnostics</string>
+    <string name="fold_debug_copy_feed_summary" translatable="false">Fold feed status to the clipboard</string>
+</resources>

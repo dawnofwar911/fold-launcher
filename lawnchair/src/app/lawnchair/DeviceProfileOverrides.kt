@@ -2,6 +2,7 @@ package app.lawnchair
 
 import android.content.Context
 import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import com.android.launcher3.InvariantDeviceProfile
@@ -66,6 +67,20 @@ class DeviceProfileOverrides @Inject constructor(
         deviceType = deviceType,
         previewOverrides = previewOverrides ?: PreviewOverrides(),
     )
+
+    /**
+     * Fold: the overrides with one screen's settings (separate settings for cover and inner
+     * screen, see ScreenScope): [inner] for the two-panel indices the inner screen uses, else the
+     * cover's for the phone indices. With separate settings off both are the same.
+     */
+    fun getOverridesFor(
+        defaultGrid: InvariantDeviceProfile.GridOption,
+        deviceType: Int,
+        previewOverrides: PreviewOverrides?,
+        inner: Boolean,
+    ): Options = ScreenScope.building(if (inner) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER) {
+        getOverrides(defaultGrid, deviceType, previewOverrides)
+    }
 
     fun getTextFactors() = TextFactors(preferenceManager2)
     override fun close() {
@@ -156,12 +171,31 @@ class DeviceProfileOverrides @Inject constructor(
             },
         )
 
-        fun applyUi(idp: InvariantDeviceProfile) {
+        /**
+         * Fold: [inner] (the inner screen's settings, when separate settings for cover and inner
+         * screen are on) sets the two-panel indices the inner screen uses; this sets the phone
+         * indices (cover) and every single value (drawer and dock columns, database sizes).
+         */
+        fun applyUi(idp: InvariantDeviceProfile, inner: Options = this) {
             // apply grid size
             idp.numAllAppsColumns = numAllAppsColumns
             idp.numDatabaseAllAppsColumns = numAllAppsColumns
+            // Fold: the folder grid set in Settings (Folders: columns / rows, the One UI preset's
+            // fixed 4 columns) is for every screen and orientation. Only the portrait phone index
+            // was set, so the inner screen (two-panel index) and landscape kept the grid's own
+            // 3 columns: One UI folders there had 3 columns in the 70% panel and the setting
+            // seemed to be ignored. A value equal to the grid's default leaves the other indices
+            // as the grid defines them.
+            val defaultRows = idp.numFolderRows[INDEX_DEFAULT]
+            val defaultColumns = idp.numFolderColumns[INDEX_DEFAULT]
             idp.numFolderRows[INDEX_DEFAULT] = numFolderRows
             idp.numFolderColumns[INDEX_DEFAULT] = numFolderColumns
+            for (index in intArrayOf(INDEX_LANDSCAPE, INDEX_TWO_PANEL_PORTRAIT, INDEX_TWO_PANEL_LANDSCAPE)) {
+                if (index >= idp.numFolderRows.size || index >= idp.numFolderColumns.size) continue
+                val screen = if (index == INDEX_LANDSCAPE) this else inner
+                if (screen.numFolderRows != defaultRows) idp.numFolderRows[index] = screen.numFolderRows
+                if (screen.numFolderColumns != defaultColumns) idp.numFolderColumns[index] = screen.numFolderColumns
+            }
 
             // Foldable overrides for hotseat and allapps columns
             if (foldableShownHotseatIcons > 0) {
@@ -183,18 +217,18 @@ class DeviceProfileOverrides @Inject constructor(
             // apply icon and text size
             idp.iconSize[INDEX_DEFAULT] *= iconSizeFactor
             idp.iconSize[INDEX_LANDSCAPE] *= iconSizeFactor
-            idp.iconSize[INDEX_TWO_PANEL_PORTRAIT] *= iconSizeFactor
-            idp.iconSize[INDEX_TWO_PANEL_LANDSCAPE] *= iconSizeFactor
+            idp.iconSize[INDEX_TWO_PANEL_PORTRAIT] *= inner.iconSizeFactor
+            idp.iconSize[INDEX_TWO_PANEL_LANDSCAPE] *= inner.iconSizeFactor
 
             idp.allAppsIconSize[INDEX_DEFAULT] *= allAppsIconSizeFactor
             idp.allAppsIconSize[INDEX_LANDSCAPE] *= allAppsIconSizeFactor
-            idp.allAppsIconSize[INDEX_TWO_PANEL_PORTRAIT] *= allAppsIconSizeFactor
-            idp.allAppsIconSize[INDEX_TWO_PANEL_LANDSCAPE] *= allAppsIconSizeFactor
+            idp.allAppsIconSize[INDEX_TWO_PANEL_PORTRAIT] *= inner.allAppsIconSizeFactor
+            idp.allAppsIconSize[INDEX_TWO_PANEL_LANDSCAPE] *= inner.allAppsIconSizeFactor
 
             idp.allAppsIconTextSize[INDEX_DEFAULT] *= allAppsIconTextSizeFactor
             idp.allAppsIconTextSize[INDEX_LANDSCAPE] *= allAppsIconTextSizeFactor
-            idp.allAppsIconTextSize[INDEX_TWO_PANEL_PORTRAIT] *= allAppsIconTextSizeFactor
-            idp.allAppsIconTextSize[INDEX_TWO_PANEL_LANDSCAPE] *= allAppsIconTextSizeFactor
+            idp.allAppsIconTextSize[INDEX_TWO_PANEL_PORTRAIT] *= inner.allAppsIconTextSizeFactor
+            idp.allAppsIconTextSize[INDEX_TWO_PANEL_LANDSCAPE] *= inner.allAppsIconTextSizeFactor
         }
     }
 

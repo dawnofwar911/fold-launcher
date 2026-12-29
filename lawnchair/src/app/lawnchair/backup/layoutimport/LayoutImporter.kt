@@ -12,6 +12,8 @@ import android.provider.BaseColumns
 import android.util.Base64
 import android.util.Log
 import app.lawnchair.backup.layoutimport.LayoutAppResolver.Target
+import app.lawnchair.diy.FineGrid
+import app.lawnchair.diy.FineGridDb
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.GlanceWidget
@@ -60,6 +62,7 @@ object LayoutImporter {
     private const val KEY_COLUMNS = "columns"
     private const val KEY_ROWS = "gridRows"
     private const val KEY_ITEMS = "items"
+    private const val KEY_MULTIPLIER = "foldGridMultiplier" // Fold: DIY fine grid
 
     data class PlannedApp(val item: LayoutApp, val target: Target)
 
@@ -174,12 +177,12 @@ object LayoutImporter {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         val display = currentDisplay(context)
         val split = display == LayoutFile.Display.INNER && file.display == LayoutFile.Display.INNER &&
-            file.columns != null && file.columns == idp.numColumns * 2
-        val wantedColumns = if (split) idp.numColumns else file.columns ?: idp.numColumns
-        val wantedRows = file.rows ?: idp.numRows
-        val gridChanges = applyGrid && (wantedColumns != idp.numColumns || wantedRows != idp.numRows)
-        val columns = if (applyGrid) wantedColumns else idp.numColumns
-        val rows = if (applyGrid) wantedRows else idp.numRows
+            file.columns != null && file.columns == idp.logicalColumns * 2
+        val wantedColumns = if (split) idp.logicalColumns else file.columns ?: idp.logicalColumns
+        val wantedRows = file.rows ?: idp.logicalRows
+        val gridChanges = applyGrid && (wantedColumns != idp.logicalColumns || wantedRows != idp.logicalRows)
+        val columns = if (applyGrid) wantedColumns else idp.logicalColumns
+        val rows = if (applyGrid) wantedRows else idp.logicalRows
 
         val resolver = LayoutAppResolver(context)
         val missingApps = mutableListOf<String>()
@@ -208,7 +211,7 @@ object LayoutImporter {
                 null
             }
 
-        val sourcePages = if (split) splitPages(file.pages, idp.numColumns) else file.pages
+        val sourcePages = if (split) splitPages(file.pages, idp.logicalColumns) else file.pages
         val pages = sourcePages.map { page ->
             page.mapNotNull { item ->
                 when (item.type) {
@@ -266,8 +269,8 @@ object LayoutImporter {
     suspend fun apply(context: Context, plan: Plan): Result {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         val model = LauncherAppState.getInstance(context).model
-        val oldColumns = idp.numColumns
-        val oldRows = idp.numRows
+        val oldColumns = idp.logicalColumns
+        val oldRows = idp.logicalRows
 
         // Saved first, from the grid in use, so undo always has the layout from before.
         withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
@@ -322,13 +325,18 @@ object LayoutImporter {
         if (!file.exists()) return false
         val snapshot = withContext(Dispatchers.IO) { JSONObject(file.readText()) }
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
-        val columns = snapshot.optInt(KEY_COLUMNS, idp.numColumns)
-        val rows = snapshot.optInt(KEY_ROWS, idp.numRows)
-        if (columns != idp.numColumns || rows != idp.numRows) setGrid(context, columns, rows)
+        val columns = snapshot.optInt(KEY_COLUMNS, idp.logicalColumns)
+        val rows = snapshot.optInt(KEY_ROWS, idp.logicalRows)
+        if (columns != idp.logicalColumns || rows != idp.logicalRows) setGrid(context, columns, rows)
 
         val model = LauncherAppState.getInstance(context).model
         withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
-            restoreSnapshot(context, model.modelDbController, snapshot.getJSONArray(KEY_ITEMS))
+            restoreSnapshot(
+                context,
+                model.modelDbController,
+                snapshot.getJSONArray(KEY_ITEMS),
+                snapshot.optInt(KEY_MULTIPLIER, 1),
+            )
         }
         withContext(Dispatchers.Main) { model.forceReload() }
         withContext(Dispatchers.IO) { file.delete() }
@@ -346,7 +354,7 @@ object LayoutImporter {
             idp.onPreferencesChanged(context)
         }
         withTimeoutOrNull(GRID_WAIT_MS) {
-            while (idp.numColumns != columns || idp.numRows != rows) delay(GRID_POLL_MS)
+            while (idp.logicalColumns != columns || idp.logicalRows != rows) delay(GRID_POLL_MS)
         } ?: Log.w(TAG, "The grid didn't change to ${columns}x$rows in time")
         // Let the launcher queue its reload (and grid migration) before we queue our write.
         delay(GRID_POLL_MS * 3)
@@ -358,8 +366,12 @@ object LayoutImporter {
         plan: Plan,
     ): Result {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
-        val columns = idp.numColumns
-        val rows = idp.numRows
+        val columns = idp.logicalColumns
+        val rows = idp.logicalRows
+        // Fold: DIY fine grid. The plan is in whole cells; rows are written in sub-cells.
+        val m = idp.foldGridMultiplier.coerceAtLeast(1)
+        val gridX = columns * m
+        val gridY = rows * m
         val replaceHotseat = plan.hotseat.isNotEmpty()
         val sqlDb = db.db
         var placed = 0
@@ -405,9 +417,9 @@ object LayoutImporter {
                         intArrayOf(cursor.getInt(1), cursor.getInt(2), cursor.getInt(3), cursor.getInt(4))
                 }
             }
-            fun occupancyFor(screen: Int) = GridOccupancy(columns, rows).also { grid ->
+            fun occupancyFor(screen: Int) = GridOccupancy(gridX, gridY).also { grid ->
                 kept[screen]?.forEach { grid.markCells(it[0], it[1], it[2], it[3], true) }
-                if (GlancePlacement.reservesTopRow(context, screen)) grid.markCells(0, 0, columns, 1, true)
+                if (GlancePlacement.reservesTopRow(context, screen)) grid.markCells(0, 0, gridX, m, true)
             }
 
             val overflow = mutableListOf<PlannedItem>()
@@ -423,13 +435,13 @@ object LayoutImporter {
                     0
                 }
                 page.sortedWith(compareBy<PlannedItem>({ it.source.y }, { it.source.x })).forEach { item ->
-                    val spanX = item.spanXFor(columns)
-                    val spanY = item.spanYFor(rows)
-                    val x = item.source.x
-                    val y = item.source.y + shift
+                    val spanX = item.spanXFor(columns) * m
+                    val spanY = item.spanYFor(rows) * m
+                    val x = item.source.x * m
+                    val y = (item.source.y + shift) * m
                     val cell = when {
                         grid.isRegionVacant(x, y, spanX, spanY) -> intArrayOf(x, y)
-                        else -> IntArray(2).takeIf { grid.findVacantCell(it, spanX, spanY) }
+                        else -> IntArray(2).takeIf { FineGrid.findVacantCell(grid, it, spanX, spanY, 0, m) }
                     }
                     if (cell == null) {
                         overflow += item
@@ -444,13 +456,13 @@ object LayoutImporter {
             var screen = plan.pages.size
             var grid = occupancyFor(screen)
             for (item in overflow) {
-                val spanX = item.spanXFor(columns)
-                val spanY = item.spanYFor(rows)
+                val spanX = item.spanXFor(columns) * m
+                val spanY = item.spanYFor(rows) * m
                 val cell = IntArray(2)
-                if (!grid.findVacantCell(cell, spanX, spanY)) {
+                if (!FineGrid.findVacantCell(grid, cell, spanX, spanY, 0, m)) {
                     screen++
                     grid = occupancyFor(screen)
-                    if (!grid.findVacantCell(cell, spanX, spanY)) {
+                    if (!FineGrid.findVacantCell(grid, cell, spanX, spanY, 0, m)) {
                         if (item is PlannedWidget) {
                             Log.w(TAG, "No room for widget #${item.source.id} ${spanX}x$spanY")
                             widgetOutcomes += WidgetOutcome(item.source.id, -1, -1, item.provider, item.user, false, false)
@@ -498,7 +510,7 @@ object LayoutImporter {
         spanY: Int,
     ): WidgetOutcome? = when (item) {
         is PlannedShortcut -> {
-            insertApp(db, item.app.target, Favorites.CONTAINER_DESKTOP, screen, x, y, 0)
+            insertApp(db, item.app.target, Favorites.CONTAINER_DESKTOP, screen, x, y, 0, spanX, spanY)
             null
         }
         is PlannedFolder -> {
@@ -511,8 +523,8 @@ object LayoutImporter {
                     put(Favorites.SCREEN, screen)
                     put(Favorites.CELLX, x)
                     put(Favorites.CELLY, y)
-                    put(Favorites.SPANX, 1)
-                    put(Favorites.SPANY, 1)
+                    put(Favorites.SPANX, spanX) // Fold: DIY fine grid footprint
+                    put(Favorites.SPANY, spanY)
                     put(Favorites.ITEM_TYPE, Favorites.ITEM_TYPE_FOLDER)
                     put(Favorites.RESTORED, 0)
                     put(Favorites.RANK, 0)
@@ -586,7 +598,17 @@ object LayoutImporter {
         return WidgetOutcome(item.source.id, rowId, appWidgetId, provider, item.user, bound, needsConfigure)
     }
 
-    private fun insertApp(db: ModelDbController, target: Target, container: Int, screen: Int, x: Int, y: Int, rank: Int) {
+    private fun insertApp(
+        db: ModelDbController,
+        target: Target,
+        container: Int,
+        screen: Int,
+        x: Int,
+        y: Int,
+        rank: Int,
+        spanX: Int = 1,
+        spanY: Int = 1,
+    ) {
         db.insert(
             ContentValues().apply {
                 put(BaseColumns._ID, db.generateNewItemId())
@@ -596,8 +618,8 @@ object LayoutImporter {
                 put(Favorites.SCREEN, screen)
                 put(Favorites.CELLX, x)
                 put(Favorites.CELLY, y)
-                put(Favorites.SPANX, 1)
-                put(Favorites.SPANY, 1)
+                put(Favorites.SPANX, spanX)
+                put(Favorites.SPANY, spanY)
                 put(Favorites.ITEM_TYPE, Favorites.ITEM_TYPE_APPLICATION)
                 put(Favorites.RESTORED, 0)
                 put(Favorites.RANK, rank)
@@ -627,11 +649,15 @@ object LayoutImporter {
         val file = undoFile(context)
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(JSONObject().put(KEY_COLUMNS, columns).put(KEY_ROWS, rows).put(KEY_ITEMS, rowsJson).toString())
+        val multiplier = FineGridDb.readMultiplier(db.db) ?: 1 // Fold: the rows' DIY grid multiplier
+        tmp.writeText(
+            JSONObject().put(KEY_COLUMNS, columns).put(KEY_ROWS, rows).put(KEY_MULTIPLIER, multiplier)
+                .put(KEY_ITEMS, rowsJson).toString(),
+        )
         tmp.renameTo(file)
     }
 
-    private fun restoreSnapshot(context: Context, db: ModelDbController, rows: JSONArray) {
+    private fun restoreSnapshot(context: Context, db: ModelDbController, rows: JSONArray, multiplier: Int) {
         val sqlDb = db.db
         val keptWidgetIds = mutableSetOf<Int>()
         for (i in 0 until rows.length()) {
@@ -664,6 +690,8 @@ object LayoutImporter {
                 }
                 db.insert(values)
             }
+            // Fold: the restored rows use the snapshot's DIY grid; the reload converts them
+            FineGridDb.writeMultiplier(sqlDb, multiplier.coerceAtLeast(1))
             sqlDb.setTransactionSuccessful()
         } finally {
             sqlDb.endTransaction()

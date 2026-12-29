@@ -258,7 +258,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 startDelay = 0,
                 stiffness = STIFFNESS_SHAPE_POSITION,
                 damping = DAMPING_SHAPE_POSITION,
-                startValue = -(animationData.contentHeightDifference),
+                // Fold: a title row on top stays above the content instead
+                startValue = if (animationData.headerOffsetY > 0) 0f else -(animationData.contentHeightDifference),
                 endValue = 0f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
                 property = VIEW_TRANSLATE_Y,
@@ -316,8 +317,9 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 val folderBackground = folder.background as GradientDrawable
                 // Set up the Folder background (respects Lawnchair folder color pref).
                 val isOpening = animationData.isOpening
-                val initialColor = app.lawnchair.util.resolveFolderPreviewColor(context)
-                val finalColor = app.lawnchair.util.resolveFolderBackgroundColor(context)
+                // Fold: Folder style colours, or this folder's own
+                val initialColor = app.lawnchair.util.resolveFolderPreviewColor(context, folder.mInfo)
+                val finalColor = app.lawnchair.util.resolveFolderBackgroundColor(context, folder.mInfo)
                 folderBackground.mutate()
                 folderBackground.setColor(if (isOpening) initialColor else finalColor)
                 // TODO: convert to spring animation?
@@ -333,7 +335,7 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
 
                 val footerAlphaDuration: Int
                 var footerStartDelay = 0
-                val isLargeFolder = folder.itemCount > MAX_NUM_ITEMS_IN_PREVIEW
+                val isLargeFolder = folder.itemCount > ClippedFolderIconLayoutRule.maxPreviewItems() // Fold: 4, or 9 with a 3x3 preview
                 if (isLargeFolder) {
                     if (isOpening) {
                         folder.mFooter.alpha = 0f

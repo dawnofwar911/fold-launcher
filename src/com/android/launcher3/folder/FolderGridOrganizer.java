@@ -75,7 +75,7 @@ public class FolderGridOrganizer {
         if (contentSize != mNumItemsInFolder) {
             calculateGridSize(contentSize);
 
-            mDisplayingUpperLeftQuadrant = contentSize > MAX_NUM_ITEMS_IN_PREVIEW;
+            mDisplayingUpperLeftQuadrant = contentSize > ClippedFolderIconLayoutRule.maxPreviewItems(); // Fold: 4, or 9 with a 3x3 preview
             mNumItemsInFolder = contentSize;
         }
         return this;
@@ -99,6 +99,15 @@ public class FolderGridOrganizer {
      * maintaining the restrictions of {@link #mMaxCountX} &amp; {@link #mMaxCountY}.
      */
     private void calculateGridSize(int count) {
+        // Fold: with "Fit folder to contents" off, every folder has the configured columns; a
+        // folder with fewer apps fills the first row left to right, rows grow up to the max rows
+        // (then it pages). The width never depends on the app count, so every panel is as wide.
+        if (mMaxCountX > 0 && mMaxCountY > 0
+                && !app.lawnchair.folderstyle.FoldFolderStyle.fitFolderToContents()) {
+            mCountX = mMaxCountX;
+            mCountY = Math.max(1, Math.min(mMaxCountY, (count + mMaxCountX - 1) / mMaxCountX));
+            return;
+        }
         boolean done;
         int gridCountX = mCountX;
         int gridCountY = mCountY;
@@ -183,7 +192,7 @@ public class FolderGridOrganizer {
                 result.add((R) contents.get(i));
             }
 
-            if (result.size() == MAX_NUM_ITEMS_IN_PREVIEW) {
+            if (result.size() == ClippedFolderIconLayoutRule.maxPreviewItems()) { // Fold: 4, or 9 with a 3x3 preview
                 break;
             }
         }
@@ -213,12 +222,20 @@ public class FolderGridOrganizer {
     public boolean isItemInPreview(int page, int rank) {
         // First page items are laid out such that the first 4 items are always in the upper
         // left quadrant. For all other pages, we need to check the row and col.
+        // Fold: a grid preview (One UI 2x2 / 3x3) shows the first apps in reading order (apps 1-4,
+        // not 1, 2, 5 and 6 of a 4-wide folder); the open animation moves each one from its
+        // preview cell to its place in the folder
+        if (page == 0 && app.lawnchair.folderstyle.FoldFolderStyle.isGridPreview()) {
+            return rank < ClippedFolderIconLayoutRule.maxPreviewItems();
+        }
         if (page > 0 || mDisplayingUpperLeftQuadrant) {
             int col = rank % mCountX;
             int row = rank / mCountX;
-            return col < PREVIEW_MAX_COLUMNS && row < PREVIEW_MAX_ROWS;
+            // Fold: the preview's quadrant is 3x3 with Folder style's 3x3 mini-icon grid
+            int side = app.lawnchair.folderstyle.FoldFolderStyle.previewSide();
+            return col < side && row < side;
         }
         // If we have less than 4 items do this
-        return rank < MAX_NUM_ITEMS_IN_PREVIEW;
+        return rank < ClippedFolderIconLayoutRule.maxPreviewItems(); // Fold: 4, or 9 with a 3x3 preview
     }
 }

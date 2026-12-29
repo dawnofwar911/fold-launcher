@@ -73,7 +73,6 @@ import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_WORK
 import com.android.launcher3.logging.StatsLogManager.StatsImpressionLogger.State
 import com.android.launcher3.logging.StatsLogManager.StatsLatencyLogger.LatencyType
 import com.android.launcher3.logging.StatsLogManager.StatsLatencyLogger.LatencyType.UNKNOWN
-import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.DisplayController
 import com.android.launcher3.util.Executors
@@ -217,8 +216,9 @@ class StatsLogCompatManager private constructor(context: Context) : StatsLogMana
                 write(
                     event,
                     applyOverwrites(
-                        info.buildProto(
-                            dataModel.itemsIdMap[info.container] as CollectionInfo?,
+                        // Fold: the parent may be a widget stack, which is not a CollectionInfo
+                        info.buildProtoWithParent(
+                            if (info.container > 0) dataModel.itemsIdMap[info.container] else null,
                             context,
                         )
                     ),

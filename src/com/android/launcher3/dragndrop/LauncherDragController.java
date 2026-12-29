@@ -110,6 +110,15 @@ public class LauncherDragController extends DragController<Launcher> {
         if (mOptions.simulatedDndStartPoint != null) {
             mLastTouch.x = mMotionDown.x = mOptions.simulatedDndStartPoint.x;
             mLastTouch.y = mMotionDown.y = mOptions.simulatedDndStartPoint.y;
+        } else if (mOptions.preDragCondition != null && !mOptions.isAccessibleDrag
+                && mFoldDispatchValid && mActivity.isTouchInProgress()) {
+            // Fold (Dec 2026): a long press on a widget stack never reached the intercept above
+            // (the stack disallows it on ACTION_DOWN so it can page), so mLastTouch was where an
+            // EARLIER gesture ended. The pre-drag measured "how far the finger moved" from that
+            // stale point, so the first jitter while holding still started the drag: popup gone,
+            // workspace spring-loaded with Remove. Use the finger as the drag layer saw it.
+            mLastTouch.set(mFoldDispatchTouch.x, mFoldDispatchTouch.y);
+            mMotionDown.set(mFoldDispatchDown.x, mFoldDispatchDown.y);
         }
 
         final int registrationX = mMotionDown.x - dragLayerX;
@@ -182,6 +191,7 @@ public class LauncherDragController extends DragController<Launcher> {
         mActivity.getDragLayer().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         dragView.show(mLastTouch.x, mLastTouch.y);
         mDistanceSinceScroll = 0;
+        mFoldPreDragOrigin.set(mLastTouch.x, mLastTouch.y); // Fold: long-press position
 
         if (!mIsInPreDrag) {
             callOnDragStart();

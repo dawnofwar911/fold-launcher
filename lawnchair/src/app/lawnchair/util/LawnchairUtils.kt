@@ -239,6 +239,18 @@ fun resolveFolderBackgroundColor(context: Context): Int {
     }
 }
 
+/** Fold: closed-folder plate colour for [info] (its own colour, else Folder style's plate colour, else the theme's). */
+fun resolveFolderPreviewColor(context: Context, info: com.android.launcher3.model.data.FolderInfo?): Int =
+    app.lawnchair.folderstyle.FoldFolderStyle.plateColorFor(
+        info,
+        resolveFolderPreviewColor(context),
+        PreferenceManager2.getInstance(context).folderPreviewBackgroundOpacity.firstCached(),
+    )
+
+/** Fold: open-folder panel fill for [info] (its own colour, else Folder style's panel colour, else the theme's). */
+fun resolveFolderBackgroundColor(context: Context, info: com.android.launcher3.model.data.FolderInfo?): Int =
+    app.lawnchair.folderstyle.FoldFolderStyle.panelColorFor(info, resolveFolderBackgroundColor(context))
+
 /** Get the actual folder anim duration with user's speed setting applied in milliseconds */
 fun getFolderAnimDuration(context: Context): Int {
     val prefs2 = PreferenceManager2.getInstance(context)

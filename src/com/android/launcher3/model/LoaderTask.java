@@ -448,6 +448,12 @@ public class LoaderTask implements Runnable {
         }
         Log.d(TAG, "loadWorkspace: loading default favorites if necessary");
         dbController.loadDefaultFavoritesIfNecessary();
+        // Fold: DIY fine grid. Bring the desktop rows to the grid's sub-cell multiplier (only the
+        // launcher's own load converts; previews read whatever is there) and read item styles.
+        if (mParams.getSanitizeData()) {
+            app.lawnchair.diy.FineGridDb.ensure(mContext, dbController.getDb(), mIDP);
+            app.lawnchair.diy.FoldItemStyles.load(dbController.getDb());
+        }
         // Fold: add/remove the Glance widget and clear its reserved rows before items are checked
         GlancePlacementMigration.apply(mContext, dbController);
 
