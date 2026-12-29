@@ -13,6 +13,9 @@ data class SmartspaceTarget(
     val glanceButtons: List<GlanceButton> = emptyList(),
     // Fold: what the 2-row Glance's bold layout shows (eyebrow, headline, progress, visuals).
     val bold: GlanceBold.Info? = null,
+    // Origami: the card's place in an authoritative external order (the Enhanced Glance app's
+    // "rank", 0 = front). When every target has one the pager keeps that order and ignores score.
+    val rank: Int? = null,
 ) {
 
     enum class FeatureType {

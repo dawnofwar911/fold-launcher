@@ -54,6 +54,30 @@ public class LauncherClient {
     public boolean mDestroyed = false;
     private Bundle mLayoutBundle;
 
+    /**
+     * Origami: extra keys added to every windowAttached2 bundle (Glass & blur settings for an
+     * overlay feed, see app.lawnchair.feed.FeedGlassExtras). Null: none.
+     */
+    public interface AttachExtras {
+        Bundle get();
+    }
+
+    private AttachExtras mAttachExtras;
+
+    public void setAttachExtras(AttachExtras extras) {
+        mAttachExtras = extras;
+    }
+
+    /**
+     * Origami: sends windowAttached2 again on the same window with a fresh bundle (the extras
+     * changed, or the launcher moved to the other screen). Nothing when not attached.
+     */
+    public final void resendAttach() {
+        if (mLayoutParams != null && mOverlay != null && apiVersion >= 3) {
+            exchangeConfig();
+        }
+    }
+
     public static class OverlayCallback extends ILauncherOverlayCallback.Stub implements Callback {
         public LauncherClient mClient;
         private final Handler mUIHandler = new Handler(Looper.getMainLooper(), this);
@@ -297,6 +321,16 @@ public class LauncherClient {
                     bundle.putInt("client_options", mFlags);
                     if (mLayoutBundle != null) {
                         bundle.putAll(mLayoutBundle);
+                    }
+                    if (mAttachExtras != null) {
+                        try {
+                            Bundle extras = mAttachExtras.get();
+                            if (extras != null) {
+                                bundle.putAll(extras);
+                            }
+                        } catch (RuntimeException e) {
+                            Log.w("FoldFeed", "Couldn't add the attach extras", e);
+                        }
                     }
                     mOverlay.windowAttached2(bundle, mOverlayCallback);
                 }

@@ -170,3 +170,22 @@ private fun statusRes(status: EnhancedGlanceAppClient.Status, installed: Boolean
         EnhancedGlanceAppClient.Status.FAILED -> R.string.enhanced_glance_app_status_failed
     }
 }
+
+/**
+ * Origami: in place of Origami's own Glance ranking settings while the Enhanced Glance app is the
+ * provider. The app's order is authoritative, so its priorities live in its own settings screen.
+ */
+@Composable
+fun EnhancedGlanceAppOrderLink(
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val client = remember { EnhancedGlanceAppClient.get(context) }
+    ClickablePreference(
+        label = stringResource(id = R.string.enhanced_glance_app_order),
+        subtitle = stringResource(id = R.string.enhanced_glance_app_order_description),
+        modifier = modifier,
+    ) {
+        client.appLaunchIntent()?.let { intent -> runCatching { context.startActivity(intent) } }
+    }
+}

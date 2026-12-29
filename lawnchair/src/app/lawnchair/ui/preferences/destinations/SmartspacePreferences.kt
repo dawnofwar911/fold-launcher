@@ -133,7 +133,7 @@ fun SmartspacePreferences(
                         EnhancedGlanceAppSmartspace -> {
                             Column {
                                 EnhancedGlanceAppPreferences()
-                                LawnchairSmartspaceSettings(smartspaceProvider)
+                                LawnchairSmartspaceSettings(smartspaceProvider, appIsProvider = true)
                             }
                         }
 
@@ -149,6 +149,9 @@ fun SmartspacePreferences(
 private fun LawnchairSmartspaceSettings(
     smartspaceProvider: SmartspaceProvider,
     modifier: Modifier = Modifier,
+    // Origami: the Enhanced Glance app decides the card order while it is the provider (its API,
+    // section 6), so Origami's own ranking settings are hidden and link to the app's instead.
+    appIsProvider: Boolean = false,
 ) {
     Column(
         modifier = modifier,
@@ -170,11 +173,15 @@ private fun LawnchairSmartspaceSettings(
                         if (it is NowPlayingProvider) HouseNowPlayingPreferences()
                     }
                 }
-            SwitchPreference(
-                adapter = preferenceManager2().smartspaceSingleLine.getAdapter(),
-                label = stringResource(id = R.string.smartspace_single_line),
-                description = stringResource(id = R.string.smartspace_single_line_description),
-            )
+            if (appIsProvider) {
+                EnhancedGlanceAppOrderLink()
+            } else {
+                SwitchPreference(
+                    adapter = preferenceManager2().smartspaceSingleLine.getAdapter(),
+                    label = stringResource(id = R.string.smartspace_single_line),
+                    description = stringResource(id = R.string.smartspace_single_line_description),
+                )
+            }
         }
         GoogleHomeSpeakerPreferences()
         GlanceHomeAssistantPreferences() // Fold: Home Assistant URL + token (house Now Playing)
