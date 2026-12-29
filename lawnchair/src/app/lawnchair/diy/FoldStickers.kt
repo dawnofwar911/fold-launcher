@@ -37,7 +37,6 @@ import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
-import com.android.launcher3.views.Snackbar
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -662,7 +661,7 @@ object FoldStickers {
                         text = launcher.getString(R.string.fold_diy_sticker_action_pick, name)
                     } catch (e: Exception) {
                         Log.w(TAG, "App picker failed", e)
-                        Snackbar.show(launcher, launcher.getString(R.string.fold_diy_sticker_action), null)
+                        FoldDiyMode.hint(launcher, launcher.getString(R.string.fold_diy_sticker_action), anchor = null)
                     }
                 }
             }
