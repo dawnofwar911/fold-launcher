@@ -245,6 +245,7 @@ object FoldDiySelection {
     private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val reservedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     @JvmStatic
     fun draw(cl: CellLayout, canvas: Canvas) {
@@ -265,6 +266,17 @@ object FoldDiySelection {
         val c = cl.shortcutsAndWidgets
         val r = RectF()
         val corner = 6f * d
+        // The Glance rows: nothing can be placed there (faint dashed outline)
+        val reserved = cl.foldReservedRows.coerceAtMost(cl.countY - 1)
+        if (reserved > 0) {
+            val t = android.graphics.Rect()
+            cl.cellToRect(0, 0, cl.countX, reserved, t)
+            r.set(t)
+            reservedPaint.strokeWidth = 1f * d
+            reservedPaint.color = 0x59FFFFFF
+            reservedPaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 5f * d), 0f)
+            canvas.drawRoundRect(r, 12f * d, 12f * d, reservedPaint)
+        }
         val selected = if (cl === page()) ids else emptySet()
         canvas.save()
         for (i in 0 until c.childCount) {

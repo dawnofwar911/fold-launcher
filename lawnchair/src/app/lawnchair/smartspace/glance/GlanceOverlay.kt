@@ -113,10 +113,9 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
     private fun updateHideTarget() {
         val state = launcher.stateManager?.state
         val shown = (state == null || !state.isRecentsViewVisible) && Folder.getOpen(launcher) == null
-        // Fold: DIY mode's bar sits over the top of the screen; the Glance fades out while it
-        // shows instead of drawing its headline under the bar (its rows stay reserved)
-        val diy = app.lawnchair.diy.FoldDiyMode.isActive(launcher)
-        val target = if (!shown || diy) 0f else 1f
+        // Fold: the Glance stays at full opacity in DIY Home (its rows stay reserved; DIY Home's
+        // toolbar is at the bottom and nothing of DIY Home sits over the Glance rows)
+        val target = if (!shown) 0f else 1f
         if (target == hideTarget) return
         hideTarget = target
         hideAnim?.cancel()

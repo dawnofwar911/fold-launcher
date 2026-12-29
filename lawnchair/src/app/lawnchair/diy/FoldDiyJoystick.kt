@@ -129,7 +129,7 @@ class FoldDiyJoystick(private val launcher: Launcher) : FrameLayout(launcher) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
-                    if (FoldDiySelection.isEmpty) hintSelect() else FoldDiyOps.nudge(launcher, dx, dy)
+                    if (FoldDiySelection.isEmpty) hintSelect(v) else FoldDiyOps.nudge(launcher, dx, dy)
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     handler.postDelayed(repeat, 380L)
                 }
@@ -148,7 +148,7 @@ class FoldDiyJoystick(private val launcher: Launcher) : FrameLayout(launcher) {
     private fun action(glyph: Int, angle: Float, desc: Int, onClick: () -> Unit): ImageView {
         val b = makeButton(glyph, desc)
         b.setOnClickListener {
-            if (FoldDiySelection.isEmpty) hintSelect() else onClick()
+            if (FoldDiySelection.isEmpty) hintSelect(it) else onClick()
             update()
         }
         addButton(b, angle, SET_ACTIONS)
@@ -187,8 +187,8 @@ class FoldDiyJoystick(private val launcher: Launcher) : FrameLayout(launcher) {
         }
     }
 
-    private fun hintSelect() {
-        com.android.launcher3.views.Snackbar.show(launcher, launcher.getString(R.string.fold_diy_select_first), null)
+    private fun hintSelect(anchor: View) {
+        FoldDiyMode.hint(launcher, launcher.getString(R.string.fold_diy_select_first), anchor = anchor)
     }
 
     /** Shows the current set's buttons for the selection (multi-select and overlap extras). */
@@ -265,9 +265,24 @@ class FoldDiyJoystick(private val launcher: Launcher) : FrameLayout(launcher) {
         val half = size / 2
         val c = circleSize / 2
         // the circle stays on screen; the ring may hang off the edge
+        // Fold: the circle stays below the Glance rows (the Glance stays visible in DIY Home)
+        val minY = maxOf(-half + c, glanceBottom() - half + c)
         lp.x = x.coerceIn(-half + c, parent.width - half - c)
-        lp.y = y.coerceIn(-half + c, parent.height - half - c)
+        lp.y = y.coerceIn(minOf(minY, parent.height - half - c), parent.height - half - c)
         requestLayout()
+    }
+
+    /** The bottom of the Glance rows on the current page, in drag layer pixels (0 without). */
+    private fun glanceBottom(): Int {
+        val ws = launcher.workspace ?: return 0
+        val cl = ws.getChildAt(ws.currentPage) as? com.android.launcher3.CellLayout ?: return 0
+        val rows = cl.foldReservedRows
+        if (rows <= 0) return 0
+        val r = android.graphics.Rect()
+        cl.cellToRect(0, 0, cl.countX, rows.coerceAtMost(cl.countY), r)
+        val p = floatArrayOf(0f, r.bottom.toFloat())
+        launcher.dragLayer.getDescendantCoordRelativeToSelf(cl, p)
+        return p[1].toInt()
     }
 
     private fun savePosition() {
