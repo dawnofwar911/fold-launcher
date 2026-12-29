@@ -48,4 +48,12 @@ public class LauncherClientBridge extends IBridgeCallback.Stub implements Servic
             mConnectionName = null;
         }
     }
+
+    /** Origami: the overlay (or bridge) binding died; BaseClientService unbinds and binds again. */
+    @Override
+    public void onBindingDied(ComponentName name) {
+        ComponentName connection = mConnectionName != null ? mConnectionName : name;
+        mConnectionName = null;
+        mClientService.onBindingDied(connection);
+    }
 }

@@ -1,8 +1,10 @@
 package app.lawnchair.nexuslauncher
 
 import android.app.Activity
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -58,7 +60,24 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     private val glassChanged = PreferenceChangeListener { scheduleGlassResend() }
     private val screenChanged = Runnable { scheduleGlassResend() }
     private val glassPrefs = PreferenceManager.getInstance(mLauncher).let { p ->
-        listOf(p.glassBlurEnabled, p.glassBlurStyle, p.glassBlurRadius)
+        // launcherTheme: the feed's dark/light (glass.dark) follows Origami's theme setting.
+        listOf(p.glassBlurEnabled, p.glassBlurStyle, p.glassBlurRadius, p.launcherTheme)
+    }
+
+    // Origami: glass.dark follows the system night mode when the theme follows the system.
+    private val configChanged = object : ComponentCallbacks {
+        private var lastNight = mLauncher.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            if (night != lastNight) {
+                lastNight = night
+                scheduleGlassResend()
+            }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
     }
 
     init {
@@ -80,6 +99,7 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
         mClient.resendAttach()
         glassPrefs.forEach { it.addListener(glassChanged) }
         ScreenScope.addListener(screenChanged)
+        mLauncher.registerComponentCallbacks(configChanged)
         FeedStore.get(mLauncher).backgroundOpacity.drop(1)
             .onEach { scheduleGlassResend() }
             .launchIn(mLauncher.lifecycleScope)
@@ -151,6 +171,7 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
         mainHandler.removeCallbacks(resendGlass)
         glassPrefs.forEach { it.removeListener(glassChanged) }
         ScreenScope.removeListener(screenChanged)
+        mLauncher.unregisterComponentCallbacks(configChanged)
         mClient.onDestroy()
     }
 

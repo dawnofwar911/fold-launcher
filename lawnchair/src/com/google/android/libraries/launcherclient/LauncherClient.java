@@ -211,6 +211,7 @@ public class LauncherClient {
     public final void onResume() {
         if (!mDestroyed) {
             mActivityState |= 2;
+            claimOverlay();
             if (mOverlay != null && mLayoutParams != null) {
                 try {
                     if (apiVersion < 4) {
@@ -247,6 +248,7 @@ public class LauncherClient {
             mLauncherService.setStopped(false);
             connect();
             mActivityState |= 1;
+            claimOverlay();
             if (mOverlay != null && mLayoutParams != null) {
                 try {
                     mOverlay.setActivityState(mActivityState);
@@ -267,6 +269,27 @@ public class LauncherClient {
                 } catch (RemoteException ignored) {
                 }
             }
+        }
+    }
+
+    /**
+     * Origami: the started (or resumed) launcher activity owns the overlay. The overlay binder is
+     * shared by every launcher activity (LauncherClientService is a process singleton) but only
+     * handed to the client constructed last; with two launcher activities alive (both recreated
+     * after a settings change, or a second home task) that could be a hidden one, which then got
+     * the overlay window while the visible one had no binder and its swipes went nowhere. Take
+     * the shared binder and attach through it (exchangeConfig detaches the other client first).
+     */
+    private void claimOverlay() {
+        mLauncherService.mClient = new WeakReference<>(this);
+        ILauncherOverlay shared = mLauncherService.mOverlay;
+        if (shared == null) return;
+        if (mOverlay == null || mOverlay.asBinder() != shared.asBinder()) {
+            Log.i(FEED_TAG, "overlay: client " + mId + " claims the overlay");
+            setOverlay(shared);
+        } else if (!mWindowAttached && mLayoutParams != null) {
+            Log.i(FEED_TAG, "overlay: client " + mId + " attaches its window");
+            exchangeConfig();
         }
     }
 

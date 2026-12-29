@@ -60,4 +60,21 @@ public class BaseClientService implements ServiceConnection {
     @Override
     public void onServiceDisconnected(ComponentName name) {
     }
+
+    /**
+     * Origami: the overlay app was force-stopped, updated or killed hard. Android never
+     * reconnects this binding by itself, so report the disconnect, unbind and bind again (which
+     * restarts the overlay app's service).
+     */
+    @Override
+    public void onBindingDied(ComponentName name) {
+        Log.w("LauncherClient", "overlay binding died: " + name + ", binding again");
+        onServiceDisconnected(name);
+        // onServiceDisconnected may already have unbound (LauncherClientService does while the
+        // launcher is stopped); then onStart binds again later, so don't rebind here.
+        if (mConnected) {
+            disconnect();
+            connect();
+        }
+    }
 }

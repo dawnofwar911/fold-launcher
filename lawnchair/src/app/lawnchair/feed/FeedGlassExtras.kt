@@ -42,6 +42,12 @@ object FeedGlassExtras {
     const val KEY_TINT = "dev.dawnofwar911.glass.tint"
     const val KEY_WALLPAPER_CAPTURE = "dev.dawnofwar911.glass.wallpaper_capture"
 
+    /**
+     * Origami's effective dark theme for the feed: the launcher theme setting (light / dark), or
+     * the system night mode when it follows the system, as Origami's own feed decides it.
+     */
+    const val KEY_DARK = "dev.dawnofwar911.glass.dark"
+
     const val VERSION = 1
     const val STYLE_STANDARD = "standard"
     const val STYLE_LIQUID = "liquid"
@@ -49,11 +55,12 @@ object FeedGlassExtras {
     /** The glass keys for the screen the launcher is on now. */
     fun build(context: Context): Bundle {
         val prefs = PreferenceManager.getInstance(context)
+        val dark = runCatching { Utilities.isDarkTheme(context) }.getOrDefault(false)
         val enabled = isLauncherGlassSupported && prefs.glassBlurEnabled.get()
         val style = if (prefs.glassBlurStyle.get() == GLASS_STYLE_LIQUID) STYLE_LIQUID else STYLE_STANDARD
         val radius = prefs.glassBlurRadius.get()
         // The backdrop opacity Origami's own feed uses over the blurred wallpaper, for the theme in use.
-        val opacity = runCatching { FeedStore.get(context).backgroundOpacityFor(Utilities.isDarkTheme(context)) }
+        val opacity = runCatching { FeedStore.get(context).backgroundOpacityFor(dark) }
             .getOrDefault(DEFAULT_OPACITY)
             .coerceIn(0f, 1f)
         // No compositor blur (e.g. an inner screen without cross-window blur): the feed should use
@@ -68,6 +75,7 @@ object FeedGlassExtras {
             // 0 = the feed's own default tint
             putInt(KEY_TINT, 0)
             putBoolean(KEY_WALLPAPER_CAPTURE, capture)
+            putBoolean(KEY_DARK, dark)
         }
     }
 
@@ -75,7 +83,7 @@ object FeedGlassExtras {
     fun describe(b: Bundle): String =
         "glass v${b.getInt(KEY_VERSION)} enabled=${b.getBoolean(KEY_ENABLED)} style=${b.getString(KEY_STYLE)} " +
             "radius=${b.getInt(KEY_RADIUS)} opacity=${b.getFloat(KEY_OPACITY)} tint=${b.getInt(KEY_TINT)} " +
-            "capture=${b.getBoolean(KEY_WALLPAPER_CAPTURE)}"
+            "capture=${b.getBoolean(KEY_WALLPAPER_CAPTURE)} dark=${b.getBoolean(KEY_DARK)}"
 
     fun log(b: Bundle, reason: String) {
         Log.i(FoldFeedOverlay.FEED_TAG, "overlay attach ($reason): ${describe(b)}")
