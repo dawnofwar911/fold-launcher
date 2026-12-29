@@ -100,6 +100,9 @@ public class ItemClickHandler {
         // Make sure that rogue clicks don't get through while allapps is launching, or after the
         // view has detached (it's possible for this to happen if the view is removed mid touch).
         if (v.getWindowToken() == null) return;
+        // Fold: an app inside a folder only launches while that folder is open, never from one
+        // that is closing (or closed while its close animation finishes).
+        if (Folder.isInClosedFolder(v)) return;
 
         Launcher launcher = Launcher.getLauncher(v.getContext());
         if (!launcher.getWorkspace().isFinishedSwitchingState()) return;

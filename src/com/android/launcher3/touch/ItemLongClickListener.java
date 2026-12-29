@@ -68,6 +68,8 @@ public class ItemLongClickListener {
         }
         Launcher launcher = Launcher.getLauncher(v.getContext());
         if (!canStartDrag(launcher)) return false;
+        // Fold: no drag from a folder that is closing (it would start as a workspace drag)
+        if (Folder.isInClosedFolder(v)) return false;
         if (!launcher.isInState(NORMAL)
                 && !launcher.isInState(OVERVIEW)
                 && !launcher.isInState(EDIT_MODE)) {

@@ -938,6 +938,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (!shouldAnimateOpen(items)) {
             return;
         }
+        // Fold: the folder icon can be tapped again as soon as the panel has shrunk onto it, while
+        // the spring close still runs for a few hundred ms. Finish that close first, so it removes
+        // and unbinds this folder before the open binds and adds it again; cancelling it later (as
+        // below) ran closeComplete after the bind, leaving an open folder with no parent and no
+        // items and the folder icon's preview hidden.
+        if (mIsAnimatingClosed) {
+            cancelRunningAnimations();
+        }
         Folder openFolder = getOpen(mActivityContext);
         closeOpenFolder(openFolder);
 
@@ -2107,6 +2115,36 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         } else {
             super.onBackInvoked();
         }
+    }
+
+    /**
+     * Fold: a folder is only interactive while it is open. From the moment a close starts
+     * ({@link #close} clears mIsOpen) the folder stays in the drag layer until its close animation
+     * ends, a few hundred ms after the panel has visibly shrunk onto its icon with the spring
+     * close, and it went on taking taps meant for the home screen: they launched the app under
+     * the finger as if the folder were still open, or were swallowed. A new touch on a closing
+     * (or closed) folder now passes through to whatever is under it.
+     */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (!mIsOpen && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            return false;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /**
+     * Fold: whether {@code v} sits inside a folder that is not open (closing, or closed while its
+     * close animation finishes). Clicks and long presses on such items are ignored, so a press
+     * that began before the close can't launch or drag an app after the folder has gone.
+     */
+    public static boolean isInClosedFolder(View v) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) {
+            if (p instanceof Folder f) {
+                return !f.isOpen();
+            }
+        }
+        return false;
     }
 
     @Override
