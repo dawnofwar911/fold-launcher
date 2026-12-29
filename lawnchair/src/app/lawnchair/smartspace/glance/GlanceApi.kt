@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
+import dev.dawnofwar911.core.protocol.GlancePost
 import java.security.SecureRandom
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,9 +25,11 @@ import org.json.JSONObject
  *   Assistant can use, since neither can hold another app's custom permission.
  */
 object GlanceApi {
-    const val ACTION_POST = "dev.dawnofwar911.foldlauncher.action.GLANCE_POST"
-    const val ACTION_REMOVE = "dev.dawnofwar911.foldlauncher.action.GLANCE_REMOVE"
-    const val PERMISSION_SUFFIX = ".permission.POST_GLANCE"
+    // Broadcast actions and permission suffix from origami-core (core-protocol GlancePost);
+    // the extras keys below stay Origami's own.
+    const val ACTION_POST = GlancePost.ACTION_POST
+    const val ACTION_REMOVE = GlancePost.ACTION_REMOVE
+    const val PERMISSION_SUFFIX = GlancePost.PERMISSION_SUFFIX
 
     const val EXTRA_ID = "id"
     const val EXTRA_TITLE = "title"

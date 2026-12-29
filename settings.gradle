@@ -118,3 +118,9 @@ include ':concurrent'
 //include ':compose'
 include ':modules:widgetpicker'
 
+// origami-core submodule (https://github.com/dawnofwar911/origami-core), pinned to a release tag:
+// the Enhanced Glance launcher API AIDL and the wire constants shared with Enhanced Glance and
+// Enhanced Feed.
+include ':core-protocol'
+project(':core-protocol').projectDir = new File(rootDir, 'core/core-protocol')
+
