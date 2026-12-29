@@ -285,32 +285,8 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 mIsOpening ? FOLDER_NAME_ALPHA_DURATION : 0,
                 mIsOpening ? mDuration - FOLDER_NAME_ALPHA_DURATION : FOLDER_NAME_ALPHA_DURATION);
 
-        // Fold: the One UI page dots bar under the icons (a child of the Folder, not of the
-        // content or footer) scales about the content's origin so it moves and shrinks with the
-        // icons inside the clipped panel; closing, it fades out within the first 80 ms. It used
-        // to keep its full-size place while the Folder slid to the icon, so the dots flew off
-        // to the bottom right.
-        final View foldDots = mFolder.getFoldDotsBar();
-        if (foldDots != null) {
-            foldDots.animate().cancel();
-            foldDots.setPivotX(mFolder.mContent.getLeft() - foldDots.getLeft());
-            foldDots.setPivotY(mFolder.mContent.getTop() - foldDots.getTop());
-            foldDots.setScaleX(scale);
-            foldDots.setScaleY(scale);
-            play(a, getAnimator(foldDots, SCALE_PROPERTY, initialScale, finalScale));
-            if (!mIsOpening) {
-                play(a, getAnimator(foldDots, View.ALPHA, 0f, foldDots.getAlpha()), 0,
-                        Math.min(80, mDuration));
-            }
-            a.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    foldDots.setScaleX(1f);
-                    foldDots.setScaleY(1f);
-                    if (!mIsOpening) foldDots.setAlpha(0f); // shown again by the next open
-                }
-            });
-        }
+        // Fold: the One UI page dots bar under the icons is not animated here: Folder hides it
+        // when a close starts and fades it in once an open has finished.
 
         // Translate the footer so that it tracks the bottom of the content.
         float normalHeight = mFolder.getContentAreaHeight();
