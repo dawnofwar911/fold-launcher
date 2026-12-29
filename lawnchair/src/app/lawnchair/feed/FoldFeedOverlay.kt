@@ -231,6 +231,13 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 
     private fun displayKey(): String {
         val dm = launcher.resources.displayMetrics
+        // Fold: the launcher window's real size, not the profile's (a launcher created mid-fold
+        // can hold the other screen's profile for a moment)
+        if (Utilities.ATLEAST_R) {
+            runCatching { launcher.windowManager.currentWindowMetrics.bounds }.getOrNull()?.let {
+                if (it.width() > 0 && it.height() > 0) return "${it.width()}x${it.height()}@${dm.densityDpi}"
+            }
+        }
         val dp = launcher.deviceProfile
         return "${dp.deviceProperties.widthPx}x${dp.deviceProperties.heightPx}@${dm.densityDpi}"
     }
