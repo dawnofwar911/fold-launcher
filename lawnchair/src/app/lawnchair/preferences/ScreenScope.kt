@@ -3,10 +3,13 @@ package app.lawnchair.preferences
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.DisplayMetrics
 import android.util.Log
+import android.view.Display
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -73,6 +76,7 @@ object ScreenScope {
     private const val KEY_CRASHES = "fold_screen_scope_crashes_debug"
     private const val KEY_SUSPENDED = "fold_screen_scope_suspended_debug"
     private const val BLOCK_TOUCHES_MAX_MS = 2500L
+    private const val MIN_RECREATE_INTERVAL_MS = 2000L
 
     /** What readers see: whether per-screen settings are on, and which screen's values. */
     data class Token(val enabled: Boolean, val screen: Screen)
@@ -226,8 +230,9 @@ object ScreenScope {
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
             checkCrashLoop(sp)
-            displayScreen = screenOf(app.resources.configuration)
+            displayScreen = physicalScreen(app) ?: screenOf(app.resources.configuration)
             sp.registerOnSharedPreferenceChangeListener(enabledListener)
+            registerDisplayListener(app)
             initialized = true
             val token = computeToken()
             stateFlow.value = token
@@ -364,10 +369,64 @@ object ScreenScope {
      */
     @JvmStatic
     fun onDeviceProfile(isTablet: Boolean) {
-        val screen = if (isTablet) Screen.INNER else Screen.COVER
+        if (!initialized) return
+        // Fold: the screen comes from the display itself, never from the profile: a launcher
+        // created or recreated mid-fold gets a profile for the screen it was started on (and one
+        // that's being destroyed still gets profile changes), which made the scope flip between
+        // the screens several times a second, each flip rebuilding the launcher.
+        val physical = appContext?.let(::physicalScreen)
+        val fromProfile = if (isTablet) Screen.INNER else Screen.COVER
+        if (physical != null && physical != fromProfile) {
+            Log.d(TAG, "profile is for $fromProfile but the display is $physical; using the display")
+        }
+        moveTo(physical ?: fromProfile, "profile")
+    }
+
+    /**
+     * The screen in front, from the default display's real size (the panel the system shows):
+     * smallest width 600dp and up is the inner screen. Null if it can't be read.
+     */
+    @JvmStatic
+    fun physicalScreen(context: Context): Screen? {
+        try {
+            val dm = context.getSystemService(DisplayManager::class.java) ?: return null
+            val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            display.getRealMetrics(metrics)
+            if (metrics.widthPixels <= 0 || metrics.heightPixels <= 0 || metrics.density <= 0f) return null
+            val smallestDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
+            return if (smallestDp >= 600f) Screen.INNER else Screen.COVER
+        } catch (t: RuntimeException) {
+            Log.w(TAG, "can't read the display", t)
+            return null
+        }
+    }
+
+    private var displayListenerRegistered = false
+
+    /** The system swapping panels is the moment to switch, before the launcher draws there. */
+    private fun registerDisplayListener(app: Context) {
+        if (displayListenerRegistered) return
+        runCatching {
+            val dm = app.getSystemService(DisplayManager::class.java) ?: return
+            dm.registerDisplayListener(object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+                override fun onDisplayRemoved(displayId: Int) = Unit
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId != Display.DEFAULT_DISPLAY) return
+                    physicalScreen(app)?.let { moveTo(it, "display") }
+                }
+            }, handler)
+            displayListenerRegistered = true
+        }.onFailure { Log.w(TAG, "display listener failed", it) }
+    }
+
+    @Volatile private var lastRecreateAt = 0L
+
+    private fun moveTo(screen: Screen, source: String) {
         if (screen == displayScreen) return
         displayScreen = screen
-        if (!initialized) return
         try {
             val wasEffective = effective()
             publish()
@@ -375,9 +434,9 @@ object ScreenScope {
                 val differing = differingKeys()
                 val recreate = differing.filter { it in recreateKeys }
                 if (recreate.isEmpty()) {
-                    Log.d(TAG, "launcher moved to $screen; ${differing.size} settings differ, applied live")
+                    Log.d(TAG, "launcher moved to $screen ($source); ${differing.size} settings differ, applied live")
                 } else {
-                    Log.d(TAG, "launcher moved to $screen; recreating hidden for $recreate")
+                    Log.d(TAG, "launcher moved to $screen ($source); recreating hidden for $recreate")
                     recreateHidden()
                 }
             }
@@ -596,6 +655,7 @@ object ScreenScope {
     private val reapplyRunnable = Runnable {
         reapplyPending = false
         val app = appContext ?: return@Runnable
+        lastRecreateAt = SystemClock.uptimeMillis()
         Log.d(TAG, "reapply for ${effective()}")
         blockTouchesUntil = SystemClock.uptimeMillis() + BLOCK_TOUCHES_MAX_MS
         runCatching { rawSp?.edit()?.putLong(KEY_REAPPLY_AT, System.currentTimeMillis())?.commit() }
@@ -615,7 +675,15 @@ object ScreenScope {
      * there's no grid reload.
      */
     private fun recreateHidden() {
-        blockTouchesUntil = SystemClock.uptimeMillis() + BLOCK_TOUCHES_MAX_MS
+        val now = SystemClock.uptimeMillis()
+        // At most one rebuild per fold: a second request soon after is a fold back (or a bounce)
+        // and the recreated launcher reads the screen in use anyway when it starts.
+        if (now - lastRecreateAt < MIN_RECREATE_INTERVAL_MS || reapplyPending) {
+            Log.d(TAG, "rebuild already done ${now - lastRecreateAt} ms ago; not again")
+            return
+        }
+        lastRecreateAt = now
+        blockTouchesUntil = now + BLOCK_TOUCHES_MAX_MS
         val launcher = LawnchairLauncher.instance ?: return
         runCatching { rawSp?.edit()?.putLong(KEY_REAPPLY_AT, System.currentTimeMillis())?.commit() }
         try {

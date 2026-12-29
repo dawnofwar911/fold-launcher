@@ -92,6 +92,12 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
   differs is the launcher recreated, straight away and hidden (window content alpha 0, touches
   dropped until the new launcher resumes). If Settings changed the screen the launcher isn't on,
   the launcher is rebuilt once when Settings leaves the front.
+- **Which screen is in front** comes from the default display's real size (smallest width
+  600dp and up = inner; `ScreenScope.physicalScreen`), read when the system swaps panels
+  (a DisplayManager listener) and on every new launcher profile - never from the profile
+  itself: a launcher created or recreated mid-fold, or one being destroyed, briefly holds the
+  other screen's profile, which made build 141 flip COVER/INNER several times a second, each
+  flip rebuilding the launcher. A rebuild happens at most once per 2 s.
 - **Safety.** A touch while the pages are being rebound is ignored (`Workspace.isEventOverQsb`
   no longer assumes a page at the current index); touches are dropped while a per-screen rebuild
   is pending (2.5 s cap). An exception while switching or rebuilding falls back to the cover's
