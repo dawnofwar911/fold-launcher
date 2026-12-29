@@ -147,9 +147,13 @@ class FeedRepository private constructor(private val context: Context) {
         }
         scope.launch {
             val (time, cached) = withContext(Dispatchers.IO) { store.readCache() }
+            Log.i(FEED_TAG, "stories: cache ${cached.size} items, ${(System.currentTimeMillis() - time) / 1000}s old")
+            if (cached.isEmpty()) Log.w(FEED_TAG, "stories: no cached stories, the feed shows nothing until a refresh succeeds")
             if (raw.isEmpty() && cached.isNotEmpty()) {
                 raw = cached
+                FeedDiagnostics.storiesCount = cached.size
                 val ranked = withContext(Dispatchers.Default) { rerank(cached) }
+                FeedDiagnostics.cardsCount = ranked.size
                 _state.value = publish(ranked).copy(updatedAt = time, loaded = true)
             }
         }
@@ -205,13 +209,17 @@ class FeedRepository private constructor(private val context: Context) {
         _state.value = _state.value.copy(refreshing = true)
         refreshJob = scope.launch {
             val stripLoad = async { runCatching { FeedStrip.load(context, store.strip.value) }.getOrNull() }
-            val fetched = fetchAll(store.sources.value.filter { it.enabled })
+            val enabledSources = store.sources.value.filter { it.enabled }
+            val failures = java.util.concurrent.ConcurrentHashMap<String, String>()
+            val fetched = fetchAll(enabledSources, failures)
             val strip = stripLoad.await()?.let { acceptStrip(it) }
+            noteRefresh(enabledSources.size, fetched.size, failures, userInitiated)
             if (fetched.isNotEmpty()) {
                 raw = fetched
                 withContext(Dispatchers.IO) { store.writeCache(fetched) }
             }
             val ranked = withContext(Dispatchers.Default) { rerank(raw) }
+            FeedDiagnostics.cardsCount = ranked.size
             _state.value = publish(ranked, force = userInitiated).copy(
                 strip = strip ?: _state.value.strip,
                 refreshing = false,
@@ -242,6 +250,7 @@ class FeedRepository private constructor(private val context: Context) {
             }
             Log.i(FEED_TAG, "strip: loaded ${strip?.size ?: -1} items in ${SystemClock.elapsedRealtime() - started}ms")
             val accepted = strip?.let { acceptStrip(it) } ?: return@launch
+            FeedDiagnostics.stripCount = accepted.size
             _state.value = _state.value.copy(strip = accepted)
         }
     }
@@ -265,14 +274,43 @@ class FeedRepository private constructor(private val context: Context) {
         return loaded
     }
 
-    private suspend fun fetchAll(sources: List<FeedSource>): List<FeedItem> = coroutineScope {
+    private suspend fun fetchAll(sources: List<FeedSource>, failures: MutableMap<String, String>): List<FeedItem> = coroutineScope {
         val gate = Semaphore(4)
         sources.map { source ->
-            async { gate.withPermit { fetch(source) } }
+            async { gate.withPermit { fetch(source, failures) } }
         }.awaitAll().flatten()
     }
 
-    private suspend fun fetch(source: FeedSource): List<FeedItem> = try {
+    /** One FoldFeed line per refresh, and the reason when it brought no stories. */
+    private fun noteRefresh(sources: Int, stories: Int, failures: Map<String, String>, userInitiated: Boolean) {
+        val now = System.currentTimeMillis()
+        FeedDiagnostics.lastRefreshAt = now
+        val failed = if (failures.isEmpty()) "" else " ${failures.size} failed: " + failures.entries.take(8).joinToString { "${it.key} (${it.value})" }
+        val result = when {
+            sources == 0 -> "0 stories: no feed sources are switched on (Feed settings > Sources)"
+            stories == 0 && failures.isNotEmpty() && failures.values.all { isNetworkError(it) } -> "0 stories: network error, all $sources sources failed;$failed"
+            stories == 0 && failures.values.any { isParseError(it) } -> "0 stories: parse error;$failed"
+            stories == 0 -> "0 stories from $sources sources;$failed"
+            else -> "$stories stories from $sources sources;$failed"
+        }
+        FeedDiagnostics.lastRefreshResult = "(${if (userInitiated) "pull" else "background"}) $result"
+        FeedDiagnostics.storiesCount = stories
+        if (stories == 0) {
+            Log.w(FEED_TAG, "refresh: $result")
+            FeedDiagnostics.error("refresh: $result")
+        } else {
+            Log.i(FEED_TAG, "refresh: $result")
+        }
+    }
+
+    private fun isNetworkError(name: String) = name.contains("UnknownHost") || name.contains("Timeout") ||
+        name.contains("Connect") || name.contains("SSL") || name.contains("Socket") || name.contains("IOException") ||
+        name.contains("HTTP")
+
+    private fun isParseError(name: String) = name.contains("Parse") || name.contains("XmlPull") || name.contains("Json") ||
+        name.contains("NumberFormat")
+
+    private suspend fun fetch(source: FeedSource, failures: MutableMap<String, String>): List<FeedItem> = try {
         val xml = GlanceNet.get(context, source.url, maxAgeMs = 10 * 60_000L)
         val parsed = withContext(Dispatchers.Default) { FeedParser.parse(xml) }
         val now = System.currentTimeMillis()
@@ -280,7 +318,8 @@ class FeedRepository private constructor(private val context: Context) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.d(TAG, "${source.title} failed: ${e.javaClass.simpleName}")
+        Log.w(FEED_TAG, "source ${source.title} failed: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
+        failures[source.title] = e.javaClass.simpleName
         emptyList()
     }
 

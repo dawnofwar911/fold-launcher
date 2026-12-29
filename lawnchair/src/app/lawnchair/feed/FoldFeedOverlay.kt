@@ -128,26 +128,86 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 
     // ---- Enable / attach ----
 
+    init {
+        FeedDiagnostics.overlaySelected = true
+        FeedDiagnostics.overlayEnabled = enabled
+        FeedDiagnostics.overlayAttached = false
+        FeedDiagnostics.panelBuilt = false
+        Log.i(FEED_TAG, "overlay created (feed enabled=$enabled)")
+        if (!enabled) Log.w(FEED_TAG, "feed won't open: the feed is switched off (Home screen > Feed)")
+    }
+
     fun setEnabled(enable: Boolean) {
         if (enabled == enable) return
         enabled = enable
+        FeedDiagnostics.overlayEnabled = enable
+        Log.i(FEED_TAG, "feed ${if (enable) "enabled" else "disabled"} in settings")
         if (!enable) setProgress(0f)
-        updateAttachment()
+        updateAttachment("enabled=$enable")
     }
 
-    private fun updateAttachment() {
-        val workspace = launcher.workspace ?: return
+    private fun updateAttachment(reason: String) {
+        val workspace = launcher.workspace
+        if (workspace == null) {
+            Log.w(FEED_TAG, "overlay not attached yet ($reason): no workspace")
+            return
+        }
         val want = enabled
         if (want == attachedToLauncher) return
         attachedToLauncher = want
         launcher.setLauncherOverlay(if (want) this else null)
-        if (want) ensurePanel() else removePanel()
+        noteAttach(reason)
+        if (want) ensurePanelOrNull() else removePanel()
         if (workspace.isAttachedToWindow) workspace.invalidate()
+    }
+
+    private fun noteAttach(reason: String) {
+        FeedDiagnostics.overlayAttached = attachedToLauncher
+        FeedDiagnostics.workspaceHasOverlay = runCatching { launcher.workspace?.hasOverlay() }.getOrNull()
+        FeedDiagnostics.lastAttachAt = System.currentTimeMillis()
+        FeedDiagnostics.lastAttachReason = "(${if (attachedToLauncher) "attached" else "detached"}: $reason)"
+        Log.i(FEED_TAG, "overlay ${if (attachedToLauncher) "attached" else "detached"} ($reason)")
+    }
+
+    /**
+     * Makes sure the swipe from the first home page reaches this overlay whenever the feed is
+     * enabled. Called on every launcher create and resume (and after a recreate, which is a new
+     * create): if anything left the workspace without its overlay (a recreate, a switchOverlay, a
+     * rebind for the other screen), it is attached again here instead of the feed never opening.
+     */
+    fun ensureAttached(reason: String) {
+        try {
+            if (launcher.isDestroyed) return
+            if (!scope.isActive) scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            if (!enabled) {
+                if (attachedToLauncher) updateAttachment(reason)
+                return
+            }
+            val workspace = launcher.workspace ?: return
+            // Before the window is attached, onAttachedToWindow attaches it (and builds the panel).
+            if (!launcher.rootView.isAttachedToWindow) return
+            if (attachedToLauncher && workspace.hasOverlay()) {
+                FeedDiagnostics.workspaceHasOverlay = true
+                return
+            }
+            Log.w(
+                FEED_TAG,
+                "overlay was not attached ($reason: attached=$attachedToLauncher workspaceHasOverlay=${workspace.hasOverlay()}), attaching",
+            )
+            attachedToLauncher = true
+            launcher.setLauncherOverlay(this)
+            noteAttach("repaired on $reason")
+            ensurePanelOrNull()
+            if (workspace.isAttachedToWindow) workspace.invalidate()
+        } catch (e: RuntimeException) {
+            Log.e(FEED_TAG, "attaching the feed overlay failed ($reason)", e)
+            FeedDiagnostics.error("attach failed ($reason): $e")
+        }
     }
 
     override fun onAttachedToWindow() {
         if (!scope.isActive) scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        updateAttachment()
+        updateAttachment("window attached")
     }
 
     /**
@@ -207,13 +267,18 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
      */
     fun recoverPanel(from: FeedPanelView, e: Throwable) {
         Log.e(FEED_TAG, "feed UI failed, rebuilding the panel", e)
+        FeedDiagnostics.error("feed UI failed: $e")
         val now = SystemClock.elapsedRealtime()
         while (recoveries.isNotEmpty() && now - recoveries.first() > 60_000L) recoveries.removeFirst()
         recoveries.addLast(now)
+        FeedDiagnostics.recoveries = recoveries.size
         launcher.rootView.post {
             if (panel !== from) return@post
             if (recoveries.size > MAX_RECOVERIES) {
-                Log.e(FEED_TAG, "feed UI keeps failing, closing the feed")
+                // Only this panel goes: the overlay stays attached, and the next open builds a
+                // new panel (the count forgets failures older than a minute, and a launcher
+                // restart starts from zero).
+                Log.e(FEED_TAG, "feed UI keeps failing (${recoveries.size} in a minute), closing the feed; the next open builds a new panel")
                 animator?.cancel()
                 animator = null
                 dragging = false
@@ -227,6 +292,16 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 
     override fun onDetachedFromWindow() = Unit
 
+    /** [ensurePanel], but a panel that can't be built is logged (with why) instead of thrown. */
+    private fun ensurePanelOrNull(): FeedPanelView? = try {
+        ensurePanel()
+    } catch (e: RuntimeException) {
+        Log.e(FEED_TAG, "feed won't open: the feed panel couldn't be built", e)
+        FeedDiagnostics.error("panel build failed: $e")
+        FeedDiagnostics.panelBuilt = false
+        null
+    }
+
     private fun ensurePanel(): FeedPanelView {
         panel?.let { return it }
         val root = launcher.rootView
@@ -234,9 +309,17 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         view.layoutParams = InsettableFrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             .apply { ignoreInsets = true }
         view.visibility = View.INVISIBLE
-        root.addView(view)
-        view.setInsets(root.insets)
+        try {
+            root.addView(view)
+            view.setInsets(root.insets)
+        } catch (e: RuntimeException) {
+            // Don't leave a half-added panel behind.
+            runCatching { view.release() }
+            runCatching { root.removeView(view) }
+            throw e
+        }
         panel = view
+        FeedDiagnostics.panelBuilt = true
         panelDisplayKey = displayKey()
         updatePanelClock()
         // Creates the repository (cached pills and stories) and loads the strip if it is stale.
@@ -291,10 +374,11 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 
     private fun removePanel() {
         panel?.let { p ->
-            p.release()
-            (p.parent as? ViewGroup)?.removeView(p)
+            runCatching { p.release() }.onFailure { Log.w(FEED_TAG, "releasing the feed panel failed", it) }
+            runCatching { (p.parent as? ViewGroup)?.removeView(p) }
         }
         panel = null
+        FeedDiagnostics.panelBuilt = false
     }
 
     // ---- LauncherOverlayTouchProxy (workspace overscroll) ----
@@ -322,7 +406,11 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
                     return
                 }
                 workspaceDrag = true
-                prepareOpen()
+                FeedDiagnostics.lastOpenAt = System.currentTimeMillis()
+                if (!prepareOpen()) {
+                    workspaceDrag = false
+                    return
+                }
                 beginDrag(ev.rawX, ev.rawY)
                 velocityTracker?.let { track(it, ev, ev.rawX, ev.rawY) }
                 repository.refreshIfStale()
@@ -387,7 +475,8 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
      * Before the panel shows: after more than [FeedViewMemory.KEEP_MS] closed, back to the top
      * with the freshest ranking; otherwise exactly where it was.
      */
-    private fun prepareOpen() {
+    /** Returns false when there is no panel to show (it couldn't be built; the reason is logged). */
+    private fun prepareOpen(): Boolean {
         // A panel that lost its window or was built for the other screen is replaced first.
         panel?.let { p ->
             if (p.parent == null || (launcher.rootView.isAttachedToWindow && !p.isAttachedToWindow)) {
@@ -398,8 +487,8 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
                 rebuildPanel()
             }
         }
-        val view = ensurePanel()
-        if (progress > 0f) return
+        val view = ensurePanelOrNull() ?: return false
+        if (progress > 0f) return true
         if (FeedViewMemory.takeExpired()) {
             FeedViewMemory.reset()
             FeedImages.forgetLayouts()
@@ -408,6 +497,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
             repository.applyPending()
             view.scrollToTop()
         }
+        return true
     }
 
     // ---- Panel drag (closing by swiping left) ----
@@ -434,6 +524,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         val wasOpen = progress >= 1f
         val wasShowing = progress > 0f
         progress = p
+        FeedDiagnostics.progress = p
         if (p <= 0f) peekPx = 0f
         val view = panel
         if (view != null) {
@@ -492,7 +583,12 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     }
 
     private fun onOpened() {
+        FeedDiagnostics.lastOpenedAt = System.currentTimeMillis()
         logPanelState("opened")
+        val s = repository.state.value
+        if (s.loaded && s.items.isEmpty()) {
+            Log.w(FEED_TAG, "feed opened with 0 stories (refreshing=${s.refreshing} error=${s.error}; last refresh: ${FeedDiagnostics.lastRefreshResult.ifEmpty { "none yet" }})")
+        }
         FeedViewMemory.closedAt = 0L
         repository.refreshIfStale()
         repository.refreshStripIfStale()
@@ -521,8 +617,13 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     // ---- LauncherOverlayManager ----
 
     override fun openOverlay() {
-        if (!attachedToLauncher) return
-        prepareOpen()
+        FeedDiagnostics.lastOpenAt = System.currentTimeMillis()
+        if (!attachedToLauncher) {
+            Log.w(FEED_TAG, "feed won't open: overlay not attached (feed enabled=$enabled)")
+            ensureAttached("open")
+            if (!attachedToLauncher) return
+        }
+        if (!prepareOpen()) return
         settle(open = true, velocity = 0f)
     }
 
@@ -552,6 +653,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     override fun onActivityResumed() {
         resumed = true
         started = true
+        ensureAttached("overlay resume")
         updatePanelClock()
         openedItem?.let { item ->
             FeedLearning.dwell(store, item, SystemClock.elapsedRealtime() - openedAt)
@@ -579,6 +681,8 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         scope.cancel()
         // Launcher.switchOverlay calls this and then reuses the same overlay: attach again then.
         attachedToLauncher = false
+        FeedDiagnostics.overlayAttached = false
+        Log.i(FEED_TAG, "overlay detached (activity destroyed)")
         FeedImages.persist(launcher)
     }
 

@@ -184,6 +184,36 @@ fun About(
         item {
             Spacer(modifier = Modifier.requiredHeight(16.dp))
         }
+        // Fold: share logs without adb
+        item {
+            PreferenceGroupHeading(stringResource(R.string.fold_debug_heading))
+        }
+        item {
+            PreferenceGroupItem(cutTop = false, cutBottom = true) {
+                ClickablePreference(
+                    label = stringResource(R.string.fold_debug_share_logs),
+                    subtitle = stringResource(R.string.fold_debug_share_logs_summary),
+                    onClick = {
+                        scope.launch { app.lawnchair.debug.FoldDebugReport.share(context) }
+                    },
+                )
+            }
+        }
+        item {
+            Spacer(Modifier.height(3.dp))
+        }
+        item {
+            PreferenceGroupItem(cutTop = true, cutBottom = false) {
+                ClickablePreference(
+                    label = stringResource(R.string.fold_debug_copy_feed),
+                    subtitle = stringResource(R.string.fold_debug_copy_feed_summary),
+                    onClick = { app.lawnchair.debug.FoldDebugReport.copyFeedDiagnostics(context) },
+                )
+            }
+        }
+        item {
+            Spacer(modifier = Modifier.requiredHeight(16.dp))
+        }
         item {
             Row(
                 modifier = Modifier

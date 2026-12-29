@@ -217,6 +217,13 @@ class LawnchairLauncher : QuickstepLauncher() {
             if (useFoldFeed) foldFeedOverlay.setEnabled(enable) else defaultOverlay.setEnableFeed(enable)
         }.launchIn(scope = lifecycleScope)
         if (useFoldFeed && Utilities.ATLEAST_U) addBackAnimationCallback(foldFeedOverlay.backHandler)
+        // Fold: the feed overlay is (re)attached on every create, also after a recreate
+        if (useFoldFeed) {
+            foldFeedOverlay.ensureAttached("create")
+        } else {
+            app.lawnchair.feed.FeedDiagnostics.overlaySelected = false
+            Log.i("FoldFeed", "Fold feed not used: another feed provider is chosen (${prefs.feedProvider.get()})")
+        }
         launcher.stateManager.addStateListener(clearSearchStateListener)
 
         LiveWallpaperCapture.addListener(liveCaptureListener)
@@ -550,6 +557,8 @@ class LawnchairLauncher : QuickstepLauncher() {
         app.lawnchair.preferences.ScreenScope.onLauncherReady()
         restartIfPending()
         refreshPredictionContainersFromModel()
+        // Fold: overlay callbacks can be deferred past this resume; check the feed is attached here
+        if (useFoldFeed) foldFeedOverlay.ensureAttached("resume")
         // Wallpaper access may have been granted in settings since.
         homeBackdrop?.onResume()
         recheckGlassBlur()
