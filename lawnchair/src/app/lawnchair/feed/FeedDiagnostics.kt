@@ -47,7 +47,7 @@ object FeedDiagnostics {
         val selected = runCatching { FoldFeed.isSelected(context).toString() }.getOrElse { "?" }
         return buildString {
             appendLine("FoldFeed diagnostics ${time(System.currentTimeMillis())}")
-            appendLine("feed provider: ${provider.ifEmpty { "(blank = Fold feed on this build)" }}")
+            appendLine("feed provider: ${provider.ifEmpty { "(blank = Enhanced Feed on this build)" }}")
             appendLine("fold feed selected: $selected (launcher uses fold overlay: ${overlaySelected ?: "unknown"})")
             appendLine("feed enabled pref: $enabled (overlay sees: ${overlayEnabled ?: "unknown"})")
             appendLine("overlay attached: $overlayAttached (workspace has overlay: ${workspaceHasOverlay ?: "unknown"})")

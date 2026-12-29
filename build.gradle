@@ -231,7 +231,7 @@ android {
 
         debug {
             applicationIdSuffix = ".debug"
-            resValue("string", "derived_app_name", "Fold Launcher (Debug)")
+            resValue("string", "derived_app_name", "Origami (Debug)")
 
             manifestPlaceholders.quickstepMinSdk = "0"
             manifestPlaceholders.quickstepMaxSdk = "100000"
@@ -240,7 +240,7 @@ android {
         }
 
         release {
-            resValue("string", "derived_app_name", "Fold Launcher")
+            resValue("string", "derived_app_name", "Origami")
             minifyEnabled = true
             shrinkResources = true
             pseudoLocalesEnabled = false
@@ -281,7 +281,9 @@ android {
         }
 
         fold {
-            // Fold Launcher: own package so it installs beside Lawnchair
+            // Origami (formerly Fold Launcher): own package so it installs beside Lawnchair.
+            // Keep this id: changing it would install a second app instead of upgrading the
+            // installed one in place (and lose its home screen layout and settings).
             applicationId = "dev.dawnofwar911.foldlauncher"
             dimension = "channel"
         }
@@ -342,13 +344,16 @@ android {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
-        // Fold Launcher channel: same manifests as the GitHub channel
+        // Origami (fold) channel: same manifests as the GitHub channel
         fold {
             manifest.srcFile "github/AndroidManifest.xml"
         }
 
         lawnWithQuickstepFold {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
+            // Origami branding (launcher icon, app name in Lawnchair's own strings). This
+            // combined source set outranks main, lawn and withQuickstep resources, so it overrides them.
+            res.srcDirs = ['fold/res']
         }
 
         lawnWithQuickstepPlay {
@@ -368,7 +373,8 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         def channel = variant.productFlavors.last().second
         variant.outputs.forEach { output ->
-            output.outputFileName.set("Lawnchair.${output.versionName.get()}.$channel.${variant.buildType}.apk")
+            def apkBase = channel == "fold" ? "Origami" : "Lawnchair"
+            output.outputFileName.set("${apkBase}.${output.versionName.get()}.$channel.${variant.buildType}.apk")
         }
 
         // Lawnchair-TODO: A better way to sync proto file to the IDE preventing missing or outdated result. Please remove if this is the best solution we have right now

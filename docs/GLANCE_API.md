@@ -1,14 +1,15 @@
-# At a Glance cards API
+# Enhanced Glance cards API
 
-Fold Launcher lets other apps put their own cards on At a Glance: "Bins out tonight",
+Origami lets other apps put their own cards on Enhanced Glance: "Bins out tonight",
 "Washing machine done", "Front door unlocked". A card is added or replaced with one broadcast
 and removed with another. Cards are kept across restarts until they expire or are removed.
 
-Turn **Settings → At a Glance → Cards from other apps** on (it is on by default) to show them.
+Turn **Settings → Enhanced Glance → Cards from other apps** on (it is on by default) to show them.
 
 ## Broadcasts
 
-Send them to the package `dev.dawnofwar911.foldlauncher`.
+Send them to the package `dev.dawnofwar911.foldlauncher`. (Origami keeps the package name it had as
+Fold Launcher, so an installed copy upgrades in place with its layout and settings.)
 
 ### Post (add or replace) a card
 
@@ -22,7 +23,7 @@ Action: `dev.dawnofwar911.foldlauncher.action.GLANCE_POST`
 | `icon` | string | no | One of `info` (default), `event`, `timer`, `flight`, `parcel`, `alarm`, `headphones`, `ticket`, `home`, `bell`. |
 | `priority` | string | no | `low`, `normal` (default) or `high`. See below. |
 | `expires_in_s` | number or string | no | Seconds until the card goes by itself (1 s to 7 days). Without it the card stays until removed. |
-| `tap_uri` | string | no | A link opened on tap (`https://…`, `geo:…`, `homeassistant://navigate/…`). `intent:`, `content:`, `file:` links, and links into Fold Launcher itself, are ignored. |
+| `tap_uri` | string | no | A link opened on tap (`https://…`, `geo:…`, `homeassistant://navigate/…`). `intent:`, `content:`, `file:` links, and links into Origami itself, are ignored. |
 | `key` | string | see below | Your key from settings, for apps without the permission. |
 | `action1_label` | string | no | Text of a small button on the card ("Arm"). Up to 20 characters. See [Buttons](#buttons). |
 | `action1_url` | string | with a label | `https://` url the launcher POSTs to when the button is pressed. Other schemes are ignored. |
@@ -77,11 +78,11 @@ Two receivers take these broadcasts; a broadcast is accepted when either lets it
    It is a *dangerous* permission: an app has to list it in its own manifest
    (`<uses-permission android:name="dev.dawnofwar911.foldlauncher.permission.POST_GLANCE" />`),
    ask for it at runtime, and the user has to say yes. Apps that don't hold it are refused by
-   Android before the launcher sees the broadcast. If the app was installed before Fold Launcher,
+   Android before the launcher sees the broadcast. If the app was installed before Origami,
    reinstall it so Android knows the permission exists.
 
-2. **Apps sending your key**, once **Allow apps to post to At a Glance** is on
-   (Settings → At a Glance → Cards from other apps). Copy the key from the same screen and add it
+2. **Apps sending your key**, once **Allow apps to post to Enhanced Glance** is on
+   (Settings → Enhanced Glance → Cards from other apps). Copy the key from the same screen and add it
    as the `key` extra. Make a new key there at any time; the old one stops working at once.
    On Android 14+ you can also list trusted package names; a broadcast from one of them is
    accepted without the key, but only if that app shares its identity with the broadcast
@@ -90,7 +91,7 @@ Two receivers take these broadcasts; a broadcast is accepted when either lets it
 
 **Why the key exists.** Tasker and the Home Assistant companion app send broadcasts as
 themselves, and an app can only hold a permission it declared in its own manifest when it was
-built. Neither declares Fold Launcher's permission, so neither can ever be granted it, and
+built. Neither declares Origami's permission, so neither can ever be granted it, and
 Android doesn't tell the launcher who sent a broadcast unless the sender opts in (Home Assistant
 calls a plain `context.sendBroadcast(intent)`). The key is what actually works for them: it is
 off by default, only you can turn it on, and only someone with the key can post.
@@ -148,7 +149,7 @@ semicolons must be URL-encoded with the `:urlencoded` type (Jinja's `urlencode` 
 
 ```yaml
 automation:
-  - alias: Bins card on At a Glance
+  - alias: Bins card on Enhanced Glance
     triggers:
       - trigger: time
         at: "19:00:00"
@@ -202,7 +203,7 @@ Home Assistant turns `43200` into a number; the launcher accepts numbers and tex
 
 ```yaml
 automation:
-  - alias: Arm alarm from At a Glance
+  - alias: Arm alarm from Enhanced Glance
     triggers:
       - trigger: webhook
         webhook_id: <a-long-random-id>
@@ -227,7 +228,7 @@ automation:
 
 ```yaml
 automation:
-  - alias: Alarm-off card on At a Glance
+  - alias: Alarm-off card on Enhanced Glance
     triggers:
       - trigger: state
         entity_id: alarm_control_panel.home

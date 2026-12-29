@@ -112,7 +112,7 @@ fun About(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_home_comp),
+                    painter = painterResource(id = R.drawable.ic_origami_about),
                     contentDescription = null,
                     modifier = Modifier
                         .size(72.dp)
@@ -131,6 +131,15 @@ fun About(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        // Origami: tagline under the name
+        item {
+            Text(
+                text = stringResource(id = R.string.origami_tagline),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         item {
             Row(
                 modifier = Modifier
@@ -141,7 +150,7 @@ fun About(
                     text = if (prefs.hideVersionInfo.get()) {
                         prefs.pseudonymVersion.get() + " (pseudonym)"
                     } else {
-                        BuildConfig.VERSION_DISPLAY_NAME
+                        stringResource(R.string.origami_version, "${BuildConfig.VERSION_DISPLAY_NAME} (${BuildConfig.COMMIT_HASH})")
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -151,7 +160,7 @@ fun About(
                             onClick = {},
                             onLongClick = {
                                 val commitUrl =
-                                    "https://github.com/LawnchairLauncher/lawnchair/commit/${BuildConfig.COMMIT_HASH}"
+                                    "$ORIGAMI_REPO/commit/${BuildConfig.COMMIT_HASH}"
                                 context.startActivity(Intent(Intent.ACTION_VIEW, commitUrl.toUri()))
                             },
                         ),
@@ -230,10 +239,40 @@ fun About(
                 }
             }
         }
+        // Origami: credit and link Lawnchair, which Origami is based on
+        item {
+            PreferenceGroupHeading(stringResource(R.string.origami_credits))
+        }
+        item {
+            PreferenceGroupItem(cutTop = false, cutBottom = true) {
+                ClickablePreference(
+                    label = stringResource(R.string.origami_based_on_lawnchair),
+                    subtitle = stringResource(R.string.origami_based_on_lawnchair_summary),
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, LAWNCHAIR_SITE.toUri())
+                        if (intent.resolveActivity(context.packageManager) != null) {
+                            context.startActivity(intent)
+                        }
+                    },
+                )
+            }
+        }
+        item {
+            Spacer(Modifier.height(3.dp))
+        }
+        item {
+            PreferenceGroupItem(cutTop = true, cutBottom = false) {
+                HorizontalLawnchairLink(
+                    iconResId = R.drawable.ic_github,
+                    label = stringResource(R.string.origami_lawnchair_on_github),
+                    url = LAWNCHAIR_REPO,
+                )
+            }
+        }
         preferenceGroupItems(
             items = uiState.coreTeam,
             isFirstChild = false,
-            heading = { stringResource(id = R.string.product) },
+            heading = { stringResource(id = R.string.origami_lawnchair_team) },
             key = { _, it -> it.name },
         ) { _, it ->
             ContributorRow(
@@ -243,23 +282,11 @@ fun About(
         preferenceGroupItems(
             items = uiState.supportAndPr,
             isFirstChild = false,
-            heading = { stringResource(id = R.string.support_and_pr) },
+            heading = { stringResource(id = R.string.origami_lawnchair_support) },
             key = { _, it -> it.name },
         ) { _, it ->
             ContributorRow(
                 member = it,
-            )
-        }
-        preferenceGroupItems(
-            items = uiState.bottomLinks,
-            isFirstChild = false,
-            heading = { stringResource(id = R.string.community) },
-            key = { _, it -> it.labelResId },
-        ) { _, it ->
-            HorizontalLawnchairLink(
-                iconResId = it.iconResId,
-                label = stringResource(id = it.labelResId),
-                url = it.url,
             )
         }
         item {
@@ -287,7 +314,7 @@ fun About(
                 cutBottom = false,
             ) {
                 ClickablePreference(
-                    label = stringResource(id = R.string.privacy_policy),
+                    label = stringResource(id = R.string.origami_lawnchair_privacy_policy),
                     onClick = {
                         val webpage = PRIVACY_POLICY.toUri()
                         val intent = Intent(Intent.ACTION_VIEW, webpage)
@@ -302,3 +329,6 @@ fun About(
 }
 
 private const val PRIVACY_POLICY = "https://lawnchair.app/privacy_policy"
+private const val ORIGAMI_REPO = "https://github.com/dawnofwar911/fold-launcher"
+private const val LAWNCHAIR_SITE = "https://lawnchair.app"
+private const val LAWNCHAIR_REPO = "https://github.com/LawnchairLauncher/lawnchair"

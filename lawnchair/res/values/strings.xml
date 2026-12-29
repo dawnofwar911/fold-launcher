@@ -557,7 +557,7 @@
     <string name="glance_placement_free_description">Long-press to drag and resize it like a widget</string>
     <string name="glance_placement_every_page">Every page</string>
     <string name="glance_placement_every_page_description">Stays at the top while you swipe between pages</string>
-    <string name="glance_widget_already_added">At a Glance is already on your home screen</string>
+    <string name="glance_widget_already_added">Enhanced Glance is already on your home screen</string>
     <string name="smartspace_single_line_description">Keep what matters right now in front, and swipe for the rest</string>
     <string name="smartspace_calendar_in_minutes">In %1$d min</string>
     <string name="smartspace_calendar_now_until">Now · until %1$s</string>
@@ -583,7 +583,7 @@
     <string name="google_home_sign_in">Sign in to Google Home</string>
     <string name="google_home_sign_in_description">Show timers from your Google Home and Nest speakers. Works on home Wi-Fi only and uses an unofficial Google API.</string>
     <string name="google_home_signed_in">Signed in to Google Home</string>
-    <string name="google_home_signed_in_description">Speaker timers show on At a Glance while you\'re on home Wi-Fi</string>
+    <string name="google_home_signed_in_description">Speaker timers show on Enhanced Glance while you\'re on home Wi-Fi</string>
     <string name="google_home_sign_out">Sign out</string>
     <string name="google_home_sign_out_description">Deletes the Google token stored on this phone</string>
     <string name="google_home_sign_out_confirm">Sign out of Google Home? Speaker timers will stop showing.</string>
@@ -591,7 +591,7 @@
     <string name="google_home_finding_speakers">Finding your speakers…</string>
     <string name="google_home_sign_in_failed">Couldn\'t sign in to Google Home</string>
     <string name="google_home_signed_in_toast">Signed in to Google Home</string>
-    <string name="smartspace_calendar_permission_message">Allow Calendar access in app settings so At a Glance can count down to your next event.</string>
+    <string name="smartspace_calendar_permission_message">Allow Calendar access in app settings so Enhanced Glance can count down to your next event.</string>
 
     <!-- Torch strings -->
     <string name="torch_status_on">Flashlight on</string>

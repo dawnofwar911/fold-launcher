@@ -12,7 +12,7 @@
     <string name="fold_import_layout_note_split">This layout is made for the inner screen, so each page becomes a pair of pages side by side.</string>
     <string name="fold_import_layout_note_made_for_inner">This layout is made for the inner screen. The cover and inner screens share one layout, so it replaces both.</string>
     <string name="fold_import_layout_note_made_for_cover">This layout is made for the cover screen. The cover and inner screens share one layout, so it replaces both.</string>
-    <string name="fold_import_layout_note_glance">At a Glance keeps its place, and your dock search bar stays.</string>
+    <string name="fold_import_layout_note_glance">Enhanced Glance keeps its place, and your dock search bar stays.</string>
     <string name="fold_import_layout_not_found">Not installed (skipped)</string>
     <string name="fold_import_layout_action">Import</string>
     <string name="fold_import_layout_footer">Your current home screen is saved first, so you can undo the import. Widgets go in their places first. Any that need permission ask one at a time; any you skip show \"Tap to set up\" on the home screen.</string>
@@ -28,7 +28,7 @@
     <string name="fold_import_layout_widget_added">Added: %1$s</string>
     <string name="fold_import_layout_widget_needs_setup">Needs setup: %1$s. Tap it on the home screen.</string>
     <string name="fold_import_layout_widget_no_room">No room for it: %1$s</string>
-    <string name="fold_import_layout_widget_permission_note">Allow Fold to create widgets when asked. Tick \"Always allow\" to skip the rest of the prompts.</string>
+    <string name="fold_import_layout_widget_permission_note">Allow Origami to create widgets when asked. Tick \"Always allow\" to skip the rest of the prompts.</string>
     <string name="fold_import_layout_widget_skip_setup">Set up widgets later</string>
     <string name="fold_import_layout_close">Done</string>
     <string name="fold_import_layout_invalid">This isn\'t a layout file</string>

@@ -1,4 +1,4 @@
-# Fold Launcher CI signing key
+# Origami CI signing key
 
 `fold-ci.p12` is a PKCS12 keystore (alias `fold`, store and key password `foldlauncher`) used to sign every CI build,
 so each new APK installs over the previous one on the phone.

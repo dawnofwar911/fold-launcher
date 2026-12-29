@@ -146,7 +146,7 @@ fun FoldFeedPreferences(
     }
 
     PreferenceScaffold(
-        label = stringResource(id = R.string.fold_feed_settings_title),
+        label = stringResource(id = R.string.enhanced_feed_settings_title),
         modifier = modifier,
         isExpandedScreen = LocalIsExpandedScreen.current,
     ) { padding ->

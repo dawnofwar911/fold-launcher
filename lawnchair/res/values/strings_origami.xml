@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: Settings > About and the Settings home. English only for now. -->
+<resources>
+    <string name="origami_tagline" translatable="false">Origami for foldables</string>
+    <string name="origami_version" translatable="false">Version %1$s</string>
+    <string name="origami_source_code" translatable="false">Source code</string>
+    <string name="origami_latest_build" translatable="false">Latest build</string>
+    <string name="origami_credits" translatable="false">Credits</string>
+    <string name="origami_based_on_lawnchair" translatable="false">Based on Lawnchair</string>
+    <string name="origami_based_on_lawnchair_summary" translatable="false">Origami is built on Lawnchair and Android\'s Launcher3, both open source under the Apache License 2.0. Tap to visit Lawnchair.</string>
+    <string name="origami_lawnchair_on_github" translatable="false">Lawnchair on GitHub</string>
+    <string name="origami_lawnchair_team" translatable="false">Lawnchair team</string>
+    <string name="origami_lawnchair_support" translatable="false">Lawnchair support and PR</string>
+    <string name="origami_lawnchair_privacy_policy" translatable="false">Lawnchair privacy policy</string>
+</resources>
