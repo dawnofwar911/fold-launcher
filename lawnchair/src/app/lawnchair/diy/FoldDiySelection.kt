@@ -422,6 +422,32 @@ object FoldDiySelection {
 class FoldDiyOverlay(private val launcher: Launcher) : View(launcher) {
 
     private val scrollListener = android.view.ViewTreeObserver.OnScrollChangedListener { invalidate() }
+
+    // Where the pages were when the outlines were last drawn. Checked before every frame, so the
+    // outlines of every page on screen (the one leaving and the one coming in) follow a swipe
+    // frame by frame instead of catching up once the page has settled.
+    private var drawnState = 0L
+    private val preDrawListener = android.view.ViewTreeObserver.OnPreDrawListener {
+        if (FoldDiyMode.isActive(launcher) && pageState() != drawnState) invalidate()
+        true
+    }
+
+    /** A cheap fingerprint of the workspace scroll and every page's position, scale and translation. */
+    private fun pageState(): Long {
+        val ws = launcher.workspace ?: return 0L
+        var h = 17L
+        fun mixF(v: Float) { h = h * 31 + java.lang.Float.floatToIntBits(v) }
+        fun mixI(v: Int) { h = h * 31 + v }
+        mixI(ws.scrollX); mixI(ws.scrollY)
+        mixF(ws.translationX); mixF(ws.translationY); mixF(ws.scaleX); mixF(ws.alpha)
+        for (i in 0 until ws.childCount) {
+            val cl = ws.getChildAt(i)
+            mixI(cl.left); mixI(cl.top); mixI(cl.visibility)
+            mixF(cl.translationX); mixF(cl.translationY); mixF(cl.scaleX); mixF(cl.scaleY)
+            mixF(cl.rotationY); mixF(cl.alpha)
+        }
+        return h
+    }
     private val layoutListener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
         // Follow the drag layer's size (cover / inner screen, rotation)
         val p = parent as? View
@@ -447,15 +473,18 @@ class FoldDiyOverlay(private val launcher: Launcher) : View(launcher) {
         super.onAttachedToWindow()
         viewTreeObserver.addOnScrollChangedListener(scrollListener)
         viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+        viewTreeObserver.addOnPreDrawListener(preDrawListener)
     }
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnScrollChangedListener(scrollListener)
         viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
+        viewTreeObserver.removeOnPreDrawListener(preDrawListener)
         super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
+        drawnState = pageState()
         try {
             FoldDiySelection.drawOverlay(launcher, this, canvas)
         } catch (e: RuntimeException) {
