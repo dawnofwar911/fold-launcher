@@ -253,5 +253,29 @@ public class MediaListener extends MediaController.Callback {
         public MediaInfo getInfo() {
             return info;
         }
+
+        /** Fold: one text from the session's metadata (display subtitle, album...), or null. */
+        public CharSequence getMetadataText(String key) {
+            try {
+                MediaMetadata metadata = controller.getMetadata();
+                return metadata != null ? metadata.getText(key) : null;
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+
+        /**
+         * Fold: true when this session plays on another device (a cast or the system's shared
+         * controls for one), so the house card for that device is the same playback.
+         */
+        public boolean isRemote() {
+            try {
+                MediaController.PlaybackInfo playback = controller.getPlaybackInfo();
+                return playback != null
+                        && playback.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
     }
 }
