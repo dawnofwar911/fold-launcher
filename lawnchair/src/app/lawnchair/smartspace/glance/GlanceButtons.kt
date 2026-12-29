@@ -33,6 +33,8 @@ data class GlanceButton(
     val url: String?,
     val confirm: Boolean,
     val homeAssistant: GlanceHomeAssistant.Call? = null,
+    /** Set instead of [url] on a house Now Playing card from a Google Cast receiver ([GlanceCast]). */
+    val cast: GlanceCast.Call? = null,
 )
 
 object GlanceButtons {
@@ -91,6 +93,11 @@ object GlanceButtons {
 
     /** A tap on a button: confirm first if it asks to, then send. Must run on the main thread. */
     fun press(context: Context, button: GlanceButton) {
+        button.cast?.let { call ->
+            runCatching { GlanceCast.press(context, call) }
+                .onFailure { Log.w(GlanceCast.TAG, "Cast button failed", it) }
+            return
+        }
         button.homeAssistant?.let { call ->
             runCatching { GlanceHomeAssistant.press(context, call) }
                 .onFailure { Log.w(GlanceHomeAssistant.TAG, "Home Assistant button failed", it) }

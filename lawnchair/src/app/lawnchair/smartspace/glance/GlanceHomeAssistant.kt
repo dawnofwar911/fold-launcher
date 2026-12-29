@@ -183,9 +183,10 @@ object GlanceHomeAssistant {
         return combine(
             credentials.config,
             prefs.smartspaceHouseNowPlaying.get(),
+            prefs.smartspaceHouseHomeAssistant.get(),
             prefs.smartspaceHouseIgnored.get(),
             prefs.smartspaceHouseAllowed.get(),
-        ) { config, include, ignored, allowed -> Settings(config, include, ignored, allowed) }
+        ) { config, include, source, ignored, allowed -> Settings(config, include && source, ignored, allowed) }
             .distinctUntilChanged()
             .flatMapLatest { settings ->
                 if (settings.config == null || !settings.config.complete || !settings.include) {

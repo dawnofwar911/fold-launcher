@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: house-wide Now Playing from Home Assistant -->
+<!-- Fold Launcher: house-wide Now Playing from Google Cast receivers and Home Assistant -->
 <resources>
     <string name="glance_house_on_device">on %1$s</string>
     <string name="glance_house_play">Play</string>
     <string name="glance_house_pause">Pause</string>
     <string name="glance_house_next">Next</string>
 
-    <string name="glance_house_include">Include other devices at home (Home Assistant)</string>
+    <string name="glance_house_include">Include other devices at home</string>
     <string name="glance_house_include_description">TVs and speakers playing in the house, under what this phone plays</string>
+    <string name="glance_house_source_cast">Google Cast devices (on Wi-Fi)</string>
+    <string name="glance_house_source_cast_description">Nest speakers and displays, Chromecast and TVs with Chromecast built in. No setup needed</string>
+    <string name="glance_house_source_ha">Home Assistant</string>
+    <string name="glance_house_source_ha_description">Media players from your Home Assistant (optional)</string>
+    <string name="glance_house_source_ha_setup">Optional: add your Home Assistant URL and token below</string>
+    <string name="glance_house_permission">Allow Nearby devices</string>
+    <string name="glance_house_permission_description">Android needs this permission to see Cast devices on your Wi-Fi</string>
+    <string name="glance_house_source_label_cast">Google Cast</string>
+    <string name="glance_button_failed_cast">Couldn\'t reach that device</string>
     <string name="glance_house_ignore">Devices to ignore</string>
     <string name="glance_house_ignore_none">None</string>
-    <string name="glance_house_ignore_empty">No media players found in Home Assistant yet</string>
+    <string name="glance_house_ignore_empty">No Cast devices or Home Assistant media players found yet</string>
     <string name="glance_house_done">Done</string>
 
     <string name="glance_ha_heading">Home Assistant</string>

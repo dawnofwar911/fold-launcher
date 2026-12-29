@@ -29,9 +29,39 @@ class CastDiscovery(context: Context) {
     private val executor: Executor = Executors.newSingleThreadExecutor()
     private val resolveLock = Mutex()
 
+    /** One Google Cast receiver on the Wi-Fi as its mDNS record describes it. */
+    data class CastService(
+        /** The `id` TXT record (or the service name), stable per device. */
+        val id: String,
+        /** The `cd` TXT record (lower case): the home graph's unique id, when present. */
+        val cloudId: String?,
+        /** The `fn` TXT record: the name set in the Google Home app. */
+        val friendlyName: String,
+        /** The `md` TXT record: "Google Nest Mini", "Google Cast Group", "BRAVIA 4K VH2"… */
+        val model: String?,
+        val address: InetAddress,
+        val port: Int,
+    ) {
+        val isGroup get() = model.equals("Google Cast Group", ignoreCase = true)
+    }
+
     /** cd (unique id, lower case) -> IPv4 address, for every speaker that answered within [windowMs]. */
     suspend fun discover(windowMs: Long = 3_000L): Map<String, InetAddress> {
-        val nsd = nsd ?: return emptyMap()
+        val result = mutableMapOf<String, InetAddress>()
+        for (service in discoverServices(windowMs)) {
+            val cd = service.cloudId ?: continue
+            result[cd] = service.address
+        }
+        return result
+    }
+
+    /**
+     * Every Cast receiver (speakers, displays, TVs, speaker groups) that answered within [windowMs],
+     * with its name, port and LAN address. Empty when mDNS is blocked or unavailable; never throws
+     * for a network problem.
+     */
+    suspend fun discoverServices(windowMs: Long = 3_000L): List<CastService> {
+        val nsd = nsd ?: return emptyList()
         val found = mutableListOf<NsdServiceInfo>()
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {}
@@ -45,22 +75,37 @@ class CastDiscovery(context: Context) {
             }
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
         }
+        var started = false
         try {
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+            started = true
             delay(windowMs)
+        } catch (e: IllegalArgumentException) {
+            Log.d(TAG, "Cast discovery refused: ${e.javaClass.simpleName}")
+        } catch (e: SecurityException) {
+            Log.d(TAG, "Cast discovery not permitted")
         } finally {
-            runCatching { nsd.stopServiceDiscovery(listener) }
+            if (started) runCatching { nsd.stopServiceDiscovery(listener) }
         }
         val services = synchronized(found) { found.distinctBy { it.serviceName } }
-        val result = mutableMapOf<String, InetAddress>()
+        val result = mutableListOf<CastService>()
         for (service in services) {
             val resolved = runCatching { resolve(nsd, service) }.getOrNull() ?: continue
-            val cd = resolved.attributes["cd"]?.let { String(it, Charsets.UTF_8) }
-                ?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: continue
+            val attributes = runCatching { resolved.attributes }.getOrNull() ?: emptyMap()
+            fun txt(key: String) = attributes[key]?.let { String(it, Charsets.UTF_8) }?.trim()?.takeIf { it.isNotEmpty() }
             val address = addressOf(resolved) ?: continue
-            result[cd] = address
+            val port = resolved.port.takeIf { it in 1..65535 } ?: continue
+            val cd = txt("cd")?.lowercase()
+            result += CastService(
+                id = (txt("id") ?: cd ?: resolved.serviceName ?: service.serviceName).lowercase(),
+                cloudId = cd,
+                friendlyName = txt("fn") ?: service.serviceName.orEmpty(),
+                model = txt("md"),
+                address = address,
+                port = port,
+            )
         }
-        return result
+        return result.distinctBy { it.id }
     }
 
     private fun addressOf(info: NsdServiceInfo): InetAddress? {
