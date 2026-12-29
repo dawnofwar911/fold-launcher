@@ -95,6 +95,8 @@ object ScreenScope {
         "drawer_columns_unfolded", "enable_lawn_deck", "show_deck_layout", "lock_home_screen",
         "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
         "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
+        // The Glance on/off switch adds or removes the Glance on the first page (workspace DB)
+        "enable_smartspace",
         // Icons, shapes and theme: the icon cache is shared, rebuilding it on every fold is slow
         "icon_shape", "custom_icon_shape", "folder_shape", "custom_folder_shape",
         "always_reload_icons", "color_style", "accent_color",
@@ -155,8 +157,7 @@ object ScreenScope {
         if (':' in key || '/' in key) return true
         val lower = key.lowercase()
         if (GLOBAL_PREFIXES.any { lower.startsWith(it) }) {
-            // The Glance on/off switch itself is a look, not a source
-            return key != "enable_smartspace"
+            return true
         }
         return GLOBAL_PARTS.any { lower.contains(it) }
     }
@@ -241,7 +242,77 @@ object ScreenScope {
 
     /** The screen whose values are read and written now ([Screen.COVER] when the switch is off). */
     @JvmStatic
-    fun effective(): Screen = stateFlow.value.screen
+    fun effective(): Screen {
+        val forced = forcedScreen.get() ?: return stateFlow.value.screen
+        return if (enabled && !suspended) forced else Screen.COVER
+    }
+
+    // ---- Building for a screen ----
+
+    private val forcedScreen = ThreadLocal<Screen?>()
+
+    /**
+     * While a DeviceProfile (or the grid overrides) is built for one screen, every preference read
+     * on this thread resolves to that screen's value, whichever screen is in front. So the
+     * launcher's profiles for the cover and the inner screen each carry their own settings, built
+     * ahead of time, and a fold just swaps them like Launcher3 always does. Returns the previous
+     * value for [endBuilding].
+     */
+    @JvmStatic
+    fun beginBuilding(isTablet: Boolean): Any? {
+        val previous = forcedScreen.get()
+        forcedScreen.set(if (isTablet) Screen.INNER else Screen.COVER)
+        return previous
+    }
+
+    @JvmStatic
+    fun endBuilding(previous: Any?) {
+        forcedScreen.set(previous as? Screen)
+    }
+
+    inline fun <T> building(screen: Screen, block: () -> T): T {
+        val previous = beginBuilding(screen == Screen.INNER)
+        try {
+            return block()
+        } finally {
+            endBuilding(previous)
+        }
+    }
+
+    /** Whether reads now are for a profile being built (caches of the screen in use are skipped). */
+    @JvmStatic
+    fun isBuilding(): Boolean = forcedScreen.get() != null
+
+    // ---- Settings that need the launcher recreated ----
+
+    /**
+     * Per-screen settings the launcher only reads when it's created (their setting recreates it):
+     * when one differs between the screens, a fold still recreates the launcher, hidden (its
+     * window is cleared and touches dropped from the moment the system switches screens).
+     * Everything else follows the fold live: values in the DeviceProfile are built per screen
+     * ahead of time, and the rest is re-read by the fold's own rebind and the preference
+     * listeners. The launcher SharedPreferences register theirs from their change listener
+     * ([markNeedsRecreate]); the DataStore ones are listed here.
+     */
+    private val recreateKeys: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply {
+        addAll(
+            listOf(
+                "hotseat_bg_corner_radius", "app_drawer_bg_color", "all_apps_search_bar_background",
+                "work_profile_tab_background_color", "work_profile_tab_container_background",
+                "all_apps_show_scrollbar", "hide_app_drawer_search_bar",
+                "show_suggested_apps_at_drawer_top", "fold_pixel_search", "workspace_text_color",
+                "use_drawer_search_icon", "smartspace_max_count", "enable_wallpaper_depth_effect",
+                "stroke_color", "color_style", "accent_color", "icon_shape", "folder_shape",
+                "hidden_apps_in_search", "search_algorithm", "web_suggestion_provider",
+                "smartspace_mode", "enable_lawn_deck",
+            ),
+        )
+    }
+
+    @JvmStatic
+    fun markNeedsRecreate(key: String) {
+        recreateKeys.add(key)
+    }
 
     /** The screen the launcher is showing on. */
     @JvmStatic
@@ -300,9 +371,15 @@ object ScreenScope {
         try {
             val wasEffective = effective()
             publish()
-            if (enabled && !suspended && !editing && wasEffective != effective() && screensDiffer()) {
-                Log.d(TAG, "launcher moved to $screen; settings differ, reapplying")
-                scheduleReapply()
+            if (enabled && !suspended && !editing && wasEffective != effective()) {
+                val differing = differingKeys()
+                val recreate = differing.filter { it in recreateKeys }
+                if (recreate.isEmpty()) {
+                    Log.d(TAG, "launcher moved to $screen; ${differing.size} settings differ, applied live")
+                } else {
+                    Log.d(TAG, "launcher moved to $screen; recreating hidden for $recreate")
+                    recreateHidden()
+                }
             }
         } catch (t: Throwable) {
             fallBackToShared("switching to $screen failed", t)
@@ -465,6 +542,30 @@ object ScreenScope {
         }
     }
 
+    /** The per-screen settings whose values differ between the two screens. */
+    @JvmStatic
+    fun differingKeys(): Set<String> {
+        val app = appContext ?: return emptySet()
+        val out = HashSet<String>()
+        runCatching {
+            val main = LauncherPrefs.getPrefs(app).all
+            PreferenceManager.getInstance(app).prefsMap.keys.filterTo(out) {
+                isPerScreen(it) && !sameValue(main[it], main[it + INNER_SUFFIX])
+            }
+            val folder = FoldFolderStyle.rawPrefs(app).all
+            FoldFolderStyle.ALL_KEYS.filterTo(out) {
+                isPerScreen(it) && !sameValue(folder[it], folder[it + INNER_SUFFIX])
+            }
+            val raw = PreferenceManager2.getInstance(app).getRawCachedPreferences().asMap()
+            val byName = raw.entries.associate { it.key.name to it.value }
+            byName.keys.forEach { name ->
+                val base = baseKeyOf(name)
+                if (isPerScreen(base) && !sameValue(byName[base], byName[base + INNER_SUFFIX])) out += base
+            }
+        }.onFailure { Log.e(TAG, "comparing screens failed", it) }
+        return out
+    }
+
     /** Whether any per-screen setting has a different value on the two screens. */
     @JvmStatic
     fun screensDiffer(): Boolean {
@@ -503,6 +604,37 @@ object ScreenScope {
             LawnchairLauncher.instance?.recreateIfNotScheduled()
         } catch (t: Throwable) {
             fallBackToShared("rebuild for ${effective()} failed", t)
+        }
+    }
+
+    /**
+     * The last resort on a fold: a setting the launcher only reads when created differs between
+     * the screens. Runs straight after the fold's configuration change, before the launcher draws
+     * on the new screen: its window content is hidden (the wallpaper shows) and touches are
+     * dropped until the recreated launcher resumes. The profiles are already built per screen, so
+     * there's no grid reload.
+     */
+    private fun recreateHidden() {
+        blockTouchesUntil = SystemClock.uptimeMillis() + BLOCK_TOUCHES_MAX_MS
+        val launcher = LawnchairLauncher.instance ?: return
+        runCatching { rawSp?.edit()?.putLong(KEY_REAPPLY_AT, System.currentTimeMillis())?.commit() }
+        try {
+            launcher.window?.decorView?.alpha = 0f
+            // Shown again if this launcher wasn't recreated after all (a restart already pending)
+            handler.postDelayed({
+                if (!launcher.isDestroyed) runCatching { launcher.window?.decorView?.alpha = 1f }
+            }, 1500)
+            handler.postAtFrontOfQueue {
+                try {
+                    if (!launcher.isDestroyed && !launcher.isFinishing) launcher.recreateIfNotScheduled()
+                } catch (t: Throwable) {
+                    runCatching { launcher.window?.decorView?.alpha = 1f }
+                    fallBackToShared("hidden recreate failed", t)
+                }
+            }
+        } catch (t: Throwable) {
+            runCatching { launcher.window?.decorView?.alpha = 1f }
+            fallBackToShared("hidden recreate failed", t)
         }
     }
 

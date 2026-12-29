@@ -71,6 +71,10 @@ class PreferenceManager @Inject constructor(
         Unit
     }
 
+    // Fold: see ScreenScope (separate settings for cover and inner screen)
+    override fun needsRecreate(listener: ChangeListener?): Boolean =
+        listener != null && (listener === recreate || listener === reloadIcons)
+
     val iconPackPackage = StringPref("pref_iconPackPackage", "", reloadIcons)
     val themedIconPackPackage = StringPref("pref_themedIconPackPackage", "", reloadIcons)
     val allowRotation = BoolPref("pref_allowRotation", false)

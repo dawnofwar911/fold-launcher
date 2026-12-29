@@ -175,6 +175,8 @@ object FoldFolderStyle {
     const val PREFS_FILE = PREFS
 
     private inline fun <reified T : Any> cached(key: String, read: () -> T): T {
+        // Fold: a DeviceProfile being built for the other screen reads that screen's value
+        if (app.lawnchair.preferences.ScreenScope.isBuilding()) return read()
         val hit = cache[key]
         if (hit is T) return hit
         return read().also { cache[key] = it }

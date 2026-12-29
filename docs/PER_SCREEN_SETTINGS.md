@@ -12,17 +12,27 @@ behaviour setting: home screen (icon and label sizes, paddings, page indicator, 
 rounded widgets, Glance look), folders (Lawnchair's folder settings and every Folder style
 value: preset, colours, panel width, icon spacing, columns, rows, title, solid panel…), dock
 (background, search bar, width, labels), app drawer (columns, opacity, sizes, layout options),
-search bar look, Glance look (on/off, single line, date/time, max cards, background plate),
+search bar look, Glance look (single line, date/time, max cards, background plate),
 Glass & blur, DIY options and home-screen gestures.
 
 Settings shows **Settings for: Cover | Inner** under the title of every page. It starts on the
 screen Settings was opened on; picking the other one shows and changes that screen's values.
 Settings search opens pages in the picked screen too.
 
-The launcher uses the values of the screen it is on. When you fold or unfold and the two screens'
-settings differ, the device profiles are rebuilt and the launcher is recreated with the other
-screen's settings (a short rebuild, like changing a grid setting). Right after turning the switch
-on (identical settings) a fold does nothing extra.
+The launcher uses the values of the screen it is on, and switches with the fold itself: the
+launcher's layout for each screen (its DeviceProfile) is built ahead of time with that screen's
+settings, so folding swaps them exactly as Launcher3 always does, and the settings it reads
+elsewhere are re-read by the fold's own rebind and the preference listeners. No rebuild, no
+relaunch.
+
+The only exception is a setting the launcher reads only when it starts (its setting says the
+launcher restarts: dock background and insets, search bar corner/opacity/stroke, drawer
+opacity/background, Glass & blur, wallpaper blur and depth, window corner radius, workspace text
+colour, drawer search bar options, Glance max cards, a few search options). If one of those
+differs between the screens, the launcher is recreated at the moment of the fold, hidden: its
+window shows only the wallpaper and touches are ignored until the recreated launcher is up.
+Keep those the same on both screens for an instant switch (FoldScreenScope logs which ones
+differ on each fold).
 
 Turning it off makes both screens use the cover's settings again. The inner screen's values stay
 stored but unused; turning it on again copies the current (cover) settings over them.
@@ -34,7 +44,7 @@ account or data source, or are internal state:
 
 | Group | Keys | Why |
 |---|---|---|
-| Layout database | workspace rows/columns, dock columns (folded and unfolded), dock rows, dock pages, increased max grid, DIY fine grid, drawer columns when unfolded, Lawn Deck, lock home screen, widget overlap / force resize / unlimited size, Glance placement and height, add new apps to home | They pick or fill the workspace database both screens share (the layouts per grid are already separate); changing them per fold would reload or rewrite it |
+| Layout database | workspace rows/columns, dock columns (folded and unfolded), dock rows, dock pages, increased max grid, DIY fine grid, drawer columns when unfolded, Lawn Deck, lock home screen, widget overlap / force resize / unlimited size, Glance on/off, placement and height, add new apps to home | They pick or fill the workspace database both screens share (the layouts per grid are already separate); changing them per fold would reload or rewrite it |
 | Icons and theme | icon pack, themed icons (home / drawer), icon shape, custom icon shape, folder shape, custom folder shape, Folder style "shape follows icon", adaptive wrapping, transparent backgrounds, icon shadows, monochrome, themed source priority, coloured background lightness, app theme, accent colour, colour style | The icon cache is built for one shape/pack/theme; per screen it would be rebuilt on every fold |
 | Fonts | font selection and every font | Cached for the whole app |
 | Apps and search | hidden apps (and in search), renamed apps, hide apps in folders, predictions, search algorithm, web suggestion provider, result counts and result types, device search | App data and search engines, not looks |
@@ -65,12 +75,28 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
   from the current screen (`ScreenScope.viewOf`: on the inner screen each per-screen key holds
   its `__inner` value); `updateData` writes changed per-screen keys to their `__inner` keys. The
   in-memory cache (`firstCached()`) holds the stored values and returns the same view.
-- **Live updates.** When the screen in use changes, `ScreenScope` listeners run on the main
-  thread: SharedPreferences prefs re-read and refresh the settings UI, Folder style clears its
-  cache, DataStore flows re-emit. When the launcher moves to the other screen and the screens'
-  settings differ (`screensDiffer()`), the device profiles are rebuilt
-  (`InvariantDeviceProfile.onPreferencesChanged`) and the launcher recreated. If Settings changed
-  the screen the launcher isn't on, the same happens when Settings leaves the front.
+- **Profiles per screen.** `DeviceProfile.Builder.build()` runs inside
+  `ScreenScope.beginBuilding(isTablet)` / `endBuilding`, so every preference read while a profile
+  is constructed resolves to that profile's screen (preference caches are skipped while
+  building). `InvariantDeviceProfile.initGrid` takes `DeviceProfileOverrides` twice
+  (`getOverridesFor(..., inner)`): the cover's for the phone indices (portrait, landscape) and the
+  single values, the inner screen's for the two-panel indices (icon size, drawer icon and label
+  size, folder columns/rows). So both screens' profiles exist before a fold.
+- **On a fold.** `Launcher.initDeviceProfile` reports the new profile's screen to
+  `ScreenScope.onDeviceProfile` before `dispatchDeviceProfileChanged`, the UI reapply and the
+  model rebind; the screen in use switches, `ScreenScope` listeners run on the main thread
+  (SharedPreferences prefs re-read, Folder style clears its cache, DataStore flows re-emit), and
+  the rebind rebuilds icons and folders with the new values. Settings whose change recreates the
+  launcher are tracked (`markNeedsRecreate`: the launcher SharedPreferences register theirs from
+  their change listener, the DataStore ones are listed in `ScreenScope`); only when one of them
+  differs is the launcher recreated, straight away and hidden (window content alpha 0, touches
+  dropped until the new launcher resumes). If Settings changed the screen the launcher isn't on,
+  the launcher is rebuilt once when Settings leaves the front.
+- **Safety.** A touch while the pages are being rebound is ignored (`Workspace.isEventOverQsb`
+  no longer assumes a page at the current index); touches are dropped while a per-screen rebuild
+  is pending (2.5 s cap). An exception while switching or rebuilding falls back to the cover's
+  (shared) settings on both screens; if the launcher dies during a per-screen rebuild twice in a
+  row, separate settings are suspended until the switch is turned on again (logged).
 - **Backups** contain both screens' values: the launcher SharedPreferences and the DataStore were
   already backed up, and Folder style's file (`fold_folder_style.xml`) is now included too
   (an older backup without it restores everything else and keeps the current Folder style).
