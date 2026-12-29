@@ -27,14 +27,12 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
 import android.os.RemoteException
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
 import app.lawnchair.preferences2.PreferenceManager2
-import app.lawnchair.smartspace.glance.GlanceHostKeyStore
 import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
@@ -44,7 +42,6 @@ import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.util.EnhancedAppIdentity
 import app.lawnchair.util.EnhancedAppPins
 import com.android.launcher3.BuildConfig
-import dev.dawnofwar911.core.protocol.HostKey
 import dev.dawnofwar911.core.protocol.LauncherApi
 import dev.dawnofwar911.core.protocol.Packages
 import dev.dawnofwar911.enhancedglance.api.IGlanceListener
@@ -143,12 +140,6 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
 
     // Until then a bind is allowed while home isn't in view yet (launcher onCreate, see prewarm).
     private var prewarmUntil = 0L
-
-    /**
-     * The key to share with the app (launcher API v1 additive "set_host_key"); empty = clear.
-     * Null until the key flow has emitted, so connecting early never clears the app's stored key.
-     */
-    private var hostKey: String? = null
 
     private val listener = object : IGlanceListener.Stub() {
         override fun onTargetsChanged(generation: Long) {
@@ -254,16 +245,6 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
                         maybeAutoSelect(mode)
                         requestUpdate()
                     }
-                }
-        }
-        // Origami's old Glance API key, handed to the app as its host key so automations set up
-        // with it post straight to Enhanced Glance; "" (no key kept) clears it there.
-        val store = GlanceHostKeyStore.get(appContext)
-        scope.launch {
-            store.key
-                .collect { key ->
-                    hostKey = key
-                    pushHostKey("key changed")
                 }
         }
     }
@@ -531,7 +512,6 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             return
         }
         call("registerListener") { p.registerListener(listener) }
-        pushHostKey("connected")
         load("connected")
         requestUpdate()
     }
@@ -575,35 +555,6 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             lastCachedGeneration = parsed.generation
             cardCache.save(parsed.targets)
         }
-    }
-
-    /**
-     * Hands the app Origami's Glance API key (launcher API v1, additive host action: target
-     * "__host__", action "set_host_key"), so a Tasker or Home Assistant broadcast carrying that one
-     * key is accepted by both. True = stored; false or an exception = an older app that doesn't
-     * know the action, which is fine. The key itself is never logged.
-     */
-    private fun pushHostKey(reason: String) {
-        val p = provider ?: return
-        val key = hostKey ?: run {
-            Log.d(TAG, "enhanced-app: host key not read yet, not sharing ($reason)")
-            return
-        }
-        val options = Bundle().apply {
-            putString(EXTRA_HOST_KEY, key)
-            putString(EXTRA_HOST_NAME, HOST_NAME)
-        }
-        val stored = try {
-            p.performActionWithOptions(HOST_TARGET_ID, HOST_ACTION_SET_KEY, options)
-        } catch (e: RemoteException) {
-            Log.d(TAG, "enhanced-app: host key not shared ($reason): ${e.javaClass.simpleName}")
-            null
-        } catch (e: RuntimeException) {
-            Log.d(TAG, "enhanced-app: host key not shared ($reason): ${e.javaClass.simpleName}")
-            null
-        }
-        val what = if (key.isEmpty()) "cleared" else "shared"
-        Log.i(TAG, "enhanced-app: host key $what ($reason) -> ${stored ?: "unsupported"}")
     }
 
     private fun requestUpdate() {
@@ -766,13 +717,6 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         const val META_PACKAGE = LauncherApi.META_PACKAGE
         private const val KEY_PENDING_INTENT = "pendingIntent"
 
-        // Additive v1 host action (no AIDL change): performActionWithOptions on this target/action.
-        // Wire values from origami-core (core-protocol); HOST_NAME stays Origami's own.
-        const val HOST_TARGET_ID = HostKey.TARGET_ID
-        const val HOST_ACTION_SET_KEY = HostKey.ACTION_SET_KEY
-        const val EXTRA_HOST_KEY = HostKey.EXTRA_HOST_KEY
-        const val EXTRA_HOST_NAME = HostKey.EXTRA_HOST_NAME
-        const val HOST_NAME = "Origami"
         const val API_VERSION = LauncherApi.VERSION
 
         private const val PREFS_NAME = "origami_enhanced_glance_app"

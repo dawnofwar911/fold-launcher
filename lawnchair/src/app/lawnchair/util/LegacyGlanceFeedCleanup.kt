@@ -29,14 +29,17 @@ import kotlinx.coroutines.runBlocking
 /**
  * Origami: deletes, once, what the removed built-in Glance and -1 feed left behind
  * ([LegacyGlanceFeedData]): their settings, encrypted sign-ins and Keystore keys, feed store and
- * caches. All of it was handed to Enhanced Glance / Enhanced Feed before this build. Runs on its
- * own thread; every step is guarded and logged under [TAG] (names only, never a value). Never throws.
+ * caches, and the old Glance API's key and settings (fold_glance_api). All of it was handed to
+ * Enhanced Glance / Enhanced Feed before this build. Runs on its own thread; every step is guarded and logged under [TAG] (names only, never a value). Never throws.
  */
 object LegacyGlanceFeedCleanup {
     const val TAG = "OrigamiCleanup"
 
     private const val STATE = "origami_cleanup"
-    private const val KEY_DONE = "legacy_glance_feed_deleted_v1"
+    // v2: fold_glance_api (the old Glance API key and settings) joined the list, so a phone that ran
+    // v1 runs the cleanup once more; every step is a no-op for what is already gone.
+    private const val KEY_DONE = "legacy_glance_feed_deleted_v2"
+    private const val KEY_DONE_V1 = "legacy_glance_feed_deleted_v1"
 
     @Volatile private var started = false
 
@@ -94,13 +97,6 @@ object LegacyGlanceFeedCleanup {
             runCatching { if (context.deleteSharedPreferences(name)) deleted += name }
                 .onFailure { Log.w(TAG, "couldn't delete $name", it) }
         }
-        runCatching {
-            val api = context.getSharedPreferences(LegacyGlanceFeedData.GLANCE_API_PREFS, Context.MODE_PRIVATE)
-            if (api.contains(LegacyGlanceFeedData.GLANCE_API_CARDS_KEY)) {
-                api.edit().remove(LegacyGlanceFeedData.GLANCE_API_CARDS_KEY).apply()
-                deleted += "posted cards"
-            }
-        }
 
         fun delete(dir: File, names: List<String>) = names.forEach { name ->
             runCatching {
@@ -112,7 +108,7 @@ object LegacyGlanceFeedCleanup {
         delete(context.filesDir, LegacyGlanceFeedData.FILES)
         delete(context.cacheDir, LegacyGlanceFeedData.CACHE_FILES)
 
-        state.edit().putBoolean(KEY_DONE, true).apply()
+        state.edit().putBoolean(KEY_DONE, true).remove(KEY_DONE_V1).apply()
         Log.i(TAG, "built-in Glance/feed leftovers deleted: ${deleted.joinToString().ifEmpty { "none left" }}")
     }
 }

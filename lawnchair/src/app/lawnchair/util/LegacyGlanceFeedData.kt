@@ -78,25 +78,25 @@ object LegacyGlanceFeedData {
         "smartspace_football_league",
     )
 
-    /** SharedPreferences files deleted whole: the feed store, Glance caches, and the hand-over's own state. */
+    /**
+     * SharedPreferences files deleted whole: the feed store, Glance caches, the hand-over's own
+     * state, and [GLANCE_API_PREFS].
+     */
     val PREFS_FILES = listOf(
         "fold_feed",
         "fold_glance_leave_by_places",
         "fold_glance_weather_warnings",
         "origami_handover",
         "origami_feed_migration",
+        GLANCE_API_PREFS,
     )
 
     /**
-     * fold_glance_api, the removed Glance API's settings. Its posted cards ([GLANCE_API_CARDS_KEY])
-     * and the GLANCE_POST relay's settings ([GLANCE_API_RELAY_KEYS]) are deleted; only the key
-     * ([GLANCE_API_HOST_KEY]) stays, as the host key handed to Enhanced Glance.
+     * fold_glance_api, the removed Glance API's settings: its key, the "Allow apps to post" switch,
+     * trusted senders and posted cards. Deleted whole: the cards API and its key live only in
+     * Enhanced Glance, and Origami hands it no key (Home Assistant posts with Enhanced Glance's own).
      */
     const val GLANCE_API_PREFS = "fold_glance_api"
-    const val GLANCE_API_CARDS_KEY = "cards"
-    const val GLANCE_API_HOST_KEY = "key"
-    const val GLANCE_API_ALLOW_KEY = "allow_open"
-    val GLANCE_API_RELAY_KEYS = listOf(GLANCE_API_ALLOW_KEY, "trusted_packages")
 
     /** Encrypted sign-ins: the no-backup folder of each and its Android Keystore alias. */
     val CREDENTIAL_STORES = mapOf(

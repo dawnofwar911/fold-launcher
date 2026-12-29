@@ -34,16 +34,14 @@ provider and the feed picker. Each decision is logged once under `FoldGlance` / 
   too old, not allowed, failed, silent), upstream's stock sources are drawn (date and weather,
   battery, torch, Now Playing, onboarding) with an install / allow / update / open card; the last
   cards are cached on disk (`origami_eg_cards_v1.json`) and shown on a cold start.
-- **Host key**: `performAction("__host__", "set_host_key", …)` (`HostKey`) hands Origami's old
-  Glance API key (kept in `fold_glance_api`, `smartspace/glance/GlanceHostKeyStore.kt`) to the app,
-  so automations set up with it keep posting; with no key kept it hands over "" (cleared). Origami
-  no longer shows, makes or changes a key.
-- **Cards API**: lives in Enhanced Glance (its README and docs). Apps post straight to it
-  (`dev.dawnofwar911.enhancedglance.action.GLANCE_POST` / `GLANCE_REMOVE`, package
-  `dev.dawnofwar911.enhancedglance`); Home Assistant does this. Origami's old GLANCE_POST relay
-  (`dev.dawnofwar911.foldlauncher.action.GLANCE_POST`, the POST_GLANCE permission and the
-  "Cards from other apps" settings) was removed on 29 Dec 2026; its "Allow apps to post" and
-  trusted-apps settings are deleted once (a key never handed over goes with them).
+- **Cards API**: the API and its key live only in Enhanced Glance (its README and docs). Apps post
+  straight to it (`dev.dawnofwar911.enhancedglance.action.GLANCE_POST` / `GLANCE_REMOVE`, package
+  `dev.dawnofwar911.enhancedglance`) with Enhanced Glance's own key; Home Assistant does this.
+  Origami sends no key: the `set_host_key` hand-over (`GlanceHostKeyStore`) was removed on
+  29 Dec 2026, once Home Assistant was posting with Enhanced Glance's key. Origami's old GLANCE_POST
+  relay (`dev.dawnofwar911.foldlauncher.action.GLANCE_POST`, the POST_GLANCE permission and the
+  "Cards from other apps" settings) went the same day. Its whole `fold_glance_api` prefs file (key,
+  "Allow apps to post", trusted apps, posted cards) is deleted once by the legacy cleanup below.
 
 ## Enhanced Feed (-1 screen)
 
@@ -61,7 +59,8 @@ The one-time hand-over of the removed built-in Glance and feed's settings and si
 apps (Enhanced Glance `import_settings` over the launcher API, Enhanced Feed's `import_settings`
 content provider) ran on Alex's phone in December 2026 and has been removed from Origami; Origami
 no longer calls either importer. What it left behind (old Glance keys, encrypted sign-ins and
-their Keystore keys, the `fold_feed` store and caches) is deleted once by
+their Keystore keys, the `fold_feed` store and caches, the old Glance API's `fold_glance_api`
+prefs) is deleted once by
 `util/LegacyGlanceFeedCleanup.kt` (log tag `OrigamiCleanup`), and a feed provider still saved as
 the old built-in feed moves to Enhanced Feed (or the stock default).
 

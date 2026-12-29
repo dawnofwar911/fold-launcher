@@ -49,8 +49,7 @@ APK is signed with `fold-ci` only and will **not** install over a rotated Origam
 
 ## Apps that trust Origami's signature
 
-Anything that pins Origami's certificate (for example Enhanced Glance's `set_host_key` trust)
-should check with `PackageManager.hasSigningCertificate(packageName, sha256, CERT_INPUT_SHA256)`
+Anything that pins Origami's certificate should check with `PackageManager.hasSigningCertificate(packageName, sha256, CERT_INPUT_SHA256)`
 or `SigningInfo.getSigningCertificateHistory()` (both honour the lineage) and accept the
 `origami-release` digest above, rather than comparing the APK's v1/v2 signature.
 
