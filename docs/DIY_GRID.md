@@ -393,7 +393,7 @@ box), **Shape** (rounded square or circle; 8 colours; opacity) and **Image** (ga
 `ACTION_GET_CONTENT`, copied to `files/fold_stickers/` at most 1024 px). A new sticker lands in
 the middle of the current page, on top, selected. With one sticker selected the panel shows
 **Sticker action**: pick an app (`ACTION_PICK_ACTIVITY`) it opens when tapped outside DIY Home
-(with a small press bounce), or clear it.
+(with a small press bounce), or clear it. The panel follows the selection and keeps its tab.
 
 A sticker is a `FoldStickerView` in the page's item container (so it layers with apps and widgets)
 tagged with a `FoldStickerInfo` (an `ItemInfo` with id = -row id, container desktop, item type
@@ -419,4 +419,3 @@ it slide 14 dp away and fade (160 ms), coming back after 0.9 s (`FoldDiyLaunchAn
   drops empty pages on reload; such stickers stay in the table and aren't shown.
 - Long-press on an item in DIY Home doesn't start the launcher's drag (folders, dock and other
   pages: drag with the edge dwell, or leave DIY Home).
-- The sticker action row reflects the selection when the Sticker panel opened.

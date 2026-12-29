@@ -84,6 +84,7 @@ object FoldStickers {
         0xFF81C995.toInt(), 0xFF8AB4F8.toInt(), 0xFFC58AF9.toInt(), 0xFFFF8BCB.toInt(),
     )
 
+    private var lastTab = 0
     private var shapeColor = 0xFF8AB4F8.toInt()
     private var shapeAlpha = 0.6f
 
@@ -402,6 +403,10 @@ object FoldStickers {
 
     private fun dp(v: Float) = Utilities.dpToPx(v)
 
+    /** The single selected sticker's id (the panel's Sticker action row is for it), or null. */
+    @JvmStatic
+    fun selectedStickerId(): Int? = (FoldDiySelection.views().singleOrNull() as? FoldStickerView)?.info?.id
+
     @JvmStatic
     fun pickerPanel(launcher: Launcher): View? {
         val ctx: Context = launcher
@@ -413,6 +418,7 @@ object FoldStickers {
         }
         val tabViews = ArrayList<TextView>()
         fun select(i: Int) {
+            lastTab = i
             tabViews.forEachIndexed { j, t -> styleTab(launcher, t, i == j) }
             content.removeAllViews()
             content.addView(
@@ -438,7 +444,7 @@ object FoldStickers {
         col.addView(tabs)
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
         actionRow(launcher)?.let { col.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) }) }
-        select(0)
+        select(lastTab)
         return col
     }
 

@@ -56,6 +56,7 @@ object FoldDiyMode {
     private var joystick: FoldDiyJoystick? = null
     private var panel: View? = null
     private var panelKind = 0
+    private var panelSticker: Int? = null
 
     private const val PANEL_ARRANGE = 1
     private const val PANEL_MORE = 2
@@ -176,7 +177,13 @@ object FoldDiyMode {
     @JvmStatic
     fun onSelectionChanged() {
         joystick?.update()
-        launcherRef?.get()?.let { updateBar(it) }
+        val l = launcherRef?.get() ?: return
+        updateBar(l)
+        // The Sticker panel's action row follows the selected sticker
+        if (panelKind == PANEL_STICKER && FoldStickers.selectedStickerId() != panelSticker) {
+            closePanels()
+            togglePanel(l, PANEL_STICKER)
+        }
     }
 
     /** The selection moved or changed size (layer arrows depend on overlaps). */
@@ -408,6 +415,7 @@ object FoldDiyMode {
         launcher.dragLayer.addView(card, lp)
         panel = card
         panelKind = kind
+        panelSticker = FoldStickers.selectedStickerId()
         updateBar(launcher)
     }
 
