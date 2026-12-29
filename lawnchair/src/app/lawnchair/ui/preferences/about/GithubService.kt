@@ -16,18 +16,13 @@ import retrofit2.http.Url
 /**
  * Interface for interacting with the GitHub API.
  *
- * This interface defines methods for fetching data from GitHub, such as releases and repository events.
+ * This interface defines methods for fetching data from GitHub, such as releases and commits.
  * It uses Retrofit for making HTTP requests and kotlinx.serialization for JSON parsing.
  */
 interface GitHubService {
-    @GET("repos/LawnchairLauncher/lawnchair/releases")
-    suspend fun getReleases(): List<GitHubRelease>
-
-    @GET("repos/{owner}/{repo}/events")
-    suspend fun getRepositoryEvents(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): List<GitHubEvent>
+    // Origami: the rolling release the fold workflow publishes on every push to 16-dev
+    @GET("repos/dawnofwar911/fold-launcher/releases/tags/fold-nightly")
+    suspend fun getOrigamiNightly(): GitHubRelease
 
     @GET("repos/{owner}/{repo}/commits")
     suspend fun getRepositoryCommits(
@@ -60,8 +55,8 @@ data class GitHubRelease(
     @SerialName("tag_name")
     val tagName: String,
     @SerialName("target_commitish")
-    val targetCommitish: String,
-    val assets: List<GitHubAsset>,
+    val targetCommitish: String = "",
+    val assets: List<GitHubAsset> = emptyList(),
 ) {
     /**
      * Represents an asset associated with a GitHub release.
@@ -85,31 +80,6 @@ data class GitHubRelease(
         val sha256Hash: String?
             get() = digest?.removePrefix("sha256:")?.takeIf { it != digest }
     }
-}
-
-/**
- * Represents a GitHub event.
- *
- * @property type The type of the event (e.g., "PushEvent", "PullRequestEvent").
- * @property actor The actor who triggered the event.
- * @property createdAt The timestamp when the event was created.
- */
-@Serializable
-data class GitHubEvent(
-    val type: String,
-    val actor: Actor,
-    @SerialName("created_at")
-    val createdAt: String,
-) {
-    /**
-     * Represents the actor (user) who triggered a GitHub event.
-     *
-     * @property login The username of the actor.
-     */
-    @Serializable
-    data class Actor(
-        val login: String,
-    )
 }
 
 /**

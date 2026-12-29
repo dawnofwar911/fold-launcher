@@ -1177,6 +1177,9 @@ class PreferenceManager2 @Inject constructor(
         key = booleanPreferencesKey(name = "enable_nightly_auto_updater"),
         defaultValue = if (BuildConfig.APPLICATION_ID.contains("nightly")) {
             context.resources.getBoolean(R.bool.config_default_enable_nightly_auto_updater)
+        } else if (BuildConfig.APPLICATION_ID == "dev.dawnofwar911.foldlauncher") {
+            // Origami: daily update check on by default (Settings > General > Updates)
+            true
         } else {
             false
         },

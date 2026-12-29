@@ -9,30 +9,28 @@ import app.lawnchair.preferences2.firstCached
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import retrofit2.create
 
 class AboutViewModel(
     application: Application,
 ) : AndroidViewModel(application) {
 
-    private val api: GitHubService = gitHubApiRetrofit.create()
     private val prefs: PreferenceManager = PreferenceManager.getInstance(application)
     private val prefs2: PreferenceManager2 = PreferenceManager2.getInstance(application)
 
-    private val nightlyBuildsRepository = NightlyBuildsRepository(
-        applicationContext = application,
-        api = api,
-    )
+    // Origami: the process-wide updater (shared with the daily check and its notification)
+    private val nightlyBuildsRepository = NightlyBuildsRepository.getInstance(application)
 
     val uiState: StateFlow<AboutUiState>
         field = MutableStateFlow(AboutUiState())
 
     val updateState = nightlyBuildsRepository.updateState
+
+    /** Origami: About shows "Check for updates" (fold build only). */
+    val updatesSupported: Boolean = OrigamiUpdater.isSupported
 
     init {
         uiState.update {
@@ -43,37 +41,37 @@ class AboutViewModel(
                     BuildConfig.VERSION_NAME
                 },
                 commitHash = BuildConfig.COMMIT_HASH,
-                coreTeam = team,
-                supportAndPr = supportAndPr,
                 topLinks = topLinks,
                 bottomLinks = bottomLinks,
             )
         }
 
-        viewModelScope.launch(Dispatchers.Default) {
-            val activeContributors = fetchActiveContributors()
-            val updatedCoreTeam = uiState.value.coreTeam.map { member ->
-                val status = if (member.githubUsername != null && activeContributors.contains(member.githubUsername.lowercase())) ContributorStatus.Active else ContributorStatus.Idle
-                member.copy(status = status)
-            }
-            uiState.update { it.copy(coreTeam = updatedCoreTeam) }
-        }
-
-        // Check if the build variant is Nightly
-        // AND check if user has enabled auto updater (available to Nightly variant)
-        // OR check if user has overridden it in debug flags (available to All variant)
-        if (BuildConfig.APPLICATION_ID.contains("nightly") && prefs2.autoUpdaterNightly.firstCached()) {
-            nightlyBuildsRepository.checkForUpdate()
+        if (updatesSupported) {
             viewModelScope.launch {
                 nightlyBuildsRepository.updateState.collect { state ->
                     uiState.update { it.copy(updateState = state) }
                 }
             }
+            // Opening About checks once when automatic checks are on (unless a download is under way)
+            val state = nightlyBuildsRepository.updateState.value
+            val idle = state is UpdateState.Hidden || state is UpdateState.UpToDate || state is UpdateState.Failed
+            if (idle && runCatching { prefs2.autoUpdaterNightly.firstCached() }.getOrDefault(false)) {
+                nightlyBuildsRepository.checkForUpdate()
+            }
         }
+    }
+
+    fun checkForUpdate() {
+        nightlyBuildsRepository.checkForUpdate()
     }
 
     fun downloadUpdate() {
         nightlyBuildsRepository.downloadUpdate()
+    }
+
+    /** From the update notification: download if needed, then open the installer. */
+    fun downloadAndInstall() {
+        nightlyBuildsRepository.downloadAndInstall()
     }
 
     fun installUpdate(file: File, forceInstall: Boolean = false) {
@@ -84,106 +82,11 @@ class AboutViewModel(
         nightlyBuildsRepository.resetToDownloaded(file)
     }
 
-    private suspend fun fetchActiveContributors(): Set<String> {
-        return runCatching {
-            nightlyBuildsRepository.api.getRepositoryEvents("LawnchairLauncher", "lawnchair")
-                .map { it.actor.login.lowercase() }
-                .toSet()
-        }.getOrDefault(emptySet())
+    fun onResumed() {
+        nightlyBuildsRepository.onResumed()
     }
 
     companion object {
-        private val team = listOf(
-            TeamMember(
-                name = "Amogh Lele",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/31761843",
-                socialUrl = "https://github.com/sphericalkat",
-            ),
-            TeamMember(
-                name = "Antonio J. Roa Valverde",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/914983",
-                socialUrl = "https://x.com/6020peaks",
-            ),
-            TeamMember(
-                name = "David Sn",
-                role = Role.DevOps,
-                photoUrl = "https://i.imgur.com/b65akTl.png",
-                socialUrl = "https://codebucket.de",
-            ),
-            TeamMember(
-                name = "Zongle Wang",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/10363352",
-                socialUrl = "https://github.com/Goooler",
-                githubUsername = "Goooler",
-            ),
-            TeamMember(
-                name = "Harsh Shandilya",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/13348378",
-                socialUrl = "https://github.com/msfjarvis",
-            ),
-            TeamMember(
-                name = "John Andrew Camu (MrSluffy)",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/36076410",
-                socialUrl = "https://github.com/MrSluffy",
-                githubUsername = "MrSluffy",
-            ),
-            TeamMember(
-                name = "Kshitij Gupta",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/18647641",
-                socialUrl = "https://x.com/Agent_Fabulous",
-            ),
-            TeamMember(
-                name = "Manuel Lorenzo",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/183264",
-                socialUrl = "https://x.com/noloman",
-            ),
-            TeamMember(
-                name = "paphonb",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/8080853",
-                socialUrl = "https://x.com/paphonb",
-            ),
-            TeamMember(
-                name = "raphtlw",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/47694127",
-                socialUrl = "https://x.com/raphtlw",
-            ),
-            TeamMember(
-                name = "Rhyse Simpson",
-                role = Role.QuickSwitchMaintenance,
-                photoUrl = "https://avatars.githubusercontent.com/u/7065700",
-                socialUrl = "https://x.com/skittles9823",
-            ),
-            TeamMember(
-                name = "Pun Butrach",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/93124920",
-                socialUrl = "https://github.com/validcube",
-            ),
-            TeamMember(
-                name = "SuperDragonXD",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/70206496",
-                socialUrl = "https://github.com/SuperDragonXD",
-                githubUsername = "SuperDragonXD",
-            ),
-            TeamMember(
-                name = "Yasan Glass",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/41836211",
-                socialUrl = "https://yasan.glass",
-                githubUsername = "yasanglass",
-            ),
-        )
-
         // Origami: its own links. Lawnchair is credited and linked under Credits (About.kt).
         private val topLinks = listOf(
             Link(
@@ -199,26 +102,5 @@ class AboutViewModel(
         )
 
         private val bottomLinks = emptyList<Link>()
-
-        private val supportAndPr = listOf(
-            TeamMember(
-                name = "Daniel Souza",
-                role = Role.Support,
-                photoUrl = "https://avatars.githubusercontent.com/u/32078304",
-                socialUrl = "https://github.com/DanGLVK",
-            ),
-            TeamMember(
-                name = "Giuseppe Longobardo",
-                role = Role.Support,
-                photoUrl = "https://avatars.githubusercontent.com/u/49398464",
-                socialUrl = "https://github.com/joseph-20",
-            ),
-            TeamMember(
-                name = "Rik Koedoot",
-                role = Role.SupportAndPr,
-                photoUrl = "https://avatars.githubusercontent.com/u/29402532",
-                socialUrl = "https://github.com/RikKoedoot",
-            ),
-        )
     }
 }

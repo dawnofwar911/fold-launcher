@@ -562,6 +562,8 @@ class LawnchairLauncher : QuickstepLauncher() {
         // Wallpaper access may have been granted in settings since.
         homeBackdrop?.onResume()
         recheckGlassBlur()
+        // Origami: at most one update check a day (returns at once otherwise; never throws)
+        app.lawnchair.ui.preferences.about.OrigamiUpdater.maybeAutoCheck(this)
 
         dragLayer.viewTreeObserver.addOnDrawListener(
             object : ViewTreeObserver.OnDrawListener {

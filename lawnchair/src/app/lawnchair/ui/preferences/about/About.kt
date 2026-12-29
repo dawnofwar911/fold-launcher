@@ -16,6 +16,9 @@
 
 package app.lawnchair.ui.preferences.about
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -33,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lawnchair.preferences.PreferenceManager
@@ -56,7 +61,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupHeading
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayoutLazyColumn
-import app.lawnchair.ui.preferences.components.layout.preferenceGroupItems
+import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.navigation.AboutLicenses
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
@@ -76,6 +81,22 @@ fun About(
     val scope = rememberCoroutineScope()
 
     val prefs: PreferenceManager = PreferenceManager.getInstance(context)
+
+    // Origami: the update notification opens About to download and install the new build
+    LaunchedEffect(Unit) {
+        val activity = context.findActivity()
+        if (viewModel.updatesSupported &&
+            activity?.intent?.getBooleanExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE, false) == true
+        ) {
+            activity.intent.removeExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE)
+            viewModel.downloadAndInstall()
+        }
+    }
+    // Origami: back from allowing "install unknown apps": carry on with the install
+    LifecycleResumeEffect(Unit) {
+        viewModel.onResumed()
+        onPauseOrDispose { }
+    }
 
     if (openBottomSheet) {
         val updateState = uiState.updateState
@@ -131,13 +152,24 @@ fun About(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        // Origami: tagline under the name
+        // Origami: what it is, under the name
         item {
             Text(
                 text = stringResource(id = R.string.origami_tagline),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            Text(
+                text = stringResource(id = R.string.origami_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
             )
         }
         item {
@@ -187,6 +219,11 @@ fun About(
                 },
                 onDismissMajorUpdate = {
                     viewModel.resetToDownloaded(it)
+                },
+                onCheck = if (viewModel.updatesSupported) {
+                    { viewModel.checkForUpdate() }
+                } else {
+                    null
                 },
             )
         }
@@ -239,21 +276,15 @@ fun About(
                 }
             }
         }
-        // Origami: credit and link Lawnchair, which Origami is based on
+        // Origami: sister apps (repositories not public yet, so no links)
         item {
-            PreferenceGroupHeading(stringResource(R.string.origami_credits))
+            PreferenceGroupHeading(stringResource(R.string.origami_sister_apps))
         }
         item {
             PreferenceGroupItem(cutTop = false, cutBottom = true) {
-                ClickablePreference(
-                    label = stringResource(R.string.origami_based_on_lawnchair),
-                    subtitle = stringResource(R.string.origami_based_on_lawnchair_summary),
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, LAWNCHAIR_SITE.toUri())
-                        if (intent.resolveActivity(context.packageManager) != null) {
-                            context.startActivity(intent)
-                        }
-                    },
+                PreferenceTemplate(
+                    title = { Text(stringResource(R.string.origami_enhanced_glance_app)) },
+                    description = { Text(stringResource(R.string.origami_coming_soon)) },
                 )
             }
         }
@@ -262,6 +293,30 @@ fun About(
         }
         item {
             PreferenceGroupItem(cutTop = true, cutBottom = false) {
+                PreferenceTemplate(
+                    title = { Text(stringResource(R.string.origami_enhanced_feed_app)) },
+                    description = { Text(stringResource(R.string.origami_coming_soon)) },
+                )
+            }
+        }
+        // Origami: credit Lawnchair and AOSP Launcher3, which Origami is based on (Apache 2.0)
+        item {
+            PreferenceGroupHeading(stringResource(R.string.origami_credits))
+        }
+        item {
+            PreferenceGroupItem(cutTop = false, cutBottom = true) {
+                ClickablePreference(
+                    label = stringResource(R.string.origami_based_on_lawnchair),
+                    subtitle = stringResource(R.string.origami_based_on_lawnchair_summary),
+                    onClick = { context.openUrl(LAWNCHAIR_SITE) },
+                )
+            }
+        }
+        item {
+            Spacer(Modifier.height(3.dp))
+        }
+        item {
+            PreferenceGroupItem(cutTop = true, cutBottom = true) {
                 HorizontalLawnchairLink(
                     iconResId = R.drawable.ic_github,
                     label = stringResource(R.string.origami_lawnchair_on_github),
@@ -269,25 +324,29 @@ fun About(
                 )
             }
         }
-        preferenceGroupItems(
-            items = uiState.coreTeam,
-            isFirstChild = false,
-            heading = { stringResource(id = R.string.origami_lawnchair_team) },
-            key = { _, it -> it.name },
-        ) { _, it ->
-            ContributorRow(
-                member = it,
-            )
+        item {
+            Spacer(Modifier.height(3.dp))
         }
-        preferenceGroupItems(
-            items = uiState.supportAndPr,
-            isFirstChild = false,
-            heading = { stringResource(id = R.string.origami_lawnchair_support) },
-            key = { _, it -> it.name },
-        ) { _, it ->
-            ContributorRow(
-                member = it,
-            )
+        item {
+            PreferenceGroupItem(cutTop = true, cutBottom = true) {
+                ClickablePreference(
+                    label = stringResource(R.string.origami_lawnchair_team),
+                    subtitle = stringResource(R.string.origami_lawnchair_team_summary),
+                    onClick = { context.openUrl(LAWNCHAIR_CONTRIBUTORS) },
+                )
+            }
+        }
+        item {
+            Spacer(Modifier.height(3.dp))
+        }
+        item {
+            PreferenceGroupItem(cutTop = true, cutBottom = false) {
+                ClickablePreference(
+                    label = stringResource(R.string.origami_launcher3),
+                    subtitle = stringResource(R.string.origami_launcher3_summary),
+                    onClick = { context.openUrl(LAUNCHER3_SOURCE) },
+                )
+            }
         }
         item {
             PreferenceGroupHeading(
@@ -328,7 +387,25 @@ fun About(
     }
 }
 
+private fun Context.findActivity(): Activity? {
+    var ctx: Context? = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
+
+private fun Context.openUrl(url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+    if (intent.resolveActivity(packageManager) != null) {
+        startActivity(intent)
+    }
+}
+
 private const val PRIVACY_POLICY = "https://lawnchair.app/privacy_policy"
 private const val ORIGAMI_REPO = "https://github.com/dawnofwar911/fold-launcher"
 private const val LAWNCHAIR_SITE = "https://lawnchair.app"
 private const val LAWNCHAIR_REPO = "https://github.com/LawnchairLauncher/lawnchair"
+private const val LAWNCHAIR_CONTRIBUTORS = "https://github.com/LawnchairLauncher/lawnchair/graphs/contributors"
+private const val LAUNCHER3_SOURCE = "https://android.googlesource.com/platform/packages/apps/Launcher3/"
