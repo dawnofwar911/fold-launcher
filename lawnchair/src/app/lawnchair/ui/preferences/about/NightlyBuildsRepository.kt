@@ -235,7 +235,7 @@ class NightlyBuildsRepository(
             if (currentIndex > 0) {
                 commits.take(currentIndex)
             } else {
-                // Installed from a pull request build (its merge commit isn't on 16-dev) or too old
+                // Installed from a pull request build (its merge commit isn't on main) or too old
                 commits.take(MAX_FALLBACK_COMMITS)
             }
         } catch (e: Exception) {
@@ -292,7 +292,7 @@ class NightlyBuildsRepository(
 
         private const val ORIGAMI_OWNER = "dawnofwar911"
         private const val ORIGAMI_REPO = "origami"
-        private const val ORIGAMI_BRANCH = "16-dev"
+        private const val ORIGAMI_BRANCH = "main"
 
         // Origami-16-dev-152-a8d8a44.apk (older builds: FoldLauncher-16-dev-151-f70b574.apk)
         private val ASSET_RE = Regex("""^(?:Origami|FoldLauncher)-.*-(\d+)-([0-9a-fA-F]{7,40})\.apk$""")

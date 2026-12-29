@@ -1,15 +1,15 @@
 name: Origami build
 
 # Builds the signed Origami APK (package dev.dawnofwar911.foldlauncher).
-# - Every pull request (and push to 16-dev): APK attached to the run as an artifact.
+# - Every pull request (and push to main): APK attached to the run as an artifact.
 #   fold/** branches build through their PR only, so a commit isn't built twice.
-# - Every push to 16-dev: APK also published to the rolling "fold-nightly" pre-release,
+# - Every push to main: APK also published to the rolling "fold-nightly" pre-release,
 #   so the phone (or Obtainium) can always grab the latest build from one link.
 
 on:
   push:
     branches:
-      - '16-dev'
+      - 'main'
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -80,7 +80,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/16-dev'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

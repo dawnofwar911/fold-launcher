@@ -29,7 +29,7 @@ itself based on Launcher3, Android's own home app.
 
 Download the latest APK from the
 [**fold-nightly** release](https://github.com/dawnofwar911/origami/releases/tag/fold-nightly)
-on your phone and install it. Every change merged into `16-dev` is built and published there, and
+on your phone and install it. Every change merged into `main` is built and published there, and
 each build installs over the previous one. You can also point
 [Obtainium](https://github.com/ImranR98/Obtainium) at that release to get updates automatically.
 

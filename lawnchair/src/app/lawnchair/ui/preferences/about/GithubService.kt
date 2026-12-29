@@ -20,7 +20,7 @@ import retrofit2.http.Url
  * It uses Retrofit for making HTTP requests and kotlinx.serialization for JSON parsing.
  */
 interface GitHubService {
-    // Origami: the rolling release the fold workflow publishes on every push to 16-dev
+    // Origami: the rolling release the fold workflow publishes on every push to main
     @GET("repos/dawnofwar911/origami/releases/tags/fold-nightly")
     suspend fun getOrigamiNightly(): GitHubRelease
 
