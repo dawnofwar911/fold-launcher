@@ -96,8 +96,9 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     }
 
     fun setEnableFeed(enable: Boolean) {
-        mClient.setEnableFeed(enable)
-        reconnect()
+        // Origami: the flow emits the current value on every create; the client was built with it,
+        // so only a real change unbinds and rebinds (each rebind re-attaches the overlay window).
+        if (mClient.setEnableFeed(enable)) reconnect()
     }
 
     override fun onDeviceProvideChanged() {

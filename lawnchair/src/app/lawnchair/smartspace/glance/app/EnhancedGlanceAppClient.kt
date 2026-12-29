@@ -27,12 +27,14 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.RemoteException
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceCardStore
 import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
@@ -121,6 +123,9 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     private var unbindJob: Job? = null
     private var rebindJob: Job? = null
     private var rebindAttempts = 0
+
+    /** The key to share with the app (launcher API v1 additive "set_host_key"); empty = clear. */
+    private var hostKey = ""
 
     private val listener = object : IGlanceListener.Stub() {
         override fun onTargetsChanged(generation: Long) {
@@ -216,6 +221,17 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
                         maybeAutoSelect(mode)
                         requestUpdate()
                     }
+                }
+        }
+        // Origami's Glance API key, shared with the app so one key posts to either. It only works
+        // while "Allow apps to post" is on, so the app is told to clear it while that is off.
+        val store = GlanceCardStore.get(appContext)
+        scope.launch {
+            combine(store.key, store.allowOpen) { key, allow -> if (allow) key.trim() else "" }
+                .distinctUntilChanged()
+                .collect { key ->
+                    hostKey = key
+                    pushHostKey("key changed")
                 }
         }
     }
@@ -423,6 +439,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             return
         }
         call("registerListener") { p.registerListener(listener) }
+        pushHostKey("connected")
         load("connected")
         requestUpdate()
     }
@@ -461,6 +478,31 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         lastCards = parsed.targets
         setStatus(Status.CONNECTED)
         _targets.value = parsed.targets
+    }
+
+    /**
+     * Hands the app Origami's Glance API key (launcher API v1, additive host action: target
+     * "__host__", action "set_host_key"), so a Tasker or Home Assistant broadcast carrying that one
+     * key is accepted by both. True = stored; false or an exception = an older app that doesn't
+     * know the action, which is fine. The key itself is never logged.
+     */
+    private fun pushHostKey(reason: String) {
+        val p = provider ?: return
+        val options = Bundle().apply {
+            putString(EXTRA_HOST_KEY, hostKey)
+            putString(EXTRA_HOST_NAME, HOST_NAME)
+        }
+        val stored = try {
+            p.performActionWithOptions(HOST_TARGET_ID, HOST_ACTION_SET_KEY, options)
+        } catch (e: RemoteException) {
+            Log.d(TAG, "enhanced-app: host key not shared ($reason): ${e.javaClass.simpleName}")
+            null
+        } catch (e: RuntimeException) {
+            Log.d(TAG, "enhanced-app: host key not shared ($reason): ${e.javaClass.simpleName}")
+            null
+        }
+        val what = if (hostKey.isEmpty()) "cleared" else "shared"
+        Log.i(TAG, "enhanced-app: host key $what ($reason) -> ${stored ?: "unsupported"}")
     }
 
     private fun requestUpdate() {
@@ -619,6 +661,13 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         const val META_PERMISSION = "dev.dawnofwar911.enhancedglance.PERMISSION"
         const val META_PACKAGE = "dev.dawnofwar911.enhancedglance.PACKAGE"
         private const val KEY_PENDING_INTENT = "pendingIntent"
+
+        // Additive v1 host action (no AIDL change): performActionWithOptions on this target/action.
+        const val HOST_TARGET_ID = "__host__"
+        const val HOST_ACTION_SET_KEY = "set_host_key"
+        const val EXTRA_HOST_KEY = "dev.dawnofwar911.glance.host_key"
+        const val EXTRA_HOST_NAME = "dev.dawnofwar911.glance.host_name"
+        const val HOST_NAME = "Origami"
         const val API_VERSION = 1
 
         private const val PREFS_NAME = "origami_enhanced_glance_app"

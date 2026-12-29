@@ -96,6 +96,20 @@ Android doesn't tell the launcher who sent a broadcast unless the sender opts in
 calls a plain `context.sendBroadcast(intent)`). The key is what actually works for them: it is
 off by default, only you can turn it on, and only someone with the key can post.
 
+**One key for Origami and the Enhanced Glance app.** When the standalone Enhanced Glance app is
+installed too, Origami hands it this same key whenever it connects to the app and whenever the key
+changes (a new key, or **Allow apps to post** turned on or off). So a Tasker task or Home Assistant
+automation carrying your Origami key is accepted by both, and you only ever copy one key. While
+**Allow apps to post** is off, Origami tells the app to clear the key it was given. An older app
+that doesn't know about this simply ignores it.
+
+For app developers, this is an additive launcher API v1 host action, no AIDL change: Origami calls
+`performActionWithOptions("__host__", "set_host_key", options)` with `options` holding
+`dev.dawnofwar911.glance.host_key` (the key, or an empty string to clear it) and
+`dev.dawnofwar911.glance.host_name` (`"Origami"`). It returns true when the app stored the key;
+false or an exception means the app predates the action. Origami logs the result under
+`FoldGlance` (`enhanced-app: host key …`) and never logs the key itself.
+
 ## Tasker
 
 Task → **Action → System → Send Intent**:
