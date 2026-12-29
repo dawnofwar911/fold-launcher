@@ -166,6 +166,8 @@ class FeedBridge(private val context: Context) {
             whitelist["amirz.aidlbridge"] = 0xb662cc2f
             whitelist["com.google.android.googlequicksearchbox"] = 0xe3ca78d8
             whitelist["com.google.android.apps.nexuslauncher"] = 0xb662cc2f
+            // Origami: Enhanced Feed (signed int -1510175212, read back through toInt() like the rest)
+            whitelist["dev.dawnofwar911.enhancedfeed"] = 0xa5fc8e14
         }
 
         fun getAvailableProviders(context: Context) = context.packageManager

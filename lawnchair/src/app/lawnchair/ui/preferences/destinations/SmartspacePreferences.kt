@@ -46,9 +46,11 @@ import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
 import app.lawnchair.smartspace.glance.GlancePlacement
+import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeCredentials
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeTimers
+import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
@@ -82,7 +84,8 @@ fun SmartspacePreferences(
     val smartspaceAdapter = preferenceManager2.enableSmartspace.getAdapter()
     val smartspaceModeAdapter = preferenceManager2.smartspaceMode.getAdapter()
     val selectedMode = smartspaceModeAdapter.state.value
-    val modeIsLawnchair = selectedMode == LawnchairSmartspace
+    // Origami: the Enhanced Glance app's cards draw in the same Glance view (and fall back to it)
+    val modeIsLawnchair = selectedMode == LawnchairSmartspace || selectedMode == EnhancedGlanceAppSmartspace
 
     PreferenceLayout(
         label = stringResource(id = R.string.smartspace_widget),
@@ -111,6 +114,7 @@ fun SmartspacePreferences(
                     GlanceBoldPlatePreference() // Fold
                     GlanceAlarmAppPreference() // Fold
                 }
+                EnhancedGlanceAppOffer(adapter = smartspaceModeAdapter) // Origami: once, while the app is installed
 
                 Crossfade(
                     targetState = selectedMode,
@@ -123,6 +127,14 @@ fun SmartspacePreferences(
 
                         Smartspacer -> {
                             SmartspacerSettings()
+                        }
+
+                        // Origami: the app's status and access, then the built-in settings it falls back to
+                        EnhancedGlanceAppSmartspace -> {
+                            Column {
+                                EnhancedGlanceAppPreferences()
+                                LawnchairSmartspaceSettings(smartspaceProvider)
+                            }
                         }
 
                         else -> {}
@@ -218,20 +230,36 @@ fun SmartspaceProviderPreference(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    // Origami: the Enhanced Glance app is offered only while it's installed (or already chosen),
+    // and the built-in Glance is called "Built-in" beside it.
+    val appClient = remember { EnhancedGlanceAppClient.get(context) }
+    val appInstalled by appClient.installed.collectAsState()
+    val selected = adapter.state.value
+    val permissionLauncher = rememberEnhancedGlancePermissionLauncher()
 
-    val entries = remember {
-        SmartspaceMode.values().map { mode ->
-            ListPreferenceEntry(
-                value = mode,
-                label = { stringResource(id = mode.nameResourceId) },
-                enabled = mode.isAvailable(context = context),
-            )
-        }.toList()
+    val entries = remember(appInstalled, selected) {
+        SmartspaceMode.values()
+            .filter { mode -> mode != EnhancedGlanceAppSmartspace || appInstalled || selected == EnhancedGlanceAppSmartspace }
+            .map { mode ->
+                val nameRes = if (mode == LawnchairSmartspace && appInstalled) R.string.smartspace_mode_built_in else mode.nameResourceId
+                ListPreferenceEntry(
+                    value = mode,
+                    label = { stringResource(id = nameRes) },
+                    enabled = mode.isAvailable(context = context),
+                )
+            }.toList()
     }
 
     ListPreference(
-        adapter = adapter,
         entries = entries,
+        value = selected,
+        onValueChange = { mode ->
+            if (mode == EnhancedGlanceAppSmartspace) {
+                chooseEnhancedGlanceApp(context, adapter, permissionLauncher)
+            } else {
+                adapter.onChange(mode)
+            }
+        },
         label = stringResource(id = R.string.smartspace_mode_label),
         modifier = modifier,
     )
