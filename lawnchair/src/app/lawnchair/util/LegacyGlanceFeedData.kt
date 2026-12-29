@@ -87,9 +87,16 @@ object LegacyGlanceFeedData {
         "origami_feed_migration",
     )
 
-    /** The posted-cards entry of fold_glance_api (its key and "Allow apps to post" stay: the GLANCE_POST relay uses them). */
+    /**
+     * fold_glance_api, the removed Glance API's settings. Its posted cards ([GLANCE_API_CARDS_KEY])
+     * and the GLANCE_POST relay's settings ([GLANCE_API_RELAY_KEYS]) are deleted; only the key
+     * ([GLANCE_API_HOST_KEY]) stays, as the host key handed to Enhanced Glance.
+     */
     const val GLANCE_API_PREFS = "fold_glance_api"
     const val GLANCE_API_CARDS_KEY = "cards"
+    const val GLANCE_API_HOST_KEY = "key"
+    const val GLANCE_API_ALLOW_KEY = "allow_open"
+    val GLANCE_API_RELAY_KEYS = listOf(GLANCE_API_ALLOW_KEY, "trusted_packages")
 
     /** Encrypted sign-ins: the no-backup folder of each and its Android Keystore alias. */
     val CREDENTIAL_STORES = mapOf(

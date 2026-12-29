@@ -34,7 +34,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
 import app.lawnchair.preferences2.PreferenceManager2
-import app.lawnchair.smartspace.glance.GlanceCardStore
+import app.lawnchair.smartspace.glance.GlanceHostKeyStore
 import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
@@ -256,12 +256,11 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
                     }
                 }
         }
-        // Origami's Glance API key, shared with the app so one key posts to either. It only works
-        // while "Allow apps to post" is on, so the app is told to clear it while that is off.
-        val store = GlanceCardStore.get(appContext)
+        // Origami's old Glance API key, handed to the app as its host key so automations set up
+        // with it post straight to Enhanced Glance; "" (no key kept) clears it there.
+        val store = GlanceHostKeyStore.get(appContext)
         scope.launch {
-            combine(store.key, store.allowOpen) { key, allow -> if (allow) key.trim() else "" }
-                .distinctUntilChanged()
+            store.key
                 .collect { key ->
                     hostKey = key
                     pushHostKey("key changed")

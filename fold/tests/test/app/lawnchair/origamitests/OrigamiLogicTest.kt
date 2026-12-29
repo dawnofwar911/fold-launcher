@@ -67,7 +67,7 @@ class OrigamiLogicTest {
     }
 
     @Test fun cleanupLeavesWhatOrigamiStillUses() {
-        // Stock Lawnchair Glance keys and the Glance plate stay; the GLANCE_POST relay's prefs stay.
+        // Stock Lawnchair Glance keys and the Glance plate stay; fold_glance_api stays for the host key.
         val kept = listOf(
             "enable_smartspace_battery_status", "enable_smartspace_torch", "enable_smartspace_now_playing",
             "enable_smartspace_onboarding", "smartspace_show_date", "smartspace_show_time",
@@ -78,6 +78,10 @@ class OrigamiLogicTest {
         assertFalse("origami_eg_cards_v1.json" in LegacyGlanceFeedData.NO_BACKUP_FILES)
         assertFalse("origami_enhanced_glance_app" in LegacyGlanceFeedData.PREFS_FILES)
         assertTrue("enable_smartspace_f1" in LegacyGlanceFeedData.PREF_KEYS)
+        // The relay's settings go; the host key and the posted-cards entry are handled apart.
+        assertEquals(listOf("allow_open", "trusted_packages"), LegacyGlanceFeedData.GLANCE_API_RELAY_KEYS)
+        assertFalse(LegacyGlanceFeedData.GLANCE_API_HOST_KEY in LegacyGlanceFeedData.GLANCE_API_RELAY_KEYS)
+        assertFalse(LegacyGlanceFeedData.GLANCE_API_CARDS_KEY in LegacyGlanceFeedData.GLANCE_API_RELAY_KEYS)
         assertEquals(LegacyGlanceFeedData.PREF_KEYS.size, LegacyGlanceFeedData.PREF_KEYS.toSet().size)
     }
 

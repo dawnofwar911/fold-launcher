@@ -122,12 +122,10 @@ fun SmartspacePreferences(
                             SmartspacerSettings()
                         }
 
-                        // Origami: the app's status and access, the key it accepts from apps that post to
-                        // Origami, then the built-in (stock) settings it falls back to
+                        // Origami: the app's status and access, then the built-in (stock) settings it falls back to
                         EnhancedGlanceAppSmartspace -> {
                             Column {
                                 EnhancedGlanceAppPreferences()
-                                GlanceApiPreferences()
                                 LawnchairSmartspaceSettings(smartspaceProvider, appIsProvider = true)
                             }
                         }

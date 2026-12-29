@@ -34,13 +34,16 @@ provider and the feed picker. Each decision is logged once under `FoldGlance` / 
   too old, not allowed, failed, silent), upstream's stock sources are drawn (date and weather,
   battery, torch, Now Playing, onboarding) with an install / allow / update / open card; the last
   cards are cached on disk (`origami_eg_cards_v1.json`) and shown on a cold start.
-- **Host key**: `performAction("__host__", "set_host_key", …)` (`HostKey`) hands Origami's Glance
-  API key to the app while "Allow apps to post" is on, and clears it while it is off.
-- **GLANCE_POST relay** (`smartspace/glance/GlancePostReceiver.kt`, [GLANCE_API.md](GLANCE_API.md)):
-  `dev.dawnofwar911.foldlauncher.action.GLANCE_POST` / `GLANCE_REMOVE` sent to Origami are checked
-  as before (POST_GLANCE permission, or the open receiver with the user's key / a trusted sender)
-  and forwarded unchanged to a trusted Enhanced Glance with Origami's key. Origami shows no posted
-  cards itself.
+- **Host key**: `performAction("__host__", "set_host_key", …)` (`HostKey`) hands Origami's old
+  Glance API key (kept in `fold_glance_api`, `smartspace/glance/GlanceHostKeyStore.kt`) to the app,
+  so automations set up with it keep posting; with no key kept it hands over "" (cleared). Origami
+  no longer shows, makes or changes a key.
+- **Cards API**: lives in Enhanced Glance (its README and docs). Apps post straight to it
+  (`dev.dawnofwar911.enhancedglance.action.GLANCE_POST` / `GLANCE_REMOVE`, package
+  `dev.dawnofwar911.enhancedglance`); Home Assistant does this. Origami's old GLANCE_POST relay
+  (`dev.dawnofwar911.foldlauncher.action.GLANCE_POST`, the POST_GLANCE permission and the
+  "Cards from other apps" settings) was removed on 29 Dec 2026; its "Allow apps to post" and
+  trusted-apps settings are deleted once (a key never handed over goes with them).
 
 ## Enhanced Feed (-1 screen)
 
