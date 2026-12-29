@@ -516,7 +516,16 @@ object ScreenScope {
         publish()
     }
 
-    /** The Cover | Inner selector. */
+    /**
+     * Settings was opened afresh: forget the screen picked last time, so [beginEditing] starts on
+     * the screen the phone is using.
+     */
+    @JvmStatic
+    fun resetEditScreen() {
+        editScreen = null
+    }
+
+    /** The Cover / Inner chip in Settings. */
     @JvmStatic
     fun setEditScreen(screen: Screen) {
         editScreen = screen

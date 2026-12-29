@@ -17,21 +17,20 @@
 
 package app.lawnchair.ui.preferences.components.layout
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import app.lawnchair.ui.preferences.components.PerScreenSelector
+import app.lawnchair.ui.preferences.components.PerScreenChip
 
 /**
  * @param perScreen whether this screen holds settings that can differ between the cover and the
- * inner screen; it then shows the Cover | Inner selector while Separate settings is on.
+ * inner screen; it then shows the small Cover / Inner chip in the top bar's actions while Separate
+ * settings is on.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,21 +52,15 @@ fun PreferenceScaffold(
                 backArrowVisible = backArrowVisible,
                 label = label,
                 isExpandedScreen = isExpandedScreen,
-                actions = actions,
+                actions = {
+                    // Fold: Cover / Inner chip (draws nothing unless separate settings are on)
+                    if (perScreen) PerScreenChip()
+                    actions()
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
         bottomBar = bottomBar,
-    ) { padding ->
-        if (perScreen) {
-            // Fold: Cover | Inner for a screen drawn straight on the scaffold (the layouts put it
-            // in their scrolling content instead). Shown only while separate settings are on.
-            Column(modifier = Modifier.padding(top = padding.calculateTopPadding())) {
-                PerScreenSelector()
-                content(PaddingValues(bottom = padding.calculateBottomPadding()))
-            }
-        } else {
-            content(padding)
-        }
-    }
+        content = content,
+    )
 }

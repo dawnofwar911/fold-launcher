@@ -19,6 +19,7 @@ package app.lawnchair.ui.preferences
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,6 +38,8 @@ class PreferenceActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Fold: a fresh Settings starts on the screen the phone is using (not one picked before)
+        if (savedInstanceState == null) app.lawnchair.preferences.ScreenScope.resetEditScreen()
         enableEdgeToEdge()
 
         val initialRoute: PreferenceRoute? = intent.getStringExtra(EXTRA_DESTINATION_ROUTE)?.let { routeString ->
@@ -66,8 +69,33 @@ class PreferenceActivity : ComponentActivity() {
         }
     }
 
+    // Fold: Settings opened again (from the launcher or a shortcut) while it was in the background
+    // starts on the screen the phone is using, like a fresh one.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        app.lawnchair.preferences.ScreenScope.resetEditScreen()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) stoppedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // Back after leaving Settings (not just a quick picker or permission screen): start on the
+        // screen the phone is using again.
+        if (stoppedAt != 0L && SystemClock.elapsedRealtime() - stoppedAt > REOPEN_RESET_MS) {
+            app.lawnchair.preferences.ScreenScope.resetEditScreen()
+        }
+        stoppedAt = 0L
+    }
+
+    private var stoppedAt = 0L
+
     // Fold: with separate settings for the cover and the inner screen, Settings edits the screen
-    // picked at the top (the one it opened on until another is picked) while it's in front.
+    // picked with the Cover / Inner chip (the one it opened on until the chip is tapped) while
+    // it's in front.
     override fun onResume() {
         super.onResume()
         app.lawnchair.preferences.ScreenScope.init(this)
@@ -87,6 +115,8 @@ class PreferenceActivity : ComponentActivity() {
     }
 
     companion object {
+
+        private const val REOPEN_RESET_MS = 10_000L
 
         private const val EXTRA_DESTINATION_ROUTE = "app.lawnchair.ui.preferences.DESTINATION_ROUTE"
 

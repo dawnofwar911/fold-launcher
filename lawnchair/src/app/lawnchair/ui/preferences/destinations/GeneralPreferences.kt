@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.preferences.PreferenceAdapter
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.asState
@@ -83,7 +84,9 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
     PreferenceLayout(
         backArrowVisible = !LocalIsExpandedScreen.current,
         label = stringResource(id = R.string.general_label),
-        perScreen = true,
+        // Fold: no Cover / Inner chip here. Its only per-screen rows are the notification dot's:
+        // the colours open their colour pages (which have the chip), and the count row says which
+        // screen it changes.
         modifier = modifier,
     ) {
         // Fold: separate settings for the cover and the inner screen (off until turned on)
@@ -185,6 +188,7 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
         val showNotificationCount = showNotificationCountAdapter.state.value
         val dotColor = prefs2.notificationDotColor.asState().value
         val dotTextColor = prefs2.notificationDotTextColor.asState().value
+        val screenScope by ScreenScope.uiState.collectAsStateWithLifecycle()
 
         PreferenceGroup(heading = stringResource(id = R.string.notification_dots)) {
             NotificationDotsPreference(enabled = notificationEnabled, serviceEnabled = serviceEnabled)
@@ -196,6 +200,11 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
                 SwitchPreference(
                     adapter = showNotificationCountAdapter,
                     label = stringResource(id = R.string.show_notification_count),
+                    description = when {
+                        !screenScope.enabled -> null
+                        screenScope.editing == ScreenScope.Screen.COVER -> stringResource(R.string.fold_per_screen_row_cover)
+                        else -> stringResource(R.string.fold_per_screen_row_inner)
+                    },
                 )
             }
             ExpandAndShrink(visible = canDisplayNotificationDot && showNotificationCount) {

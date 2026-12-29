@@ -32,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +65,10 @@ fun TopBar(
                 )
             },
             actions = {
-                Row(modifier = Modifier.padding(horizontal = buttonPadding)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = buttonPadding),
+                ) {
                     actions()
                 }
             },
@@ -94,7 +98,10 @@ fun TopBar(
                 )
             },
             actions = {
-                Row(modifier = Modifier.padding(horizontal = buttonPadding)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = buttonPadding),
+                ) {
                     actions()
                 }
             },

@@ -1,14 +1,19 @@
 package app.lawnchair.ui.preferences.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DevicesFold
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,94 +24,70 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import com.android.launcher3.R
+import com.android.launcher3.util.MSDLPlayerWrapper
+import com.google.android.msdl.data.model.MSDLToken
 
 /**
- * Fold: "Cover | Inner" at the top of every Settings page while separate settings for the cover
- * and the inner screen are on. The page shows and changes the picked screen's settings; it
- * starts on the screen Settings was opened on.
+ * Fold: a small "Cover" / "Inner" chip in the top app bar's actions of a Settings page that holds
+ * per-screen settings, shown only while separate settings for the cover and the inner screen are
+ * on. The page shows and changes the picked screen's settings; it starts on the screen Settings
+ * was opened on. Tapping the chip switches to the other screen.
  */
 @Composable
-fun PerScreenSelector(modifier: Modifier = Modifier) {
+fun PerScreenChip(modifier: Modifier = Modifier) {
     val ui by ScreenScope.uiState.collectAsState()
     if (!ui.enabled) return
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth()) {
+    val context = LocalContext.current
+    val msdl = remember(context) { MSDLPlayerWrapper.INSTANCE.get(context) }
+    val cover = ui.editing == ScreenScope.Screen.COVER
+    val description = stringResource(
+        if (cover) R.string.fold_per_screen_cover_selected else R.string.fold_per_screen_inner_selected,
+    )
+    Surface(
+        onClick = {
+            msdl.playToken(MSDLToken.TAP_LOW_EMPHASIS)
+            ScreenScope.setEditScreen(if (cover) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER)
+        },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier
+            .padding(horizontal = 4.dp)
+            .height(32.dp)
+            .semantics { contentDescription = description },
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 10.dp, end = 12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.fold_per_screen_editing),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Icon(
+                imageVector = Icons.Rounded.DevicesFold,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
             )
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            ) {
-                SegmentOption(
-                    label = stringResource(R.string.fold_per_screen_cover),
-                    description = stringResource(R.string.fold_per_screen_cover_selected),
-                    selected = ui.editing == ScreenScope.Screen.COVER,
-                    onClick = { ScreenScope.setEditScreen(ScreenScope.Screen.COVER) },
-                    modifier = Modifier.weight(1f),
-                )
-                SegmentOption(
-                    label = stringResource(R.string.fold_per_screen_inner),
-                    description = stringResource(R.string.fold_per_screen_inner_selected),
-                    selected = ui.editing == ScreenScope.Screen.INNER,
-                    onClick = { ScreenScope.setEditScreen(ScreenScope.Screen.INNER) },
-                    modifier = Modifier.weight(1f),
+            AnimatedContent(
+                targetState = cover,
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) },
+                label = "perScreenChipLabel",
+            ) { isCover ->
+                Text(
+                    text = stringResource(if (isCover) R.string.fold_per_screen_cover else R.string.fold_per_screen_inner),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SegmentOption(
-    label: String,
-    description: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .padding(3.dp)
-            .clip(RoundedCornerShape(17.dp))
-            .background(if (selected) colors.secondaryContainer else colors.surfaceContainerHighest)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .semantics {
-                this.selected = selected
-                if (selected) contentDescription = description
-            }
-            .fillMaxWidth()
-            .height(34.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-        )
     }
 }
 
