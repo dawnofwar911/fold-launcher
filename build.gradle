@@ -360,6 +360,14 @@ android {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
+        // Origami: JVM unit tests for pure logic, starting with the shared parity fixtures that
+        // Enhanced Glance and Enhanced Feed check too (docs/PARITY.md, fold/parity/README.md).
+        test {
+            java.srcDirs = ['fold/parity/test']
+            kotlin.directories.addAll('fold/parity/test')
+            resources.srcDirs = ['fold/parity/fixtures']
+        }
+
         withQuickstep {
             res.srcDirs = ['quickstep/res', 'quickstep/recents_ui_overrides/res']
             java.srcDirs = ['quickstep/src', 'quickstep/dagger', 'quickstep/recents_ui_overrides/src', 'quickstep/src_protolog']
@@ -403,6 +411,9 @@ composeCompiler {
 addFrameworkJar('framework-16.jar')
 
 dependencies {
+    // Origami: unit tests (fold/parity/test)
+    testImplementation libs.junit
+
     implementation projects.iconloaderlib
     implementation projects.searchuilib
     implementation projects.animationlib
