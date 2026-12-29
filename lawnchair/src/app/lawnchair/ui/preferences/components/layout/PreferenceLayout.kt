@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
+import app.lawnchair.ui.preferences.components.PerScreenSelector
 
 /**
  * Represents the layout of all Preference screens.
@@ -41,6 +42,8 @@ import app.lawnchair.ui.preferences.LocalIsExpandedScreen
  * @param scrollState the [ScrollState] to use to allow vertical overflow
  * @param actions what content to show at the top-right of the layout
  * @param bottomBar what content to show at the bottom of the layout
+ * @param perScreen whether the screen holds per-screen settings: shows the Cover | Inner selector
+ * as the first item while Separate settings for cover and inner screen is on
  * @param content the actual content
  * @see [PreferenceLayoutLazyColumn]
  *
@@ -57,6 +60,7 @@ fun PreferenceLayout(
     scrollState: ScrollState? = rememberScrollState(),
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = { BottomSpacer() },
+    perScreen: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PreferenceScaffold(
@@ -72,8 +76,11 @@ fun PreferenceLayout(
             verticalArrangement = verticalArrangement,
             horizontalAlignment = horizontalAlignment,
             scrollState = scrollState,
-            content = content,
-        )
+        ) {
+            // Fold: Cover | Inner scrolls with the page (only while separate settings are on)
+            if (perScreen) PerScreenSelector()
+            content()
+        }
     }
 }
 
@@ -88,6 +95,8 @@ fun PreferenceLayout(
  * @param backArrowVisible whether to show the back arrow or not
  * @param state the state object to be used to control or observe the list's state
  * @param actions what content to show at the top-right of the layout
+ * @param perScreen whether the screen holds per-screen settings: shows the Cover | Inner selector
+ * as the first item while Separate settings for cover and inner screen is on
  * @param content the actual content
  * @see [PreferenceLayout]
  *
@@ -102,6 +111,7 @@ fun PreferenceLayoutLazyColumn(
     backArrowVisible: Boolean = true,
     state: LazyListState = rememberLazyListState(),
     actions: @Composable RowScope.() -> Unit = {},
+    perScreen: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     PreferenceScaffold(
@@ -115,7 +125,12 @@ fun PreferenceLayoutLazyColumn(
             modifier = modifier,
             enabled = enabled,
             state = state,
-            content = content,
-        )
+        ) {
+            // Fold: Cover | Inner scrolls with the page (only while separate settings are on)
+            if (perScreen) {
+                item(key = "perScreenSelector") { PerScreenSelector() }
+            }
+            content()
+        }
     }
 }

@@ -86,6 +86,7 @@ fun SmartspacePreferences(
 
     PreferenceLayout(
         label = stringResource(id = R.string.smartspace_widget),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current && !fromWidget,
         modifier = modifier,
     ) {

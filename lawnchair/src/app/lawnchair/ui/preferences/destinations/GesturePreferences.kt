@@ -20,6 +20,7 @@ fun GesturePreferences(
     val prefs = preferenceManager2()
     PreferenceLayout(
         label = stringResource(id = R.string.gestures_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {

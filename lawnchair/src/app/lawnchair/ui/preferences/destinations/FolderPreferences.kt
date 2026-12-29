@@ -41,6 +41,7 @@ fun FolderPreferences(
 ) {
     PreferenceLayout(
         label = stringResource(id = R.string.folders_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {

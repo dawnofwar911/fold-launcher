@@ -11,14 +11,13 @@
     <string name="origami_enhanced_feed_app" translatable="false">Enhanced Feed</string>
     <string name="origami_coming_soon" translatable="false">Coming soon</string>
     <string name="origami_credits" translatable="false">Credits</string>
-    <string name="origami_based_on_lawnchair" translatable="false">Based on Lawnchair</string>
-    <string name="origami_based_on_lawnchair_summary" translatable="false">Origami is based on Lawnchair (lawnchair.app) and AOSP Launcher3, licensed under the Apache License 2.0. Tap to visit Lawnchair.</string>
-    <string name="origami_lawnchair_on_github" translatable="false">Lawnchair on GitHub</string>
-    <string name="origami_lawnchair_team" translatable="false">Lawnchair team</string>
-    <string name="origami_lawnchair_team_summary" translatable="false">Thanks to the Lawnchair team and contributors, whose work Origami builds on</string>
-    <string name="origami_launcher3" translatable="false">AOSP Launcher3</string>
-    <string name="origami_launcher3_summary" translatable="false">The Android Open Source Project launcher, Apache License 2.0</string>
-    <string name="origami_lawnchair_privacy_policy" translatable="false">Lawnchair privacy policy</string>
+    <string name="origami_credits_summary" translatable="false">Built on Lawnchair and AOSP Launcher3, Apache License 2.0</string>
+    <string name="origami_credits_licence" translatable="false">Origami is based on Lawnchair (lawnchair.app), which builds on Launcher3 from the Android Open Source Project. Both are licensed under the Apache License, Version 2.0 (apache.org/licenses/LICENSE-2.0) and are distributed on an \"as is\" basis, without warranties or conditions of any kind. Thanks to the Lawnchair team and contributors, whose work Origami builds on.</string>
+    <string name="origami_credits_lawnchair_site" translatable="false">Lawnchair website</string>
+    <string name="origami_credits_lawnchair_contributors" translatable="false">Lawnchair contributors on GitHub</string>
+    <string name="origami_credits_launcher3" translatable="false">AOSP Launcher3 source</string>
+    <string name="origami_credits_licences" translatable="false">Open-source licences</string>
+    <string name="origami_privacy_policy" translatable="false">Privacy policy</string>
 
     <!-- Updater: checks the fold-nightly release on GitHub -->
     <string name="origami_check_updates" translatable="false">Check for updates</string>

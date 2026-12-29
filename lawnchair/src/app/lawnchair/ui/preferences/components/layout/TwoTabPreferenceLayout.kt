@@ -43,6 +43,7 @@ fun TwoTabPreferenceLayout(
     backArrowVisible: Boolean = true,
     isExpandedScreen: Boolean = LocalIsExpandedScreen.current,
     defaultPage: Int = 0,
+    perScreen: Boolean = false,
 ) {
     val mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
     PreferenceLayout(
@@ -50,6 +51,7 @@ fun TwoTabPreferenceLayout(
         modifier = modifier,
         backArrowVisible = backArrowVisible,
         isExpandedScreen = isExpandedScreen,
+        perScreen = perScreen,
     ) {
         val pagerState = rememberPagerState(
             initialPage = defaultPage,

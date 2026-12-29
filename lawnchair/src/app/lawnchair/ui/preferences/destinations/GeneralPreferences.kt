@@ -85,6 +85,7 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
     PreferenceLayout(
         backArrowVisible = !LocalIsExpandedScreen.current,
         label = stringResource(id = R.string.general_label),
+        perScreen = true,
         modifier = modifier,
     ) {
         // Fold: separate settings for the cover and the inner screen (off until turned on)

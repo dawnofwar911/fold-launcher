@@ -72,6 +72,7 @@ fun QuickstepPreferences(
 
     PreferenceLayout(
         label = stringResource(id = R.string.quickstep_label),
+        perScreen = true,
         modifier = modifier,
     ) {
         if (!LawnchairApp.isRecentsEnabled) QuickSwitchIgnoredWarning()

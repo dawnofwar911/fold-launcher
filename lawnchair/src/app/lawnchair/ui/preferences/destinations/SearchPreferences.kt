@@ -67,6 +67,7 @@ fun SearchPreferences(
 ) {
     TwoTabPreferenceLayout(
         label = stringResource(id = R.string.search_bar_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         defaultPage = currentTab.ordinal,
         firstPageLabel = stringResource(id = R.string.dock_label),

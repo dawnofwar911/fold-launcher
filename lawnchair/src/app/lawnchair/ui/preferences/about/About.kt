@@ -304,48 +304,8 @@ fun About(
             PreferenceGroupHeading(stringResource(R.string.origami_credits))
         }
         item {
-            PreferenceGroupItem(cutTop = false, cutBottom = true) {
-                ClickablePreference(
-                    label = stringResource(R.string.origami_based_on_lawnchair),
-                    subtitle = stringResource(R.string.origami_based_on_lawnchair_summary),
-                    onClick = { context.openUrl(LAWNCHAIR_SITE) },
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(cutTop = true, cutBottom = true) {
-                HorizontalLawnchairLink(
-                    iconResId = R.drawable.ic_github,
-                    label = stringResource(R.string.origami_lawnchair_on_github),
-                    url = LAWNCHAIR_REPO,
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(cutTop = true, cutBottom = true) {
-                ClickablePreference(
-                    label = stringResource(R.string.origami_lawnchair_team),
-                    subtitle = stringResource(R.string.origami_lawnchair_team_summary),
-                    onClick = { context.openUrl(LAWNCHAIR_CONTRIBUTORS) },
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(cutTop = true, cutBottom = false) {
-                ClickablePreference(
-                    label = stringResource(R.string.origami_launcher3),
-                    subtitle = stringResource(R.string.origami_launcher3_summary),
-                    onClick = { context.openUrl(LAUNCHER3_SOURCE) },
-                )
+            PreferenceGroupItem(cutTop = false, cutBottom = false) {
+                OrigamiCreditsPreference()
             }
         }
         item {
@@ -373,7 +333,7 @@ fun About(
                 cutBottom = false,
             ) {
                 ClickablePreference(
-                    label = stringResource(id = R.string.origami_lawnchair_privacy_policy),
+                    label = stringResource(id = R.string.origami_privacy_policy),
                     onClick = {
                         val webpage = PRIVACY_POLICY.toUri()
                         val intent = Intent(Intent.ACTION_VIEW, webpage)
@@ -396,16 +356,5 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private fun Context.openUrl(url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-    if (intent.resolveActivity(packageManager) != null) {
-        startActivity(intent)
-    }
-}
-
-private const val PRIVACY_POLICY = "https://lawnchair.app/privacy_policy"
+private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/fold-launcher/blob/16-dev/docs/PRIVACY.md"
 private const val ORIGAMI_REPO = "https://github.com/dawnofwar911/fold-launcher"
-private const val LAWNCHAIR_SITE = "https://lawnchair.app"
-private const val LAWNCHAIR_REPO = "https://github.com/LawnchairLauncher/lawnchair"
-private const val LAWNCHAIR_CONTRIBUTORS = "https://github.com/LawnchairLauncher/lawnchair/graphs/contributors"
-private const val LAUNCHER3_SOURCE = "https://android.googlesource.com/platform/packages/apps/Launcher3/"
