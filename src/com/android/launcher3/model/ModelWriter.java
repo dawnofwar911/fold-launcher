@@ -526,6 +526,11 @@ public class ModelWriter {
         }
     }
 
+    /** Origami: whether a removal is waiting on its Undo snackbar (not deleted yet). */
+    public boolean isPreparingToUndo() {
+        return mPreparingToUndo;
+    }
+
     public void commitDelete() {
         mPreparingToUndo = false;
         mDeleteRunnables.forEach(ModelTask::executeOnModelThread);

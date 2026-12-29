@@ -1245,6 +1245,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
 
         DragView.removeAllViews(this);
+        // Origami: pages emptied while away (or while a strip was put off) go away
+        if (mWorkspace != null) mWorkspace.foldStripEmptyPagesOnResume();
         TraceHelper.INSTANCE.endSection();
     }
 
@@ -2131,6 +2133,10 @@ public class Launcher extends StatefulActivity<LauncherState>
             }
         } else {
             return false;
+        }
+        // Origami: a page this left empty goes away (see Workspace#foldScheduleStripEmptyPages)
+        if (deleteFromDb && itemInfo.container == LauncherSettings.Favorites.CONTAINER_DESKTOP) {
+            mWorkspace.foldScheduleStripEmptyPages(reason != null ? reason : "item removed");
         }
         return true;
     }
