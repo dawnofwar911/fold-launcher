@@ -2,7 +2,11 @@ package app.lawnchair.parity
 
 import app.lawnchair.handover.HandoverMapping
 import app.lawnchair.handover.HandoverMapping.Credentials
+import app.lawnchair.handover.HandoverMapping.Failure
+import app.lawnchair.handover.HandoverMapping.FeedSent
+import app.lawnchair.handover.HandoverMapping.GlanceSent
 import app.lawnchair.handover.HandoverMapping.Outcome
+import app.lawnchair.handover.HandoverMapping.StoreRead
 import app.lawnchair.smartspace.glance.GlanceCountdown
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -130,55 +134,147 @@ class HandoverMappingTest {
         assertFalse(HandoverMapping.efOutcome(true, 0, emptyMap()).imported)
         assertFalse(HandoverMapping.efOutcome(false, null, emptyMap()).imported) // older EF: null bundle
         assertFalse(HandoverMapping.efOutcome(true, null, emptyMap()).imported)
+        // Each failure says why, for the status line.
+        assertEquals(Failure.REFUSED, HandoverMapping.egOutcome(false, 0, emptyMap()).failure) // EG refuses with code 0 and returns false
+        assertTrue(HandoverMapping.egOutcome(false, 0, emptyMap()).error!!.startsWith("refused: untrusted launcher"))
+        assertEquals(Failure.TOO_OLD, HandoverMapping.egOutcome(false, null, emptyMap()).failure)
+        assertEquals(Failure.NO_REPORT, HandoverMapping.egOutcome(true, null, emptyMap()).failure)
+        assertEquals(Failure.TIMEOUT, HandoverMapping.egOutcome(null, null, emptyMap(), timedOut = true).failure)
+        assertEquals(Failure.CALL_FAILED, HandoverMapping.egOutcome(null, null, emptyMap()).failure)
+        // A report that arrived wins over a slow return.
+        assertTrue(HandoverMapping.egOutcome(null, 1, emptyMap(), timedOut = true).imported)
+        assertEquals(Failure.TOO_OLD, HandoverMapping.efOutcome(false, null, emptyMap()).failure)
+        assertEquals(Failure.REFUSED, HandoverMapping.efOutcome(true, 0, emptyMap()).failure)
     }
 
+    private fun report(applied: List<String> = emptyList(), unchanged: List<String> = emptyList(), kept: List<String> = emptyList(), invalid: List<String> = emptyList(), unknown: List<String> = emptyList()) =
+        Outcome(
+            true,
+            mapOf(
+                HandoverMapping.REPORT_APPLIED to applied,
+                HandoverMapping.REPORT_UNCHANGED to unchanged,
+                HandoverMapping.REPORT_KEPT to kept,
+                HandoverMapping.REPORT_INVALID to invalid,
+                HandoverMapping.REPORT_UNKNOWN to unknown,
+            ),
+        )
+
+    private val allStores = HandoverMapping.CREDENTIAL_STORES
+
+    private fun glanceSent(prefs: Collection<String>, stores: List<StoreRead> = emptyList()) = GlanceSent(prefs.toSet(), stores)
+
+    private val octopusSent = StoreRead(HandoverMapping.STORE_OCTOPUS, true, setOf("octopus.api_key", "octopus.account"), true)
+    private val haSent = StoreRead(HandoverMapping.STORE_HOME_ASSISTANT, true, setOf("home_assistant.url", "home_assistant.token"), true)
+    private val ghSent = StoreRead(HandoverMapping.STORE_GOOGLE_HOME, true, setOf("google_home.account"), true)
+
     @Test fun nothingDeletedBeforeAnImport() {
-        val none = HandoverMapping.deletableAfter(null, null)
-        assertTrue(none.isEmpty)
-        val failed = HandoverMapping.deletableAfter(Outcome(false, error = "x"), Outcome(false, error = "y"))
+        assertTrue(HandoverMapping.deletableAfter(null, null, null, null).isEmpty)
+        val failed = HandoverMapping.deletableAfter(
+            Outcome(false, error = "x"), glanceSent(HandoverMapping.EG_ONLY_PREF_KEYS, listOf(octopusSent)),
+            Outcome(false, error = "y"), FeedSent(setOf("sources"), emptySet()),
+        )
         assertTrue(failed.isEmpty)
+        // "imported" without anything sent this run (an earlier run's success): nothing.
+        assertTrue(HandoverMapping.deletableAfter(Outcome(true), null, Outcome(true), null).isEmpty)
     }
 
     @Test fun deletionPerApp() {
-        val eg = Outcome(true)
-        val ef = Outcome(true)
+        val egKeys = HandoverMapping.EG_ONLY_PREF_KEYS + HandoverMapping.SHARED_TEAM_KEYS
+        val credNames = listOf(octopusSent, haSent, ghSent).flatMap { it.sent }
+        val eg = report(applied = egKeys + credNames)
+        val egSent = glanceSent(egKeys, listOf(octopusSent, haSent, ghSent))
+        val feedKeys = HandoverMapping.EF_FOLD_FEED_KEYS.toSet()
+        val ef = report(
+            applied = feedKeys.filter { it != "known_defaults" }.map { "fold_feed.$it" },
+            unchanged = HandoverMapping.SHARED_TEAM_KEYS.map { "feed_prefs.$it" },
+        )
+        val efSent = FeedSent(feedKeys, HandoverMapping.SHARED_TEAM_KEYS.toSet())
         // EG only: its settings, credentials and caches; the feed store and the shared teams stay.
-        val egOnly = HandoverMapping.deletableAfter(eg, null)
+        val egOnly = HandoverMapping.deletableAfter(eg, egSent, null, null)
         assertEquals(HandoverMapping.EG_ONLY_PREF_KEYS.toSet(), egOnly.prefKeys)
-        assertEquals(HandoverMapping.CREDENTIAL_STORES.toSet(), egOnly.credentialStores)
+        assertEquals(allStores.toSet(), egOnly.credentialStores)
         assertTrue(egOnly.glanceCaches)
         assertFalse(egOnly.feedStore)
         HandoverMapping.SHARED_TEAM_KEYS.forEach { assertFalse(it, it in egOnly.prefKeys) }
         // EF only: the feed store; nothing of the Glance.
-        val efOnly = HandoverMapping.deletableAfter(null, ef)
+        val efOnly = HandoverMapping.deletableAfter(null, null, ef, efSent)
         assertTrue(efOnly.feedStore)
         assertTrue(efOnly.prefKeys.isEmpty())
         assertTrue(efOnly.credentialStores.isEmpty())
         assertFalse(efOnly.glanceCaches)
         // Both: the teams too. Host keys never.
-        val both = HandoverMapping.deletableAfter(eg, ef)
+        val both = HandoverMapping.deletableAfter(eg, egSent, ef, efSent)
         HandoverMapping.SHARED_TEAM_KEYS.forEach { assertTrue(it, it in both.prefKeys) }
         HandoverMapping.EG_SHARED_HOST_KEYS.forEach { assertFalse(it, it in both.prefKeys) }
     }
 
-    @Test fun invalidItemsAreKept() {
-        val eg = Outcome(true, mapOf(HandoverMapping.REPORT_INVALID to listOf("home_assistant.url", "smartspace_leave_by_mode", "smartspace_football_teams")))
-        val ef = Outcome(true, mapOf(HandoverMapping.REPORT_INVALID to listOf("feed_prefs.smartspace_football_league")))
-        val d = HandoverMapping.deletableAfter(eg, ef)
-        assertFalse(HandoverMapping.STORE_HOME_ASSISTANT in d.credentialStores)
-        assertTrue(HandoverMapping.STORE_OCTOPUS in d.credentialStores)
-        assertFalse("smartspace_leave_by_mode" in d.prefKeys)
-        assertFalse("smartspace_football_teams" in d.prefKeys)
-        assertFalse("smartspace_football_league" in d.prefKeys)
-        assertTrue("smartspace_football_team_id" in d.prefKeys)
+    @Test fun onlyWhatWasSentAndConfirmedIsDeleted() {
+        // A setting not sent this run stays, even with EG "imported".
+        val d = HandoverMapping.deletableAfter(report(applied = listOf("enable_smartspace_f1")), glanceSent(listOf("enable_smartspace_f1")), null, null)
+        assertEquals(setOf("enable_smartspace_f1"), d.prefKeys)
+        // Sent but missing from the report, or kept (EG kept its own different value), or invalid: stays.
+        val eg = report(applied = listOf("enable_smartspace_f1"), kept = listOf("enable_smartspace_rain"), invalid = listOf("smartspace_leave_by_mode"))
+        val sent = glanceSent(listOf("enable_smartspace_f1", "enable_smartspace_rain", "smartspace_leave_by_mode", "enable_smartspace_octopus"))
+        assertEquals(setOf("enable_smartspace_f1"), HandoverMapping.deletableAfter(eg, sent, null, null).prefKeys)
+        // "unchanged" counts: EG already holds the same value.
+        assertEquals(
+            setOf("enable_smartspace_octopus"),
+            HandoverMapping.deletableAfter(report(unchanged = listOf("enable_smartspace_octopus")), glanceSent(listOf("enable_smartspace_octopus")), null, null).prefKeys,
+        )
+    }
+
+    @Test fun credentialStores() {
+        // Every credential of a store confirmed: deleted. One kept or invalid: the store stays.
+        val eg = report(applied = listOf("octopus.api_key", "octopus.account", "home_assistant.token"), invalid = listOf("home_assistant.url"))
+        val d = HandoverMapping.deletableAfter(eg, glanceSent(emptyList(), listOf(octopusSent, haSent)), null, null)
+        assertEquals(setOf(HandoverMapping.STORE_OCTOPUS), d.credentialStores)
+        // Unreadable here: kept. Decrypted to nothing: goes. Half a Google Home sign-in (not sent): kept.
+        val unreadable = StoreRead(HandoverMapping.STORE_OCTOPUS, false, emptySet(), true)
+        val empty = StoreRead(HandoverMapping.STORE_HOME_ASSISTANT, true, emptySet(), false)
+        val half = StoreRead(HandoverMapping.STORE_GOOGLE_HOME, true, emptySet(), true)
+        val d2 = HandoverMapping.deletableAfter(report(), glanceSent(emptyList(), listOf(unreadable, empty, half)), null, null)
+        assertEquals(setOf(HandoverMapping.STORE_HOME_ASSISTANT), d2.credentialStores)
+        // EG refused: nothing.
+        assertTrue(HandoverMapping.deletableAfter(Outcome(false), glanceSent(emptyList(), listOf(empty)), null, null).credentialStores.isEmpty())
         assertEquals(HandoverMapping.STORE_GOOGLE_HOME, HandoverMapping.credentialStoreOf("google_home.account"))
         assertNull(HandoverMapping.credentialStoreOf("glance_api.allow_open"))
+    }
+
+    @Test fun feedStoreNeedsANonEmptyConfirmedSend() {
+        val glass = setOf("pref_glassBlurEnabled", "pref_glassBlurStyle", "pref_glassBlurRadius", "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps")
+        // The phone's report: EF "imported" 5 glass settings, no fold_feed sent: the store is never deleted.
+        val glassOnly = report(unchanged = glass.map { "feed_prefs.$it" })
+        assertFalse(HandoverMapping.deletableAfter(null, null, glassOnly, FeedSent(emptySet(), glass)).feedStore)
+        // Sent and every key confirmed (known_defaults has no entry of its own): deleted.
+        val keys = setOf("sources", "known_defaults", "weights", "hidden", "liked")
+        val ok = report(applied = listOf("fold_feed.sources", "fold_feed.weights"), unchanged = listOf("fold_feed.hidden", "fold_feed.liked"))
+        assertTrue(HandoverMapping.deletableAfter(null, null, ok, FeedSent(keys, emptySet())).feedStore)
+        // A key EF didn't report, kept its own of, or refused: the store stays.
+        val missing = report(applied = listOf("fold_feed.sources", "fold_feed.weights"), unchanged = listOf("fold_feed.hidden"))
+        assertFalse(HandoverMapping.deletableAfter(null, null, missing, FeedSent(keys, emptySet())).feedStore)
+        val kept = report(applied = listOf("fold_feed.weights", "fold_feed.hidden", "fold_feed.liked"), kept = listOf("fold_feed.sources"))
+        assertFalse(HandoverMapping.deletableAfter(null, null, kept, FeedSent(keys, emptySet())).feedStore)
+        val badKnown = report(applied = listOf("fold_feed.sources", "fold_feed.weights", "fold_feed.hidden", "fold_feed.liked"), invalid = listOf("fold_feed.known_defaults"))
+        assertFalse(HandoverMapping.deletableAfter(null, null, badKnown, FeedSent(keys, emptySet())).feedStore)
+        // A stored value that couldn't be sent (wrong type): the store stays.
+        assertFalse(HandoverMapping.deletableAfter(null, null, ok, FeedSent(keys, emptySet(), foldFeedUnsent = setOf("strip_f1"))).feedStore)
+    }
+
+    @Test fun teamsNeedBoth() {
+        val teams = HandoverMapping.SHARED_TEAM_KEYS
+        val eg = report(applied = teams)
+        val ef = report(applied = teams.filter { it != "smartspace_football_league" }.map { "feed_prefs.$it" }, invalid = listOf("feed_prefs.smartspace_football_league"))
+        val d = HandoverMapping.deletableAfter(eg, glanceSent(teams), ef, FeedSent(emptySet(), teams.toSet()))
+        assertTrue("smartspace_football_teams" in d.prefKeys)
+        assertFalse("smartspace_football_league" in d.prefKeys)
+        assertFalse(d.feedStore)
     }
 
     @Test fun summaryHasNoValues() {
         val o = Outcome(true, mapOf(HandoverMapping.REPORT_APPLIED to listOf("octopus.api_key"), HandoverMapping.REPORT_KEPT to listOf("a", "b")))
         assertEquals("applied 1, unchanged 0, kept 2, unknown 0, invalid 0", o.summary())
-        assertEquals("not imported (refused (code 0))", HandoverMapping.egOutcome(true, 0, emptyMap()).summary())
+        assertTrue(HandoverMapping.egOutcome(true, 0, emptyMap()).summary().startsWith("not imported (refused: untrusted launcher"))
+        assertTrue(HandoverMapping.egOutcome(true, null, emptyMap()).summary().startsWith("not imported (no report"))
     }
 
     @Test fun countdownTicker() {

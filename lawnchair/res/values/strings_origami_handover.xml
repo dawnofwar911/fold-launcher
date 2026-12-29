@@ -11,6 +11,7 @@
     <string name="origami_handover_state_not_trusted">This copy of the app isn\'t the official build, so nothing is sent to it</string>
     <string name="origami_handover_state_needs_access">Tap to let Origami read Enhanced Glance, then it moves over</string>
     <string name="origami_handover_state_too_old">Update the app to move your settings</string>
+    <string name="origami_handover_state_refused">The app didn\'t accept this Origami (it doesn\'t trust its signing key). Origami keeps its copy; update the app</string>
     <string name="origami_handover_state_failed">Didn\'t go through; Origami keeps its copy and tries again</string>
     <string name="origami_handover_state_pending">Not moved yet</string>
     <string name="origami_handover_permissions">Finish Enhanced Glance\'s setup</string>

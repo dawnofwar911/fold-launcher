@@ -23,11 +23,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.handover.EnhancedAppLinks
 import app.lawnchair.handover.OrigamiHandover
 import app.lawnchair.handover.OrigamiHandover.AppState
@@ -46,6 +49,7 @@ private fun stateRes(state: AppState?): Int = when (state) {
     AppState.NOT_TRUSTED -> R.string.origami_handover_state_not_trusted
     AppState.NEEDS_ACCESS -> R.string.origami_handover_state_needs_access
     AppState.TOO_OLD -> R.string.origami_handover_state_too_old
+    AppState.REFUSED -> R.string.origami_handover_state_refused
     AppState.FAILED -> R.string.origami_handover_state_failed
     null -> R.string.origami_handover_state_pending
 }
@@ -75,7 +79,7 @@ fun OrigamiHandoverGroup(modifier: Modifier = Modifier) {
             subtitle = stringResource(stateRes(status.glance)),
         ) {
             when (status.glance) {
-                AppState.NOT_INSTALLED, AppState.TOO_OLD -> EnhancedAppLinks.download(context, EnhancedAppLinks.GLANCE_DOWNLOAD)
+                AppState.NOT_INSTALLED, AppState.TOO_OLD, AppState.REFUSED -> EnhancedAppLinks.download(context, EnhancedAppLinks.GLANCE_DOWNLOAD)
                 AppState.NEEDS_ACCESS -> runCatching { permissionLauncher.launch(client.permissionIntent(context)) }
                 else -> OrigamiHandover.runAgain(context)
             }
@@ -85,7 +89,7 @@ fun OrigamiHandoverGroup(modifier: Modifier = Modifier) {
             subtitle = stringResource(stateRes(status.feed)),
         ) {
             when (status.feed) {
-                AppState.NOT_INSTALLED, AppState.TOO_OLD -> EnhancedAppLinks.download(context, EnhancedAppLinks.FEED_DOWNLOAD)
+                AppState.NOT_INSTALLED, AppState.TOO_OLD, AppState.REFUSED -> EnhancedAppLinks.download(context, EnhancedAppLinks.FEED_DOWNLOAD)
                 else -> OrigamiHandover.runAgain(context)
             }
         }
@@ -137,5 +141,31 @@ fun EnhancedGlanceGetLink(modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         EnhancedAppLinks.download(context, EnhancedAppLinks.GLANCE_DOWNLOAD)
+    }
+}
+
+/**
+ * Origami: Settings → About → Sister apps: an installed app shows its version and opens it; a
+ * missing one links to its nightly release. Re-checked whenever About comes back to the front.
+ */
+@Composable
+fun EnhancedSisterApp(title: String, pkg: String, downloadUrl: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var version by remember { mutableStateOf(EnhancedAppLinks.installedVersion(context, pkg)) }
+    LifecycleResumeEffect(pkg) {
+        version = EnhancedAppLinks.installedVersion(context, pkg)
+        onPauseOrDispose { }
+    }
+    val installed = version
+    ClickablePreference(
+        label = title,
+        subtitle = if (installed != null) {
+            stringResource(R.string.origami_sister_installed, installed)
+        } else {
+            stringResource(R.string.origami_sister_get)
+        },
+        modifier = modifier,
+    ) {
+        if (installed == null || !EnhancedAppLinks.open(context, pkg)) EnhancedAppLinks.download(context, downloadUrl)
     }
 }

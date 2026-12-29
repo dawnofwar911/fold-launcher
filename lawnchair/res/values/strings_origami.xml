@@ -9,7 +9,8 @@
     <string name="origami_sister_apps" translatable="false">Sister apps</string>
     <string name="origami_enhanced_glance_app" translatable="false">Enhanced Glance</string>
     <string name="origami_enhanced_feed_app" translatable="false">Enhanced Feed</string>
-    <string name="origami_coming_soon" translatable="false">Coming soon</string>
+    <string name="origami_sister_installed" translatable="false">Installed · %1$s · tap to open</string>
+    <string name="origami_sister_get" translatable="false">Not installed · tap to get the nightly build</string>
     <string name="origami_credits" translatable="false">Credits</string>
     <string name="origami_credits_summary" translatable="false">Built on Lawnchair and AOSP Launcher3, Apache License 2.0</string>
     <string name="origami_credits_licence" translatable="false">Origami is based on Lawnchair (lawnchair.app), which builds on Launcher3 from the Android Open Source Project. Both are licensed under the Apache License, Version 2.0 (apache.org/licenses/LICENSE-2.0) and are distributed on an \"as is\" basis, without warranties or conditions of any kind. Thanks to the Lawnchair team and contributors, whose work Origami builds on.</string>

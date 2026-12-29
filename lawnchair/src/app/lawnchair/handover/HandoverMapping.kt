@@ -31,7 +31,8 @@ package app.lawnchair.handover
  *   followed teams it read ([EF_FEED_PREF_KEYS]).
  * Both are sent with overwrite = false: the receiving app's own values win.
  *
- * What is deleted, and only after that app answered "imported": see [deletableAfter].
+ * What is deleted: only what this run sent and the app reported as applied or unchanged, see
+ * [deletableAfter].
  */
 object HandoverMapping {
 
@@ -282,9 +283,20 @@ object HandoverMapping {
         val imported: Boolean,
         val lists: Map<String, List<String>> = emptyMap(),
         val error: String? = null,
+        /** Why it didn't go through, for the status (null when imported). */
+        val failure: Failure? = null,
     ) {
         val invalid: List<String> get() = lists[REPORT_INVALID].orEmpty()
         fun count(list: String) = lists[list]?.size ?: 0
+
+        /**
+         * Whether the app reported [name] as now holding Origami's value (applied, or already the
+         * same). "kept" (the app kept a different value of its own), unknown, invalid or missing
+         * don't count: Origami's copy then stays.
+         */
+        fun confirmed(name: String): Boolean = imported &&
+            (lists[REPORT_APPLIED].orEmpty().contains(name) || lists[REPORT_UNCHANGED].orEmpty().contains(name))
+
         fun summary(): String = if (!imported) {
             "not imported (${error ?: "refused"})"
         } else {
@@ -293,23 +305,51 @@ object HandoverMapping {
         }
     }
 
-    /** EG's answer: the ResultReceiver code and report lists ([ran] = performActionWithOptions' return). */
-    fun egOutcome(ran: Boolean?, code: Int?, lists: Map<String, List<String>>): Outcome = when {
-        ran == null -> Outcome(false, error = "call failed")
+    /** Why a hand-over didn't go through. */
+    enum class Failure { REFUSED, TOO_OLD, TIMEOUT, NO_REPORT, CALL_FAILED }
+
+    /**
+     * EG's answer: the ResultReceiver code and report lists ([ran] = performActionWithOptions'
+     * return, null when the call threw; [timedOut] = the call itself didn't return in time).
+     * EG answers import_settings with code 1 (imported) or 0 (refused: Origami's signing key isn't
+     * on its trusted list); an EG without import_settings returns false and sends nothing.
+     */
+    fun egOutcome(ran: Boolean?, code: Int?, lists: Map<String, List<String>>, timedOut: Boolean = false): Outcome = when {
         code == RESULT_IMPORTED -> Outcome(true, lists)
-        code != null -> Outcome(false, error = "refused (code $code)")
-        ran == false -> Outcome(false, error = "refused or too old (returned false)")
-        else -> Outcome(false, error = "no report")
+        code == 0 -> Outcome(false, error = "refused: untrusted launcher (Enhanced Glance doesn't accept this Origami's signing key)", failure = Failure.REFUSED)
+        code != null -> Outcome(false, error = "refused (code $code)", failure = Failure.REFUSED)
+        timedOut -> Outcome(false, error = "timeout: Enhanced Glance didn't answer in time", failure = Failure.TIMEOUT)
+        ran == null -> Outcome(false, error = "call failed", failure = Failure.CALL_FAILED)
+        ran == false -> Outcome(false, error = "Enhanced Glance too old (no import_settings; update it)", failure = Failure.TOO_OLD)
+        else -> Outcome(false, error = "no report: Enhanced Glance answered but its report never reached Origami; nothing deleted", failure = Failure.NO_REPORT)
     }
 
     /** EF's answer: the Bundle `call()` returned (null = an EF older than the importer). */
     fun efOutcome(returned: Boolean, result: Int?, lists: Map<String, List<String>>): Outcome = when {
-        !returned -> Outcome(false, error = "no importer (older Enhanced Feed)")
+        !returned -> Outcome(false, error = "Enhanced Feed too old (no importer; update it)", failure = Failure.TOO_OLD)
         result == RESULT_IMPORTED -> Outcome(true, lists)
-        else -> Outcome(false, error = "refused (result ${result ?: "missing"})")
+        result == 0 -> Outcome(false, error = "refused: untrusted launcher, or Enhanced Feed's import failed", failure = Failure.REFUSED)
+        else -> Outcome(false, error = "refused (result ${result ?: "missing"})", failure = Failure.REFUSED)
     }
 
-    /** What may be deleted once the apps that took it have imported. */
+    /** A credential store as this run read it. */
+    data class StoreRead(
+        val name: String,
+        /** Its file decrypted (false: unreadable here, so it is kept). */
+        val readable: Boolean,
+        /** The report names this run sent from it. */
+        val sent: Set<String>,
+        /** Whether it held anything (a value that wasn't sent, like half a Google Home sign-in, counts). */
+        val hasData: Boolean,
+    )
+
+    /** What one run sent to Enhanced Glance, by report name. */
+    data class GlanceSent(val prefKeys: Set<String>, val stores: List<StoreRead>)
+
+    /** What one run sent to Enhanced Feed: `fold_feed` keys, `feed_prefs` keys, and stored `fold_feed` keys it couldn't send. */
+    data class FeedSent(val foldFeedKeys: Set<String>, val feedPrefKeys: Set<String>, val foldFeedUnsent: Set<String> = emptySet())
+
+    /** What may be deleted after one run. */
     data class Deletion(
         /** PM2 keys (and their inner-screen copies). */
         val prefKeys: Set<String>,
@@ -324,29 +364,49 @@ object HandoverMapping {
     }
 
     /**
-     * Never deletes anything the app that takes it hasn't imported. [eg] / [ef] are null while that
-     * app's hand-over hasn't succeeded yet. A setting or credential EG reported as invalid is kept.
-     * The followed teams go to both apps, so they are deleted only when both imported them.
+     * What this run may delete, from this run's answers only ([eg] / [ef] null when that app
+     * wasn't handed anything this run). Something is deleted only when it was sent in this run and
+     * the app reported it as applied or unchanged; an earlier success never lets a later run
+     * delete data it didn't confirm (a restored backup, say).
+     * - A Glance setting: sent and confirmed by EG.
+     * - The followed teams (both apps read them): confirmed by both in this run.
+     * - A credential store: readable, and every credential it sent confirmed (one that decrypted
+     *   to nothing goes once EG imported).
+     * - The Glance caches: EG imported this run.
+     * - The `fold_feed` store: EF imported this run, something was sent, every sent key confirmed
+     *   (`known_defaults` travels with `sources` and only must not be refused), and nothing stored
+     *   was left unsent. An empty send never deletes it.
      */
-    fun deletableAfter(eg: Outcome?, ef: Outcome?): Deletion {
-        val egOk = eg?.imported == true
-        val efOk = ef?.imported == true
-        val egInvalid = if (egOk) eg!!.invalid.toSet() else emptySet()
+    fun deletableAfter(eg: Outcome?, egSent: GlanceSent?, ef: Outcome?, efSent: FeedSent?): Deletion {
+        val egOk = eg?.imported == true && egSent != null
+        val efOk = ef?.imported == true && efSent != null
         val prefKeys = buildSet {
-            if (egOk) EG_ONLY_PREF_KEYS.filterNot { it in egInvalid }.forEach(::add)
+            if (egOk) EG_ONLY_PREF_KEYS.filter { it in egSent!!.prefKeys && eg!!.confirmed(it) }.forEach(::add)
             if (egOk && efOk) {
-                val efInvalid = ef!!.invalid.toSet()
-                SHARED_TEAM_KEYS.filterNot { it in egInvalid || "feed_prefs.$it" in efInvalid }.forEach(::add)
+                SHARED_TEAM_KEYS.filter {
+                    it in egSent!!.prefKeys && eg!!.confirmed(it) &&
+                        it in efSent!!.feedPrefKeys && ef!!.confirmed(EF_PREFIX_FEED_PREFS + it)
+                }.forEach(::add)
             }
         }
         val stores = if (egOk) {
-            val blocked = egInvalid.mapNotNull(::credentialStoreOf).toSet()
-            CREDENTIAL_STORES.filterNot { it in blocked }.toSet()
+            egSent!!.stores.filter { s ->
+                s.readable && if (s.sent.isEmpty()) !s.hasData else s.sent.all { eg!!.confirmed(it) }
+            }.map { it.name }.toSet()
         } else {
             emptySet()
         }
-        return Deletion(prefKeys, stores, glanceCaches = egOk, feedStore = efOk)
+        val feedStore = efOk && efSent!!.foldFeedKeys.isNotEmpty() && efSent.foldFeedUnsent.isEmpty() &&
+            efSent.foldFeedKeys.all { key ->
+                val name = EF_PREFIX_FOLD_FEED + key
+                if (key == "known_defaults") name !in ef!!.invalid && name !in ef.lists[REPORT_UNKNOWN].orEmpty() else ef!!.confirmed(name)
+            }
+        return Deletion(prefKeys, stores, glanceCaches = egOk, feedStore = feedStore)
     }
+
+    /** EF's report-name prefixes. */
+    const val EF_PREFIX_FOLD_FEED = "fold_feed."
+    const val EF_PREFIX_FEED_PREFS = "feed_prefs."
 
     private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 

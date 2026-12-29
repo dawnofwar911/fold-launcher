@@ -30,11 +30,20 @@ import app.lawnchair.util.EnhancedAppPins
 object EnhancedAppLinks {
     const val GLANCE_PACKAGE = EnhancedAppPins.ENHANCED_GLANCE_PACKAGE
     const val FEED_PACKAGE = EnhancedAppPins.ENHANCED_FEED_PACKAGE
-    const val GLANCE_DOWNLOAD = "https://github.com/dawnofwar911/enhanced-glance/releases/latest"
-    const val FEED_DOWNLOAD = "https://github.com/dawnofwar911/enhanced-feed/releases/latest"
+    // The nightly pre-releases: /releases/latest skips pre-releases, so it found nothing.
+    const val GLANCE_DOWNLOAD = "https://github.com/dawnofwar911/enhanced-glance/releases/tag/glance-nightly"
+    const val FEED_DOWNLOAD = "https://github.com/dawnofwar911/enhanced-feed/releases/tag/feed-nightly"
 
     fun isInstalled(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+
+    /** "1.0 (44)" for an installed app, or null when it isn't installed. */
+    fun installedVersion(context: Context, pkg: String): String? = runCatching {
+        val info = context.packageManager.getPackageInfo(pkg, 0)
+        val name = info.versionName?.takeIf { it.isNotBlank() }
+        val code = info.longVersionCode
+        if (name != null) "$name ($code)" else code.toString()
+    }.getOrNull()
 
     /** Opens the app (its launch activity is its settings screen); false when it isn't installed. */
     fun open(context: Context, pkg: String): Boolean {
