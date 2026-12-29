@@ -510,7 +510,6 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                 val leadW = with(density) { contentWidth.roundToPx() }
                 val leadH = if (wide) leadW / 2 else leadW * 9 / 16
                 val laneH = laneW * 9 / 16
-                val lanes = if (wide) 2 else 1
 
                 // Ahead of the viewport: find and decode the next REVEAL_AHEAD cards' pictures,
                 // and reveal cards as their pictures settle.
@@ -523,8 +522,7 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                     combine(lastVisible, FeedImages.settledCount) { last, _ -> last }.collectLatest { last ->
                         while (true) {
                             val shown = FeedViewMemory.revealed.value.coerceAtLeast(FIRST_SCREEN).coerceAtMost(allStories.size)
-                            // As many rows ahead on the inner screen's two lanes as on the cover's one
-                            val window = (maxOf(last, shown - 1) + REVEAL_AHEAD * lanes).coerceAtMost(allStories.lastIndex)
+                            val window = (maxOf(last, shown - 1) + REVEAL_AHEAD).coerceAtMost(allStories.lastIndex)
                             for (i in 0..window) {
                                 val item = allStories[i].lead
                                 if (i == 0) FeedImages.prefetch(context, item, leadW, leadH) else FeedImages.prefetch(context, item, laneW, laneH)
