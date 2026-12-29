@@ -132,7 +132,9 @@ class NightlyBuildsRepository(
             try {
                 when (val state = updateState.value) {
                     is UpdateState.Downloaded -> installOnMain(state.file)
-                    is UpdateState.Downloading -> installWhenDownloaded = true
+                    is UpdateState.Downloading -> {
+                        installWhenDownloaded = true
+                    }
                     else -> {
                         val available = (state as? UpdateState.Available)
                             ?: (runCheck(withChangelog = false) as? UpdateState.Available)

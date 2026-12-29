@@ -84,11 +84,11 @@ fun About(
 
     // Origami: the update notification opens About to download and install the new build
     LaunchedEffect(Unit) {
-        val activity = context.findActivity()
-        if (viewModel.updatesSupported &&
-            activity?.intent?.getBooleanExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE, false) == true
+        val intent = context.findActivity()?.intent
+        if (viewModel.updatesSupported && intent != null &&
+            intent.getBooleanExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE, false)
         ) {
-            activity.intent.removeExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE)
+            intent.removeExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE)
             viewModel.downloadAndInstall()
         }
     }
