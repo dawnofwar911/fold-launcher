@@ -16,6 +16,9 @@
 
 package app.lawnchair.util
 
+import dev.dawnofwar911.core.protocol.Packages
+import dev.dawnofwar911.core.protocol.SigningPins
+
 /**
  * Origami: who Enhanced Feed and Enhanced Glance must be signed by. Pure (no Android types), so the
  * decision is unit tested (fold/parity/test); [EnhancedAppIdentity] asks PackageManager.
@@ -27,27 +30,25 @@ package app.lawnchair.util
  */
 object EnhancedAppPins {
 
-    const val ENHANCED_FEED_PACKAGE = "dev.dawnofwar911.enhancedfeed"
-    const val ENHANCED_GLANCE_PACKAGE = "dev.dawnofwar911.enhancedglance"
+    // Packages and SHA-256 pins from origami-core (core-protocol); the ACCEPT_LEGACY_* policy and the
+    // verdict stay Origami's own.
+    const val ENHANCED_FEED_PACKAGE = Packages.ENHANCED_FEED
+    const val ENHANCED_GLANCE_PACKAGE = Packages.ENHANCED_GLANCE
 
     /** Enhanced Feed's release key (feed-release.p12, CN=Enhanced Feed). */
-    const val ENHANCED_FEED_CERT_SHA256 =
-        "51:D5:68:8B:77:5C:21:3A:6A:B4:F8:75:9C:80:15:FF:06:1B:33:5D:0A:40:2D:0E:F3:9A:F7:4C:33:70:A1:8C"
+    const val ENHANCED_FEED_CERT_SHA256 = SigningPins.ENHANCED_FEED_CERT_SHA256
 
     /**
      * Enhanced Feed's retired public CI key (signing/ci.p12, CN=Enhanced Feed CI), the one
      * FeedBridge used to match as Signature.hashCode() 0xa5fc8e14.
      */
-    const val ENHANCED_FEED_LEGACY_CERT_SHA256 =
-        "53:43:1B:B1:CE:AC:F6:F2:89:47:B0:36:D0:DE:CF:AD:95:F7:4D:CD:8F:8D:8E:DD:9E:90:83:E9:EA:3B:99:25"
+    const val ENHANCED_FEED_LEGACY_CERT_SHA256 = SigningPins.ENHANCED_FEED_LEGACY_CERT_SHA256
 
     /** Enhanced Glance's release key. */
-    const val ENHANCED_GLANCE_CERT_SHA256 =
-        "08:48:D5:3C:24:2E:5F:F2:39:A2:8B:88:1A:CD:24:51:C3:90:67:E4:CA:69:4B:B8:7C:FA:41:A2:82:C0:16:D7"
+    const val ENHANCED_GLANCE_CERT_SHA256 = SigningPins.ENHANCED_GLANCE_CERT_SHA256
 
     /** Enhanced Glance's retired public CI key (signing/ci.p12, CN=Enhanced Glance CI; hashCode 0x2ff34788). */
-    const val ENHANCED_GLANCE_LEGACY_CERT_SHA256 =
-        "A5:F4:3E:A9:CA:9C:32:41:7D:21:66:31:B3:3F:B3:A8:05:EC:F5:2F:2B:55:F4:97:E9:7F:70:DD:2A:DA:A1:44"
+    const val ENHANCED_GLANCE_LEGACY_CERT_SHA256 = SigningPins.ENHANCED_GLANCE_LEGACY_CERT_SHA256
 
     /**
      * Still trust an Enhanced Feed build signed only with the retired public CI key.

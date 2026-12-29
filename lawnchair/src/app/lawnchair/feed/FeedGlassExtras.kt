@@ -24,6 +24,7 @@ import app.lawnchair.blur.hasCompositorBlur
 import app.lawnchair.blur.isLauncherGlassSupported
 import app.lawnchair.preferences.PreferenceManager
 import com.android.launcher3.Utilities
+import dev.dawnofwar911.core.protocol.GlassKeys
 
 /**
  * Origami: Glass & blur settings passed to an overlay feed (Enhanced Feed) in the
@@ -34,23 +35,24 @@ import com.android.launcher3.Utilities
  * when cover and inner screen have separate settings.
  */
 object FeedGlassExtras {
-    const val KEY_VERSION = "dev.dawnofwar911.glass.version"
-    const val KEY_ENABLED = "dev.dawnofwar911.glass.enabled"
-    const val KEY_STYLE = "dev.dawnofwar911.glass.style"
-    const val KEY_RADIUS = "dev.dawnofwar911.glass.radius"
-    const val KEY_OPACITY = "dev.dawnofwar911.glass.opacity"
-    const val KEY_TINT = "dev.dawnofwar911.glass.tint"
-    const val KEY_WALLPAPER_CAPTURE = "dev.dawnofwar911.glass.wallpaper_capture"
+    // Wire keys and values from origami-core (core-protocol GlassKeys).
+    const val KEY_VERSION = GlassKeys.KEY_VERSION
+    const val KEY_ENABLED = GlassKeys.KEY_ENABLED
+    const val KEY_STYLE = GlassKeys.KEY_STYLE
+    const val KEY_RADIUS = GlassKeys.KEY_RADIUS
+    const val KEY_OPACITY = GlassKeys.KEY_OPACITY
+    const val KEY_TINT = GlassKeys.KEY_TINT
+    const val KEY_WALLPAPER_CAPTURE = GlassKeys.KEY_WALLPAPER_CAPTURE
 
     /**
      * Origami's effective dark theme for the feed: the launcher theme setting (light / dark), or
      * the system night mode when it follows the system, as Origami's own feed decides it.
      */
-    const val KEY_DARK = "dev.dawnofwar911.glass.dark"
+    const val KEY_DARK = GlassKeys.KEY_DARK
 
-    const val VERSION = 1
-    const val STYLE_STANDARD = "standard"
-    const val STYLE_LIQUID = "liquid"
+    const val VERSION = GlassKeys.VERSION
+    const val STYLE_STANDARD = GlassKeys.STYLE_STANDARD
+    const val STYLE_LIQUID = GlassKeys.STYLE_LIQUID
 
     /** The glass keys for the screen the launcher is on now. */
     fun build(context: Context): Bundle {
