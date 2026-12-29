@@ -24,7 +24,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Fold Launcher: free resizing of an app icon or folder in DIY mode, like Good Lock's Home Up.
+ * Origami: free resizing of an app icon or folder in DIY mode, like Good Lock's Home Up.
  *
  * [Session] scales one icon smoothly (40-250 %) about an anchor - the opposite corner for a corner
  * handle, the centre for a pinch - with its footprint (the sub-cells it takes) following, so the

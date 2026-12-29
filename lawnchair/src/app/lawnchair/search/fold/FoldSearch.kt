@@ -13,7 +13,7 @@ import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
 import java.util.Locale
 
 /**
- * Fold Launcher: Pixel-style drawer search helpers.
+ * Origami: Pixel-style drawer search helpers.
  *
  * - Google searches go to the Google app ([Intent.ACTION_WEB_SEARCH]) when it is installed and
  *   fall back to https://www.google.com/search in the browser.

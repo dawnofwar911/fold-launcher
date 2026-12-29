@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 
 /**
- * Fold Launcher: your football teams on At a Glance (see [GlanceFootball]). Any number of clubs
+ * Origami: your football teams on At a Glance (see [GlanceFootball]). Any number of clubs
  * and national teams, picked in At a Glance settings (Tottenham Hotspur by default). Each team
  * gives its own card; a match between two tracked teams gives one. The list order is priority.
  *

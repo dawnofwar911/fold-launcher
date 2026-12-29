@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: the football teams At a Glance follows (clubs and national teams), stored as a
+ * Origami: the football teams At a Glance follows (clubs and national teams), stored as a
  * JSON list in one string preference, plus ESPN team search and league browsing for the picker.
  *
  * List order is priority: when two teams' cards compete, the earlier team's card ranks higher.

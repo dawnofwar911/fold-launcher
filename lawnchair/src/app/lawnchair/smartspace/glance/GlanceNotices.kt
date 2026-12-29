@@ -1,7 +1,7 @@
 package app.lawnchair.smartspace.glance
 
 /**
- * Fold Launcher: which app notifications become At a Glance cards (Wallet passes, parcels).
+ * Origami: which app notifications become At a Glance cards (Wallet passes, parcels).
  *
  * Pure logic on the notification's package and text (no Android types) so it can be unit tested.
  */

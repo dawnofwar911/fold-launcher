@@ -549,7 +549,7 @@
     <string name="smartspace_onboarding">Onboarding</string>
     <string name="smartspace_calendar_events">Calendar events</string>
 
-    <!-- Fold Launcher: At a Glance -->
+    <!-- Origami: Enhanced Glance -->
     <string name="smartspace_single_line">Most important first</string>
     <string name="glance_placement">Placement</string>
     <string name="glance_placement_pinned">Top of first page</string>

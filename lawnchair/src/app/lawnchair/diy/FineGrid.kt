@@ -9,7 +9,7 @@ import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.widget.PendingAddWidgetInfo
 
 /**
- * Fold Launcher: DIY ("Good Lock Home Up") fine grid.
+ * Origami: DIY ("Good Lock Home Up") fine grid.
  *
  * With the fine grid on, every cell of the visible grid is split into N x N sub-cells and the
  * workspace grid ([InvariantDeviceProfile.numColumns] / [InvariantDeviceProfile.numRows]) counts

@@ -9,7 +9,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * Fold Launcher: the 2-row Glance's countdown numerals ("3:02"), Pixel-calm.
+ * Origami: the 2-row Glance's countdown numerals ("3:02"), Pixel-calm.
  *
  * Every character is drawn in its own slot, and every digit's slot is as wide as the widest digit,
  * so the number never changes width as it counts (whether or not the font has tabular figures).

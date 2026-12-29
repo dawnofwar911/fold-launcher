@@ -9,7 +9,7 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.SystemShortcut
 
 /**
- * Fold Launcher: "DIY Home" in an app's long-press popup on the home screen (Good Lock's quick
+ * Origami: "DIY Home" in an app's long-press popup on the home screen (Good Lock's quick
  * option): opens the DIY Home editor with that app selected.
  */
 class FoldDiyHomeShortcut(

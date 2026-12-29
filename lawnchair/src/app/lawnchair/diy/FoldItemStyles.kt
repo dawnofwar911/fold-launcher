@@ -15,7 +15,7 @@ import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Fold Launcher: per-item size on the desktop (DIY grid), like Good Lock's Home Up.
+ * Origami: per-item size on the desktop (DIY grid), like Good Lock's Home Up.
  *
  * - App icons and folders: icon size 40-250 % and label on/off.
  * - Widgets and stacks: "scale contents" 30-300 %: the widget is laid out at its cell size

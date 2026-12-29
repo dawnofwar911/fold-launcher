@@ -874,19 +874,19 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = setOf(),
     )
 
-    // Fold Launcher: next calendar event on At a Glance
+    // Origami: next calendar event on At a Glance
     val smartspaceCalendarEvents = preference(
         key = booleanPreferencesKey("enable_smartspace_calendar_events"),
         defaultValue = true,
     )
 
-    // Fold Launcher: running countdown timers from the phone's clock app
+    // Origami: running countdown timers from the phone's clock app
     val smartspacePhoneTimers = preference(
         key = booleanPreferencesKey("enable_smartspace_phone_timers"),
         defaultValue = true,
     )
 
-    // Fold Launcher: Google Home / Nest speaker timers (off until signed in)
+    // Origami: Google Home / Nest speaker timers (off until signed in)
     val smartspaceGoogleHomeTimers = preference(
         key = booleanPreferencesKey("enable_smartspace_google_home_timers"),
         defaultValue = false,
@@ -1023,7 +1023,7 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = "driving",
     )
 
-    // Fold Launcher: show only the one card that matters right now (Pixel-style)
+    // Origami: show only the one card that matters right now (Pixel-style)
     val smartspaceSingleLine = preference(
         key = booleanPreferencesKey("smartspace_single_line"),
         defaultValue = true,

@@ -18,7 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: the last At a Glance cards, kept in a small JSON file in app storage so a cold
+ * Origami: the last At a Glance cards, kept in a small JSON file in app storage so a cold
  * start (switching from another launcher, or the process being killed) can show them straight
  * away while the sources warm up.
  *

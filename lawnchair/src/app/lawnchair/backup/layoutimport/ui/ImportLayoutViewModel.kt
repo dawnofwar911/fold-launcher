@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: drives "Import layout": reads the file, previews what will be found (and lets
+ * Origami: drives "Import layout": reads the file, previews what will be found (and lets
  * each widget's match be changed), writes the layout, then asks for the system's widget
  * permission one widget at a time for the widgets it couldn't bind on its own.
  *

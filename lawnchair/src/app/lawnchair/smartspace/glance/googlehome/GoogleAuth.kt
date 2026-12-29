@@ -6,7 +6,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Fold Launcher: the two Google Play Services auth calls glocaltokens makes through gpsoauth,
+ * Origami: the two Google Play Services auth calls glocaltokens makes through gpsoauth,
  * ported to plain HttpURLConnection (form POST to android.clients.google.com/auth).
  *
  * - [exchangeToken]: the `oauth_token` cookie from accounts.google.com/EmbeddedSetup -> master token (aas_et/...).

@@ -21,7 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: a small button on a posted At a Glance card (action1_* / action2_* extras, see
+ * Origami: a small button on a posted At a Glance card (action1_* / action2_* extras, see
  * docs/GLANCE_API.md). Pressing it POSTs to [url] in the background; no browser opens.
  *
  * [url] is null for an inert button, as in Preview cards: it draws but does nothing.

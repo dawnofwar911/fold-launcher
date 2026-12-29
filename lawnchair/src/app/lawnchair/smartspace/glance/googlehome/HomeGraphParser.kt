@@ -1,7 +1,7 @@
 package app.lawnchair.smartspace.glance.googlehome
 
 /**
- * Fold Launcher: just enough protobuf to read the speakers out of a GetHomeGraph reply,
+ * Origami: just enough protobuf to read the speakers out of a GetHomeGraph reply,
  * without protobuf codegen. Field numbers from ghome-foyer-api's api.proto (`HomeGraph`):
  *
  * ```

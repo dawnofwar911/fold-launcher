@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 /**
- * Fold Launcher: the preferences DataStore seen from the current screen (see [ScreenScope]).
+ * Origami: the preferences DataStore seen from the current screen (see [ScreenScope]).
  * Every preference of [PreferenceManager2] reads [data] and writes through [updateData], so the
  * cover and the inner screen each get their own values without any call site knowing.
  *

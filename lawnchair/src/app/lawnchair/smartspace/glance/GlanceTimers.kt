@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
- * Fold Launcher: countdown timers on At a Glance (phone clock apps and Google Home speakers).
+ * Origami: countdown timers on At a Glance (phone clock apps and Google Home speakers).
  *
  * Pure logic (no Android types) so it can be unit tested.
  */

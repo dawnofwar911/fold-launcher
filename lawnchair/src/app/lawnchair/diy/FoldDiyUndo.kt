@@ -6,7 +6,7 @@ import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.model.data.ItemInfo
 
 /**
- * Fold Launcher: DIY Home's Undo and Redo - the last [MAX] operations of the session (moves,
+ * Origami: DIY Home's Undo and Redo - the last [MAX] operations of the session (moves,
  * nudges, scales, rotations, alignments, layers, lock, group, remove, stickers, and moves and
  * resizes made with the launcher's own drag and resize frame).
  *

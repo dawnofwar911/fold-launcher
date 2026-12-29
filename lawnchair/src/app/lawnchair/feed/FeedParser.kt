@@ -11,7 +11,7 @@ import java.util.Locale
 import org.xmlpull.v1.XmlPullParser
 
 /**
- * Fold Launcher: a forgiving RSS 2.0 / Atom parser on XmlPullParser (no namespace processing, so
+ * Origami: a forgiving RSS 2.0 / Atom parser on XmlPullParser (no namespace processing, so
  * "media:content" arrives as one tag name). Pulls title, link, date, publisher and the best image
  * it can find: media:content / media:thumbnail / enclosure, else the first <img> in the HTML.
  */

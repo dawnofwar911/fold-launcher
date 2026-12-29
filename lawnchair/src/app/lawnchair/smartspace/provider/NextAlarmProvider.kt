@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 
 /**
- * Fold Launcher: the next alarm on At a Glance, the evening before. "Alarm 06:30" · "Tomorrow".
+ * Origami: the next alarm on At a Glance, the evening before. "Alarm 06:30" · "Tomorrow".
  * Shown when the alarm is within 12 h, or from 20:00 for an alarm the next morning, and only
  * ever in front when nothing else matters (score 1.5). Tap opens the clock app's alarm.
  */

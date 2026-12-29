@@ -173,7 +173,7 @@ private fun LawnchairSmartspaceSettings(
     }
 }
 
-/** Fold Launcher: sign in or out of Google Home for speaker timers. */
+/** Origami: sign in or out of Google Home for speaker timers. */
 @Composable
 fun GoogleHomeSpeakerPreferences(
     modifier: Modifier = Modifier,
@@ -236,7 +236,7 @@ fun SmartspaceProviderPreference(
     )
 }
 
-/** Fold Launcher: which app's alarms the next-alarm card shows. */
+/** Origami: which app's alarms the next-alarm card shows. */
 @Composable
 fun GlanceAlarmAppPreference(
     modifier: Modifier = Modifier,
@@ -254,7 +254,7 @@ fun GlanceAlarmAppPreference(
     )
 }
 
-/** Fold Launcher: top of the first page, a movable widget, or fixed on every page. */
+/** Origami: top of the first page, a movable widget, or fixed on every page. */
 @Composable
 fun GlancePlacementPreference(
     modifier: Modifier = Modifier,
@@ -277,7 +277,7 @@ fun GlancePlacementPreference(
     )
 }
 
-/** Fold Launcher: At a Glance 1 or 2 grid rows tall. */
+/** Origami: Enhanced Glance 1 or 2 grid rows tall. */
 @Composable
 fun GlanceHeightPreference(
     modifier: Modifier = Modifier,
@@ -301,7 +301,7 @@ fun GlanceHeightPreference(
     )
 }
 
-/** Fold Launcher: opt-in soft plate behind the 2-row At a Glance (off by default). */
+/** Origami: opt-in soft plate behind the 2-row At a Glance (off by default). */
 @Composable
 fun GlanceBoldPlatePreference(
     modifier: Modifier = Modifier,
@@ -317,7 +317,7 @@ fun GlanceBoldPlatePreference(
     }
 }
 
-/** Fold Launcher: the dock's search bar below the dock icons (Pixel) or above them (One UI). */
+/** Origami: the dock's search bar below the dock icons (Pixel) or above them (One UI). */
 @Composable
 fun DockSearchPositionPreference(
     modifier: Modifier = Modifier,

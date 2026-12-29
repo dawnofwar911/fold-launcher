@@ -1,7 +1,7 @@
 package app.lawnchair.smartspace.glance
 
 /**
- * Fold Launcher: when the next alarm earns a place on At a Glance.
+ * Origami: when the next alarm earns a place on At a Glance.
  *
  * Pure logic (no Android types) so it can be unit tested.
  */

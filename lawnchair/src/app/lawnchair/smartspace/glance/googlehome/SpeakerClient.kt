@@ -14,7 +14,7 @@ import okhttp3.Request
 import org.json.JSONObject
 
 /**
- * Fold Launcher: the speaker's local API on port 8443 (as ghome-local-api uses it):
+ * Origami: the speaker's local API on port 8443 (as ghome-local-api uses it):
  * `GET https://<ip>:8443/setup/assistant/alarms` with `cast-local-authorization-token`.
  *
  * Speakers serve a self-signed certificate. This client accepts it only for the LAN addresses

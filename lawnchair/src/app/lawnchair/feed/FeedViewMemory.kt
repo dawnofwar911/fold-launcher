@@ -4,7 +4,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.mutableStateOf
 
 /**
- * Fold Launcher: where the feed was, kept for the whole process so it outlives the panel's
+ * Origami: where the feed was, kept for the whole process so it outlives the panel's
  * composition, the panel view and even the launcher activity being recreated.
  *
  * The position is saved as the first visible card's KEY and its pixel offset, never an index, so

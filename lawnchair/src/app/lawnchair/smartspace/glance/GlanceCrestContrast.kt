@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Fold Launcher: keeps full-colour crests and logos readable in the 2-row Glance.
+ * Origami: keeps full-colour crests and logos readable in the 2-row Glance.
  *
  * A navy crest (Tottenham's) almost disappears over a dark wallpaper. Each crest is sampled once
  * (24 x 24): if fewer than [MIN_READABLE_SHARE] of its opaque pixels reach a [MIN_RATIO]

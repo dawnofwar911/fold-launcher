@@ -1,6 +1,6 @@
 name: Crowdin Upload
 
-# Fold Launcher: Lawnchair-org automation, manual only on this fork
+# Origami: Lawnchair-org automation, manual only on this fork
 on:
   workflow_dispatch:
 

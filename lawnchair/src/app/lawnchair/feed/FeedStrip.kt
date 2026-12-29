@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 
 /**
- * Fold Launcher: the compact cards at the top of the feed. Reuses the Glance data code:
+ * Origami: the compact cards at the top of the feed. Reuses the Glance data code:
  * football from ESPN for the teams picked in At a Glance settings (Tottenham by default), F1 from
  * Jolpica, weather from Open-Meteo at the phone's last known coarse location (no new permission
  * asked; without it there is no weather card). Every source fails on its own without breaking

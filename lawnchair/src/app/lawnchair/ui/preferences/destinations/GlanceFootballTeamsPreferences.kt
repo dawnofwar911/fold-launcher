@@ -65,7 +65,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Fold Launcher: pick the football teams At a Glance follows. Your teams sit at the top (order is
+ * Origami: pick the football teams At a Glance follows. Your teams sit at the top (order is
  * priority; move with the arrows, rename the card's short name, remove); below, a search over
  * ESPN (debounced) and, when the search is empty or ESPN's search is down, browsing by league.
  * Every network call is caught: failures show a retry, never a crash.

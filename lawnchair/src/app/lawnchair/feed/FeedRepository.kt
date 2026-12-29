@@ -25,7 +25,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: loads the feed. Fetches every enabled source in parallel (four at a time), keeps
+ * Origami: loads the feed. Fetches every enabled source in parallel (four at a time), keeps
  * the raw stories in an offline cache, and re-ranks on the spot when a weight changes (a tap on
  * "More like this" reorders without a network call).
  */

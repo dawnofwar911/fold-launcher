@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * Fold Launcher: next calendar event on At a Glance.
+ * Origami: next calendar event on At a Glance.
  * "Standup · In 12 min · Room 3", then "Standup · Now · until 10:15".
  * Re-evaluated on every minute boundary and whenever the calendar changes.
  */

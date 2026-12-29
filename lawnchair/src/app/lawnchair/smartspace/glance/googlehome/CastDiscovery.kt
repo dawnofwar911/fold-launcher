@@ -19,7 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Fold Launcher: finds Google Cast speakers on the Wi-Fi with NsdManager (`_googlecast._tcp`)
+ * Origami: finds Google Cast speakers on the Wi-Fi with NsdManager (`_googlecast._tcp`)
  * and maps each one's cloud id (the `cd` TXT record, which is the home graph's
  * `agent_info.unique_id`) to its LAN address.
  */

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Fold Launcher: separate settings for the cover and the inner screen -->
+    <!-- Origami: separate settings for the cover and the inner screen -->
     <string name="fold_per_screen_heading">Screens</string>
     <string name="fold_per_screen_label">Separate settings for cover and inner screen</string>
     <string name="fold_per_screen_description_off">Both screens use the same settings. Turn on to give the cover and the inner screen their own look and behaviour; your current settings are copied to both.</string>

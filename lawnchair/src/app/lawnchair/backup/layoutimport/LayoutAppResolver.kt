@@ -13,7 +13,7 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * Fold Launcher: finds the installed app (launcher activity, in any profile) for a [LayoutApp],
+ * Origami: finds the installed app (launcher activity, in any profile) for a [LayoutApp],
  * and the installed widget provider for a widget [LayoutItem].
  *
  * Apps: the package hint if it is installed, then the label (exact, ignoring case), the label

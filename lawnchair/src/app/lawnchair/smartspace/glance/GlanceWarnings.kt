@@ -10,7 +10,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 
 /**
- * Fold Launcher: Met Office National Severe Weather Warnings, from the public per-region RSS feeds
+ * Origami: Met Office National Severe Weather Warnings, from the public per-region RSS feeds
  * (https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/<code>; empty when there are none).
  * "Yellow warning · Wind until 18:00": yellow 7, amber 9, red 10.4.
  */

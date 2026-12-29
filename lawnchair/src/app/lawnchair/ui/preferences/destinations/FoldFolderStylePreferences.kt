@@ -40,7 +40,7 @@ import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import com.android.launcher3.R
 
 /*
- * Fold Launcher: Settings > Folders, Folder style. The pieces FolderPreferences puts together:
+ * Origami: Settings > Folders, Folder style. The pieces FolderPreferences puts together:
  * the preset, then the closed folder and open folder options. Values live in FoldFolderStyle.
  */
 

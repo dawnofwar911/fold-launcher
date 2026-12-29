@@ -38,7 +38,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: applies a [LayoutFile] to the home screen.
+ * Origami: applies a [LayoutFile] to the home screen.
  *
  * [plan] matches every app and widget against what is installed, for a preview. [apply] saves the
  * current layout for [undo], optionally sets the grid to the file's, then replaces the home screen

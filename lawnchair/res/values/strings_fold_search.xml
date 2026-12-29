@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: Pixel-style drawer search. English only for now. -->
+<!-- Origami: Pixel-style drawer search. English only for now. -->
 <resources>
     <string name="fold_search_hint">Search apps, settings &amp; web</string>
     <string name="fold_search_hint_short">Search apps &amp; web</string>

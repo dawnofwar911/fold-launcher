@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: separate settings for the cover and the inner screen.
+ * Origami: separate settings for the cover and the inner screen.
  *
  * One switch ("Separate settings for cover and inner screen", [KEY_ENABLED], off by default) and
  * one rule, applied in the preference layer rather than at each call site:

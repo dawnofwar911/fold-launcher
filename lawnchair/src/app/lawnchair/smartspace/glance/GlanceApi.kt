@@ -12,7 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: the open At a Glance cards API. Other apps (Tasker, Home Assistant, …) post
+ * Origami: the open At a Glance cards API. Other apps (Tasker, Home Assistant, …) post
  * and remove cards with a broadcast; see docs/GLANCE_API.md for the contract.
  *
  * Two ways in, each its own receiver:
@@ -108,7 +108,7 @@ object GlanceApi {
 }
 
 /**
- * Fold Launcher: the cards other apps posted, kept in SharedPreferences so they survive a
+ * Origami: the cards other apps posted, kept in SharedPreferences so they survive a
  * restart until they expire or are removed. Also holds the open receiver's settings, which the
  * receiver must read synchronously.
  */

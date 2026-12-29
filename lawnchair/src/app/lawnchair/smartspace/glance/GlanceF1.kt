@@ -4,7 +4,7 @@ import kotlin.math.ceil
 import org.json.JSONObject
 
 /**
- * Fold Launcher: the next Formula 1 session, from the free Jolpica (Ergast-compatible) API.
+ * Origami: the next Formula 1 session, from the free Jolpica (Ergast-compatible) API.
  * - From 24 h before: "Qualifying · Abu Dhabi GP" · "Sat 14:00" (score 3)
  * - Last hour: "in 25 min", score rising to 9 (like calendar events)
  * - During the session (race 2 h, the rest 1 h): "Race live · Abu Dhabi GP" (score 9.4)
@@ -123,7 +123,7 @@ object GlanceF1 {
 }
 
 /**
- * Fold Launcher: live race data for the F1 card. The planned M5 tracker (F1's unofficial live
+ * Origami: live race data for the F1 card. The planned M5 tracker (F1's unofficial live
  * timing SignalR feed) implements this; until then [None] returns nothing and the card falls back
  * to "Lap data soon".
  */

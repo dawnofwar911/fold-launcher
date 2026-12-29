@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * Fold Launcher: groups stories about the same event, the Google News / Discover way. Pure Kotlin
+ * Origami: groups stories about the same event, the Google News / Discover way. Pure Kotlin
  * (no Android), so it can be unit tested on the JVM.
  *
  * Each headline is normalised (lowercase, punctuation and an outlet suffix like " - BBC News"

@@ -41,7 +41,7 @@ import com.android.launcher3.util.Themes
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
- * Fold Launcher: the open folder's chrome for Folder style: background blur and corner radius,
+ * Origami: the open folder's chrome for Folder style: background blur and corner radius,
  * the title on top (large, bold, left) or at the bottom, the header buttons (add apps, folder
  * colour) and readable text over the panel. Called from [Folder]; the folder view stays
  * Launcher3's own.

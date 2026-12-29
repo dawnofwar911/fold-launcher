@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * Fold Launcher: parcels on At a Glance, from delivery apps' notifications.
+ * Origami: parcels on At a Glance, from delivery apps' notifications.
  * "Parcel arriving today · DPD" while one is out for delivery; "Parcel delivered · Evri" for
  * two hours after it lands. Tap opens the app's own notification.
  *

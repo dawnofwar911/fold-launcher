@@ -64,7 +64,7 @@ import com.android.launcher3.R
 import java.util.Base64
 import kotlinx.coroutines.flow.Flow
 
-/** Fold Launcher: "Import layout" (see [app.lawnchair.backup.layoutimport.LayoutImporter]). */
+/** Origami: "Import layout" (see [app.lawnchair.backup.layoutimport.LayoutImporter]). */
 fun NavGraphBuilder.importLayoutGraph() {
     composable<ImportLayout> { backStackEntry ->
         val route: ImportLayout = backStackEntry.toRoute()

@@ -9,7 +9,7 @@ import com.android.launcher3.R
 import com.android.launcher3.WorkspaceLayoutManager
 
 /**
- * Fold Launcher: where At a Glance sits on the home screen.
+ * Origami: where At a Glance sits on the home screen.
  *
  * - [PINNED]: fixed in row 0 of the first page (Lawnchair's behaviour).
  * - [FREE]: a built-in widget ([GlanceWidget]) the user can move and resize; no row is reserved.

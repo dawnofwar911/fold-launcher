@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Fold Launcher: Settings > About > Debug -->
+    <!-- Origami: Settings > About > Debug -->
     <string name="fold_debug_heading" translatable="false">Debug</string>
     <string name="fold_debug_share_logs" translatable="false">Share debug logs</string>
     <string name="fold_debug_share_logs_summary" translatable="false">Logs, crashes and device info as a zip, for reporting a problem</string>
