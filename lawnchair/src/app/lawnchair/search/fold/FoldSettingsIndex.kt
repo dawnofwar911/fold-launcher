@@ -8,7 +8,6 @@ import app.lawnchair.search.algorithms.data.SettingInfo
 import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.AppDrawer
 import app.lawnchair.ui.preferences.navigation.Dock
-import app.lawnchair.ui.preferences.navigation.FoldFeedSettings
 import app.lawnchair.ui.preferences.navigation.Gestures
 import app.lawnchair.ui.preferences.navigation.GeneralIconPack
 import app.lawnchair.ui.preferences.navigation.GlassBlur
@@ -104,8 +103,8 @@ object FoldSettingsIndex {
         LauncherPage("search", "Search", "search, keyboard, search bar", Search()),
         LauncherPage("glass", "Glass & blur", "glass, blur, liquid glass, transparency", GlassBlur),
         LauncherPage("gestures", "Gestures", "gestures, swipe, double tap", Gestures),
-        LauncherPage("glance", "Enhanced Glance", "enhanced glance, at a glance, glance, smartspace, glance height", Smartspace),
-        LauncherPage("feed", "Enhanced Feed", "enhanced feed, feed, discover, news, minus one", FoldFeedSettings),
+        LauncherPage("glance", "At a Glance", "enhanced glance, at a glance, glance, smartspace, glance height, glance provider", Smartspace),
+        LauncherPage("feed", "Feed provider", "enhanced feed, feed, discover, news, minus one, feed provider", HomeScreen),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
     )
 

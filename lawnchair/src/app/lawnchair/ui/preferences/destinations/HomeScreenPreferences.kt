@@ -21,6 +21,7 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,7 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.lawnchair.LawnchairApp
 import app.lawnchair.data.iconoverride.IconOverrideRepository
-import app.lawnchair.feed.FoldFeed
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
@@ -49,7 +49,6 @@ import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
-import app.lawnchair.ui.preferences.navigation.FoldFeedSettings
 import app.lawnchair.ui.preferences.navigation.HomeScreenGrid
 import app.lawnchair.util.collectAsStateBlocking
 import com.android.launcher3.LauncherAppState
@@ -154,15 +153,9 @@ fun HomeScreenPreferences(
             ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
                 FeedPreference()
             }
-            // Fold: sources, topics and learning of the built-in feed
-            val feedProvider = preferenceManager().feedProvider.getAdapter().state.value
-            val foldFeedNav = LocalNavController.current
-            ExpandAndShrink(visible = enableFeedAdapter.state.value && FoldFeed.isBuiltIn(LocalContext.current, feedProvider)) {
-                ClickablePreference(
-                    label = stringResource(id = R.string.enhanced_feed_settings_title),
-                    subtitle = stringResource(id = R.string.fold_feed_settings_summary),
-                    onClick = { foldFeedNav.navigate(FoldFeedSettings) },
-                )
+            // Origami: the backdrop opacity sent to an overlay feed (Enhanced Feed) as a glass key
+            ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
+                FeedBackdropOpacityPreference()
             }
         }
         PreferenceGroup(heading = stringResource(R.string.style)) {
@@ -339,5 +332,37 @@ fun HomeScreenTextColorPreference(
         entries = ColorMode.entries(),
         label = stringResource(id = R.string.home_screen_text_color),
         modifier = modifier,
+    )
+}
+
+/**
+ * Origami: how opaque the feed's backdrop is over the blurred wallpaper. Origami sends it to the
+ * overlay feed (Enhanced Feed) as `dev.dawnofwar911.glass.opacity`; feeds that don't read Origami's
+ * glass keys ignore it. -1 (never moved) shows as the theme's default.
+ */
+@Composable
+fun FeedBackdropOpacityPreference() {
+    val context = LocalContext.current
+    val store = remember { app.lawnchair.feed.FeedStore.get(context) }
+    val opacitySetting by store.backgroundOpacity.collectAsState()
+    val dark = app.lawnchair.ui.theme.isSelectedThemeDark
+    val opacityValue = if (opacitySetting < 0) {
+        if (dark) app.lawnchair.feed.FeedStore.DEFAULT_OPACITY_DARK else app.lawnchair.feed.FeedStore.DEFAULT_OPACITY_LIGHT
+    } else {
+        opacitySetting
+    }
+    val opacityState = androidx.compose.runtime.rememberUpdatedState(opacityValue)
+    val opacityAdapter = remember(store) {
+        object : app.lawnchair.preferences.PreferenceAdapter<Int> {
+            override val state: androidx.compose.runtime.State<Int> = opacityState
+            override fun onChange(newValue: Int) = store.setBackgroundOpacity(newValue)
+        }
+    }
+    SliderPreference(
+        label = stringResource(R.string.fold_feed_background_opacity),
+        adapter = opacityAdapter,
+        valueRange = app.lawnchair.feed.FeedStore.MIN_OPACITY..app.lawnchair.feed.FeedStore.MAX_OPACITY,
+        step = 1,
+        showUnit = "%",
     )
 }

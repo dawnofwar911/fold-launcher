@@ -86,7 +86,7 @@ object FeedGlassExtras {
             "capture=${b.getBoolean(KEY_WALLPAPER_CAPTURE)} dark=${b.getBoolean(KEY_DARK)}"
 
     fun log(b: Bundle, reason: String) {
-        Log.i(FoldFeedOverlay.FEED_TAG, "overlay attach ($reason): ${describe(b)}")
+        Log.i("FoldFeed", "overlay attach ($reason): ${describe(b)}")
     }
 
     private const val DEFAULT_OPACITY = 0.8f

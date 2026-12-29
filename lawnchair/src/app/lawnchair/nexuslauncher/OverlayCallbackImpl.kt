@@ -13,7 +13,6 @@ import app.lawnchair.FeedBridge
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.feed.FeedGlassExtras
 import app.lawnchair.feed.FeedStore
-import app.lawnchair.feed.FoldFeed
 import app.lawnchair.preferences.PreferenceChangeListener
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
@@ -220,8 +219,6 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
         private const val GLASS_RESEND_DELAY_MS = 300L
 
         fun minusOneAvailable(context: Context): Boolean {
-            // Fold: the built-in feed needs no other app, so the fold build always has a -1 screen
-            if (FoldFeed.isFoldBuild(context)) return true
             return FeedBridge.useBridge(context) ||
                 context.applicationInfo.flags and
                 (ApplicationInfo.FLAG_DEBUGGABLE or ApplicationInfo.FLAG_SYSTEM) != 0

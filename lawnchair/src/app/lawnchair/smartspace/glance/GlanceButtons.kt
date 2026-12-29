@@ -26,24 +26,17 @@ import org.json.JSONObject
  * docs/GLANCE_API.md). Pressing it POSTs to [url] in the background; no browser opens.
  *
  * [url] is null for an inert button, as in Preview cards: it draws but does nothing.
- * [homeAssistant] is set instead of [url] on the house Now Playing cards: a media_player service
- * call to the user's own Home Assistant (see [GlanceHomeAssistant]).
  */
 data class GlanceButton(
     val label: String,
     val url: String?,
     val confirm: Boolean,
-    val homeAssistant: GlanceHomeAssistant.Call? = null,
-    /** Set instead of [url] on a house Now Playing card from a Google Cast receiver ([GlanceCast]). */
-    val cast: GlanceCast.Call? = null,
     /**
      * Origami: a button on an Enhanced Glance app card (launcher API v1 final): its stable id
      * ("button.action1", "button.cast.pause", …) and the app's card id. Pressing it asks the app to
      * press it (performAction) instead of POSTing [url] here.
      */
     val appButton: AppButton? = null,
-    /** Fold: set instead of [url] on the phone's own Now Playing card (Play/Pause, Next). */
-    val media: PhoneMedia.Call? = null,
 ) {
     /** Origami: where an Enhanced Glance app button is routed: performAction(targetId, id). */
     data class AppButton(val targetId: String, val id: String)
@@ -105,22 +98,8 @@ object GlanceButtons {
 
     /** A tap on a button: confirm first if it asks to, then send. Must run on the main thread. */
     fun press(context: Context, button: GlanceButton) {
-        button.media?.let { call ->
-            PhoneMedia.press(context, call)
-            return
-        }
-        button.cast?.let { call ->
-            runCatching { GlanceCast.press(context, call) }
-                .onFailure { Log.w(GlanceCast.TAG, "Cast button failed", it) }
-            return
-        }
         button.appButton?.let { app ->
             pressAppButton(context, button, app)
-            return
-        }
-        button.homeAssistant?.let { call ->
-            runCatching { GlanceHomeAssistant.press(context, call) }
-                .onFailure { Log.w(GlanceHomeAssistant.TAG, "Home Assistant button failed", it) }
             return
         }
         val url = button.url ?: return

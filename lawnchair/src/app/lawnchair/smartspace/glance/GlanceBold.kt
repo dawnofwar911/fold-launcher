@@ -54,7 +54,7 @@ object GlanceBold {
         val visualStyle: VisualStyle = VisualStyle.PLAIN,
         /** The headline is a number that changes (a countdown, a score): tabular figures, ticks when it changes. */
         val numeric: Boolean = false,
-        /** "Sample" while previewing cards; shown after the eyebrow. Set by GlancePreview only. */
+        /** "Sample" while previewing cards; shown after the eyebrow.  */
         val sample: CharSequence? = null,
         /**
          * Epoch millis a running countdown ends at. The view then counts the headline down by
@@ -188,60 +188,18 @@ object GlanceBold {
         return support.split(SEPARATOR).filterNot { it.trim().equals(eyebrow.trim(), ignoreCase = true) }.joinToString(SEPARATOR)
     }
 
-    /** Per timer: (endsAt, length) as first seen, so its track can fill as it runs. */
-    private val timerLengths = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Long>>()
-
-    /**
-     * A timer on the 2-row Glance: "Timer" above, the time left in big numerals, the label and
-     * when it ends (or "Paused") under it, and a track that fills as it runs. Shared by phone and
-     * speaker timers. [where] is the speaker's name for a speaker timer.
-     */
-    fun timerInfo(
-        context: Context,
-        timer: GlanceTimers.Timer,
-        state: GlanceTimers.State,
-        where: String?,
-        now: Long,
-    ): Info {
-        val remaining = when (state) {
-            is GlanceTimers.State.Running -> state.remainingMs
-            is GlanceTimers.State.Paused -> state.remainingMs
-            GlanceTimers.State.Ringing -> 0L
+    /** "4:32", "12:05", "1:02:03" for a countdown. Rounds up so it never shows 0:00 while still running. */
+    fun formatRemaining(remainingMs: Long): String {
+        val totalSeconds = kotlin.math.ceil(remainingMs.coerceAtLeast(0) / 1000.0).toLong()
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        return if (hours > 0) {
+            "%d:%02d:%02d".format(hours, minutes, seconds)
+        } else {
+            "%d:%02d".format(minutes, seconds)
         }
-        val ends = timer.endsAt
-        val known = timerLengths[timer.key]
-        val length = when {
-            known == null -> remaining
-            ends != null && ends != known.first -> maxOf(remaining, known.second + (ends - known.first))
-            else -> maxOf(known.second, remaining)
-        }
-        timerLengths[timer.key] = (ends ?: known?.first ?: 0L) to length
-        if (timerLengths.size > MAX_TIMERS) timerLengths.keys.firstOrNull { it != timer.key }?.let { timerLengths.remove(it) }
-        val stateText = when (state) {
-            is GlanceTimers.State.Running -> ends?.let {
-                context.getString(R.string.glance_bold_until, android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)))
-            }
-            is GlanceTimers.State.Paused -> context.getString(R.string.glance_bold_paused)
-            GlanceTimers.State.Ringing -> null
-        }
-        return Info(
-            eyebrow = context.getString(R.string.glance_bold_timer),
-            headline = if (state is GlanceTimers.State.Ringing) {
-                context.getString(R.string.glance_bold_times_up)
-            } else {
-                GlanceTimers.formatRemaining(remaining)
-            },
-            support = listOfNotNull(timer.label, where, stateText).joinToString(SEPARATOR),
-            progress = if (length > 0) 1f - remaining.toFloat() / length else 1f,
-            numeric = true,
-            // Fold: while it runs, the view counts down and fills the track by itself
-            countdownEndsAt = if (state is GlanceTimers.State.Running) ends else null,
-            progressStartAt = if (state is GlanceTimers.State.Running && ends != null && length > 0) ends - length else null,
-            progressEndAt = if (state is GlanceTimers.State.Running && ends != null && length > 0) ends else null,
-        )
     }
-
-    private const val MAX_TIMERS = 16
 
     private val SCORE = Regex("""(?<![\d:])\d{1,2}\s?[–-]\s?\d{1,2}(?![\d:])""")
 
