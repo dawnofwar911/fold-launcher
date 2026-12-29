@@ -140,7 +140,7 @@ object ScreenScope {
         "enable_smartspace_",
         "smartspace_house_", "smartspace_football_", "smartspace_octopus_",
         "smartspace_weather_warning", "smartspace_leave_by", "smartspace_alarm_app",
-        "feed_", "fold_feed", "fold_glance_api", "glance_api",
+        "feed_", "fold_feed",
     )
 
     private val GLOBAL_PARTS = listOf(

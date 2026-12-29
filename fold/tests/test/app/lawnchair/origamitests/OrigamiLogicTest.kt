@@ -1,4 +1,4 @@
-package app.lawnchair.parity
+package app.lawnchair.origamitests
 
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.util.EnhancedAppPins
@@ -36,7 +36,7 @@ class OrigamiLogicTest {
         listOf("google", "google_search", "smartspacer", enhanced).forEach { other ->
             assertFalse(other, GlanceSourceMigration.shouldAutoSelect(other, appUsable = true))
         }
-        println("parity: glance auto-select 6 cases")
+        println("tests: glance auto-select 6 cases")
     }
 
     @Test fun glanceFallsBackToBuiltIn() {
@@ -49,7 +49,7 @@ class OrigamiLogicTest {
         listOf(builtIn, "google", "google_search", "smartspacer").forEach { other ->
             assertFalse(other, GlanceSourceMigration.fallsBackToBuiltIn(other, appUsable = false, appSupplyingCards = false))
         }
-        println("parity: glance fallback 8 cases")
+        println("tests: glance fallback 8 cases")
     }
 
     @Test fun feedProviderLeftOnTheBuiltInFeed() {
@@ -63,21 +63,25 @@ class OrigamiLogicTest {
             assertNull(p, m(p, usable = true))
             assertNull(p, m(p, usable = false))
         }
-        println("parity: feed provider 15 cases")
+        println("tests: feed provider 15 cases")
     }
 
     @Test fun cleanupLeavesWhatOrigamiStillUses() {
-        // Stock Lawnchair Glance keys and the Glance plate stay; the GLANCE_POST relay's prefs stay.
+        // Stock Lawnchair Glance keys and the Glance plate stay.
         val kept = listOf(
             "enable_smartspace_battery_status", "enable_smartspace_torch", "enable_smartspace_now_playing",
             "enable_smartspace_onboarding", "smartspace_show_date", "smartspace_show_time",
             "smartspace_time_format", "smartspace_calendar", "pref_foldGlanceBoldPlate", "glance_placement",
         )
         kept.forEach { assertFalse(it, it in LegacyGlanceFeedData.PREF_KEYS) }
-        assertFalse(LegacyGlanceFeedData.GLANCE_API_PREFS in LegacyGlanceFeedData.PREFS_FILES)
         assertFalse("origami_eg_cards_v1.json" in LegacyGlanceFeedData.NO_BACKUP_FILES)
         assertFalse("origami_enhanced_glance_app" in LegacyGlanceFeedData.PREFS_FILES)
         assertTrue("enable_smartspace_f1" in LegacyGlanceFeedData.PREF_KEYS)
+        // The old Glance API's prefs file (key, allow_open, trusted_packages, posted cards) goes whole:
+        // Origami sends Enhanced Glance no key any more.
+        assertEquals("fold_glance_api", LegacyGlanceFeedData.GLANCE_API_PREFS)
+        assertTrue(LegacyGlanceFeedData.GLANCE_API_PREFS in LegacyGlanceFeedData.PREFS_FILES)
+        assertEquals(LegacyGlanceFeedData.PREFS_FILES.size, LegacyGlanceFeedData.PREFS_FILES.toSet().size)
         assertEquals(LegacyGlanceFeedData.PREF_KEYS.size, LegacyGlanceFeedData.PREF_KEYS.toSet().size)
     }
 

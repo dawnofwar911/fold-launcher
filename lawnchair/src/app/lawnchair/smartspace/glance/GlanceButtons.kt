@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Origami: a small button on a posted At a Glance card (action1_* / action2_* extras, see
- * docs/GLANCE_API.md). Pressing it POSTs to [url] in the background; no browser opens.
+ * Origami: a small button on an At a Glance card. An Enhanced Glance app button is pressed through
+ * the app ([appButton]); otherwise pressing it POSTs to [url] in the background; no browser opens.
  *
  * [url] is null for an inert button, as in Preview cards: it draws but does nothing.
  */
@@ -40,6 +40,7 @@ data class GlanceButton(
 }
 
 object GlanceButtons {
+    private const val TAG = "GlanceButtons"
     const val MAX_BUTTONS = 2
     const val MAX_LABEL = 20
     const val MAX_URL = 2048
@@ -80,7 +81,7 @@ object GlanceButtons {
                 .show()
         }.onFailure {
             // Never send without the confirmation the sender asked for.
-            Log.w(GlanceApi.TAG, "Couldn't show the confirm dialog", it)
+            Log.w(TAG, "Couldn't show the confirm dialog", it)
         }
     }
 
@@ -108,7 +109,7 @@ object GlanceButtons {
                 .show()
         }.onFailure {
             // Never press without the confirmation the sender asked for.
-            Log.w(GlanceApi.TAG, "Couldn't show the confirm dialog", it)
+            Log.w(TAG, "Couldn't show the confirm dialog", it)
         }
     }
 
@@ -144,13 +145,13 @@ object GlanceButtons {
             connection.setFixedLengthStreamingMode(body.size)
             connection.outputStream.use { it.write(body) }
             val code = connection.responseCode
-            if (code !in 200..299) Log.w(GlanceApi.TAG, "Button POST answered $code")
+            if (code !in 200..299) Log.w(TAG, "Button POST answered $code")
             code in 200..299
         } finally {
             connection.disconnect()
         }
     }.getOrElse {
-        Log.w(GlanceApi.TAG, "Button POST failed", it)
+        Log.w(TAG, "Button POST failed", it)
         false
     }
 

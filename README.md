@@ -21,8 +21,8 @@ itself based on Launcher3, Android's own home app.
   screen → Feed provider. Origami draws their cards in its own Glance (1 or 2 rows, top of the
   first page, a movable widget or every page) and sends its glass look to the feed. Without them,
   At a Glance and the -1 screen work as in Lawnchair (built-in date, weather, battery, Now
-  Playing; Google Discover or another feed app). Apps that post cards to Origami
-  ([cards API](docs/GLANCE_API.md)) are passed on to Enhanced Glance. How Origami talks to the two
+  Playing; Google Discover or another feed app). Apps that post cards (Home Assistant,
+  Tasker) post them straight to Enhanced Glance. How Origami talks to the two
   apps: [docs/ENHANCED_APPS.md](docs/ENHANCED_APPS.md).
 - **DIY Home.** Good Lock "Home Up" style free placement: a fine grid, free canvas and sizes for
   apps, folders and widgets ([details](docs/DIY_GRID.md)).

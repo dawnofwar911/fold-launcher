@@ -68,7 +68,7 @@ account or data source, or are internal state:
 | System / Launcher3 | home screen rotation, taskbar on phone, two-line drawer labels, haptics level, live wallpaper capture | Read directly by Launcher3 or system-wide |
 | Internal | version, migrations, debug menu, updater, onboarding, has-opened-settings, any key containing token / api key / secret / password / home assistant / backup / debug, per-app gesture entries | State, credentials and debug |
 
-Also shared: the Glance API keys file, the feed backdrop opacity, DIY Home's editor toggles (Snap,
+Also shared: the feed backdrop opacity, DIY Home's editor toggles (Snap,
 Grid), and everything in the launcher database.
 
 ## Design

@@ -362,10 +362,10 @@ android {
 
         // Origami: JVM unit tests for Origami's own pure logic (provider fallback, old feed id,
         // cleanup lists, signing pins). The Glance/feed fixtures live in origami-core and the
-        // Enhanced apps (docs/ENHANCED_APPS.md, fold/parity/README.md).
+        // Enhanced apps (docs/ENHANCED_APPS.md, fold/tests/README.md).
         test {
-            java.srcDirs = ['fold/parity/test']
-            kotlin.directories.addAll('fold/parity/test')
+            java.srcDirs = ['fold/tests/test']
+            kotlin.directories.addAll('fold/tests/test')
         }
 
         withQuickstep {
@@ -411,7 +411,7 @@ composeCompiler {
 addFrameworkJar('framework-16.jar')
 
 dependencies {
-    // Origami: unit tests (fold/parity/test)
+    // Origami: unit tests (fold/tests/test)
     testImplementation libs.junit
 
     implementation projects.iconloaderlib

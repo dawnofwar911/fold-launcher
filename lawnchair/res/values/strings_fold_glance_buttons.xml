@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold: buttons on cards other apps post to At a Glance (docs/GLANCE_API.md). -->
+<!-- Fold: buttons on At a Glance cards. -->
 <resources>
     <string name="glance_button_done">Done</string>
     <string name="glance_button_failed_home_assistant">Couldn\'t reach Home Assistant</string>
