@@ -54,6 +54,7 @@ import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.smartspace.model.SmartspaceTimeFormat
 import app.lawnchair.smartspace.model.Smartspacer
+import app.lawnchair.smartspace.provider.NowPlayingProvider
 import app.lawnchair.smartspace.provider.SmartspaceProvider
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
@@ -152,6 +153,8 @@ private fun LawnchairSmartspaceSettings(
                             adapter = it.enabledPref.getAdapter(),
                             label = stringResource(id = it.providerName),
                         )
+                        // Fold: house-wide Now Playing from Home Assistant, under the Now Playing switch
+                        if (it is NowPlayingProvider) HouseNowPlayingPreferences()
                     }
                 }
             SwitchPreference(
@@ -161,6 +164,7 @@ private fun LawnchairSmartspaceSettings(
             )
         }
         GoogleHomeSpeakerPreferences()
+        GlanceHomeAssistantPreferences() // Fold: Home Assistant URL + token (house Now Playing)
         GlancePreviewPreferences() // Fold: sample of every source for two minutes
         GlanceSources2Preferences() // Fold: football team, Octopus Energy key, Met Office region
         GlanceLeaveByPreferences() // Fold: leave-by buffer and travel mode

@@ -808,6 +808,25 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
+    // Fold: Now Playing also shows what other devices at home play, from Home Assistant (needs
+    // the Home Assistant URL and token in At a Glance settings; does nothing without them)
+    val smartspaceHouseNowPlaying = preference(
+        key = booleanPreferencesKey("enable_smartspace_house_now_playing"),
+        defaultValue = true,
+    )
+
+    // Fold: Home Assistant media players the house Now Playing leaves out (entity ids)
+    val smartspaceHouseIgnored = preference(
+        key = stringSetPreferencesKey("smartspace_house_ignored"),
+        defaultValue = setOf(),
+    )
+
+    // Fold: players left out by default (any Yoto) that the user chose to show after all
+    val smartspaceHouseAllowed = preference(
+        key = stringSetPreferencesKey("smartspace_house_allowed"),
+        defaultValue = setOf(),
+    )
+
     // Fold Launcher: next calendar event on At a Glance
     val smartspaceCalendarEvents = preference(
         key = booleanPreferencesKey("enable_smartspace_calendar_events"),

@@ -25,11 +25,14 @@ import org.json.JSONObject
  * docs/GLANCE_API.md). Pressing it POSTs to [url] in the background; no browser opens.
  *
  * [url] is null for an inert button, as in Preview cards: it draws but does nothing.
+ * [homeAssistant] is set instead of [url] on the house Now Playing cards: a media_player service
+ * call to the user's own Home Assistant (see [GlanceHomeAssistant]).
  */
 data class GlanceButton(
     val label: String,
     val url: String?,
     val confirm: Boolean,
+    val homeAssistant: GlanceHomeAssistant.Call? = null,
 )
 
 object GlanceButtons {
@@ -88,6 +91,11 @@ object GlanceButtons {
 
     /** A tap on a button: confirm first if it asks to, then send. Must run on the main thread. */
     fun press(context: Context, button: GlanceButton) {
+        button.homeAssistant?.let { call ->
+            runCatching { GlanceHomeAssistant.press(context, call) }
+                .onFailure { Log.w(GlanceHomeAssistant.TAG, "Home Assistant button failed", it) }
+            return
+        }
         val url = button.url ?: return
         val now = SystemClock.elapsedRealtime()
         val key = "${button.label}\u0000$url"
