@@ -142,7 +142,13 @@ object FoldStickers {
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Couldn't read stickers", e)
             }
-            MAIN_EXECUTOR.execute { bindRows(launcher, rows) }
+            MAIN_EXECUTOR.execute {
+                try {
+                    bindRows(launcher, rows)
+                } catch (e: RuntimeException) {
+                    Log.e(TAG, "Couldn't bind stickers", e)
+                }
+            }
         }
     }
 
