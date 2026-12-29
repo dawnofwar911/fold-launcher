@@ -17,7 +17,9 @@ public class LauncherClientBridge extends IBridgeCallback.Stub implements Servic
 
     public LauncherClientBridge(BaseClientService launcherClientService, int flags) {
         mClientService = launcherClientService;
-        mFlags = flags;
+        // Origami: BaseClientService already adds BIND_ALLOW_ACTIVITY_STARTS; kept here too in case
+        // the bridge is built elsewhere.
+        mFlags = BaseClientService.withActivityStarts(flags);
     }
 
     @Override
