@@ -16,6 +16,7 @@ sealed class SmartspaceMode(
             "google" -> GoogleSmartspace
             "google_search" -> GoogleSearchSmartspace
             "smartspacer" -> Smartspacer
+            "enhanced_glance_app" -> EnhancedGlanceAppSmartspace // Origami
             else -> LawnchairSmartspace
         }
 
@@ -24,6 +25,7 @@ sealed class SmartspaceMode(
          */
         fun values() = listOf(
             LawnchairSmartspace,
+            EnhancedGlanceAppSmartspace, // Origami
             GoogleSmartspace,
             GoogleSearchSmartspace,
             Smartspacer,
@@ -38,6 +40,19 @@ object LawnchairSmartspace : SmartspaceMode(
     layoutResourceId = R.layout.smartspace_container,
 ) {
     override fun toString() = "lawnchair"
+    override fun isAvailable(context: Context): Boolean = true
+}
+
+/**
+ * Origami: the standalone Enhanced Glance app's cards, drawn by Origami's own Glance view
+ * ([app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient]). Always available: while the app is
+ * missing, not allowed, or silent, the built-in Glance is drawn in its place.
+ */
+object EnhancedGlanceAppSmartspace : SmartspaceMode(
+    nameResourceId = R.string.smartspace_mode_enhanced_glance_app,
+    layoutResourceId = R.layout.smartspace_container,
+) {
+    override fun toString() = "enhanced_glance_app"
     override fun isAvailable(context: Context): Boolean = true
 }
 

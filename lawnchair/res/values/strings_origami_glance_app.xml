@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Origami: the standalone Enhanced Glance app as the At a Glance provider -->
+    <string name="smartspace_mode_enhanced_glance_app">Enhanced Glance app</string>
+    <string name="smartspace_mode_built_in">Built-in</string>
+
+    <string name="enhanced_glance_app_heading">Enhanced Glance app</string>
+    <string name="enhanced_glance_app_offer_title">Enhanced Glance is installed</string>
+    <string name="enhanced_glance_app_offer_description">Origami can show the Enhanced Glance app\'s cards here instead of its built-in Glance. You choose what they show in the app.</string>
+    <string name="enhanced_glance_app_offer_use">Use the Enhanced Glance app</string>
+    <string name="enhanced_glance_app_offer_not_now">Not now</string>
+
+    <string name="enhanced_glance_app_status">Status</string>
+    <string name="enhanced_glance_app_status_idle">Not in use</string>
+    <string name="enhanced_glance_app_status_not_installed">Enhanced Glance isn\'t installed. Showing the built-in Glance.</string>
+    <string name="enhanced_glance_app_status_unsupported">This Enhanced Glance is too old for Origami. Update it; showing the built-in Glance meanwhile.</string>
+    <string name="enhanced_glance_app_status_no_permission">Origami isn\'t allowed to read Enhanced Glance\'s cards yet. Showing the built-in Glance.</string>
+    <string name="enhanced_glance_app_status_connecting">Connecting…</string>
+    <string name="enhanced_glance_app_status_connected">Showing Enhanced Glance\'s cards</string>
+    <string name="enhanced_glance_app_status_empty">Connected, but Enhanced Glance has no cards right now</string>
+    <string name="enhanced_glance_app_status_failed">Couldn\'t reach Enhanced Glance. Showing the built-in Glance until it\'s back.</string>
+
+    <string name="enhanced_glance_app_allow">Allow access</string>
+    <string name="enhanced_glance_app_allow_description">Let Origami read your Enhanced Glance cards</string>
+    <string name="enhanced_glance_app_allowed">Access allowed</string>
+    <string name="enhanced_glance_app_open">Open Enhanced Glance</string>
+    <string name="enhanced_glance_app_open_description">Choose what the cards show</string>
+    <string name="enhanced_glance_app_fallback_note">While the app\'s cards can\'t be shown, the built-in Glance below is drawn instead.</string>
+</resources>
