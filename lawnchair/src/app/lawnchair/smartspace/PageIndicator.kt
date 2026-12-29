@@ -82,6 +82,13 @@ class PageIndicator @JvmOverloads constructor(
         dotRadius = resources.getDimension(R.dimen.page_indicator_dot_size) / 2f
         diameter = 2f * dotRadius
         gapWidth = resources.getDimension(R.dimen.page_indicator_gap_width)
+        // Fold: a long row (one pip per card) sits a little tighter so it stays compact
+        if (visibleDots > TIGHT_FROM_DOTS) gapWidth *= TIGHT_GAP_SCALE
+    }
+
+    private companion object {
+        const val TIGHT_FROM_DOTS = 6
+        const val TIGHT_GAP_SCALE = 0.7f
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -103,6 +110,7 @@ class PageIndicator @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (numPages < 2) return
+        updateDotMetrics()
 
         val dots = visibleDots // Fold: condensed
         val contentWidth = (dots + 1) * diameter + (dots - 1) * gapWidth
