@@ -756,6 +756,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 mContent.getPageCount());
     }
 
+    /** Fold: hides the One UI page dots bar at once (start of a close); the next open shows it. */
+    private void hideFoldDotsBar() {
+        if (mFoldDotsBar == null) return;
+        mFoldDotsBar.animate().cancel();
+        mFoldDotsBar.setAlpha(0f);
+        mFoldDotsBar.setVisibility(View.INVISIBLE);
+    }
+
     /** Fold: the One UI page dots bar under the icons, or null when the dots are in the title row. */
     @Nullable
     public View getFoldDotsBar() {
@@ -999,9 +1007,16 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (mFoldDotsBar != null) {
             mFoldDotsBar.animate().cancel();
             mFoldDotsBar.setAlpha(0f);
+            mFoldDotsBar.setScaleX(1f);
+            mFoldDotsBar.setScaleY(1f);
+            mFoldDotsBar.setTranslationX(0f);
+            mFoldDotsBar.setTranslationY(0f);
+            mFoldDotsBar.setVisibility(View.VISIBLE);
             animatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    // An open cut short by a close must not bring the dots back mid-close
+                    if (!mIsOpen || mIsAnimatingClosed) return;
                     mFoldDotsBar.animate().alpha(1f).setDuration(FOLDER_NAME_ANIMATION_DURATION);
                 }
             });
@@ -1167,6 +1182,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mContent.snapToPageImmediately(mContent.getDestinationPage());
 
         cancelRunningAnimations();
+        // Fold: the One UI page dots bar under the icons is a child of the Folder that neither
+        // close animation (FolderAnimationManager or the spring one) scales with the content,
+        // and closing draws the Folder's children unclipped, so the dots flew off at full
+        // opacity. Hide them before the close starts (after cancelRunningAnimations, whose
+        // open-end listener may have just started their fade-in); the next open shows them.
+        hideFoldDotsBar();
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ false);
 
