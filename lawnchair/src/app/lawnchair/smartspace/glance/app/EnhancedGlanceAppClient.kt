@@ -41,6 +41,9 @@ import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.smartspace.model.SmartspaceTarget
+import app.lawnchair.util.EnhancedAppIdentity
+import app.lawnchair.util.EnhancedAppPins
+import com.android.launcher3.BuildConfig
 import dev.dawnofwar911.enhancedglance.api.IGlanceListener
 import dev.dawnofwar911.enhancedglance.api.IGlanceProvider
 import java.util.concurrent.Executors
@@ -320,6 +323,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         }.getOrNull().orEmpty()
         return infos.mapNotNull { it.serviceInfo }
             .filter { it.applicationInfo?.enabled != false }
+            .filter(::isTrustedProvider)
             .map { si ->
                 val meta = si.metaData
                 val pkg = meta?.getString(META_PACKAGE)?.takeIf { it.isNotBlank() } ?: si.packageName
@@ -330,6 +334,17 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             }
             .sortedByDescending { it.component.packageName == PACKAGE }
     }
+
+    /**
+     * Whether the package serving this provider is signed by Enhanced Glance's pinned certificate
+     * (EnhancedAppPins: the release key, or the retired public CI key while
+     * ACCEPT_LEGACY_ENHANCED_GLANCE_CERT is on, so today's unrotated builds keep binding). An
+     * unpinned package exposing the action is ignored, as if it weren't installed. Debug builds of
+     * Origami trust any signer, like FeedBridge. Each decision is logged once under FoldGlance.
+     */
+    private fun isTrustedProvider(si: ServiceInfo): Boolean =
+        BuildConfig.DEBUG ||
+            EnhancedAppIdentity.isTrusted(appContext, si.packageName, EnhancedAppPins.ENHANCED_GLANCE, TAG)
 
     /** The provider to use; null when none is installed. */
     private fun resolve(): Provider? {

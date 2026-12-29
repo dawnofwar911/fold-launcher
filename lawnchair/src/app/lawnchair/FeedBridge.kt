@@ -25,6 +25,8 @@ import android.net.Uri
 import android.os.Process
 import android.util.Log
 import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.util.EnhancedAppIdentity
+import app.lawnchair.util.EnhancedAppPins
 import app.lawnchair.util.SingletonHolder
 import app.lawnchair.util.ensureOnMainThread
 import app.lawnchair.util.getSignatureHash
@@ -129,6 +131,12 @@ class FeedBridge(private val context: Context) {
         override val signatureHash = whitelist[packageName]?.toInt() ?: -1
         val ignoreWhitelist = prefs.ignoreFeedWhitelist.get()
         override fun isSigned(): Boolean {
+            // Origami: Enhanced Feed is pinned by its certificate's SHA-256 (release key, plus the
+            // retired public CI key while ACCEPT_LEGACY_ENHANCED_FEED_CERT is on), not by hash.
+            if (packageName == EnhancedAppPins.ENHANCED_FEED_PACKAGE) {
+                return ignoreWhitelist || BuildConfig.DEBUG ||
+                    EnhancedAppIdentity.isTrusted(context, packageName, EnhancedAppPins.ENHANCED_FEED, FEED_LOG_TAG)
+            }
             if (signatureHash == -1 && Utilities.ATLEAST_P) {
                 val info = context.packageManager
                     .getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -153,6 +161,8 @@ class FeedBridge(private val context: Context) {
         ),
     ) {
         private const val TAG = "FeedBridge"
+        /** Origami: Enhanced Feed trust decisions go to the shareable log (FoldLog). */
+        private const val FEED_LOG_TAG = "FoldFeed"
         private const val OVERLAY_ACTION = "com.android.launcher3.WINDOW_OVERLAY"
 
         private val whitelist = mutableMapOf<String, Long?>()
@@ -166,8 +176,10 @@ class FeedBridge(private val context: Context) {
             whitelist["amirz.aidlbridge"] = 0xb662cc2f
             whitelist["com.google.android.googlequicksearchbox"] = 0xe3ca78d8
             whitelist["com.google.android.apps.nexuslauncher"] = 0xb662cc2f
-            // Origami: Enhanced Feed (signed int -1510175212, read back through toInt() like the rest)
-            whitelist["dev.dawnofwar911.enhancedfeed"] = 0xa5fc8e14
+            // Origami: Enhanced Feed is listed so it counts as whitelisted, but CustomBridgeInfo
+            // checks it by certificate SHA-256 (EnhancedAppPins), never by this hash. 0xa5fc8e14 is
+            // the retired public CI key, accepted only behind ACCEPT_LEGACY_ENHANCED_FEED_CERT.
+            whitelist[EnhancedAppPins.ENHANCED_FEED_PACKAGE] = 0xa5fc8e14
         }
 
         fun getAvailableProviders(context: Context) = context.packageManager
