@@ -277,7 +277,7 @@ favorites table).
   hundreds of px from it. The drag layer now reports every dispatched touch to the drag controller
   (`foldOnDispatchTouch`), the pre-drag starts from that position, and the popup's pre-drag hands
   the gesture back to the drag layer.
-- **The every-page Glance fades out while the DIY bar shows** (`GlanceOverlay`).
+- ~~The every-page Glance fades out while the DIY bar shows~~ - undone (Dec 2026, DIY Home): the Glance stays at full opacity in DIY Home; see below.
 
 ## DIY Home editor (Dec 2026)
 
@@ -405,6 +405,17 @@ Settings → Home screen → Layout → **Animate overlapping items on launch** 
 Home Up). Opening an app from a free-canvas page makes the items drawn above its icon that overlap
 it slide 14 dp away and fade (160 ms), coming back after 0.9 s (`FoldDiyLaunchAnim`, from
 `ItemClickHandler`).
+
+### Glance and hints in DIY Home
+
+- The every-page Glance stays visible at full opacity in its normal place; its rows stay reserved
+  (items are clamped below them) and DIY Home draws a faint dashed outline around them. Nothing
+  of DIY Home sits over them: the toolbar is at the bottom, the edit-mode pill only exists outside
+  DIY Home, and the joystick can't be dragged above the bottom of the Glance rows.
+- Hints ("Select an item first", Nothing to undo, a button's name on long press, the first-run
+  explainer, the Free placement Undo) are a white pill drawn above the toolbar (elevation 12 dp
+  over the bar's 6 dp), 12 dp above the bar or an open panel, centred on the pressed button, or
+  12 dp above a joystick button (`FoldDiyMode.hint`). No Snackbar or Toast in DIY Home.
 
 ### Limits and risks
 

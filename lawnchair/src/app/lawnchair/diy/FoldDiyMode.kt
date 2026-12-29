@@ -24,7 +24,6 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.Themes
 import com.android.launcher3.views.BaseDragLayer
-import com.android.launcher3.views.Snackbar
 import java.lang.ref.WeakReference
 
 /**
@@ -130,11 +129,11 @@ object FoldDiyMode {
             // After the grid has been rebuilt, so the rebind doesn't close it.
             launcher.dragLayer.postDelayed({
                 if (!isActive(launcher)) return@postDelayed
-                Snackbar.show(
+                hint(
                     launcher,
                     launcher.getString(R.string.fold_diy_mode_grid_on_free),
-                    R.string.undo,
-                    null,
+                    actionLabel = launcher.getString(R.string.undo),
+                    durationMs = 5000L,
                 ) {
                     prefs.foldFineGrid.set(FineGrid.OFF)
                     exit(launcher)
@@ -153,6 +152,7 @@ object FoldDiyMode {
         FoldDiySelection.clear()
         FoldDiySelection.onChanged = null
         closePanels()
+        hideHint()
         bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
         joystick?.let { (it.parent as? ViewGroup)?.removeView(it) }
         bar = null
@@ -233,13 +233,91 @@ object FoldDiyMode {
             dl.getDescendantRectRelativeToSelf(v, tmpRect)
             return tmpRect.contains(x.toInt(), y.toInt())
         }
-        if (solid(bar) || solid(panel)) return true
+        if (solid(bar) || solid(panel) || solid(hintView)) return true
         val j = joystick ?: return false
         for (i in 0 until j.childCount) {
             val c = j.getChildAt(i)
             if (c.visibility == View.VISIBLE && solid(c)) return true
         }
         return false
+    }
+
+    // ---- Hints (above the toolbar, never under it) ----
+
+    private var hintView: View? = null
+    private val hideHintRunnable = Runnable { hideHint() }
+
+    /**
+     * A DIY hint or a button's name: a pill 12 dp above the toolbar (and any open panel), centred
+     * over [anchor] when it is a toolbar or panel button, or 12 dp above [anchor] when it is a
+     * joystick button; drawn above the bar. With [action], tapping the pill runs it.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun hint(
+        launcher: Launcher,
+        text: CharSequence,
+        anchor: View? = null,
+        actionLabel: String? = null,
+        durationMs: Long = 2200L,
+        action: (() -> Unit)? = null,
+    ) {
+        hideHint()
+        val dl = launcher.dragLayer
+        val pill = TextView(launcher).apply {
+            this.text = if (actionLabel != null) "$text  ·  $actionLabel" else text
+            setTextColor(Color.BLACK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(dp(16f), dp(9f), dp(16f), dp(9f))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20f).toFloat()
+                setColor(Color.WHITE)
+            }
+            elevation = dp(12f).toFloat()
+            isClickable = true
+            setOnClickListener {
+                hideHint()
+                action?.invoke()
+            }
+        }
+        val maxW = (dl.width - dp(32f)).coerceAtLeast(dp(120f))
+        pill.measure(
+            View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val w = pill.measuredWidth
+        val h = pill.measuredHeight
+        val gap = dp(12f)
+        var top = dl.height - dp(80f)
+        bar?.takeIf { it.isShown }?.let { dl.getDescendantRectRelativeToSelf(it, tmpRect); top = tmpRect.top }
+        panel?.takeIf { it.isShown }?.let { dl.getDescendantRectRelativeToSelf(it, tmpRect); top = minOf(top, tmpRect.top) }
+        var cx = dl.width / 2
+        var y = top - gap - h
+        if (anchor != null && anchor.isShown) {
+            dl.getDescendantRectRelativeToSelf(anchor, tmpRect)
+            cx = tmpRect.centerX()
+            if (joystick?.let { j -> anchor.parent === j } == true) y = tmpRect.top - gap - h
+        }
+        val lp = BaseDragLayer.LayoutParams(w, h).apply {
+            customPosition = true
+            x = (cx - w / 2).coerceIn(dp(16f), (dl.width - dp(16f) - w).coerceAtLeast(dp(16f)))
+            this.y = y.coerceAtLeast(dp(16f))
+        }
+        dl.addView(pill, lp)
+        pill.alpha = 0f
+        pill.animate().alpha(1f).setDuration(120L).start()
+        hintView = pill
+        dl.postDelayed(hideHintRunnable, durationMs)
+    }
+
+    @JvmStatic
+    fun hideHint() {
+        val v = hintView ?: return
+        hintView = null
+        v.removeCallbacks(hideHintRunnable)
+        (v.parent as? View)?.removeCallbacks(hideHintRunnable)
+        (v.parent as? ViewGroup)?.removeView(v)
     }
 
     @JvmStatic
@@ -273,7 +351,7 @@ object FoldDiyMode {
             setOnClickListener { onClick(it) }
             setOnLongClickListener {
                 // like a tooltip: the button's name
-                Snackbar.show(Launcher.getLauncher(ctx), contentDescription.toString(), null)
+                hint(Launcher.getLauncher(ctx), contentDescription.toString(), anchor = it)
                 true
             }
         }
@@ -299,13 +377,13 @@ object FoldDiyMode {
         add(iconButton(ctx, FoldDiyIcons.DELETE, R.string.fold_diy_delete) { FoldDiyOps.remove(launcher) })
         add(
             iconButton(ctx, FoldDiyIcons.UNDO, R.string.undo) {
-                if (!FoldDiyUndo.undo(launcher)) Snackbar.show(launcher, launcher.getString(R.string.fold_diy_nothing_to_undo), null)
+                if (!FoldDiyUndo.undo(launcher)) hint(launcher, launcher.getString(R.string.fold_diy_nothing_to_undo), anchor = it)
                 onSelectionChanged()
             }.apply { tag = TAG_UNDO },
         )
         add(
             iconButton(ctx, FoldDiyIcons.REDO, R.string.fold_diy_redo) {
-                if (!FoldDiyUndo.redo(launcher)) Snackbar.show(launcher, launcher.getString(R.string.fold_diy_nothing_to_redo), null)
+                if (!FoldDiyUndo.redo(launcher)) hint(launcher, launcher.getString(R.string.fold_diy_nothing_to_redo), anchor = it)
                 onSelectionChanged()
             }.apply { tag = TAG_REDO },
         )
@@ -358,7 +436,7 @@ object FoldDiyMode {
         if (!sp.getBoolean(KEY_EXPLAINED, false)) {
             sp.edit().putBoolean(KEY_EXPLAINED, true).apply()
             launcher.dragLayer.postDelayed({
-                if (isActive(launcher)) Snackbar.show(launcher, launcher.getString(R.string.fold_diy_mode_explainer), null)
+                if (isActive(launcher)) hint(launcher, launcher.getString(R.string.fold_diy_mode_explainer), durationMs = 6000L)
             }, UNDO_DELAY_MS + 400L)
         }
         updateBar(launcher)
@@ -435,9 +513,9 @@ object FoldDiyMode {
     private fun arrangePanel(launcher: Launcher): View {
         val ctx: Context = launcher
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        fun op(glyph: Int, desc: Int, block: () -> Unit) = iconButton(ctx, glyph, desc) {
+        fun op(glyph: Int, desc: Int, block: () -> Unit) = iconButton(ctx, glyph, desc) { b ->
             if (FoldDiySelection.isEmpty) {
-                Snackbar.show(launcher, launcher.getString(R.string.fold_diy_select_first), null)
+                hint(launcher, launcher.getString(R.string.fold_diy_select_first), anchor = b)
             } else {
                 block()
             }
