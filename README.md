@@ -36,13 +36,16 @@ each build installs over the previous one. You can also point
 Then set Origami as your home app (Settings → Apps → Default apps → Home app).
 
 **Upgrading from Fold Launcher:** Origami is the same app under a new name. It keeps the package
-name `dev.dawnofwar911.foldlauncher` and the same signing key, so it installs over Fold Launcher
-in place, with your home screen layout and settings intact. It also installs beside Lawnchair
+name `dev.dawnofwar911.foldlauncher`, and its signing key rotates from Fold Launcher's (APK Signature
+Scheme v3, see [`fold/signing`](fold/signing/README.md)), so it installs over Fold Launcher in place, with your home screen layout and settings intact. It also installs beside Lawnchair
 rather than replacing it.
 
 ## Building
 
-CI builds the signed APK on every pull request (`.github/workflows/fold.yml`):
+CI builds the signed APK on every pull request (`.github/workflows/fold.yml`). Release signing uses
+key rotation: v1/v2 with the retired `fold-ci` key, v3 with the private `origami-release` key and a
+proof-of-rotation lineage; how and why is in [`fold/signing/README.md`](fold/signing/README.md).
+A local Gradle build is signed with `fold-ci` only and won't install over a CI build.
 
 ```
 ./gradlew assembleLawnWithQuickstepFoldRelease

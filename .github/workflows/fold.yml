@@ -37,31 +37,16 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
 
+      # Gradle signs with the original (retired) key, so the v1/v2 signatures stay on it and older
+      # installs keep accepting the APK. The next step adds the v3 rotation to the new key.
       - name: Write signing config
-        env:
-          KEYSTORE: ${{ secrets.KEYSTORE }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 --decode > "$GITHUB_WORKSPACE/key.jks"
-            {
-              echo "storePassword=$KEYSTORE_PASSWORD"
-              echo "keyAlias=$KEY_ALIAS"
-              echo "keyPassword=$KEY_PASSWORD"
-              echo "storeFile=$GITHUB_WORKSPACE/key.jks"
-            } > keystore.properties
-            echo "Signing with the private key from repository secrets"
-          else
-            {
-              echo "storePassword=foldlauncher"
-              echo "keyAlias=fold"
-              echo "keyPassword=foldlauncher"
-              echo "storeFile=$GITHUB_WORKSPACE/fold/signing/fold-ci.p12"
-            } > keystore.properties
-            echo "Signing with the committed CI key (fold/signing)"
-          fi
+          {
+            echo "storePassword=foldlauncher"
+            echo "keyAlias=fold"
+            echo "keyPassword=foldlauncher"
+            echo "storeFile=$GITHUB_WORKSPACE/fold/signing/fold-ci.p12"
+          } > keystore.properties
 
       - name: Build APK
         run: ./gradlew assembleLawnWithQuickstepFoldRelease
@@ -72,6 +57,59 @@ jobs:
           mkdir -p out
           cp build/outputs/apk/lawnWithQuickstepFold/release/*.apk "out/$APK_NAME"
           echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+
+      # APK Signature Scheme v3 key rotation (see fold/signing/README.md).
+      # The committed fold-ci.p12 is public, so it is retired: v3 carries a proof-of-rotation lineage
+      # fold-ci -> origami-release, and the old key loses its rollback capability, so an APK signed
+      # only with fold-ci can no longer update an install that has seen a rotated build.
+      - name: Rotate signing key (v3 lineage)
+        env:
+          ORIGAMI_KEY_PASSWORD: ${{ secrets.ORIGAMI_KEY_PASSWORD }}
+          OLD_KEY_PASSWORD: foldlauncher
+          OLD_SHA256: c77703d6ace6de1f3a4d9f187d476498702054f7ac0349f4eb3de26bd9eadb2e
+          NEW_SHA256: 7116a65a30dd2ccf3cd3696c6573f373c7a5b5ff464d816f58476892a6de0fff
+        run: |
+          set -euo pipefail
+          APK="out/$APK_NAME"
+          if [ -z "${ORIGAMI_KEY_PASSWORD:-}" ]; then
+            echo "::warning title=Not rotated::ORIGAMI_KEY_PASSWORD is not available (fork PR?). This APK is signed with the retired fold-ci key only and will NOT install over a rotated Origami build."
+            exit 0
+          fi
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          echo "Using build-tools $(basename "$BT")"
+          APKSIGNER="$BT/apksigner"
+          "$BT/zipalign" -c -P 16 4 "$APK" >/dev/null || echo "::warning::Gradle APK is not 16 KB page aligned (apksigner keeps the existing alignment)"
+
+          OLD=(--ks fold/signing/fold-ci.p12 --ks-type PKCS12 --ks-key-alias fold --ks-pass env:OLD_KEY_PASSWORD --key-pass env:OLD_KEY_PASSWORD)
+          NEW=(--ks fold/signing/origami-release.p12 --ks-type PKCS12 --ks-key-alias origami --ks-pass env:ORIGAMI_KEY_PASSWORD --key-pass env:ORIGAMI_KEY_PASSWORD)
+
+          "$APKSIGNER" rotate --out "$RUNNER_TEMP/lineage.bin" \
+            --old-signer "${OLD[@]}" --set-rollback false \
+            --new-signer "${NEW[@]}"
+
+          "$APKSIGNER" sign "${OLD[@]}" \
+            --next-signer "${NEW[@]}" \
+            --lineage "$RUNNER_TEMP/lineage.bin" \
+            --rotation-min-sdk-version 28 \
+            --out "$RUNNER_TEMP/rotated.apk" "$APK"
+          mv "$RUNNER_TEMP/rotated.apk" "$APK"
+          rm -f "$APK.idsig" "$RUNNER_TEMP/lineage.bin"
+
+          echo "::group::apksigner verify --print-certs"
+          "$APKSIGNER" verify -v --print-certs "$APK" | tee "$RUNNER_TEMP/verify.txt"
+          echo "::endgroup::"
+          echo "::group::apksigner lineage --print-certs"
+          "$APKSIGNER" lineage --in "$APK" --print-certs -v | tee "$RUNNER_TEMP/lineage.txt"
+          echo "::endgroup::"
+
+          fail() { echo "::error title=Key rotation check failed::$1"; exit 1; }
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/verify.txt" || fail "v2 signature missing"
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/verify.txt" || fail "v3 signature missing"
+          grep -qi "$OLD_SHA256" "$RUNNER_TEMP/verify.txt" || fail "old (fold-ci) certificate not found in the APK signers"
+          grep -qi "$NEW_SHA256" "$RUNNER_TEMP/verify.txt" || fail "new (origami-release) certificate not found in the APK signers"
+          grep -qi "$OLD_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage does not start from fold-ci"
+          grep -qi "$NEW_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage does not include origami-release"
+          echo "Rotation verified: v1/v2 = fold-ci, v3 = origami-release with lineage from fold-ci"
 
       - uses: actions/upload-artifact@v7
         with:
