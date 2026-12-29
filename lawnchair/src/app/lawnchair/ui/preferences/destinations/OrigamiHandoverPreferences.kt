@@ -60,7 +60,9 @@ fun OrigamiHandoverGroup(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val status by OrigamiHandover.status.collectAsState()
     val client = remember { EnhancedGlanceAppClient.get(context) }
-    val permissionLauncher = rememberEnhancedGlancePermissionLauncher()
+    // Re-checks after the permission dialog (access granted: the Glance hand-over runs).
+    val permissionLauncher = rememberEnhancedGlancePermissionLauncher { OrigamiHandover.runAgain(context) }
+    LaunchedEffect(Unit) { OrigamiHandover.start(context) }
     if (status.glance.finished() && status.feed.finished()) return
 
     PreferenceGroup(
