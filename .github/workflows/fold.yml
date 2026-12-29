@@ -1,6 +1,6 @@
-name: Fold Launcher build
+name: Origami build
 
-# Builds the signed Fold Launcher APK (package dev.dawnofwar911.foldlauncher).
+# Builds the signed Origami APK (package dev.dawnofwar911.foldlauncher).
 # - Every pull request (and push to 16-dev): APK attached to the run as an artifact.
 #   fold/** branches build through their PR only, so a commit isn't built twice.
 # - Every push to 16-dev: APK also published to the rolling "fold-nightly" pre-release,
@@ -68,7 +68,7 @@ jobs:
 
       - name: Name APK
         run: |
-          APK_NAME="FoldLauncher-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
+          APK_NAME="Origami-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
           mkdir -p out
           cp build/outputs/apk/lawnWithQuickstepFold/release/*.apk "out/$APK_NAME"
           echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
@@ -96,5 +96,5 @@ jobs:
         run: |
           gh release view fold-nightly >/dev/null 2>&1 && gh release delete fold-nightly -y --cleanup-tag
           gh release create fold-nightly out/*.apk --prerelease \
-            --title "Fold Launcher (latest build)" \
+            --title "Origami (latest build)" \
             --notes "Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::7}. Download the APK on your phone and install it over the previous build."
