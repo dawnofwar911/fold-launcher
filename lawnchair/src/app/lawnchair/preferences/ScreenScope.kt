@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -66,6 +67,12 @@ object ScreenScope {
     const val KEY_ENABLED = "pref_foldPerScreenSettings"
 
     private const val TAG = "FoldScreenScope"
+
+    // Crash-loop guard and touch block (launcher SharedPreferences, never per-screen: "debug"/state)
+    private const val KEY_REAPPLY_AT = "fold_screen_scope_reapply_at_debug"
+    private const val KEY_CRASHES = "fold_screen_scope_crashes_debug"
+    private const val KEY_SUSPENDED = "fold_screen_scope_suspended_debug"
+    private const val BLOCK_TOUCHES_MAX_MS = 2500L
 
     /** What readers see: whether per-screen settings are on, and which screen's values. */
     data class Token(val enabled: Boolean, val screen: Screen)
@@ -175,6 +182,12 @@ object ScreenScope {
     @Volatile private var displayScreen = Screen.COVER
     @Volatile private var editScreen: Screen? = null
     @Volatile private var editing = false
+
+    /** Per-screen rebuilds crashed the launcher; the cover's (shared) settings are used. */
+    @Volatile private var suspended = false
+
+    /** Touches are dropped until this uptime while the launcher rebuilds for the other screen. */
+    @Volatile private var blockTouchesUntil = 0L
     private var editDiverged = false
     private var appContext: Context? = null
     private var rawSp: SharedPreferences? = null
@@ -194,6 +207,7 @@ object ScreenScope {
             val on = sp.getBoolean(KEY_ENABLED, false)
             if (on != enabled) {
                 enabled = on
+                suspended = false
                 publish()
             }
         }
@@ -210,6 +224,7 @@ object ScreenScope {
             val sp = LauncherPrefs.getPrefs(app)
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+            checkCrashLoop(sp)
             displayScreen = screenOf(app.resources.configuration)
             sp.registerOnSharedPreferenceChangeListener(enabledListener)
             initialized = true
@@ -238,7 +253,7 @@ object ScreenScope {
         if (config.smallestScreenWidthDp >= 600) Screen.INNER else Screen.COVER
 
     private fun computeToken(): Token {
-        if (!enabled) return Token(false, Screen.COVER)
+        if (!enabled || suspended) return Token(false, Screen.COVER)
         val screen = if (editing) editScreen ?: displayScreen else displayScreen
         return Token(true, screen)
     }
@@ -282,12 +297,77 @@ object ScreenScope {
         if (screen == displayScreen) return
         displayScreen = screen
         if (!initialized) return
-        val wasEffective = effective()
-        publish()
-        if (enabled && !editing && wasEffective != effective() && screensDiffer()) {
-            Log.d(TAG, "launcher moved to $screen; settings differ, reapplying")
-            scheduleReapply()
+        try {
+            val wasEffective = effective()
+            publish()
+            if (enabled && !suspended && !editing && wasEffective != effective() && screensDiffer()) {
+                Log.d(TAG, "launcher moved to $screen; settings differ, reapplying")
+                scheduleReapply()
+            }
+        } catch (t: Throwable) {
+            fallBackToShared("switching to $screen failed", t)
         }
+    }
+
+    // ---- Safety ----
+
+    /**
+     * Whether the launcher should drop touches: a rebuild for the other screen is pending or
+     * running (its pages are removed and bound again, which a touch must not land in).
+     */
+    @JvmStatic
+    fun shouldBlockTouches(): Boolean = SystemClock.uptimeMillis() < blockTouchesUntil
+
+    /** The rebuilt launcher is showing: touches go through again, and the rebuild didn't crash. */
+    @JvmStatic
+    fun onLauncherReady() {
+        if (blockTouchesUntil != 0L) {
+            // Leave a frame or two for the first page to be bound and laid out
+            blockTouchesUntil = minOf(blockTouchesUntil, SystemClock.uptimeMillis() + 250)
+        }
+        val sp = rawSp ?: return
+        if (sp.contains(KEY_REAPPLY_AT) || sp.getInt(KEY_CRASHES, 0) != 0) {
+            handler.postDelayed({
+                if (!reapplyPending) {
+                    runCatching { sp.edit().remove(KEY_REAPPLY_AT).putInt(KEY_CRASHES, 0).apply() }
+                }
+            }, 3000)
+        }
+    }
+
+    /**
+     * A per-screen rebuild that keeps crashing the launcher would make it unusable. Each rebuild
+     * notes when it started and the launcher clears the note once it's showing again; a note
+     * found at start-up means the process died during a rebuild. After two, separate settings
+     * are suspended (both screens use the cover's, which are the shared ones) until the switch
+     * is turned on again.
+     */
+    private fun checkCrashLoop(sp: SharedPreferences) {
+        runCatching {
+            suspended = sp.getBoolean(KEY_SUSPENDED, false)
+            val at = sp.getLong(KEY_REAPPLY_AT, 0L)
+            if (at == 0L) return
+            val crashes = sp.getInt(KEY_CRASHES, 0) + 1
+            val editor = sp.edit().remove(KEY_REAPPLY_AT).putInt(KEY_CRASHES, crashes)
+            Log.w(TAG, "launcher restarted during a per-screen rebuild ($crashes)")
+            if (crashes >= 2 && enabled) {
+                suspended = true
+                editor.putBoolean(KEY_SUSPENDED, true).putInt(KEY_CRASHES, 0)
+                Log.e(TAG, "per-screen rebuilds keep crashing; using the cover's (shared) settings on both screens")
+            }
+            editor.commit()
+        }.onFailure { Log.e(TAG, "crash check failed", it) }
+    }
+
+    private fun fallBackToShared(reason: String, t: Throwable?) {
+        Log.e(TAG, "$reason; using the cover's (shared) settings on both screens", t)
+        handler.removeCallbacks(reapplyRunnable)
+        reapplyPending = false
+        blockTouchesUntil = 0L
+        if (suspended) return
+        suspended = true
+        runCatching { rawSp?.edit()?.putBoolean(KEY_SUSPENDED, true)?.apply() }
+        runCatching { publish() }
     }
 
     // ---- Settings ----
@@ -335,7 +415,8 @@ object ScreenScope {
             val ok = runCatching {
                 if (on && !enabled) copyCurrentToInner(app)
                 withContext(Dispatchers.IO) {
-                    rawSp?.edit()?.putBoolean(KEY_ENABLED, on)?.commit()
+                    rawSp?.edit()?.putBoolean(KEY_ENABLED, on)?.remove(KEY_SUSPENDED)
+                        ?.remove(KEY_REAPPLY_AT)?.remove(KEY_CRASHES)?.commit()
                 }
             }.onFailure { Log.e(TAG, "setEnabled($on) failed", it) }.isSuccess
             if (ok) {
@@ -409,19 +490,30 @@ object ScreenScope {
         else -> a == b
     }
 
+    @Volatile private var reapplyPending = false
+
     private val reapplyRunnable = Runnable {
+        reapplyPending = false
         val app = appContext ?: return@Runnable
         Log.d(TAG, "reapply for ${effective()}")
-        runCatching { InvariantDeviceProfile.INSTANCE.get(app).onPreferencesChanged(app) }
-            .onFailure { Log.e(TAG, "grid reload failed", it) }
-        runCatching { LawnchairLauncher.instance?.recreateIfNotScheduled() }
-            .onFailure { Log.e(TAG, "recreate failed", it) }
+        blockTouchesUntil = SystemClock.uptimeMillis() + BLOCK_TOUCHES_MAX_MS
+        runCatching { rawSp?.edit()?.putLong(KEY_REAPPLY_AT, System.currentTimeMillis())?.commit() }
+        try {
+            InvariantDeviceProfile.INSTANCE.get(app).onPreferencesChanged(app)
+            LawnchairLauncher.instance?.recreateIfNotScheduled()
+        } catch (t: Throwable) {
+            fallBackToShared("rebuild for ${effective()} failed", t)
+        }
     }
 
     /** Rebuilds the device profiles and recreates the launcher with the current screen's settings. */
     @JvmStatic
     fun scheduleReapply() {
+        if (suspended) return
+        // No touches from now until the rebuilt launcher is showing (or the safety timeout)
+        blockTouchesUntil = SystemClock.uptimeMillis() + BLOCK_TOUCHES_MAX_MS
         handler.removeCallbacks(reapplyRunnable)
+        reapplyPending = true
         handler.postDelayed(reapplyRunnable, 300)
     }
 

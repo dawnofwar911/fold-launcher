@@ -2143,6 +2143,18 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        // Fold: while the launcher rebuilds for the other screen (separate settings for cover and
+        // inner screen) its pages are removed and bound again; drop touches until it's ready.
+        if (app.lawnchair.preferences.ScreenScope.shouldBlockTouches()) {
+            if (mTouchInProgress) {
+                MotionEvent cancel = MotionEvent.obtain(ev);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+                mTouchInProgress = false;
+            }
+            return true;
+        }
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 mTouchInProgress = true;
