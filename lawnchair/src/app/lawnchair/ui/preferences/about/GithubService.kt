@@ -21,7 +21,7 @@ import retrofit2.http.Url
  */
 interface GitHubService {
     // Origami: the rolling release the fold workflow publishes on every push to 16-dev
-    @GET("repos/dawnofwar911/fold-launcher/releases/tags/fold-nightly")
+    @GET("repos/dawnofwar911/origami/releases/tags/fold-nightly")
     suspend fun getOrigamiNightly(): GitHubRelease
 
     @GET("repos/{owner}/{repo}/commits")

@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Origami: the in-app updater. Checks the rolling "fold-nightly" release of
- * dawnofwar911/fold-launcher (public, read without a token) for a newer Origami build, downloads
+ * dawnofwar911/origami (public, read without a token) for a newer Origami build, downloads
  * the APK and hands it to the system installer. The APK is signed with the same CI key, so it
  * installs over this one in place.
  *
@@ -291,7 +291,7 @@ class NightlyBuildsRepository(
         const val TAG = "FoldUpdate"
 
         private const val ORIGAMI_OWNER = "dawnofwar911"
-        private const val ORIGAMI_REPO = "fold-launcher"
+        private const val ORIGAMI_REPO = "origami"
         private const val ORIGAMI_BRANCH = "16-dev"
 
         // Origami-16-dev-152-a8d8a44.apk (older builds: FoldLauncher-16-dev-151-f70b574.apk)

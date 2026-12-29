@@ -92,12 +92,12 @@ class AboutViewModel(
             Link(
                 iconResId = R.drawable.ic_github,
                 labelResId = R.string.origami_source_code,
-                url = "https://github.com/dawnofwar911/fold-launcher",
+                url = "https://github.com/dawnofwar911/origami",
             ),
             Link(
                 iconResId = R.drawable.ic_new_releases,
                 labelResId = R.string.origami_latest_build,
-                url = "https://github.com/dawnofwar911/fold-launcher/releases/tag/fold-nightly",
+                url = "https://github.com/dawnofwar911/origami/releases/tag/fold-nightly",
             ),
         )
 

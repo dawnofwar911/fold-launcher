@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 object GlanceNet {
     private const val TAG = "GlanceNet"
     private const val TIMEOUT_MS = 15_000
-    private const val USER_AGENT = "Origami-Glance/1 (+https://github.com/dawnofwar911/fold-launcher)"
+    private const val USER_AGENT = "Origami-Glance/1 (+https://github.com/dawnofwar911/origami)"
 
     class HttpException(val code: Int) : IOException("HTTP $code")
 

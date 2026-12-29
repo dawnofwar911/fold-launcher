@@ -126,7 +126,7 @@ fun GlanceApiPreferences(
 }
 
 private const val LAUNCHER_PACKAGE = "dev.dawnofwar911.foldlauncher"
-private const val GUIDE_URL = "https://github.com/dawnofwar911/fold-launcher/blob/16-dev/docs/GLANCE_API.md"
+private const val GUIDE_URL = "https://github.com/dawnofwar911/origami/blob/16-dev/docs/GLANCE_API.md"
 
 private fun copy(context: Context, label: String, text: String) {
     context.getSystemService<ClipboardManager>()?.setPrimaryClip(ClipData.newPlainText(label, text))
