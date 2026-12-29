@@ -89,7 +89,14 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     /** The predictive-back peek (px), added to the panel's position by [applyTranslation] only. */
     private var peekPx = 0f
     private var barsLight: Int = -1
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** Recreated if [onActivityDestroyed] cancelled it but the launcher keeps using this overlay. */
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** The display the panel was built for (width x height in px, density); see [onDeviceProvideChanged]. */
+    private var panelDisplayKey: String? = null
+
+    /** Recent panel rebuilds after an error, to stop a rebuild loop (see [recoverPanel]). */
+    private val recoveries = ArrayDeque<Long>()
     private var timerJob: Job? = null
     private var resumed = false
 
@@ -127,7 +134,82 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     }
 
     override fun onAttachedToWindow() {
+        if (!scope.isActive) scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         updateAttachment()
+    }
+
+    /**
+     * Fold/unfold (or any other display change). The launcher activity survives it, so the panel
+     * would carry everything it built for the other screen into this one: its ComposeView (and the
+     * touch/fling configuration Compose captured when it was created), and the story grid's
+     * LazyStaggeredGridState, laid out for the other screen's lane count (one lane on the cover,
+     * two on the inner screen). Carried over like that, flings on the inner screen stopped dead on
+     * release, while a feed first built on the inner screen scrolled fine. So the panel is rebuilt
+     * from scratch for the new display, exactly as if the launcher had started there; the list
+     * comes back at the same story through [FeedViewMemory]'s anchor.
+     */
+    override fun onDeviceProvideChanged() {
+        val view = panel ?: return
+        val key = displayKey()
+        if (key == panelDisplayKey) return
+        Log.i(FEED_TAG, "display changed ($panelDisplayKey -> $key), rebuilding the feed panel")
+        rebuildPanel()
+        if (view === panel) Log.w(FEED_TAG, "feed panel rebuild skipped")
+    }
+
+    private fun displayKey(): String {
+        val dm = launcher.resources.displayMetrics
+        val dp = launcher.deviceProfile
+        return "${dp.deviceProperties.widthPx}x${dp.deviceProperties.heightPx}@${dm.densityDpi}"
+    }
+
+    /**
+     * Replaces the panel with a fresh one in the same open/closed state. A settle in progress is
+     * finished first and a drag in progress is dropped, so the feed is never left half open.
+     */
+    private fun rebuildPanel() {
+        if (!attachedToLauncher || panel == null) return
+        try {
+            animator?.end()
+            animator = null
+            if (dragging) {
+                dragging = false
+                velocityTracker?.recycle()
+                velocityTracker = null
+            }
+            removePanel()
+            val view = ensurePanel()
+            applyTranslation(view)
+            view.visibility = if (progress > 0f) View.VISIBLE else View.INVISIBLE
+            view.shown.value = progress >= 1f
+        } catch (e: RuntimeException) {
+            Log.e(FEED_TAG, "rebuilding the feed panel failed", e)
+        }
+    }
+
+    /**
+     * Called by the panel when its UI threw (touch, measure, layout or draw). The exception is
+     * logged and the panel is rebuilt on the next frame instead of the feed staying dead. More than
+     * [MAX_RECOVERIES] in a minute means it keeps failing: the feed closes instead of looping.
+     */
+    fun recoverPanel(from: FeedPanelView, e: Throwable) {
+        Log.e(FEED_TAG, "feed UI failed, rebuilding the panel", e)
+        val now = SystemClock.elapsedRealtime()
+        while (recoveries.isNotEmpty() && now - recoveries.first() > 60_000L) recoveries.removeFirst()
+        recoveries.addLast(now)
+        launcher.rootView.post {
+            if (panel !== from) return@post
+            if (recoveries.size > MAX_RECOVERIES) {
+                Log.e(FEED_TAG, "feed UI keeps failing, closing the feed")
+                animator?.cancel()
+                animator = null
+                dragging = false
+                setProgress(0f)
+                removePanel()
+            } else {
+                rebuildPanel()
+            }
+        }
     }
 
     override fun onDetachedFromWindow() = Unit
@@ -142,6 +224,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         root.addView(view)
         view.setInsets(root.insets)
         panel = view
+        panelDisplayKey = displayKey()
         return view
     }
 
@@ -238,6 +321,16 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
      * with the freshest ranking; otherwise exactly where it was.
      */
     private fun prepareOpen() {
+        // A panel that lost its window or was built for the other screen is replaced first.
+        panel?.let { p ->
+            if (p.parent == null || (launcher.rootView.isAttachedToWindow && !p.isAttachedToWindow)) {
+                Log.w(FEED_TAG, "feed panel was detached, rebuilding it")
+                removePanel()
+            } else if (panelDisplayKey != displayKey()) {
+                Log.i(FEED_TAG, "feed panel built for another display, rebuilding it")
+                rebuildPanel()
+            }
+        }
         val view = ensurePanel()
         if (progress > 0f) return
         if (FeedViewMemory.takeExpired()) {
@@ -396,6 +489,8 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         animator?.cancel()
         removePanel()
         scope.cancel()
+        // Launcher.switchOverlay calls this and then reuses the same overlay: attach again then.
+        attachedToLauncher = false
         FeedImages.persist(launcher)
     }
 
@@ -508,6 +603,8 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 
     companion object {
         private const val TAG = "FoldFeedOverlay"
+        const val FEED_TAG = "FoldFeed"
+        private const val MAX_RECOVERIES = 3
         private const val SETTLE_MAX_MS = 380f
         private const val STRIP_REFRESH_MS = 2 * 60_000L
         private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
@@ -597,11 +694,62 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
     }
 
     fun release() {
+        released = true
         viewScope.cancel()
         glass?.release()
         glass = null
         background = null
         compose.disposeComposition()
+    }
+
+    // ---- Recovery ----
+    //
+    // An exception from the feed's UI in touch handling, measure, layout or draw is caught here,
+    // logged under FoldFeed, and the overlay rebuilds the panel, instead of the launcher crashing
+    // or the feed staying dead until a restart.
+    private var released = false
+    private var failed = false
+
+    private fun fail(e: RuntimeException) {
+        if (failed || released) return
+        failed = true
+        overlay.recoverPanel(this, e)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (failed || released) return true
+        return try {
+            super.dispatchTouchEvent(ev)
+        } catch (e: RuntimeException) {
+            fail(e)
+            true
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        try {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        } catch (e: RuntimeException) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+            fail(e)
+        }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        try {
+            super.onLayout(changed, left, top, right, bottom)
+        } catch (e: RuntimeException) {
+            fail(e)
+        }
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (failed || released) return
+        try {
+            super.dispatchDraw(canvas)
+        } catch (e: RuntimeException) {
+            fail(e)
+        }
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
