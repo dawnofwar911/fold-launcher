@@ -24,6 +24,7 @@ import androidx.core.os.BundleCompat
 import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceButtons
+import app.lawnchair.smartspace.glance.GlanceCountdown
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 
@@ -58,6 +59,14 @@ internal object EnhancedGlanceAppCards {
     private const val KEY_SUBTITLE = "subtitle"
     private const val KEY_CONTENT_DESCRIPTION = "contentDescription"
     private const val KEY_PENDING_INTENT = "pendingIntent"
+
+    // Header action only (2026-12-29): a running timer's title with the time left as %s, and when it ends
+    private const val KEY_TITLE_FORMAT = "titleFormat"
+    private const val KEY_HEADER_COUNTDOWN_ENDS_AT = "countdownEndsAt"
+
+    /** Where the 1-row ticker reads them on SmartspaceAction.extras (BcSmartspaceCard). */
+    const val EXTRA_TITLE_FORMAT = "origami.titleFormat"
+    const val EXTRA_COUNTDOWN_ENDS_AT = "origami.countdownEndsAt"
 
     // Bold
     private const val KEY_EYEBROW = "eyebrow"
@@ -151,6 +160,17 @@ internal object EnhancedGlanceAppCards {
     ): SmartspaceAction {
         val pendingIntent = runCatching { BundleCompat.getParcelable(a, KEY_PENDING_INTENT, PendingIntent::class.java) }.getOrNull()
         val actionId = a.getString(KEY_ID)?.takeIf { it.isNotEmpty() } ?: fallbackActionId
+        // The 1-row title ticks from these (section 4); only on the header and only both together.
+        val format = if (fallbackActionId == ACTION_HEADER) runCatching { a.getString(KEY_TITLE_FORMAT) }.getOrNull() else null
+        val endsAt = if (format != null) a.epoch(KEY_HEADER_COUNTDOWN_ENDS_AT) else null
+        val extras = if (format != null && endsAt != null && GlanceCountdown.isValidFormat(format)) {
+            Bundle().apply {
+                putString(EXTRA_TITLE_FORMAT, format)
+                putLong(EXTRA_COUNTDOWN_ENDS_AT, endsAt)
+            }
+        } else {
+            null
+        }
         return SmartspaceAction(
             id = actionId,
             icon = runCatching { BundleCompat.getParcelable(a, KEY_ICON, Icon::class.java) }.getOrNull(),
@@ -161,6 +181,7 @@ internal object EnhancedGlanceAppCards {
             // background-activity-start opt-in, and asks the app to run it (performActionWithOptions,
             // then performAction) only if that send fails. No PendingIntent: no tap.
             onClick = pendingIntent?.let { pi -> Runnable { tap(targetId, actionId, pi) } },
+            extras = extras,
         )
     }
 

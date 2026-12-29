@@ -197,6 +197,11 @@ class LawnchairLauncher : QuickstepLauncher() {
         app.lawnchair.feed.FeedMigration.run(this)
         layoutInflater.factory2 = LawnchairLayoutFactory(this)
         super.onCreate(savedInstanceState)
+        // Origami: bind Enhanced Glance now rather than when its view attaches (cards sooner)
+        runCatching { app.lawnchair.smartspace.provider.SmartspaceProvider.INSTANCE.get(this).prewarm() }
+        // Origami: hand the removed built-in Glance and feed's settings to Enhanced Glance / Feed
+        // (once per app; nothing is deleted before that app confirmed the import)
+        app.lawnchair.handover.OrigamiHandover.start(this)
 
         prefs.launcherTheme.subscribeChanges(this, ::updateTheme)
         prefs.feedProvider.subscribeChanges(this, defaultOverlay::reconnect)

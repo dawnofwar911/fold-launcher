@@ -61,10 +61,9 @@ object FeedGlassExtras {
         val enabled = isLauncherGlassSupported && prefs.glassBlurEnabled.get()
         val style = if (prefs.glassBlurStyle.get() == GLASS_STYLE_LIQUID) STYLE_LIQUID else STYLE_STANDARD
         val radius = prefs.glassBlurRadius.get()
-        // The backdrop opacity Origami's own feed uses over the blurred wallpaper, for the theme in use.
-        val opacity = runCatching { FeedStore.get(context).backgroundOpacityFor(dark) }
-            .getOrDefault(DEFAULT_OPACITY)
-            .coerceIn(0f, 1f)
+        // No backdrop opacity: Origami's built-in feed (which owned that setting) is gone and its
+        // value was handed to Enhanced Feed, whose own setting must win (gap list #11). An overlay
+        // reads a missing KEY_OPACITY as "use your own".
         // No compositor blur (e.g. an inner screen without cross-window blur): the feed should use
         // its blurred-wallpaper fallback.
         val capture = !runCatching { hasCompositorBlur() }.getOrDefault(false)
@@ -73,7 +72,6 @@ object FeedGlassExtras {
             putBoolean(KEY_ENABLED, enabled)
             putString(KEY_STYLE, style)
             putInt(KEY_RADIUS, radius)
-            putFloat(KEY_OPACITY, opacity)
             // 0 = the feed's own default tint
             putInt(KEY_TINT, 0)
             putBoolean(KEY_WALLPAPER_CAPTURE, capture)
@@ -84,12 +82,11 @@ object FeedGlassExtras {
     /** One line for the log: what was sent. */
     fun describe(b: Bundle): String =
         "glass v${b.getInt(KEY_VERSION)} enabled=${b.getBoolean(KEY_ENABLED)} style=${b.getString(KEY_STYLE)} " +
-            "radius=${b.getInt(KEY_RADIUS)} opacity=${b.getFloat(KEY_OPACITY)} tint=${b.getInt(KEY_TINT)} " +
+            "radius=${b.getInt(KEY_RADIUS)} opacity=${if (b.containsKey(KEY_OPACITY)) b.getFloat(KEY_OPACITY) else "(feed's own)"} tint=${b.getInt(KEY_TINT)} " +
             "capture=${b.getBoolean(KEY_WALLPAPER_CAPTURE)} dark=${b.getBoolean(KEY_DARK)}"
 
     fun log(b: Bundle, reason: String) {
         Log.i("FoldFeed", "overlay attach ($reason): ${describe(b)}")
     }
 
-    private const val DEFAULT_OPACITY = 0.8f
 }

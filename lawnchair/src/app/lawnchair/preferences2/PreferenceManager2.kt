@@ -1099,6 +1099,20 @@ class PreferenceManager2 @Inject constructor(
         CustomAdaptiveIconDrawable.sMask = shape.getMaskPath()
     }
 
+    /**
+     * Origami: every stored value by key name, straight from the DataStore (no per-screen view),
+     * including keys of settings Origami no longer has (the removed built-in Glance's), for the
+     * hand-over to Enhanced Glance / Enhanced Feed (app.lawnchair.handover).
+     */
+    fun rawSnapshot(): Map<String, Any?> = runBlocking { rawDataStore.data.first() }
+        .asMap().mapKeys { it.key.name }
+
+    /** Origami: removes stored values by key name (whatever their type); see [rawSnapshot]. */
+    suspend fun removeRawKeys(names: Set<String>) {
+        if (names.isEmpty()) return
+        rawDataStore.edit { prefs -> names.forEach { prefs.remove(stringPreferencesKey(it)) } }
+    }
+
     override fun close() {
         scope.cancel()
     }

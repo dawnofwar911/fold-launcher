@@ -2,6 +2,9 @@ package app.lawnchair.smartspace.provider
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import app.lawnchair.handover.EnhancedAppLinks
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
@@ -75,10 +78,24 @@ class SmartspaceProvider @Inject constructor(
         if (appMode) cards else null
     }.distinctUntilChanged()
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val targets = appCards.flatMapLatest { cards ->
-        if (cards != null) flowOf(cards) else builtInTargets
+    // Origami: Enhanced Glance chosen but not supplying cards (missing, not allowed, too old,
+    // failed, silent): the stock cards, always with a date card, plus one card saying what to do
+    // (gap list #1). Connecting shows the cached cards instead (EnhancedGlanceAppClient).
+    private val fallbackTargets = combine(builtInTargets, appClient.status) { stock, status ->
+        val withDate = if (stock.any { it.featureType == SmartspaceTarget.FeatureType.FEATURE_WEATHER }) stock else stock + fallbackDateTarget
+        withDate + listOfNotNull(appStatusTarget(status))
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val targets = combine(appModeActive, appCards) { appMode, cards -> appMode to cards }
+        .distinctUntilChanged()
+        .flatMapLatest { (appMode, cards) ->
+            when {
+                cards != null -> flowOf(cards)
+                appMode -> fallbackTargets
+                else -> builtInTargets
+            }
+        }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val previewTargets = appCards.flatMapLatest { cards ->
@@ -96,6 +113,51 @@ class SmartspaceProvider @Inject constructor(
         featureType = SmartspaceTarget.FeatureType.FEATURE_TIPS,
     )
 
+    /** A date card (no weather) so the fallback is never blank. */
+    private val fallbackDateTarget = SmartspaceTarget(
+        id = "origamiFallbackDate",
+        score = 100f,
+        featureType = SmartspaceTarget.FeatureType.FEATURE_WEATHER,
+    )
+
+    /** What to do about Enhanced Glance, or null while there is nothing to do (connecting, idle). */
+    private fun appStatusTarget(status: EnhancedGlanceAppClient.Status): SmartspaceTarget? {
+        val (titleRes, subtitleRes, intent) = when (status) {
+            EnhancedGlanceAppClient.Status.NOT_INSTALLED -> Triple(
+                R.string.origami_glance_fallback_install_title,
+                R.string.origami_glance_fallback_install_subtitle,
+                Intent(Intent.ACTION_VIEW, Uri.parse(EnhancedAppLinks.GLANCE_DOWNLOAD)),
+            )
+            EnhancedGlanceAppClient.Status.UNSUPPORTED -> Triple(
+                R.string.origami_glance_fallback_update_title,
+                R.string.origami_glance_fallback_install_subtitle,
+                Intent(Intent.ACTION_VIEW, Uri.parse(EnhancedAppLinks.GLANCE_DOWNLOAD)),
+            )
+            EnhancedGlanceAppClient.Status.NO_PERMISSION -> Triple(
+                R.string.origami_glance_fallback_allow_title,
+                R.string.origami_glance_fallback_allow_subtitle,
+                appClient.permissionIntent(context),
+            )
+            EnhancedGlanceAppClient.Status.FAILED, EnhancedGlanceAppClient.Status.EMPTY -> Triple(
+                R.string.origami_glance_fallback_failed_title,
+                R.string.origami_glance_fallback_failed_subtitle,
+                appClient.appLaunchIntent() ?: PreferenceActivity.createIntent(context, Smartspace),
+            )
+            else -> return null
+        }
+        return SmartspaceTarget(
+            id = "origamiEnhancedGlanceStatus",
+            headerAction = SmartspaceAction(
+                id = "origamiEnhancedGlanceStatusAction",
+                title = context.getString(titleRes),
+                subtitle = context.getString(subtitleRes),
+                intent = intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            ),
+            score = 50f,
+            featureType = SmartspaceTarget.FeatureType.FEATURE_TIPS,
+        )
+    }
+
     suspend fun startSetup(activity: Activity) {
         state
             .map { it.requiresSetup }
@@ -109,10 +171,11 @@ class SmartspaceProvider @Inject constructor(
     }
 
     /**
-     * Origami: called from Launcher onCreate. Kept as a no-op so callers stay simple: the stock
-     * sources start when the Glance view subscribes, as upstream.
+     * Origami: called from Launcher onCreate. Binds Enhanced Glance now (when it is the provider),
+     * so its cards (or the cached ones) are up by the time home shows. The stock sources start when
+     * the Glance view subscribes, as upstream.
      */
-    fun prewarm() = Unit
+    fun prewarm() = appClient.prewarm()
 
     override fun close() {
         TODO("Not yet implemented")

@@ -53,20 +53,33 @@ class OrigamiLogicTest {
     }
 
     @Test fun feedProviderMigration() {
-        fun m(stored: String?, origami: Boolean = true, done: Boolean = false, usable: Boolean) =
-            FeedProviderMigration.migrate(stored, origami, done, usable)
+        fun r(stored: String?, origami: Boolean = true, done: Boolean = false, pending: Boolean = false, usable: Boolean) =
+            FeedProviderMigration.migrate(stored, origami, done, pending, usable)
+        fun m(stored: String?, origami: Boolean = true, done: Boolean = false, pending: Boolean = false, usable: Boolean) =
+            r(stored, origami, done, pending, usable).value
 
-        // The built-in feed's id: Enhanced Feed when usable, else upstream's default (blank).
+        // The built-in feed's id: Enhanced Feed when usable, else upstream's default (blank), switch pending.
         assertEquals(ef, m(legacyFeed, usable = true))
         assertEquals("", m(legacyFeed, usable = false))
+        assertTrue(r(legacyFeed, usable = false).pending)
+        assertFalse(r(legacyFeed, usable = true).pending)
         assertEquals(ef, m(" $legacyFeed ", done = true, usable = true))
         assertEquals("", m(legacyFeed, done = true, usable = false))
         // Blank on Origami meant the built-in feed, but only before the first migration.
         assertEquals(ef, m("", usable = true))
         assertNull(m("", usable = false))
+        assertTrue(r("", usable = false).pending)
         assertNull(m(null, usable = false))
         assertEquals(ef, m(null, usable = true))
         assertNull(m("", done = true, usable = true))
+        // Pending: the first time Enhanced Feed is usable, a still-blank provider moves to it, once.
+        assertEquals(ef, m("", done = true, pending = true, usable = true))
+        assertFalse(r("", done = true, pending = true, usable = true).pending)
+        assertNull(m("", done = true, pending = true, usable = false))
+        assertTrue(r("", done = true, pending = true, usable = false).pending)
+        // A provider chosen meanwhile ends the pending switch and stays.
+        assertNull(m("com.google.android.googlequicksearchbox", done = true, pending = true, usable = true))
+        assertFalse(r("com.google.android.googlequicksearchbox", done = true, pending = true, usable = true).pending)
         // Blank on a non-Origami build is upstream's default: left alone.
         assertNull(m("", origami = false, usable = true))
         // Any real provider is left alone, Enhanced Feed included.
@@ -74,7 +87,7 @@ class OrigamiLogicTest {
             assertNull(p, m(p, usable = true))
             assertNull(p, m(p, usable = false))
         }
-        println("parity: feed provider migration 18 cases")
+        println("parity: feed provider migration 28 cases")
     }
 
     @Test fun signingPinsParse() {

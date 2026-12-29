@@ -24,32 +24,42 @@ import app.lawnchair.util.EnhancedAppPins
  *
  * The built-in feed was saved as [LEGACY_BUILT_IN_FEED_ID], and on the Origami build a blank
  * provider (never chosen) also meant the built-in feed. Such a choice moves to Enhanced Feed when
- * it is installed and trusted; otherwise the legacy id is cleared to blank, upstream Lawnchair's
- * default (its bridge apps, or Google Discover when chosen in the picker), and a blank stays blank.
+ * it is installed and trusted. Otherwise the legacy id is cleared to blank (upstream Lawnchair's
+ * default) and the switch is remembered as pending: the first time Enhanced Feed is usable later,
+ * a provider that is still blank moves to it, once. Choosing any provider ends the pending switch.
  * Every other provider is left alone.
  */
 object FeedProviderMigration {
     /** What pref_feedProvider held when Origami's built-in feed was chosen. Not a real package. */
     const val LEGACY_BUILT_IN_FEED_ID = "dev.dawnofwar911.foldlauncher.feed"
 
+    /** [value]: the new provider, or null to leave it as it is. [pending]: switch to Enhanced Feed once it is usable. */
+    data class Result(val value: String?, val pending: Boolean)
+
     /**
-     * The new provider value, or null to leave [stored] as it is. [alreadyMigrated]: a blank was
-     * already handled once, so a blank now is upstream's default and is no longer moved.
+     * [alreadyMigrated]: a blank was already handled once, so a blank now is upstream's default and
+     * only moves while [pendingSwitch].
      */
     fun migrate(
         stored: String?,
         isOrigamiBuild: Boolean,
         alreadyMigrated: Boolean,
+        pendingSwitch: Boolean,
         enhancedFeedUsable: Boolean,
-    ): String? {
+    ): Result {
         val value = stored?.trim().orEmpty()
         val legacy = value == LEGACY_BUILT_IN_FEED_ID
         val blankMeantBuiltIn = value.isEmpty() && isOrigamiBuild && !alreadyMigrated
-        if (!legacy && !blankMeantBuiltIn) return null
-        return when {
-            enhancedFeedUsable -> EnhancedAppPins.ENHANCED_FEED_PACKAGE
-            legacy -> ""
-            else -> null
+        if (legacy || blankMeantBuiltIn) {
+            return when {
+                enhancedFeedUsable -> Result(EnhancedAppPins.ENHANCED_FEED_PACKAGE, pending = false)
+                legacy -> Result("", pending = true)
+                else -> Result(null, pending = true)
+            }
         }
+        if (!pendingSwitch) return Result(null, pending = false)
+        // A provider the user chose since: the switch is no longer wanted.
+        if (value.isNotEmpty()) return Result(null, pending = false)
+        return if (enhancedFeedUsable) Result(EnhancedAppPins.ENHANCED_FEED_PACKAGE, pending = false) else Result(null, pending = true)
     }
 }

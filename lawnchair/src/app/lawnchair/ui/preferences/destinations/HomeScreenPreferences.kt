@@ -21,7 +21,6 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.widget.Toast
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -153,10 +152,8 @@ fun HomeScreenPreferences(
             ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
                 FeedPreference()
             }
-            // Origami: the backdrop opacity sent to an overlay feed (Enhanced Feed) as a glass key
-            ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
-                FeedBackdropOpacityPreference()
-            }
+            // Origami: the feed's sources, learning and look are Enhanced Feed's own settings now
+            EnhancedFeedLink()
         }
         PreferenceGroup(heading = stringResource(R.string.style)) {
             HomeScreenTextColorPreference()
@@ -336,33 +333,21 @@ fun HomeScreenTextColorPreference(
 }
 
 /**
- * Origami: how opaque the feed's backdrop is over the blurred wallpaper. Origami sends it to the
- * overlay feed (Enhanced Feed) as `dev.dawnofwar911.glass.opacity`; feeds that don't read Origami's
- * glass keys ignore it. -1 (never moved) shows as the theme's default.
+ * Origami: Enhanced Feed's settings (sources, learning, strip, backdrop opacity) when it is
+ * installed, else where to get it. Origami's own built-in feed and its settings were removed.
  */
 @Composable
-fun FeedBackdropOpacityPreference() {
+fun EnhancedFeedLink() {
     val context = LocalContext.current
-    val store = remember { app.lawnchair.feed.FeedStore.get(context) }
-    val opacitySetting by store.backgroundOpacity.collectAsState()
-    val dark = app.lawnchair.ui.theme.isSelectedThemeDark
-    val opacityValue = if (opacitySetting < 0) {
-        if (dark) app.lawnchair.feed.FeedStore.DEFAULT_OPACITY_DARK else app.lawnchair.feed.FeedStore.DEFAULT_OPACITY_LIGHT
-    } else {
-        opacitySetting
+    val installed = remember { app.lawnchair.handover.EnhancedAppLinks.isInstalled(context, app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE) }
+    app.lawnchair.ui.preferences.components.controls.ClickablePreference(
+        label = stringResource(if (installed) R.string.origami_enhanced_feed_open else R.string.origami_enhanced_feed_get),
+        subtitle = stringResource(if (installed) R.string.origami_enhanced_feed_open_summary else R.string.origami_enhanced_feed_get_summary),
+    ) {
+        app.lawnchair.handover.EnhancedAppLinks.openOrDownload(
+            context,
+            app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE,
+            app.lawnchair.handover.EnhancedAppLinks.FEED_DOWNLOAD,
+        )
     }
-    val opacityState = androidx.compose.runtime.rememberUpdatedState(opacityValue)
-    val opacityAdapter = remember(store) {
-        object : app.lawnchair.preferences.PreferenceAdapter<Int> {
-            override val state: androidx.compose.runtime.State<Int> = opacityState
-            override fun onChange(newValue: Int) = store.setBackgroundOpacity(newValue)
-        }
-    }
-    SliderPreference(
-        label = stringResource(R.string.fold_feed_background_opacity),
-        adapter = opacityAdapter,
-        valueRange = app.lawnchair.feed.FeedStore.MIN_OPACITY..app.lawnchair.feed.FeedStore.MAX_OPACITY,
-        step = 1,
-        showUnit = "%",
-    )
 }

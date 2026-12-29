@@ -249,12 +249,21 @@ fun About(
             Spacer(Modifier.height(3.dp))
         }
         item {
-            PreferenceGroupItem(cutTop = true, cutBottom = false) {
+            PreferenceGroupItem(cutTop = true, cutBottom = true) {
                 ClickablePreference(
                     label = stringResource(R.string.fold_debug_copy_feed),
                     subtitle = stringResource(R.string.fold_debug_copy_feed_summary),
                     onClick = { app.lawnchair.debug.FoldDebugReport.copyFeedDiagnostics(context) },
                 )
+            }
+        }
+        // Origami: the hand-over of the removed built-in Glance and feed's settings
+        item {
+            Spacer(Modifier.height(3.dp))
+        }
+        item {
+            PreferenceGroupItem(cutTop = true, cutBottom = false) {
+                app.lawnchair.ui.preferences.destinations.OrigamiHandoverDebug()
             }
         }
         item {

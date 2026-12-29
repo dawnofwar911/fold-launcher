@@ -8,11 +8,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import androidx.lifecycle.lifecycleScope
 import app.lawnchair.FeedBridge
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.feed.FeedGlassExtras
-import app.lawnchair.feed.FeedStore
 import app.lawnchair.preferences.PreferenceChangeListener
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
@@ -28,9 +26,6 @@ import com.google.android.libraries.launcherclient.LauncherClient
 import com.google.android.libraries.launcherclient.LauncherClientCallbacks
 import com.google.android.libraries.launcherclient.LauncherClientService
 import com.google.android.libraries.launcherclient.StaticInteger
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 
 /**
  * Implements [LauncherOverlay] and passes all the corresponding events to [LauncherClient],
@@ -99,9 +94,6 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
         glassPrefs.forEach { it.addListener(glassChanged) }
         ScreenScope.addListener(screenChanged)
         mLauncher.registerComponentCallbacks(configChanged)
-        FeedStore.get(mLauncher).backgroundOpacity.drop(1)
-            .onEach { scheduleGlassResend() }
-            .launchIn(mLauncher.lifecycleScope)
     }
 
     /** Origami: coalesces setting changes and the screen switching on fold into one re-send. */

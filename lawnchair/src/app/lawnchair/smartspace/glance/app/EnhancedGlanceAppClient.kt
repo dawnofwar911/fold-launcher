@@ -130,6 +130,20 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     private var rebindJob: Job? = null
     private var rebindAttempts = 0
 
+    // Origami: the last cards on disk, drawn (untappable) on a cold start until the app answers.
+    private val cardCache = EnhancedGlanceCardCache(appContext)
+    private var lastCachedGeneration = Long.MIN_VALUE
+
+    /** Whether the cards shown are the cached ones from before this start. */
+    @Volatile var showingCachedCards = false
+        private set
+
+    // Set once the chosen provider has been read, so nothing is decided (or the cache dropped) before.
+    private var modeKnown = false
+
+    // Until then a bind is allowed while home isn't in view yet (launcher onCreate, see prewarm).
+    private var prewarmUntil = 0L
+
     /**
      * The key to share with the app (launcher API v1 additive "set_host_key"); empty = clear.
      * Null until the key flow has emitted, so connecting early never clears the app's stored key.
@@ -218,6 +232,15 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         }.onFailure { Log.w(TAG, "enhanced-app: couldn't watch package changes", it) }
 
         val prefs2 = PreferenceManager2.getInstance(appContext)
+        // Cached cards first (same single thread, so before the provider is evaluated).
+        scope.launch {
+            val cached = cardCache.load()
+            if (cached != null && _targets.value == null) {
+                showingCachedCards = true
+                _targets.value = cached
+                Log.i(TAG, "enhanced-app: drawing ${cached.size} cached cards until the app answers")
+            }
+        }
         scope.launch {
             combine(prefs2.smartspaceMode.get(), LauncherVisibility.visible) { mode, isVisible -> mode to isVisible }
                 .distinctUntilChanged()
@@ -225,6 +248,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
                     val becameVisible = isVisible && !visible
                     wanted = mode == EnhancedGlanceAppSmartspace
                     visible = isVisible
+                    modeKnown = true
                     evaluate()
                     if (becameVisible) {
                         maybeAutoSelect(mode)
@@ -242,6 +266,18 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
                     hostKey = key
                     pushHostKey("key changed")
                 }
+        }
+    }
+
+    /**
+     * Origami: from the launcher's onCreate. Binds now (if Enhanced Glance is the provider and
+     * allowed) instead of when home first comes into view, so its cards are there sooner; let go of
+     * again after the usual delay if home doesn't show.
+     */
+    fun prewarm() {
+        scope.launch {
+            prewarmUntil = System.currentTimeMillis() + PREWARM_MS
+            if (modeKnown) evaluate()
         }
     }
 
@@ -373,6 +409,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         } ?: 0
 
     private suspend fun evaluate() {
+        if (!modeKnown) return
         val found = resolve()
         val info = found?.info
         val version = info?.let(::metaVersion) ?: 0
@@ -403,6 +440,18 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             setStatus(Status.NO_PERMISSION)
             fallBackNow("no permission")
             maybeAskPermission()
+            return
+        }
+        if (!visible && System.currentTimeMillis() < prewarmUntil) {
+            // Launcher starting: bind before home is in view (prewarm).
+            unbindJob?.cancel()
+            if (!bound) bind(found.component)
+            if (unbindJob?.isActive != true) {
+                unbindJob = scope.launch {
+                    delay(UNBIND_DELAY_MS)
+                    if (!visible) unbind()
+                }
+            }
             return
         }
         if (!visible) {
@@ -485,6 +534,8 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         }
         call("registerListener") { p.registerListener(listener) }
         pushHostKey("connected")
+        // Origami: hand the removed built-in Glance's settings over, if not done yet.
+        runCatching { app.lawnchair.handover.OrigamiHandover.onGlanceConnected(appContext) }
         load("connected")
         requestUpdate()
     }
@@ -522,7 +573,12 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         fallbackJob = null
         lastCards = parsed.targets
         setStatus(Status.CONNECTED)
+        showingCachedCards = false
         _targets.value = parsed.targets
+        if (parsed.generation != lastCachedGeneration) {
+            lastCachedGeneration = parsed.generation
+            cardCache.save(parsed.targets)
+        }
     }
 
     /**
@@ -645,6 +701,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         if (_targets.value != null) {
             Log.i(TAG, "enhanced-app: falling back to the built-in Glance ($reason)")
         }
+        showingCachedCards = false
         _targets.value = null
     }
 
@@ -736,6 +793,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         private const val REBIND_BASE_MS = 2_000L
         private const val MAX_REBIND_ATTEMPTS = 5
         private const val PERMISSION_ASK_DELAY_MS = 1_500L
+        private const val PREWARM_MS = 10_000L
 
         @Volatile private var instance: EnhancedGlanceAppClient? = null
 

@@ -142,11 +142,18 @@ object FoldDebugReport {
         line("feed enabled") { PreferenceManager2.getInstance(context).enableFeed.firstCached() }
         val ef = app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED_PACKAGE
         line("enhanced feed installed") { runCatching { context.packageManager.getPackageInfo(ef, 0) }.isSuccess }
+        line("enhanced feed version") { packageVersion(context, ef) }
+        line("feed switch to enhanced feed pending") { app.lawnchair.feed.FeedMigration.switchPending(context) }
         line("enhanced feed trust") {
             app.lawnchair.util.EnhancedAppIdentity.check(context, ef, app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED, "FoldFeed")
         }
         line("glass keys") { app.lawnchair.feed.FeedGlassExtras.describe(app.lawnchair.feed.FeedGlassExtras.build(context)) }
     }
+
+    private fun packageVersion(context: Context, pkg: String): String = runCatching {
+        val info = context.packageManager.getPackageInfo(pkg, 0)
+        "${info.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)})"
+    }.getOrDefault("not installed")
 
     private fun header(context: Context): String = buildString {
         val prefs = PreferenceManager.getInstance(context)
@@ -165,6 +172,15 @@ object FoldDebugReport {
         }
         line("feed provider") { prefs.feedProvider.get().ifEmpty { "(blank)" } }
         line("feed enabled") { prefs2.enableFeed.firstCached() }
+        // Origami: the Enhanced apps that replaced the built-in Glance and feed
+        val eg = app.lawnchair.util.EnhancedAppPins.ENHANCED_GLANCE_PACKAGE
+        val egClient = app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient.get(context)
+        line("glance provider") { prefs2.smartspaceMode.firstCached() }
+        line("enhanced glance installed") { packageVersion(context, eg) }
+        line("enhanced glance trust") { app.lawnchair.util.EnhancedAppIdentity.check(context, eg, app.lawnchair.util.EnhancedAppPins.ENHANCED_GLANCE, "FoldGlance") }
+        line("enhanced glance status") { "${egClient.status.value} usable=${egClient.isUsableNow()} read permission=${egClient.hasPermission()} cached cards shown=${egClient.showingCachedCards}" }
+        line("enhanced feed installed") { packageVersion(context, app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED_PACKAGE) }
+        append(app.lawnchair.handover.OrigamiHandover.describeForReport(context))
         line("per-screen settings") { "${ScreenScope.isEnabled()} (using ${ScreenScope.effective()})" }
         line("glass enabled") { prefs.glassBlurEnabled.get() }
         line("glass style") { prefs.glassBlurStyle.get() }

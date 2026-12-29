@@ -30,6 +30,8 @@ import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceBoldView
 import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceButtons
+import app.lawnchair.smartspace.glance.GlanceCountdown
+import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppCards
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.model.hasIntent
@@ -134,14 +136,46 @@ class BcSmartspaceCard @JvmOverloads constructor(
         post { if (tall) bold?.setPlate(useGlassPlate()) }
     }
 
+    // Origami: the 1-row ticking timer title (see setSmartspaceTarget)
+    private class TickTitle(
+        val format: String,
+        val endsAt: Long,
+        val plainTitle: CharSequence,
+        val contentDescription: CharSequence?,
+        val hasIcon: Boolean,
+    )
+
+    private var tickTitle: TickTitle? = null
+
+    private val titleTicker = Runnable {
+        val t = tickTitle ?: return@Runnable
+        val now = System.currentTimeMillis()
+        val text = GlanceCountdown.title(t.format, t.endsAt, now)
+        if (text == null) {
+            tickTitle = null
+            setTitle(t.plainTitle, t.contentDescription, t.hasIcon)
+        } else {
+            setTitle(text, t.contentDescription, t.hasIcon)
+            scheduleTitleTick()
+        }
+    }
+
+    private fun scheduleTitleTick() {
+        val t = tickTitle ?: return
+        removeCallbacks(titleTicker)
+        if (isAttachedToWindow) postDelayed(titleTicker, GlanceCountdown.nextTickDelay(t.endsAt, System.currentTimeMillis()))
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (tickTitle != null) post(titleTicker)
         PreferenceManager.getInstance(context).glanceBoldPlate.addListener(platePrefListener)
         // Changed while this card was detached (another page, a rebuilt Glance).
         if (tall) bold?.setPlate(useGlassPlate())
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(titleTicker)
         PreferenceManager.getInstance(context).glanceBoldPlate.removeListener(platePrefListener)
         super.onDetachedFromWindow()
     }
@@ -199,6 +233,20 @@ class BcSmartspaceCard @JvmOverloads constructor(
                 title = subtitle
             }
             val contentDescription = headerAction.contentDescription
+            // Origami: a running timer's 1-row title ticks every second (Enhanced Glance header
+            // titleFormat + countdownEndsAt); the 2-row layout counts down in its bold block.
+            tickTitle = null
+            removeCallbacks(titleTicker)
+            if (!tall && hasTitle) {
+                val format = headerAction.extras?.getString(EnhancedGlanceAppCards.EXTRA_TITLE_FORMAT)
+                val endsAt = headerAction.extras?.takeIf { it.containsKey(EnhancedGlanceAppCards.EXTRA_COUNTDOWN_ENDS_AT) }
+                    ?.getLong(EnhancedGlanceAppCards.EXTRA_COUNTDOWN_ENDS_AT)
+                GlanceCountdown.title(format, endsAt, System.currentTimeMillis())?.let { ticking ->
+                    title = ticking
+                    tickTitle = TickTitle(format!!, endsAt!!, headerAction.title, contentDescription, hasTitle != hasSubtitle)
+                    scheduleTitleTick()
+                }
+            }
             setTitle(title, contentDescription, hasTitle != hasSubtitle)
             if (!hasTitle || !hasSubtitle) {
                 subtitle = null
