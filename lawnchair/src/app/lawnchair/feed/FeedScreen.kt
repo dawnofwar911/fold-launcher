@@ -510,6 +510,17 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                 val leadW = with(density) { contentWidth.roundToPx() }
                 val leadH = if (wide) leadW / 2 else leadW * 9 / 16
                 val laneH = laneW * 9 / 16
+                val lanes = if (wide) 2 else 1
+                SideEffect {
+                    if (panel.lanes != lanes) {
+                        val was = panel.lanes
+                        panel.lanes = lanes
+                        if (was != 0) overlay.logPanelState("lanes $was -> $lanes")
+                    }
+                }
+                val baseFling = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
+                val maxFling = remember(context) { android.view.ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat() }
+                val flingBehavior = remember(baseFling, panel, maxFling) { FeedFlingBehavior(baseFling, panel, maxFling) }
 
                 // Ahead of the viewport: find and decode the next REVEAL_AHEAD cards' pictures,
                 // and reveal cards as their pictures settle.
@@ -548,6 +559,7 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
                         columns = StaggeredGridCells.Fixed(if (wide) 2 else 1),
                         state = gridState,
                         modifier = Modifier.fillMaxSize(),
+                        flingBehavior = flingBehavior,
                         contentPadding = PaddingValues(start = start + side, end = end + side, top = top + 16.dp, bottom = bottom + 24.dp),
                         verticalItemSpacing = 12.dp,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1425,5 +1437,34 @@ private fun timeAgo(at: Long): String {
         minutes < 60 -> "${minutes}m"
         minutes < 24 * 60 -> "${minutes / 60}h"
         else -> "${minutes / (24 * 60)}d"
+    }
+}
+
+/**
+ * The grid's standard fling (Compose's spline decay, exactly as on the cover), started with the
+ * release velocity the feed panel measured itself from every event of the gesture when that is
+ * clearly faster in the same direction than what Compose measured. Compose tracks the pointer from
+ * the window's raw screen coordinates; after a fold/unfold those (or the events Compose got) can
+ * disagree with the view, and a fast swipe came out as a crawl that stopped dead on release. On a
+ * normal screen the two velocities match and nothing changes. Logged under FoldFeed.
+ */
+private class FeedFlingBehavior(
+    private val base: androidx.compose.foundation.gestures.FlingBehavior,
+    private val panel: FeedPanelView,
+    private val maxVelocity: Float,
+) : androidx.compose.foundation.gestures.FlingBehavior {
+    override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(initialVelocity: Float): Float {
+        val own = panel.takeReleaseVelocity()
+        var velocity = initialVelocity
+        if (own != null && kotlin.math.abs(own) > kotlin.math.abs(initialVelocity) * 1.25f &&
+            (kotlin.math.abs(initialVelocity) < 1f || kotlin.math.sign(own) == kotlin.math.sign(initialVelocity))
+        ) {
+            velocity = own.coerceIn(-maxVelocity, maxVelocity)
+        }
+        android.util.Log.d(
+            FoldFeedOverlay.FEED_TAG,
+            "fling: compose=${initialVelocity.toInt()} panel=${own?.toInt()} used=${velocity.toInt()} lanes=${panel.lanes}",
+        )
+        return with(base) { performFling(velocity) }
     }
 }

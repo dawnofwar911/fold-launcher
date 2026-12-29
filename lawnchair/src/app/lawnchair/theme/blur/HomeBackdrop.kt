@@ -284,6 +284,8 @@ private constructor(
         old?.recycle()
         streamReady = true
         fromCapture = true
+        stretchWidth = 0
+        stretchHeight = 0
         screenWidth = width
         renderedWidth = width
         renderedHeight = height
@@ -316,15 +318,56 @@ private constructor(
         if (!destroyed && resumed && captureMode) handler.postDelayed(refreshCapture, CAPTURE_INTERVAL_MS)
     }
 
-    /** The launcher window changed size (rotation, display change): render a new copy. */
+    /**
+     * Window size the copy is being stretched to until a copy rendered for it is ready (see
+     * [onWindowSizeChanged]), or 0 x 0 when the copy fits the window.
+     */
+    private var stretchWidth = 0
+    private var stretchHeight = 0
+
+    /**
+     * The launcher window changed size (rotation, fold/unfold): render a new copy. Until it is
+     * ready, a static copy keeps being drawn, scaled up to cover the new window, so glass surfaces
+     * stay blurred through the switch instead of showing their plain tint for as long as the new
+     * copy takes (on the Fold's inner screen that was long enough to look like glass was missing).
+     * Everything over it is heavily blurred, so the stretch doesn't show. A live-wallpaper stream
+     * is dropped as before.
+     */
     fun onWindowSizeChanged() {
         val (width, height) = windowSize()
-        if (width == renderedWidth && height == renderedHeight) return
+        if (width == renderedWidth && height == renderedHeight) {
+            if (stretchWidth != 0) {
+                stretchWidth = 0
+                stretchHeight = 0
+                invalidateHosts()
+            }
+            return
+        }
         if (!isReady && !isLoading) return
-        // The old crop would leave part of the window unblurred; surfaces wait for the new one.
         generation++
-        apply(null, 0, 0)
+        if (bitmap != null && !streamReady && !fromCapture && renderedWidth > 0 && renderedHeight > 0) {
+            stopStream()
+            stretchWidth = width
+            stretchHeight = height
+            invalidateHosts()
+        } else {
+            // The old crop would leave part of the window unblurred; surfaces wait for the new one.
+            apply(null, 0, 0)
+        }
         load()
+    }
+
+    private fun invalidateHosts() {
+        hosts.keys.toList().forEach { it.invalidate() }
+        hosts.clear()
+    }
+
+    /** Maps the copy, rendered for the old window size, onto the new window while it is stretched. */
+    private fun applyStretch(canvas: Canvas) {
+        if (stretchWidth <= 0 || renderedWidth <= 0 || renderedHeight <= 0) return
+        val scale = max(stretchWidth / renderedWidth.toFloat(), stretchHeight / renderedHeight.toFloat())
+        canvas.translate((stretchWidth - renderedWidth * scale) / 2f, (stretchHeight - renderedHeight * scale) / 2f)
+        canvas.scale(scale, scale)
     }
 
     /** Window blur was turned off or on (battery saver): surfaces switch to or from the tint. */
@@ -589,6 +632,8 @@ private constructor(
     private fun apply(result: Rendered?, width: Int, height: Int) {
         // A copy, a slower capture or nothing replaces the live frames.
         stopStream()
+        stretchWidth = 0
+        stretchHeight = 0
         val old = bitmap
         fromCapture = result?.fromCapture == true
         if (result == null) {
@@ -690,6 +735,7 @@ private constructor(
         // invalidateMovedHosts.
         canvas.translate(-originX, -originY)
         canvas.concat(matrix)
+        applyStretch(canvas)
         canvas.drawRenderNode(node)
         canvas.restoreToCount(save)
         return true
@@ -714,6 +760,7 @@ private constructor(
         if (shape != null) canvas.clipPath(shape)
         canvas.translate(-originX, -originY)
         canvas.concat(tmpMatrix)
+        applyStretch(canvas)
         canvas.translate(node.translationX, node.translationY)
         canvas.scale(node.scaleX, node.scaleY, node.pivotX, node.pivotY)
         val previous = paint.alpha

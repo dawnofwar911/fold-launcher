@@ -23,6 +23,10 @@ import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.PausableMonotonicFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import app.lawnchair.LawnchairLauncher
@@ -45,6 +49,7 @@ import com.android.systemui.plugins.shared.LauncherOverlayManager
 import com.android.systemui.plugins.shared.LauncherOverlayManager.LauncherOverlayCallbacks
 import com.android.systemui.plugins.shared.LauncherOverlayManager.LauncherOverlayTouchProxy
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -99,6 +104,9 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     private val recoveries = ArrayDeque<Long>()
     private var timerJob: Job? = null
     private var resumed = false
+
+    /** Whether the launcher is started (visible); the feed's own frame clock pauses while it isn't. */
+    private var started = true
 
     /** Story opened in a Custom Tab, for the dwell signal when the launcher comes back. */
     private var openedItem: FeedItem? = null
@@ -182,6 +190,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
             applyTranslation(view)
             view.visibility = if (progress > 0f) View.VISIBLE else View.INVISIBLE
             view.shown.value = progress >= 1f
+            updatePanelClock()
         } catch (e: RuntimeException) {
             Log.e(FEED_TAG, "rebuilding the feed panel failed", e)
         }
@@ -225,7 +234,53 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         view.setInsets(root.insets)
         panel = view
         panelDisplayKey = displayKey()
+        updatePanelClock()
+        // After the first layout, so sizes and window state are real.
+        view.post { if (panel === view) logPanelState("built") }
         return view
+    }
+
+    /**
+     * The feed composes on its own Recomposer and frame clock (see [FeedPanelView]), running
+     * while the launcher is started and always while the feed is on screen.
+     */
+    private fun updatePanelClock() {
+        panel?.setFrameClockRunning(started || resumed || progress > 0f)
+    }
+
+    /**
+     * One line under FoldFeed describing the panel as built for the current display, so a logcat
+     * after a fold/unfold shows what the feed got: `adb logcat -s FoldFeed`.
+     */
+    fun logPanelState(reason: String) {
+        val view = panel ?: return
+        try {
+            val dm = launcher.resources.displayMetrics
+            val vc = ViewConfiguration.get(view.context)
+            val displayId = if (Utilities.ATLEAST_R) launcher.display?.displayId ?: -1 else -1
+            val window = if (Utilities.ATLEAST_R) {
+                launcher.windowManager.currentWindowMetrics.bounds.let { "${it.width()}x${it.height()}" }
+            } else {
+                "?"
+            }
+            val root = launcher.rootView
+            val loc = IntArray(2).also { view.getLocationOnScreen(it) }
+            val dp = launcher.deviceProfile
+            Log.i(
+                FEED_TAG,
+                "panel $reason: display=$displayId key=$panelDisplayKey window=$window " +
+                    "root=${root.width}x${root.height} panel=${view.width}x${view.height}@${loc[0]},${loc[1]} " +
+                    "tx=${view.translationX} hwAccel=${view.isHardwareAccelerated} " +
+                    "density=${dm.density} dpi=${dm.densityDpi} lanes=${view.lanes} " +
+                    "deviceWidthDp=${(dp.deviceProperties.widthPx / dm.density).toInt()} " +
+                    "glass=${view.isGlass} maxFling=${vc.scaledMaximumFlingVelocity} minFling=${vc.scaledMinimumFlingVelocity} " +
+                    "touchSlop=${vc.scaledTouchSlop} lifecycle=${launcher.lifecycle.currentState} " +
+                    "started=$started resumed=$resumed clockRunning=${view.isFrameClockRunning} " +
+                    "progress=$progress visible=${view.visibility == View.VISIBLE} attached=${view.isAttachedToWindow}",
+            )
+        } catch (e: RuntimeException) {
+            Log.w(FEED_TAG, "panel state log failed", e)
+        }
     }
 
     private fun removePanel() {
@@ -262,45 +317,50 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
                 }
                 workspaceDrag = true
                 prepareOpen()
-                beginDrag(ev)
+                beginDrag(ev.rawX, ev.rawY)
+                velocityTracker?.let { track(it, ev, ev.rawX, ev.rawY) }
                 repository.refreshIfStale()
             }
-            MotionEvent.ACTION_MOVE -> if (workspaceDrag) dragTo(ev)
+            MotionEvent.ACTION_MOVE -> if (workspaceDrag) dragTo(ev, ev.rawX, ev.rawY)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!workspaceDrag) return
                 workspaceDrag = false
-                val v = endDrag(ev)
+                val v = endDrag(ev, ev.rawX, ev.rawY)
                 settle(open = v > flingThreshold || (progress > 0.4f && v > -flingThreshold), velocity = abs(v))
             }
         }
     }
 
-    /** Starts a drag from wherever the panel is drawn now; a running settle stops right there. */
-    private fun beginDrag(ev: MotionEvent) {
+    /**
+     * Starts a drag from wherever the panel is drawn now; a running settle stops right there.
+     * [x], [y] are the finger in a space that doesn't move with the panel: screen coordinates for
+     * the workspace's opening drag, the root view's coordinates for the panel's closing drag.
+     */
+    private fun beginDrag(x: Float, @Suppress("UNUSED_PARAMETER") y: Float) {
         animator?.cancel()
         animator = null
         dragging = true
         peekPx = 0f
-        dragStartRawX = ev.rawX
+        dragStartRawX = x
         dragStartProgress = progress
         velocityTracker?.recycle()
-        velocityTracker = VelocityTracker.obtain().also { trackRaw(it, ev) }
+        velocityTracker = VelocityTracker.obtain()
     }
 
-    private fun dragTo(ev: MotionEvent) {
+    private fun dragTo(ev: MotionEvent, x: Float, y: Float) {
         if (!dragging) return
-        velocityTracker?.let { trackRaw(it, ev) }
+        velocityTracker?.let { track(it, ev, x, y) }
         val width = (panel?.width?.takeIf { it > 0 } ?: launcher.rootView.width).coerceAtLeast(1)
-        val dx = ev.rawX - dragStartRawX
+        val dx = x - dragStartRawX
         val towardsOpen = if (Utilities.isRtl(launcher.resources)) -dx else dx
         setProgress(dragStartProgress + towardsOpen / width)
     }
 
     /** Ends a drag; returns the finger's velocity towards opening (px/s). */
-    private fun endDrag(ev: MotionEvent): Float {
+    private fun endDrag(ev: MotionEvent, x: Float, y: Float): Float {
         dragging = false
         val tracker = velocityTracker ?: return 0f
-        trackRaw(tracker, ev)
+        track(tracker, ev, x, y)
         tracker.computeCurrentVelocity(1000)
         val vx = tracker.xVelocity
         tracker.recycle()
@@ -308,10 +368,10 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         return if (Utilities.isRtl(launcher.resources)) -vx else vx
     }
 
-    /** Adds [ev] to [tracker] in screen coordinates, so a moving view can't skew the velocity. */
-    private fun trackRaw(tracker: VelocityTracker, ev: MotionEvent) {
+    /** Adds [ev] to [tracker] at ([x], [y]), so a moving view can't skew the velocity. */
+    private fun track(tracker: VelocityTracker, ev: MotionEvent, x: Float, y: Float) {
         val copy = MotionEvent.obtain(ev)
-        copy.setLocation(ev.rawX, ev.rawY)
+        copy.setLocation(x, y)
         tracker.addMovement(copy)
         copy.recycle()
     }
@@ -345,16 +405,18 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 
     // ---- Panel drag (closing by swiping left) ----
 
-    fun onPanelDragStart(ev: MotionEvent) {
+    /** [x], [y]: the finger in the root view's coordinates (see [FeedPanelView.dispatchTouchEvent]). */
+    fun onPanelDragStart(ev: MotionEvent, x: Float, y: Float) {
         workspaceDrag = false
-        beginDrag(ev)
+        beginDrag(x, y)
+        velocityTracker?.let { track(it, ev, x, y) }
     }
 
-    fun onPanelDrag(ev: MotionEvent) = dragTo(ev)
+    fun onPanelDrag(ev: MotionEvent, x: Float, y: Float) = dragTo(ev, x, y)
 
-    fun onPanelDragEnd(ev: MotionEvent) {
+    fun onPanelDragEnd(ev: MotionEvent, x: Float, y: Float) {
         if (!dragging) return
-        val v = endDrag(ev)
+        val v = endDrag(ev, x, y)
         settle(open = v > flingThreshold || (progress > 0.6f && v > -flingThreshold), velocity = abs(v))
     }
 
@@ -370,7 +432,10 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         if (view != null) {
             applyTranslation(view)
             val visibility = if (p > 0f) View.VISIBLE else View.INVISIBLE
-            if (view.visibility != visibility) view.visibility = visibility
+            if (view.visibility != visibility) {
+                view.visibility = visibility
+                updatePanelClock()
+            }
             val shown = p >= 1f
             if (view.shown.value != shown) view.shown.value = shown
         }
@@ -420,6 +485,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     }
 
     private fun onOpened() {
+        logPanelState("opened")
         FeedViewMemory.closedAt = 0L
         repository.refreshIfStale()
         startTimer()
@@ -464,8 +530,21 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         }
     }
 
+    override fun onActivityStarted() {
+        started = true
+        updatePanelClock()
+    }
+
+    override fun onActivityStopped() {
+        started = false
+        resumed = false
+        updatePanelClock()
+    }
+
     override fun onActivityResumed() {
         resumed = true
+        started = true
+        updatePanelClock()
         openedItem?.let { item ->
             FeedLearning.dwell(store, item, SystemClock.elapsedRealtime() - openedAt)
             openedItem = null
@@ -639,14 +718,46 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
     private var glass: GlassDrawable? = null
     private val compose = ComposeView(context)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private var downRawX = 0f
-    private var downRawY = 0f
-    private var horizontal = false
-    private var undecided = false
+
+    /** Lanes the story grid laid out last (1 on the cover, 2 inside), for the FoldFeed log. */
+    @Volatile var lanes = 0
+
+    // ---- Own Recomposer ----
+    //
+    // The feed does not use the launcher window's shared Recomposer. That one's frame clock is
+    // paused and resumed by the launcher activity's Lifecycle, which Launcher3 drives from activity
+    // callbacks (and sets back to CREATED in onSaveInstanceState); if it is left paused after a
+    // fold/unfold, nothing that waits for a frame runs - a fling stops dead the moment the finger
+    // lifts (dragging still moves the list, it needs no frame), animations freeze and state
+    // changes don't recompose - and a fresh panel inherits the same paused clock. A Recomposer of
+    // our own with its own pausable frame clock runs whenever the overlay says so: while the
+    // launcher is started, and always while the feed is on screen.
+    private val frameClock = PausableMonotonicFrameClock(
+        AndroidUiDispatcher.CurrentThread[MonotonicFrameClock]
+            ?: error("AndroidUiDispatcher has no frame clock"),
+    )
+    private val recomposerContext = AndroidUiDispatcher.CurrentThread + frameClock +
+        CoroutineExceptionHandler { _, e ->
+            // A failure inside the feed's composition: rebuild the panel instead of crashing the launcher.
+            post { fail(e) }
+        }
+    private val recomposer = Recomposer(recomposerContext)
+    private val recomposerJob: Job = CoroutineScope(recomposerContext).launch {
+        recomposer.runRecomposeAndApplyChanges()
+    }
+
+    val isFrameClockRunning get() = !frameClock.isPaused
+
+    fun setFrameClockRunning(running: Boolean) {
+        if (released) return
+        if (running) frameClock.resume() else frameClock.pause()
+    }
+
     init {
         isClickable = true
         clipChildren = false
         applyBackground()
+        compose.setParentCompositionContext(recomposer)
         compose.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
         compose.setContent { FeedScreen(panel = this, overlay = overlay) }
         addView(compose, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -684,6 +795,9 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
     private companion object {
         /** The feed's backdrop is blurred this much at least (the most the Glass & blur setting offers), so a see-through backdrop keeps text readable. */
         const val MIN_BLUR_DP = 64
+
+        /** A release this recent belongs to the fling that asks for its velocity. */
+        const val RELEASE_FRESH_MS = 200L
     }
 
     private val viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -700,6 +814,10 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
         glass = null
         background = null
         compose.disposeComposition()
+        recomposer.cancel()
+        recomposerJob.cancel()
+        gestureVelocity?.recycle()
+        gestureVelocity = null
     }
 
     // ---- Recovery ----
@@ -710,20 +828,10 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
     private var released = false
     private var failed = false
 
-    private fun fail(e: RuntimeException) {
+    private fun fail(e: Throwable) {
         if (failed || released) return
         failed = true
         overlay.recoverPanel(this, e)
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (failed || released) return true
-        return try {
-            super.dispatchTouchEvent(ev)
-        } catch (e: RuntimeException) {
-            fail(e)
-            true
-        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -752,50 +860,125 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
         }
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+    // ---- Touch ----
+    //
+    // Every event of every gesture is seen here first, before any child and whoever the touch
+    // target is. The close swipe used to be decided in onInterceptTouchEvent, which a ViewGroup
+    // only calls while a child holds the touch, and never again once a child (Compose, after it
+    // consumed a movement) has disallowed intercepting: wherever the touch went down on a spot the
+    // Compose content didn't claim, or Compose started a scroll first, the swipe couldn't close
+    // the feed. Positions are taken in the parent's (root view's) coordinates, from this view's own
+    // position, so neither its slide nor the window's raw screen coordinates can skew them.
+
+    private enum class Gesture { NONE, UNDECIDED, STRIP, SCROLL, CLOSE }
+
+    private var gesture = Gesture.NONE
+    private var downX = 0f
+    private var downY = 0f
+    private var gestureVelocity: VelocityTracker? = null
+
+    /** Scroll-direction velocity (px/s, positive = towards later cards) of the last release. */
+    private var releaseVelocity = 0f
+    private var releaseAt = 0L
+    private var gestureLog = ""
+
+    /**
+     * The finger's velocity at the last release, measured here from every event in this view's
+     * own coordinates, as a scroll velocity (positive scrolls towards later cards), or null when
+     * the last release is too old to belong to the fling asking for it. Read once.
+     */
+    fun takeReleaseVelocity(): Float? {
+        val at = releaseAt
+        releaseAt = 0L
+        if (at == 0L || SystemClock.uptimeMillis() - at > RELEASE_FRESH_MS) return null
+        return releaseVelocity
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (failed || released) return true
+        return try {
+            routeTouch(ev)
+        } catch (e: RuntimeException) {
+            fail(e)
+            true
+        }
+    }
+
+    private fun routeTouch(ev: MotionEvent): Boolean {
+        val px = ev.x + left + translationX
+        val py = ev.y + top + translationY
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // Screen coordinates: this view moves while it is dragged, so its own x would
-                // feed the movement back into the finger position.
-                downRawX = ev.rawX
-                downRawY = ev.rawY
-                horizontal = false
-                undecided = !stripBounds.contains(ev.x.toInt(), ev.y.toInt())
+                downX = px
+                downY = py
+                gesture = if (stripBounds.contains(ev.x.toInt(), ev.y.toInt())) Gesture.STRIP else Gesture.UNDECIDED
+                gestureVelocity?.recycle()
+                gestureVelocity = VelocityTracker.obtain()
+                gestureLog = "down=(${ev.x.toInt()},${ev.y.toInt()}) raw=(${ev.rawX.toInt()},${ev.rawY.toInt()})"
             }
-            MotionEvent.ACTION_MOVE -> {
-                if (undecided) {
-                    val dx = ev.rawX - downRawX
-                    val dy = ev.rawY - downRawY
-                    // Decided once, the first time the finger leaves the slop circle: a deliberate
-                    // swipe towards closing (mostly horizontal) closes; anything else is a scroll
-                    // and never moves the panel for the rest of the gesture.
-                    if (dx * dx + dy * dy > touchSlop.toFloat() * touchSlop) {
-                        undecided = false
-                        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
-                        val closing = if (rtl) dx > 0 else dx < 0
-                        if (closing && abs(dx) > touchSlop * 0.75f && abs(dx) > abs(dy) * 1.5f) {
-                            horizontal = true
-                            overlay.onPanelDragStart(ev)
-                            parent?.requestDisallowInterceptTouchEvent(true)
-                            return true
-                        }
+            MotionEvent.ACTION_MOVE -> if (gesture == Gesture.UNDECIDED) {
+                val dx = px - downX
+                val dy = py - downY
+                // Decided once, the first time the finger leaves the slop circle: a deliberate
+                // swipe towards closing (mostly horizontal) closes; anything else is a scroll
+                // and never moves the panel for the rest of the gesture.
+                if (dx * dx + dy * dy > touchSlop.toFloat() * touchSlop) {
+                    val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+                    val closing = if (rtl) dx > 0 else dx < 0
+                    if (closing && abs(dx) > touchSlop * 0.75f && abs(dx) > abs(dy) * 1.5f) {
+                        gesture = Gesture.CLOSE
+                        // The children lose this gesture: whatever they started (a press, a scroll) is cancelled.
+                        val cancel = MotionEvent.obtain(ev)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        overlay.onPanelDragStart(ev, px, py)
+                        return true
                     }
+                    gesture = Gesture.SCROLL
                 }
             }
         }
-        return false
+        if (gesture == Gesture.CLOSE) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> overlay.onPanelDrag(ev, px, py)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    overlay.onPanelDragEnd(ev, px, py)
+                    Log.d(FoldFeedOverlay.FEED_TAG, "gesture close: $gestureLog")
+                    gesture = Gesture.NONE
+                }
+            }
+            return true
+        }
+        // Velocity in this view's own coordinates (it never moves vertically), for the fling.
+        gestureVelocity?.let { tracker ->
+            val copy = MotionEvent.obtain(ev)
+            copy.setLocation(ev.x, ev.y)
+            tracker.addMovement(copy)
+            copy.recycle()
+            if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                tracker.computeCurrentVelocity(1000, ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat())
+                // Finger moving up (negative y velocity) scrolls towards later cards.
+                releaseVelocity = -tracker.yVelocity
+                releaseAt = SystemClock.uptimeMillis()
+            }
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (gesture == Gesture.SCROLL) {
+                Log.d(FoldFeedOverlay.FEED_TAG, "gesture scroll: $gestureLog child=$handled releaseV=${releaseVelocity.toInt()}")
+            }
+            gesture = Gesture.NONE
+            gestureVelocity?.recycle()
+            gestureVelocity = null
+        }
+        // The whole gesture stays here even where no child takes it, so nothing reaches the
+        // home screen underneath.
+        return true
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (!horizontal) return true // swallow, so nothing reaches the home screen underneath
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_MOVE -> overlay.onPanelDrag(ev)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                overlay.onPanelDragEnd(ev)
-                horizontal = false
-            }
-        }
-        return true
-    }
+    override fun onTouchEvent(ev: MotionEvent): Boolean = true // swallow, nothing reaches the home screen
+
 }
