@@ -602,8 +602,10 @@ class GlanceBoldView @JvmOverloads constructor(
         private const val ROLL_MS = 240L
         private const val TICK_LATE_MS = 8L
         private const val LINE_FACTOR = 1.2f
-        private const val PLATE_DARK = 0x33000000
-        private const val PLATE_LIGHT = 0x40FFFFFF
+        // Fold: strong enough to actually back the text on a busy wallpaper (it is opt-in); at
+        // 20% black, feathered, it was invisible on a dark wallpaper and the switch looked dead.
+        private const val PLATE_DARK = 0x66000000
+        private const val PLATE_LIGHT = 0x73FFFFFF
 
         fun isLight(color: Int) = ColorUtils.calculateLuminance(color) > 0.5
 

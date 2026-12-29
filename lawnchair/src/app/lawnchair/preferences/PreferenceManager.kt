@@ -215,7 +215,8 @@ class PreferenceManager @Inject constructor(
 
     // Fold: a soft plate behind the 2-row At a Glance. Off by default: on a busy wallpaper even a
     // faint plate read as a box around Glance, so it is opt-in (At a Glance settings).
-    val glanceBoldPlate = BoolPref("pref_foldGlanceBoldPlate", false, recreate)
+    // Applied live by each Glance card (BcSmartspaceCard listens), no launcher restart.
+    val glanceBoldPlate = BoolPref("pref_foldGlanceBoldPlate", false)
     val glassSurfaceSearch = BoolPref("pref_glassSurfaceSearch", true, recreate)
     val glassSurfaceDrawer = BoolPref("pref_glassSurfaceDrawer", true, recreate)
     val glassSurfacePopups = BoolPref("pref_glassSurfacePopups", true, recreate)
