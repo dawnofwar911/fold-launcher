@@ -24,6 +24,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.text.layoutDirection
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import app.lawnchair.preferences.PreferenceChangeListener
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceBoldView
@@ -128,6 +129,23 @@ class BcSmartspaceCard @JvmOverloads constructor(
      * plate" in At a Glance settings (it showed as a visible edge when it came on by itself with
      * Glass and blur for widgets).
      */
+    private val platePrefListener = PreferenceChangeListener {
+        // Settings change it while the launcher sits behind them: apply it on the card's thread.
+        post { if (tall) bold?.setPlate(useGlassPlate()) }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        PreferenceManager.getInstance(context).glanceBoldPlate.addListener(platePrefListener)
+        // Changed while this card was detached (another page, a rebuilt Glance).
+        if (tall) bold?.setPlate(useGlassPlate())
+    }
+
+    override fun onDetachedFromWindow() {
+        PreferenceManager.getInstance(context).glanceBoldPlate.removeListener(platePrefListener)
+        super.onDetachedFromWindow()
+    }
+
     private fun useGlassPlate(): Boolean = try {
         PreferenceManager.getInstance(context).glanceBoldPlate.get()
     } catch (e: Exception) {
