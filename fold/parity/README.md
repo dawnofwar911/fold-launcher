@@ -32,8 +32,8 @@ classpath):
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.parity.*'
 ```
 
-CI does not run unit tests yet (fold.yml only assembles the APK); see the PR that added this folder
-for the step to add.
+CI runs this before building the APK (`Parity unit tests` step in `.github/workflows/fold.yml`); a
+failure fails the build. The `Parity test summary` step prints the test and case counts.
 
 Enhanced Glance / Enhanced Feed: copy `fixtures/*.json` to `app/src/test/resources/`, and copy
 `ParityFixtures.kt` + `ParityFixtureTest.kt` with the package and imports renamed

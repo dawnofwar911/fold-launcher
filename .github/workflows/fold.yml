@@ -48,6 +48,50 @@ jobs:
             echo "storeFile=$GITHUB_WORKSPACE/fold/signing/fold-ci.p12"
           } > keystore.properties
 
+      # Parity unit tests (fold/parity: shared golden fixtures + Origami pure logic). A failure fails
+      # the build before any APK is made.
+      - name: Parity unit tests
+        run: ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.parity.*'
+
+      - name: Parity test summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(build/test-results/testLawnWithQuickstepFoldReleaseUnitTest/*.xml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error title=No parity test results::no JUnit XML under build/test-results/testLawnWithQuickstepFoldReleaseUnitTest"
+            exit 1
+          fi
+          python3 - "${files[@]}" <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+          t = f = e = s = 0
+          lines = []
+          for path in sys.argv[1:]:
+              root = ET.parse(path).getroot()
+              for suite in ([root] if root.tag == "testsuite" else root.iter("testsuite")):
+                  t += int(suite.get("tests", 0)); f += int(suite.get("failures", 0))
+                  e += int(suite.get("errors", 0)); s += int(suite.get("skipped", 0))
+                  lines.append(f"- {suite.get('name')}: {suite.get('tests')} tests")
+                  out = suite.findtext("system-out") or ""
+                  lines += [f"  - {l.strip()}" for l in out.splitlines() if l.strip().startswith("parity:")]
+          total = f"Parity unit tests: {t} run, {f} failed, {e} errors, {s} skipped"
+          print(total); print("\n".join(lines))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(f"### {total}\n" + "\n".join(lines) + "\n")
+          if t == 0:
+              print("::error title=No parity tests ran::0 tests in the results"); sys.exit(1)
+          PY
+
+      - name: Upload parity test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: parity-test-report
+          path: |
+            build/reports/tests/testLawnWithQuickstepFoldReleaseUnitTest/
+            build/test-results/testLawnWithQuickstepFoldReleaseUnitTest/
+          if-no-files-found: ignore
+
       - name: Build APK
         run: ./gradlew assembleLawnWithQuickstepFoldRelease
 
