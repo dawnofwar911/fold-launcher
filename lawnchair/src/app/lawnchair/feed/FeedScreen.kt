@@ -1,6 +1,12 @@
 package app.lawnchair.feed
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.content.ContextCompat
+import java.time.Duration
+import java.time.ZonedDateTime
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -764,7 +770,10 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
             else -> R.string.fold_feed_good_evening
         },
     )
-    val date = remember { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM")).format(LocalDate.now()) }
+    // Fold: the date follows the clock: it ticks over at midnight, and on a date, time or time
+    // zone change, or when the feed comes back into view.
+    val today = rememberToday()
+    val date = remember(today) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM")).format(today) }
     var menu by remember { mutableStateOf(false) }
     val shown = LocalFeedShown.current
     LaunchedEffect(shown) { if (!shown) menu = false }
@@ -1475,3 +1484,46 @@ private class FeedFlingBehavior(
         return with(base) { performFling(velocity) }
     }
 }
+
+/**
+ * Fold: today's date, kept current: it updates just after midnight (the wait is recomputed after
+ * every update and on a time or zone change), on ACTION_DATE_CHANGED / TIME_SET / TIMEZONE_CHANGED,
+ * and whenever the feed is shown again.
+ */
+@Composable
+private fun rememberToday(): LocalDate {
+    val context = LocalContext.current
+    val shown = LocalFeedShown.current
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    // Bumped by a clock change, so the midnight wait below starts again from the new clock.
+    var clockChanges by remember { mutableStateOf(0) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                today = LocalDate.now()
+                clockChanges++
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        val registered = runCatching {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.isSuccess
+        onDispose { if (registered) runCatching { context.unregisterReceiver(receiver) } }
+    }
+    LaunchedEffect(shown) { if (shown) today = LocalDate.now() }
+    LaunchedEffect(today, clockChanges) {
+        while (true) {
+            val now = ZonedDateTime.now()
+            val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+            delay(Duration.between(now, midnight).toMillis().coerceAtLeast(0L) + MIDNIGHT_SLACK_MS)
+            today = LocalDate.now()
+        }
+    }
+    return today
+}
+
+private const val MIDNIGHT_SLACK_MS = 1_000L

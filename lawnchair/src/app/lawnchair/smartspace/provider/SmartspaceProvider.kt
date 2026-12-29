@@ -33,8 +33,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -183,13 +185,18 @@ class SmartspaceProvider @Inject constructor(
      * the Glance view attaches after the workspace binds. Holds them for a short while; the view
      * takes over the subscription when it attaches.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun prewarm() {
         if (prewarmJob?.isActive == true) return
         val enabled = runCatching { PreferenceManager2.getInstance(context).enableSmartspace.firstCached() }
             .getOrDefault(true)
         if (!enabled) return
         prewarmJob = coldStartScope.launch {
-            withTimeoutOrNull(PREWARM_MS) { merged.collect { } }
+            // Origami: only the sources that will be drawn: none while the Enhanced Glance app
+            // supplies the cards.
+            withTimeoutOrNull(PREWARM_MS) {
+                appCards.flatMapLatest { cards -> if (cards != null) emptyFlow() else merged }.collect { }
+            }
         }
     }
 
@@ -231,11 +238,23 @@ class SmartspaceProvider @Inject constructor(
     // card, through the same pager as the built-in cards (pips, swipe, snapping). It is never
     // re-ranked, its scores are never touched, and "Most important first" (a built-in ranking
     // setting, hidden while the app is the provider) never cuts it down to one card.
-    private val liveTargets = combine(builtInTargets, appModeActive, appClient.targets) { builtIn, appMode, appCards ->
-        if (appMode && appCards != null) appCards else builtIn
+    //
+    // Origami: the built-in sources are only collected while they are drawn. While the app supplies
+    // cards the switch below lets go of them, so `merged` (WhileSubscribed) stops every built-in
+    // source; when the app disconnects (targets back to null) they start again, the cards stored by
+    // GlanceCardCache standing in until each one answers.
+    private val appCards = combine(appModeActive, appClient.targets) { appMode, cards ->
+        if (appMode) cards else null
+    }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val liveTargets = appCards.flatMapLatest { cards ->
+        if (cards != null) flowOf(cards) else builtInTargets
     }
-    private val livePreviewTargets = combine(builtInPreviewTargets, appModeActive, appClient.targets) { builtIn, appMode, appCards ->
-        if (appMode && appCards != null) appCards else builtIn
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val livePreviewTargets = appCards.flatMapLatest { cards ->
+        if (cards != null) flowOf(cards) else builtInPreviewTargets
     }
 
     // Fold: "Preview cards" swaps every source's sample() in for the real cards, on home and in settings.

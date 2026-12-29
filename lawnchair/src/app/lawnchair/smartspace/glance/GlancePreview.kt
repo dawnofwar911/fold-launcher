@@ -97,7 +97,7 @@ object GlancePreview {
             ),
             baseAction = null,
             // Buttons still show, so a sample looks like the real card, but send nothing.
-            glanceButtons = target.glanceButtons.map { it.copy(url = null, homeAssistant = null, cast = null) },
+            glanceButtons = target.glanceButtons.map { it.copy(url = null, homeAssistant = null, cast = null, media = null) },
             // Fold: the 2-row Glance shows "Sample" after the eyebrow instead of in the subtitle.
             bold = (target.bold ?: GlanceBold.Info()).copy(sample = sampleLabel),
         )

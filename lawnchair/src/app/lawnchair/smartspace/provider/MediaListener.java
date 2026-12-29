@@ -1,6 +1,7 @@
 package app.lawnchair.smartspace.provider;
 
 import android.app.Notification;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.media.MediaMetadata;
@@ -9,6 +10,7 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -79,30 +81,67 @@ public class MediaListener extends MediaController.Callback {
         mControllers = controllers;
     }
 
+    /**
+     * Fold: how long a session the user paused keeps its card (with a Play button), so pausing
+     * from the Glance doesn't make the card vanish under the finger.
+     */
+    private static final long PAUSED_KEEP_MS = 10 * 60_000L;
+    private long mPausedSince = 0L;
+    private final Runnable mPausedExpiry = this::updateTracking;
+
     private void updateTracking() {
         updateControllers(getControllers());
+        MediaNotificationController previous = mTracking;
+        mTracking = null;
+        mHandler.removeCallbacks(mPausedExpiry);
+
+        // The first playing session wins (the controllers are rebuilt on every update).
+        for (MediaNotificationController mnc : mControllers) {
+            if (mnc.isPlaying()) {
+                mTracking = mnc;
+                break;
+            }
+        }
 
         if (mTracking != null) {
-            mTracking.reloadInfo();
-        }
-
-        // If the current controller is not playing, stop tracking it.
-        if (mTracking != null
-                && (!mControllers.contains(mTracking) || !mTracking.isPlaying())) {
-            mTracking = null;
-        }
-
-        for (MediaNotificationController mnc : mControllers) {
-            // Either we are not tracking a controller and this one is valid,
-            // or this one is playing while the one we track is not.
-            if ((mTracking == null && mnc.isPlaying())
-                    || (mTracking != null && mnc.isPlaying() && !mTracking.isPlaying())) {
-                mTracking = mnc;
+            mPausedSince = 0L;
+        } else if (previous != null) {
+            // Fold: nothing plays; keep the session we were showing while it is only paused.
+            MediaNotificationController same = null;
+            for (MediaNotificationController mnc : mControllers) {
+                if (mnc.isSameSession(previous)) {
+                    same = mnc;
+                    break;
+                }
             }
+            if (same != null && same.isPaused()) {
+                long now = SystemClock.elapsedRealtime();
+                if (mPausedSince == 0L) mPausedSince = now;
+                long left = PAUSED_KEEP_MS - (now - mPausedSince);
+                if (left > 0) {
+                    mTracking = same;
+                    mHandler.postDelayed(mPausedExpiry, left);
+                }
+            } else {
+                mPausedSince = 0L;
+            }
+        } else {
+            mPausedSince = 0L;
         }
 
         mHandler.removeCallbacks(mOnChange);
         mHandler.post(mOnChange);
+    }
+
+    /**
+     * Fold: play or pause the tracked session through its transport controls (the old toggle()
+     * did nothing for a final click), falling back to the media play/pause key.
+     */
+    public void playPause() {
+        MediaNotificationController tracking = mTracking;
+        if (tracking == null) return;
+        Log.d(TAG, "Play/pause");
+        tracking.playPause();
     }
 
     private void pressButton(int keyCode) {
@@ -224,6 +263,84 @@ public class MediaListener extends MediaController.Callback {
         private void pressButton(int keyCode) {
             controller.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
             controller.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+        }
+
+        /** Fold: whether this and [other] are the same media session. */
+        private boolean isSameSession(MediaNotificationController other) {
+            try {
+                return other != null && controller.getSessionToken().equals(other.controller.getSessionToken());
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** Fold: paused (not stopped) with a track, so its card can stay with a Play button. */
+        private boolean isPaused() {
+            if (!hasTitle()) return false;
+            PlaybackState playbackState = controller.getPlaybackState();
+            return playbackState != null && playbackState.getState() == PlaybackState.STATE_PAUSED;
+        }
+
+        /** Fold: whether the session is playing now (for the Play/Pause button). */
+        public boolean isPlayingNow() {
+            try {
+                PlaybackState playbackState = controller.getPlaybackState();
+                return playbackState != null && playbackState.getState() == PlaybackState.STATE_PLAYING;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        private long actions() {
+            try {
+                PlaybackState playbackState = controller.getPlaybackState();
+                return playbackState != null ? playbackState.getActions() : 0L;
+            } catch (RuntimeException e) {
+                return 0L;
+            }
+        }
+
+        /** Fold: the session can play or pause (sessions that declare no actions are assumed to). */
+        public boolean canPlayPause() {
+            long actions = actions();
+            if (actions == 0L) return true;
+            long wanted = isPlayingNow()
+                    ? PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
+                    : PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE;
+            return (actions & wanted) != 0L;
+        }
+
+        /** Fold: the session supports skipping to the next track. */
+        public boolean canSkipNext() {
+            return (actions() & PlaybackState.ACTION_SKIP_TO_NEXT) != 0L;
+        }
+
+        /** Fold: the session's token, for the Glance's Play/Pause and Next buttons. */
+        public MediaSession.Token getSessionToken() {
+            return controller.getSessionToken();
+        }
+
+        /** Fold: the activity the session says opens its UI (may be null). */
+        public PendingIntent getSessionActivity() {
+            try {
+                return controller.getSessionActivity();
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+
+        private void playPause() {
+            try {
+                MediaController.TransportControls controls = controller.getTransportControls();
+                if (isPlayingNow()) {
+                    controls.pause();
+                } else {
+                    controls.play();
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Play/pause through the transport controls failed, sending the key", e);
+                pressButton(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            }
         }
 
         private void reloadInfo() {

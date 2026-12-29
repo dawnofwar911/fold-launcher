@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
+import android.media.session.MediaSession
 import android.net.Uri
 import android.util.Log
 import app.lawnchair.BlankActivity
@@ -17,6 +18,7 @@ import app.lawnchair.smartspace.glance.GlanceCast
 import app.lawnchair.smartspace.glance.GlanceHomeAssistant
 import app.lawnchair.smartspace.glance.GlanceImages
 import app.lawnchair.smartspace.glance.HomeAssistantCredentials
+import app.lawnchair.smartspace.glance.PhoneMedia
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceScores
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -436,7 +438,15 @@ class NowPlayingProvider(context: Context) :
         val subtitle = mediaInfo.artist?.takeIf { it.isNotEmpty() }
             ?: sbn?.getAppName(context)
             ?: context.getAppName(tracking.packageName)
-        val intent = sbn?.notification?.contentIntent
+        // Fold: a tap opens the media app: the notification's intent, else the session's own
+        // activity, else the app's launcher activity; only with none of those does it play/pause.
+        val intent = sbn?.notification?.contentIntent ?: tracking.sessionActivity
+        val launch = if (intent == null) {
+            runCatching { context.packageManager.getLaunchIntentForPackage(tracking.packageName) }
+                .getOrNull()?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            null
+        }
         return SmartspaceTarget(
             id = "nowPlaying-${mediaInfo.hashCode()}",
             headerAction = SmartspaceAction(
@@ -445,13 +455,45 @@ class NowPlayingProvider(context: Context) :
                 title = title,
                 subtitle = subtitle,
                 pendingIntent = intent,
-                onClick = if (intent == null) Runnable { media.toggle(true) } else null,
+                intent = launch,
+                onClick = if (intent == null && launch == null) Runnable { media.playPause() } else null,
             ),
             score = SmartspaceScores.SCORE_MEDIA,
             featureType = SmartspaceTarget.FeatureType.FEATURE_MEDIA,
+            glanceButtons = phoneButtons(tracking), // Fold
             bold = boldInfo(title, subtitle, mediaInfo.art, sbn?.getAppName(context)), // Fold
         )
     }
+
+    /**
+     * Fold: Play/Pause (its label follows the playback state) and Next (only when the session can
+     * skip), as on Enhanced Glance's media card.
+     */
+    private fun phoneButtons(tracking: MediaListener.MediaNotificationController): List<GlanceButton> {
+        val token = runCatching { tracking.sessionToken }.getOrNull() ?: return emptyList()
+        val playing = tracking.isPlayingNow
+        return buildList {
+            if (tracking.canPlayPause()) {
+                add(
+                    phoneButton(
+                        if (playing) R.string.glance_house_pause else R.string.glance_house_play,
+                        token,
+                        if (playing) PhoneMedia.Command.PAUSE else PhoneMedia.Command.PLAY,
+                    ),
+                )
+            }
+            if (playing && tracking.canSkipNext()) {
+                add(phoneButton(R.string.glance_house_next, token, PhoneMedia.Command.NEXT))
+            }
+        }
+    }
+
+    private fun phoneButton(labelRes: Int, token: MediaSession.Token, command: PhoneMedia.Command) = GlanceButton(
+        label = context.getString(labelRes),
+        url = null,
+        confirm = false,
+        media = PhoneMedia.Call(token, command),
+    )
 
     // Fold: one Icon per album art bitmap, so a rebuilt card doesn't reload the same art
     private var artBitmap: Bitmap? = null
