@@ -10,8 +10,6 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import app.lawnchair.blur.FoldScreenWallpapers
 import app.lawnchair.blur.LiveWallpaperCapture
-import app.lawnchair.feed.FeedDiagnostics
-import app.lawnchair.feed.FoldFeed
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences2.PreferenceManager2
@@ -67,10 +65,10 @@ object FoldDebugReport {
         }
     }
 
-    /** Copies the FoldFeed status lines to the clipboard. */
+    /** Copies the feed status lines (provider, Enhanced Feed trust, glass keys) to the clipboard. */
     fun copyFeedDiagnostics(context: Context) {
         try {
-            val text = FeedDiagnostics.statusText(context)
+            val text = feedStatus(context)
             Log.i("FoldFeed", "diagnostics copied:\n$text")
             val cm = context.getSystemService(ClipboardManager::class.java)
             cm?.setPrimaryClip(ClipData.newPlainText("Enhanced Feed diagnostics", text))
@@ -107,7 +105,7 @@ object FoldDebugReport {
                 }.onFailure { runCatching { zip.closeEntry() } }
             }
             text("header.txt", safe { header(context) })
-            text("feed-diagnostics.txt", safe { FeedDiagnostics.statusText(context) })
+            text("feed-diagnostics.txt", safe { feedStatus(context) })
             file("fold.log.1", FoldLog.oldLogFile(context))
             file("fold.log", FoldLog.logFile(context))
             file("crash.txt", FoldLog.crashFile(context))
@@ -130,6 +128,26 @@ object FoldDebugReport {
         "failed: ${t.javaClass.name}: ${t.message}\n"
     }
 
+    /**
+     * Origami: the -1 feed is an overlay app (Enhanced Feed, Google...) since the built-in feed was
+     * removed: which one is chosen, whether Enhanced Feed is installed and trusted, and the glass
+     * keys sent to it. Safe from any thread; never throws.
+     */
+    private fun feedStatus(context: Context): String = buildString {
+        fun line(key: String, value: () -> Any?) {
+            appendLine("$key: ${try { value() } catch (t: Throwable) { "? (${t.javaClass.simpleName})" }}")
+        }
+        appendLine("Feed status ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
+        line("feed provider") { PreferenceManager.getInstance(context).feedProvider.get().ifEmpty { "(blank = stock default)" } }
+        line("feed enabled") { PreferenceManager2.getInstance(context).enableFeed.firstCached() }
+        val ef = app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED_PACKAGE
+        line("enhanced feed installed") { runCatching { context.packageManager.getPackageInfo(ef, 0) }.isSuccess }
+        line("enhanced feed trust") {
+            app.lawnchair.util.EnhancedAppIdentity.check(context, ef, app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED, "FoldFeed")
+        }
+        line("glass keys") { app.lawnchair.feed.FeedGlassExtras.describe(app.lawnchair.feed.FeedGlassExtras.build(context)) }
+    }
+
     private fun header(context: Context): String = buildString {
         val prefs = PreferenceManager.getInstance(context)
         val prefs2 = PreferenceManager2.getInstance(context)
@@ -146,7 +164,6 @@ object FoldDebugReport {
             "${FoldScreenWallpapers.screenOf(context)} (smallestWidthDp=${c.smallestScreenWidthDp}, ${c.screenWidthDp}x${c.screenHeightDp}dp, dpi=${context.resources.displayMetrics.densityDpi})"
         }
         line("feed provider") { prefs.feedProvider.get().ifEmpty { "(blank)" } }
-        line("fold feed selected") { FoldFeed.isSelected(context) }
         line("feed enabled") { prefs2.enableFeed.firstCached() }
         line("per-screen settings") { "${ScreenScope.isEnabled()} (using ${ScreenScope.effective()})" }
         line("glass enabled") { prefs.glassBlurEnabled.get() }

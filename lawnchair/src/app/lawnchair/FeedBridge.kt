@@ -182,15 +182,25 @@ class FeedBridge(private val context: Context) {
             whitelist[EnhancedAppPins.ENHANCED_FEED_PACKAGE] = 0xa5fc8e14
         }
 
-        fun getAvailableProviders(context: Context) = context.packageManager
-            .queryIntentServices(
-                Intent(OVERLAY_ACTION).setData(Uri.parse("app://${context.packageName}")),
-                PackageManager.GET_META_DATA,
+        fun getAvailableProviders(context: Context): Sequence<android.content.pm.ApplicationInfo> {
+            val found = context.packageManager
+                .queryIntentServices(
+                    Intent(OVERLAY_ACTION).setData(Uri.parse("app://${context.packageName}")),
+                    PackageManager.GET_META_DATA,
+                )
+                .map { it.serviceInfo.applicationInfo }
+                .distinctBy { it.packageName }
+            // Origami: the feed provider picker's list (Enhanced Feed by certificate pin, the
+            // others by the upstream whitelist), logged so a missing entry can be explained.
+            val (offered, hidden) = found.partition {
+                runCatching { getInstance(context).CustomBridgeInfo(it.packageName).isSigned() }.getOrDefault(false)
+            }
+            Log.i(
+                FEED_LOG_TAG,
+                "feed picker: offered ${offered.map { it.packageName }}, hidden (not trusted) ${hidden.map { it.packageName }}",
             )
-            .asSequence()
-            .map { it.serviceInfo.applicationInfo }
-            .distinct()
-            .filter { getInstance(context).CustomBridgeInfo(it.packageName).isSigned() }
+            return offered.asSequence()
+        }
 
         @JvmStatic
         fun useBridge(context: Context) = getInstance(context).let { it.shouldUseFeed || it.customBridgeAvailable() }

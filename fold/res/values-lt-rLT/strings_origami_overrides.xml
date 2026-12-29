@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Welcome to Origami!</string>
     <string name="quickswitch_ignored_warning">These settings will be ignored because Origami isn\'t set as the Recents screen provider</string>
     <string name="set_default_launcher_tip">Norėdami naudotis nuorodomis ir papildomomis funkcijomis, nustatykite \"Origami\" kaip numatytąją paleidimo programėlę</string>
-    <string name="smartspace_calendar_label">\"Enhanced Glance\" kalendoriaus tinkinimas</string>
-    <string name="smartspace_mode_label">„Enhanced Glance“ teikėjas</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance can be added to the home screen with the Origami widget</string>
+    <string name="smartspace_widget_toggle_description">At a Glance can be added to the home screen with the Origami widget</string>
     <string name="unfolded_grid_description">Origami pairs two pages together to fill the larger display</string>
 </resources>

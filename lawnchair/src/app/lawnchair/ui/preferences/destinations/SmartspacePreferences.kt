@@ -17,7 +17,6 @@
 package app.lawnchair.ui.preferences.destinations
 
 import android.app.Activity
-import android.content.Intent
 import android.view.ContextThemeWrapper
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -34,7 +33,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -47,16 +45,13 @@ import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
-import app.lawnchair.smartspace.glance.googlehome.GoogleHomeCredentials
-import app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity
-import app.lawnchair.smartspace.glance.googlehome.GoogleHomeTimers
+import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.smartspace.model.SmartspaceTimeFormat
 import app.lawnchair.smartspace.model.Smartspacer
-import app.lawnchair.smartspace.provider.NowPlayingProvider
 import app.lawnchair.smartspace.provider.SmartspaceProvider
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
@@ -72,7 +67,6 @@ import app.lawnchair.ui.theme.isSelectedThemeDark
 import app.lawnchair.ui.theme.preferenceGroupColor
 import com.android.launcher3.R
 import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants
-import kotlinx.coroutines.launch
 
 @Composable
 fun SmartspacePreferences(
@@ -112,7 +106,6 @@ fun SmartspacePreferences(
                     GlancePlacementPreference()
                     GlanceHeightPreference() // Fold
                     GlanceBoldPlatePreference() // Fold
-                    GlanceAlarmAppPreference() // Fold
                 }
                 EnhancedGlanceAppOffer(adapter = smartspaceModeAdapter) // Origami: once, while the app is installed
 
@@ -129,10 +122,12 @@ fun SmartspacePreferences(
                             SmartspacerSettings()
                         }
 
-                        // Origami: the app's status and access, then the built-in settings it falls back to
+                        // Origami: the app's status and access, the key it accepts from apps that post to
+                        // Origami, then the built-in (stock) settings it falls back to
                         EnhancedGlanceAppSmartspace -> {
                             Column {
                                 EnhancedGlanceAppPreferences()
+                                GlanceApiPreferences()
                                 LawnchairSmartspaceSettings(smartspaceProvider, appIsProvider = true)
                             }
                         }
@@ -149,8 +144,8 @@ fun SmartspacePreferences(
 private fun LawnchairSmartspaceSettings(
     smartspaceProvider: SmartspaceProvider,
     modifier: Modifier = Modifier,
-    // Origami: the Enhanced Glance app decides the card order while it is the provider (its API,
-    // section 6), so Origami's own ranking settings are hidden and link to the app's instead.
+    // Origami: while Enhanced Glance is the provider, these are the built-in (stock) sources it
+    // falls back to; its own card order is set in the app, linked here.
     appIsProvider: Boolean = false,
 ) {
     Column(
@@ -169,65 +164,13 @@ private fun LawnchairSmartspaceSettings(
                             adapter = it.enabledPref.getAdapter(),
                             label = stringResource(id = it.providerName),
                         )
-                        // Fold: house-wide Now Playing (Google Cast, Home Assistant), under the Now Playing switch
-                        if (it is NowPlayingProvider) HouseNowPlayingPreferences()
                     }
                 }
             if (appIsProvider) {
                 EnhancedGlanceAppOrderLink()
-            } else {
-                SwitchPreference(
-                    adapter = preferenceManager2().smartspaceSingleLine.getAdapter(),
-                    label = stringResource(id = R.string.smartspace_single_line),
-                    description = stringResource(id = R.string.smartspace_single_line_description),
-                )
             }
         }
-        GoogleHomeSpeakerPreferences()
-        GlanceHomeAssistantPreferences() // Fold: Home Assistant URL + token (house Now Playing)
-        GlancePreviewPreferences() // Fold: sample of every source for two minutes
-        GlanceSources2Preferences() // Fold: football team, Octopus Energy key, Met Office region
-        GlanceLeaveByPreferences() // Fold: leave-by buffer and travel mode
-        GlanceApiPreferences() // Fold: cards other apps post (docs/GLANCE_API.md)
         SmartspaceDateAndTimePreferences()
-    }
-}
-
-/** Origami: sign in or out of Google Home for speaker timers. */
-@Composable
-fun GoogleHomeSpeakerPreferences(
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val credentials = remember { GoogleHomeCredentials.get(context) }
-    val signedIn by credentials.signedIn.collectAsState()
-    val speakerPref = preferenceManager2().smartspaceGoogleHomeTimers
-    val scope = rememberCoroutineScope()
-
-    PreferenceGroup(
-        heading = stringResource(id = R.string.google_home_speakers),
-        modifier = modifier.padding(top = 8.dp),
-    ) {
-        if (signedIn) {
-            ClickablePreference(
-                label = stringResource(id = R.string.google_home_sign_out),
-                subtitle = stringResource(id = R.string.google_home_sign_out_description),
-                confirmationText = stringResource(id = R.string.google_home_sign_out_confirm),
-            ) {
-                scope.launch {
-                    speakerPref.set(false)
-                    GoogleHomeTimers.get(context).reset()
-                    credentials.signOut()
-                }
-            }
-        } else {
-            ClickablePreference(
-                label = stringResource(id = R.string.google_home_sign_in),
-                subtitle = stringResource(id = R.string.google_home_sign_in_description),
-            ) {
-                context.startActivity(Intent(context, GoogleHomeSignInActivity::class.java))
-            }
-        }
     }
 }
 
@@ -237,24 +180,38 @@ fun SmartspaceProviderPreference(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    // Origami: the Enhanced Glance app is offered only while it's installed (or already chosen),
-    // and the built-in Glance is called "Built-in" beside it.
+    // Origami: upstream's picker (Built-in, Google, Google Search, Smartspacer, with their own
+    // availability) plus "Enhanced Glance", enabled while it is installed, signed by a pinned key
+    // and speaks API v1+ (or already chosen, so it can be seen). While it is chosen but its cards
+    // can't be drawn, the built-in cards are shown and the summary says so.
     val appClient = remember { EnhancedGlanceAppClient.get(context) }
     val appInstalled by appClient.installed.collectAsState()
+    val appStatus by appClient.status.collectAsState()
+    val appCards by appClient.targets.collectAsState()
+    val appUsable = remember(appInstalled, appStatus) { appInstalled || appClient.isUsableNow() }
     val selected = adapter.state.value
     val permissionLauncher = rememberEnhancedGlancePermissionLauncher()
 
-    val entries = remember(appInstalled, selected) {
-        SmartspaceMode.values()
-            .filter { mode -> mode != EnhancedGlanceAppSmartspace || appInstalled || selected == EnhancedGlanceAppSmartspace }
-            .map { mode ->
-                val nameRes = if (mode == LawnchairSmartspace && appInstalled) R.string.smartspace_mode_built_in else mode.nameResourceId
-                ListPreferenceEntry(
-                    value = mode,
-                    label = { stringResource(id = nameRes) },
-                    enabled = mode.isAvailable(context = context),
-                )
-            }.toList()
+    val entries = remember(appUsable, selected) {
+        SmartspaceMode.values().map { mode ->
+            ListPreferenceEntry(
+                value = mode,
+                label = { stringResource(id = mode.nameResourceId) },
+                enabled = if (mode == EnhancedGlanceAppSmartspace) {
+                    appUsable || selected == EnhancedGlanceAppSmartspace
+                } else {
+                    mode.isAvailable(context = context)
+                },
+            )
+        }.toList()
+    }
+
+    val supplying = appCards != null || appStatus == EnhancedGlanceAppClient.Status.CONNECTING
+    val summary = when {
+        selected != EnhancedGlanceAppSmartspace -> null
+        !GlanceSourceMigration.fallsBackToBuiltIn(selected.toString(), appUsable, supplying) -> null
+        !appUsable -> stringResource(id = R.string.smartspace_mode_enhanced_glance_unavailable)
+        else -> stringResource(id = R.string.smartspace_mode_enhanced_glance_fallback)
     }
 
     ListPreference(
@@ -268,24 +225,7 @@ fun SmartspaceProviderPreference(
             }
         },
         label = stringResource(id = R.string.smartspace_mode_label),
-        modifier = modifier,
-    )
-}
-
-/** Origami: which app's alarms the next-alarm card shows. */
-@Composable
-fun GlanceAlarmAppPreference(
-    modifier: Modifier = Modifier,
-) {
-    val entries = remember {
-        app.lawnchair.smartspace.provider.NextAlarmProvider.APPS.map { (pkg, labelRes) ->
-            ListPreferenceEntry(value = pkg, label = { stringResource(id = labelRes) })
-        }
-    }
-    ListPreference(
-        adapter = preferenceManager2().smartspaceAlarmApp.getAdapter(),
-        entries = entries,
-        label = stringResource(id = R.string.glance_alarm_app),
+        description = summary,
         modifier = modifier,
     )
 }

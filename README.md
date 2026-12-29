@@ -1,8 +1,7 @@
 # Origami
 
 **Origami for foldables.** A foldable-first Android launcher built for the Samsung Galaxy Z Fold:
-the cover screen and the inner screen each get a home screen that fits them, with the things you
-check most built in.
+the cover screen and the inner screen each get a home screen that fits them.
 
 Origami is a fork of [Lawnchair 16](https://github.com/LawnchairLauncher/lawnchair), which is
 itself based on Launcher3, Android's own home app.
@@ -14,12 +13,16 @@ itself based on Launcher3, Android's own home app.
 - **Per-screen settings.** Optionally keep separate settings for the cover and the inner screen:
   icon sizes, grid, dock, folders, Glance look and more
   ([details](docs/PER_SCREEN_SETTINGS.md)).
-- **Enhanced Glance.** A richer At a Glance: calendar countdowns and leave-by times, rain soon,
-  flights, parcels, Wallet passes, alarms, timers (including Google Home speakers), earbud battery,
-  F1 and football, Met Office warnings, house-wide Now Playing, and cards posted by other apps
-  ([cards API](docs/GLANCE_API.md), [house Now Playing](docs/HOUSE_NOW_PLAYING.md)).
-- **Enhanced Feed.** A built-in -1 screen feed: your topics and sources, stories that learn from
-  "more like this" and "less like this", with no Google app needed.
+- **Enhanced Glance and Enhanced Feed apps.** At a Glance and the -1 screen come from the separate
+  [Enhanced Glance](https://github.com/dawnofwar911/enhanced-glance) and
+  [Enhanced Feed](https://github.com/dawnofwar911/enhanced-feed) apps (shared logic in
+  [origami-core](https://github.com/dawnofwar911/origami-core)). Pick **Enhanced Glance** under
+  Settings → At a Glance → At a Glance provider, and **Enhanced Feed** under Settings → Home
+  screen → Feed provider. Origami draws their cards in its own Glance (1 or 2 rows, top of the
+  first page, a movable widget or every page) and sends its glass look to the feed. Without them,
+  At a Glance and the -1 screen work as in Lawnchair (built-in date, weather, battery, Now
+  Playing; Google Discover or another feed app). Apps that post cards to Origami
+  ([cards API](docs/GLANCE_API.md)) are passed on to Enhanced Glance.
 - **DIY Home.** Good Lock "Home Up" style free placement: a fine grid, free canvas and sizes for
   apps, folders and widgets ([details](docs/DIY_GRID.md)).
 - Plus folder styles, glass blur, Pixel-style drawer search, widget stacks and importing a home

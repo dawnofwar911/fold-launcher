@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Καλώς ήρθατε στον εκκινητή Origami!</string>
     <string name="quickswitch_ignored_warning">Αυτές οι ρυθμίσεις θα αγνοηθούν, καθώς ο εκκινητής Origami δεν έχει οριστεί ως πάροχος διαχείρισης Πρόσφατων εφαρμογών</string>
     <string name="set_default_launcher_tip">Για να αποκτήσετε πρόσβαση σε συντομεύσεις και πρόσθετες δυνατότητες, ορίστε τον εκκινητή Origami ως προεπιλεγμένο πρόγραμμα εκκίνησης</string>
-    <string name="smartspace_calendar_label">Προσαρμογή ημερολογίου Enhanced Glance</string>
-    <string name="smartspace_mode_label">Πάροχος γραφικού Enhanced Glance</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Το γραφικό στοιχείο “Enhanced Glance” μπορεί να προστεθεί χειροκίνητα τοποθετώντας το γραφικό με ονομασία “Origami”</string>
+    <string name="smartspace_widget_toggle_description">Το γραφικό στοιχείο “Με μια Ματιά” μπορεί να προστεθεί χειροκίνητα τοποθετώντας το γραφικό με ονομασία “Origami”</string>
     <string name="unfolded_grid_description">Ο εκκινητής Origami συνδυάζει δύο σελίδες αρχικής οθόνης για να γεμίσει τη μεγαλύτερη οθόνη συσκευής</string>
 </resources>

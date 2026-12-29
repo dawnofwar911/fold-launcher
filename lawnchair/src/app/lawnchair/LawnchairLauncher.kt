@@ -192,6 +192,9 @@ class LawnchairLauncher : QuickstepLauncher() {
     val gestureController by unsafeLazy { GestureController(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Origami: move the saved feed provider off the removed built-in feed before the overlay
+        // client reads it (once; never throws)
+        app.lawnchair.feed.FeedMigration.run(this)
         layoutInflater.factory2 = LawnchairLayoutFactory(this)
         super.onCreate(savedInstanceState)
 

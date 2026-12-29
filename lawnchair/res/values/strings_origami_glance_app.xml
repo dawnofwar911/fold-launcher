@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Origami: the standalone Enhanced Glance app as the At a Glance provider -->
-    <string name="smartspace_mode_enhanced_glance_app">Enhanced Glance app</string>
+    <string name="smartspace_mode_enhanced_glance_app">Enhanced Glance</string>
     <string name="smartspace_mode_built_in">Built-in</string>
+    <!-- Summary of the provider picker while Enhanced Glance is chosen but its cards can't be drawn -->
+    <string name="smartspace_mode_enhanced_glance_fallback">Enhanced Glance (unavailable, showing Built-in)</string>
+    <string name="smartspace_mode_enhanced_glance_unavailable">Enhanced Glance (install or update it to use it)</string>
 
     <string name="enhanced_glance_app_heading">Enhanced Glance app</string>
     <string name="enhanced_glance_app_offer_title">Enhanced Glance is installed</string>
-    <string name="enhanced_glance_app_offer_description">Origami can show the Enhanced Glance app\'s cards here instead of its built-in Glance. You choose what they show in the app.</string>
+    <string name="enhanced_glance_app_offer_description">Origami can show the Enhanced Glance app\'s cards here instead of the built-in cards. You choose what they show in the app.</string>
     <string name="enhanced_glance_app_offer_use">Use the Enhanced Glance app</string>
     <string name="enhanced_glance_app_offer_not_now">Not now</string>
 

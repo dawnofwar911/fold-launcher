@@ -360,12 +360,12 @@ android {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
-        // Origami: JVM unit tests for pure logic, starting with the shared parity fixtures that
-        // Enhanced Glance and Enhanced Feed check too (docs/PARITY.md, fold/parity/README.md).
+        // Origami: JVM unit tests for Origami's own pure logic (provider fallback and migration,
+        // signing pins). The shared Glance/feed fixtures moved with that logic to origami-core and
+        // the Enhanced apps (docs/PARITY.md, fold/parity/README.md).
         test {
             java.srcDirs = ['fold/parity/test']
             kotlin.directories.addAll('fold/parity/test')
-            resources.srcDirs = ['fold/parity/fixtures']
         }
 
         withQuickstep {
@@ -493,7 +493,6 @@ dependencies {
     implementation libs.androidx.lifecycle.viewmodel.compose
     implementation libs.androidx.navigation.compose
     implementation libs.androidx.palette.ktx
-    implementation libs.androidx.browser // Fold: Custom Tabs for the built-in feed
     implementation libs.androidx.slice.core
     implementation libs.bundles.accompanist
     implementation libs.google.material

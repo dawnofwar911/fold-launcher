@@ -5,9 +5,6 @@
     <string name="dt2s_admin_hint">Ili kutumia Gusa Mara Mbili ili Kulala, weka Origami kama programu ya msimamizi wa kifaa. Gusa Fungua Mipangilio, kisha uguse \"Washa programu ya msimamizi wa kifaa hiki.\"</string>
     <string name="hotseat_mode_lawnchair">Origami</string>
     <string name="lawnchair_bug_report">Ripoti ya Hitilafu ya Origami</string>
-    <string name="smartspace_calendar_label">Kubinafsisha Kalenda Enhanced Glance</string>
-    <string name="smartspace_mode_label">Glance provider</string>
     <string name="smartspace_mode_lawnchair">Origami</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance can be added to the home screen with the Origami widget</string>
+    <string name="smartspace_widget_toggle_description">Kwa Mtazamo inaweza kuongezwa kwa mikono kwa kuwekan\"Origami \" wijeti.</string>
 </resources>

@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">¡Bienvenido a Origami!</string>
     <string name="quickswitch_ignored_warning">Estos ajustes se ignorarán porque Origami no está configurado como proveedor de la pantalla de recientes</string>
     <string name="set_default_launcher_tip">Para acceder a atajos y más cosas pon a Origami como tu lanzador de aplicaciones predeterminado</string>
-    <string name="smartspace_calendar_label">Enhanced Glance calendar customization</string>
-    <string name="smartspace_mode_label">Glance provider</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance se puede agregar a la pantalla de inicio con el widget de Origami</string>
+    <string name="smartspace_widget_toggle_description">De un vistazo se puede agregar a la pantalla de inicio con el widget de Origami</string>
     <string name="unfolded_grid_description">Origami junta dos páginas para llenar la pantalla más grande</string>
 </resources>

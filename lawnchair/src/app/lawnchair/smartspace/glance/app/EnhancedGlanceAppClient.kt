@@ -349,6 +349,15 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         BuildConfig.DEBUG ||
             EnhancedAppIdentity.isTrusted(appContext, si.packageName, EnhancedAppPins.ENHANCED_GLANCE, TAG)
 
+    /**
+     * Origami: whether an Enhanced Glance that is installed, signed by a pinned key and speaks API
+     * v1+ is there right now, read straight from the package manager (for the provider picker,
+     * which enables the "Enhanced Glance" choice only then). Never throws.
+     */
+    fun isUsableNow(): Boolean = runCatching {
+        discover().firstOrNull()?.info?.let { metaVersion(it) >= API_VERSION } == true
+    }.getOrDefault(false)
+
     /** The provider to use; null when none is installed. */
     private fun resolve(): Provider? {
         val all = discover()
@@ -659,14 +668,16 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     }
 
     /**
-     * Once, the first time Origami sees the app: choose it as the Glance provider if the user is
-     * still on the built-in one. Anyone who picked another provider keeps it and sees an offer in
-     * the Glance settings instead.
+     * Once, the first time Origami sees a usable app after Origami's own Glance sources were
+     * removed: choose it as the Glance provider if the user is on the built-in one (Origami's old
+     * built-in Glance, now upstream's stock sources). Anyone who picked Google, Google Search or
+     * Smartspacer keeps it and sees an offer in the Glance settings instead. Keyed separately from
+     * the first auto-select, so users who had gone back to the old built-in Glance are moved too.
      */
     private suspend fun maybeAutoSelect(mode: SmartspaceMode) {
-        if (!_installed.value || prefs.getBoolean(KEY_AUTO_SELECTED, false)) return
-        prefs.edit().putBoolean(KEY_AUTO_SELECTED, true).apply()
-        if (mode != LawnchairSmartspace) {
+        if (!_installed.value || prefs.getBoolean(KEY_AUTO_SELECTED_BUILTIN_REMOVED, false)) return
+        prefs.edit().putBoolean(KEY_AUTO_SELECTED_BUILTIN_REMOVED, true).putBoolean(KEY_AUTO_SELECTED, true).apply()
+        if (!GlanceSourceMigration.shouldAutoSelect(mode.toString(), appUsable = true)) {
             Log.i(TAG, "enhanced-app: app found, keeping the chosen provider $mode (offered in settings)")
             return
         }
@@ -713,6 +724,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
 
         private const val PREFS_NAME = "origami_enhanced_glance_app"
         private const val KEY_AUTO_SELECTED = "auto_selected"
+        private const val KEY_AUTO_SELECTED_BUILTIN_REMOVED = "auto_selected_builtin_removed"
         private const val KEY_PERMISSION_ASKED = "permission_asked"
         private const val KEY_OFFER_DISMISSED = "offer_dismissed"
 

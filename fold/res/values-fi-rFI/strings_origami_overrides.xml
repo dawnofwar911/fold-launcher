@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Tervetuloa Origamiiin!</string>
     <string name="quickswitch_ignored_warning">Näitä asetuksia ei oteta huomioon, koska Origami ei ole asetettu Viimeisimmät-näytön tarjoajaksi</string>
     <string name="set_default_launcher_tip">Päästäksesi käsiksi pikku alkeisiin ja muihin lisäominaisuuksiin, aseta Origami oletusaloitusnäyttösovellukseksesi.</string>
-    <string name="smartspace_calendar_label">Enhanced Glance calendar customization</string>
-    <string name="smartspace_mode_label">Enhanced Glance -tarjoaja</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance voidaan lisätä aloitusnäyttöön Origami widgetin avulla</string>
+    <string name="smartspace_widget_toggle_description">At a Glance voidaan lisätä aloitusnäyttöön Origami widgetin avulla</string>
     <string name="unfolded_grid_description">Origami yhdistää kaksi sivua yhteen täyttääkseen isomman näytön</string>
 </resources>

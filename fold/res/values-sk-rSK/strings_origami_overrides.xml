@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Vitajte v Origami!</string>
     <string name="quickswitch_ignored_warning">Tieto nastavenia budú ignorované, pretože Origami nie je nastavený ako poskytovateľ obrazovky nedávnych aplikácií</string>
     <string name="set_default_launcher_tip">Pre prístup ku skratkám a ďalším funkciám nastavte Origami ako predvolený spúšťač</string>
-    <string name="smartspace_calendar_label">Enhanced Glance calendar customization</string>
-    <string name="smartspace_mode_label">Glance provider</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Funkciu „Enhanced Glance“ možno pridať na domovskú obrazovku pomocou widgetu Origami</string>
+    <string name="smartspace_widget_toggle_description">Funkciu „Prehľad udalostí“ možno pridať na domovskú obrazovku pomocou widgetu Origami</string>
     <string name="unfolded_grid_description">Origami spája dve stránky dohromady, aby zaplnili väčšiu časť displeja</string>
 </resources>

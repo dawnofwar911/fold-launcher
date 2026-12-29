@@ -20,10 +20,6 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Origami: Google Home speaker timers (home Wi-Fi only) -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -43,11 +39,6 @@
     <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" tools:ignore="ProtectedPermissions"/>
     <uses-permission android:name="android.permission.SUSPEND_APPS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FLASHLIGHT" />
-    <!-- Fold: earbud battery on At a Glance when Bluetooth audio connects -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Fold: Met Office warnings for your region (approximate location only, asked when turned on) -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Fold: apps the user grants this can post cards to At a Glance (docs/GLANCE_API.md) -->
     <permission
@@ -164,12 +155,6 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
-            android:name="app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity"
-            android:exported="false"
-            android:label="@string/google_home_speakers"
-            android:theme="@style/Theme.Lawnchair" />
-
-        <activity
             android:name="app.lawnchair.smartspace.SmartspacePreferencesShortcut"
             android:theme="@style/Theme.Transparent" />
 
@@ -244,7 +229,8 @@
                 android:resource="@xml/smartspace_appwidget_info" />
         </receiver>
 
-        <!-- Fold: At a Glance cards API (docs/GLANCE_API.md).
+        <!-- Fold: At a Glance cards API (docs/GLANCE_API.md), kept so automations that target
+             Origami still work: posts are forwarded to Enhanced Glance (GlancePostReceiver).
              The first takes apps holding POST_GLANCE; the second, apps sending the user's key
              once "Allow apps to post" is on (Tasker, Home Assistant can't hold the permission). -->
         <receiver

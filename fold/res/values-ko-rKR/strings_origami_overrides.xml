@@ -18,9 +18,6 @@
     <string name="onboarding_welcome">Origami에 오신것을 환영합니다!</string>
     <string name="quickswitch_ignored_warning">Origami가 최근 앱 화면 제공자로 설정되지 않아 설정이 무시됩니다</string>
     <string name="set_default_launcher_tip">바로 가기 및 추가 기능에 액세스하려면 Origami를 기본 홈 앱으로 설정하세요.</string>
-    <string name="smartspace_calendar_label">Enhanced Glance 달력 사용자 정의</string>
-    <string name="smartspace_mode_label">Glance provider</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance는 Origami 위젯으로 홈 화면에 추가할 수 있습니다</string>
+    <string name="smartspace_widget_toggle_description">한눈에 보기는 Origami 위젯으로 홈 화면에 추가할 수 있습니다</string>
     <string name="unfolded_grid_description">Origami에서 대화면을 채우기 위해 두 페이지를 쌍으로 묶습니다</string>
 </resources>

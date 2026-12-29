@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">歡迎使用 Origami！</string>
     <string name="quickswitch_ignored_warning">由於 Origami 尚未設為「最近使用的應用程式」畫面提供者，這些設定將會被忽略</string>
     <string name="set_default_launcher_tip">若要使用捷徑及額外功能，請將 Origami 設為預設啟動器</string>
-    <string name="smartspace_calendar_label">自訂Enhanced Glance日曆</string>
-    <string name="smartspace_mode_label">Enhanced Glance提供方</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance可透過 Origami 小工具新增至主畫面</string>
+    <string name="smartspace_widget_toggle_description">資訊一覽可透過 Origami 小工具新增至主畫面</string>
     <string name="unfolded_grid_description">Origami 會將兩個頁面配對顯示，以填滿展開後的較大螢幕</string>
 </resources>

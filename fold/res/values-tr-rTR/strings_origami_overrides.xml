@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Origami\'e Hoş Geldiniz!</string>
     <string name="quickswitch_ignored_warning">Origami, Son Kullanılanlar ekranı sağlayıcısı olarak ayarlanmadığı için bu ayarlar göz ardı edilecektir</string>
     <string name="set_default_launcher_tip">Kısayollar ve ek özellikler için Origami\'ı varsayılan başlatıcınız yapın</string>
-    <string name="smartspace_calendar_label">Enhanced Glance takvim özelleştirme</string>
-    <string name="smartspace_mode_label">Enhanced Glance sağlayıcı</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance ana ekrana Origami araç takımıyla eklenebilir</string>
+    <string name="smartspace_widget_toggle_description">Bir Bakışta ana ekrana Origami araç takımıyla eklenebilir</string>
     <string name="unfolded_grid_description">Origami, büyük ekranı doldurmak için iki sayfayı birleştirir</string>
 </resources>
