@@ -53,6 +53,7 @@ object FoldDiyMode {
     private var launcherRef: WeakReference<Launcher>? = null
     private var bar: View? = null
     private var joystick: FoldDiyJoystick? = null
+    private var overlay: FoldDiyOverlay? = null
     private var panel: View? = null
     private var panelKind = 0
     private var panelSticker: Int? = null
@@ -155,8 +156,10 @@ object FoldDiyMode {
         hideHint()
         bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
         joystick?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
         bar = null
         joystick = null
+        overlay = null
         launcherRef = null
         FoldDiyUndo.onChanged = null
         FoldDiyUndo.clear()
@@ -356,9 +359,34 @@ object FoldDiyMode {
             }
         }
 
+    /** Redraws the outline layer (selection or items changed). */
+    @JvmStatic
+    fun invalidateOverlay() {
+        overlay?.invalidate()
+    }
+
     private fun showChrome(launcher: Launcher) {
         bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
         joystick?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        // The outline layer first, so the toolbar, joystick, panels and hints draw above it
+        overlay = FoldDiyOverlay(launcher).also {
+            val olp = BaseDragLayer.LayoutParams(0, 0).apply {
+                customPosition = true
+                x = 0
+                y = 0
+                width = launcher.dragLayer.width.coerceAtLeast(1)
+                height = launcher.dragLayer.height.coerceAtLeast(1)
+            }
+            launcher.dragLayer.addView(it, olp)
+            launcher.dragLayer.post {
+                (it.layoutParams as? BaseDragLayer.LayoutParams)?.let { p ->
+                    p.width = launcher.dragLayer.width
+                    p.height = launcher.dragLayer.height
+                    it.requestLayout()
+                }
+            }
+        }
         val ctx: Context = launcher
         val accent = Themes.getColorAccent(ctx)
         val size = dp(44f)

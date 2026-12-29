@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.view.View
@@ -140,12 +141,13 @@ object FoldDiySelection {
             val v = FoldDiyItems.viewFor(launcher, id)
             v == null || v.visibility != View.VISIBLE || FoldDiyItems.pageOf(v) !== cl
         }
-        if (ids.size != before) changed(cl, cl) else cl?.invalidate()
+        if (ids.size != before) changed(cl, cl) else redraw()
     }
 
     private fun changed(old: CellLayout?, new: CellLayout?) {
         old?.invalidate()
         if (new !== old) new?.invalidate()
+        FoldDiyMode.invalidateOverlay()
         onChanged?.invoke()
     }
 
@@ -153,6 +155,7 @@ object FoldDiySelection {
     @JvmStatic
     fun redraw() {
         page()?.invalidate()
+        FoldDiyMode.invalidateOverlay()
     }
 
     // ---- Geometry ----
@@ -238,121 +241,155 @@ object FoldDiySelection {
         return best
     }
 
-    // ---- Drawing (CellLayout.dispatchDraw, DIY mode on a free-canvas page) ----
+    // ---- Drawing (FoldDiyOverlay, a view in the drag layer above the workspace) ----
 
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val handleShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val reservedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val path = Path()
+    private val tmpPt = FloatArray(2)
+    private val tmpR = android.graphics.Rect()
 
-    @JvmStatic
-    fun draw(cl: CellLayout, canvas: Canvas) {
-        val launcher = cl.context as? Launcher ?: return
-        if (!FoldDiyMode.isActive(launcher) || !cl.isFoldFreeCanvas) return
-        val d = cl.resources.displayMetrics.density
-        dashPaint.strokeWidth = 1.2f * d
-        dashPaint.color = 0xCCFFFFFF.toInt()
-        dashPaint.pathEffect = DashPathEffect(floatArrayOf(5f * d, 4f * d), 0f)
-        shadowPaint.strokeWidth = 2.6f * d
-        shadowPaint.color = 0x40000000
-        shadowPaint.pathEffect = dashPaint.pathEffect
-        val selColor = if (invalid && cl === page()) 0xFFFF4B4B.toInt() else Color.WHITE
-        solidPaint.strokeWidth = 2f * d
-        solidPaint.color = selColor
-        solidPaint.pathEffect = null
-
-        val c = cl.shortcutsAndWidgets
-        val r = RectF()
-        val corner = 6f * d
-        // The Glance rows: nothing can be placed there (faint dashed outline)
-        val reserved = cl.foldReservedRows.coerceAtMost(cl.countY - 1)
-        if (reserved > 0) {
-            val t = android.graphics.Rect()
-            cl.cellToRect(0, 0, cl.countX, reserved, t)
-            r.set(t)
-            reservedPaint.strokeWidth = 1f * d
-            reservedPaint.color = 0x59FFFFFF
-            reservedPaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 5f * d), 0f)
-            canvas.drawRoundRect(r, 12f * d, 12f * d, reservedPaint)
-        }
-        val selected = if (cl === page()) ids else emptySet()
-        canvas.save()
-        for (i in 0 until c.childCount) {
-            val v = c.getChildAt(i)
-            if (v.visibility != View.VISIBLE || !FoldDiyItems.isDesktopItem(v)) continue
-            val info = v.tag as com.android.launcher3.model.data.ItemInfo
-            FoldDiyItems.rectOf(cl, v, r)
-            canvas.save()
-            canvas.rotate(v.rotation, r.centerX(), r.centerY())
-            if (info.id in selected) {
-                shadowPaint.pathEffect = null
-                canvas.drawRoundRect(r, corner, corner, shadowPaint)
-                canvas.drawRoundRect(r, corner, corner, solidPaint)
-                shadowPaint.pathEffect = dashPaint.pathEffect
-            } else {
-                canvas.drawRoundRect(r, corner, corner, shadowPaint)
-                canvas.drawRoundRect(r, corner, corner, dashPaint)
-            }
-            if (FoldItemStyles.get(info.id)?.locked == true) drawLock(canvas, r.right, r.top, d)
-            canvas.restore()
-        }
-        if (cl === page()) drawHandles(cl, canvas, d, selColor)
-        canvas.restore()
+    /** Maps page point ([x], [y]) of [cl] into [overlay]'s coordinates. */
+    private fun map(launcher: Launcher, overlay: View, cl: CellLayout, x: Float, y: Float): PointF {
+        tmpPt[0] = x
+        tmpPt[1] = y
+        launcher.dragLayer.getDescendantCoordRelativeToSelf(cl, tmpPt)
+        return PointF(tmpPt[0] - overlay.left, tmpPt[1] - overlay.top)
     }
 
-    private fun drawHandles(cl: CellLayout, canvas: Canvas, d: Float, color: Int) {
+    /** The outline of footprint [r] turned by [rot] on [cl], as a closed path in overlay space. */
+    private fun outline(launcher: Launcher, overlay: View, cl: CellLayout, r: RectF, rot: Float): Path {
+        path.reset()
+        val pts = arrayOf(r.left to r.top, r.right to r.top, r.right to r.bottom, r.left to r.bottom)
+        pts.forEachIndexed { i, (x, y) ->
+            val q = FoldDiyItems.rotatePoint(x, y, r.centerX(), r.centerY(), rot)
+            val m = map(launcher, overlay, cl, q.x, q.y)
+            if (i == 0) path.moveTo(m.x, m.y) else path.lineTo(m.x, m.y)
+        }
+        path.close()
+        return path
+    }
+
+    /**
+     * Draws DIY Home's outlines over every visible free-canvas page: the Glance rows (faint
+     * dashed), every item (faint dashed), the selection (solid white with a dark shadow, red at a
+     * limit), the multi-selection bounds (dashed) and the handles. Rotated items are outlined
+     * rotated. Called from [FoldDiyOverlay.onDraw]; it sits above the workspace in the drag
+     * layer, so widgets and hardware layers can't cover it.
+     */
+    @JvmStatic
+    fun drawOverlay(launcher: Launcher, overlay: View, canvas: Canvas) {
+        if (!FoldDiyMode.isActive(launcher)) return
+        val ws = launcher.workspace ?: return
+        val dl = launcher.dragLayer
+        val d = overlay.resources.displayMetrics.density
+        val corner = android.graphics.CornerPathEffect(6f * d)
+        dashPaint.strokeWidth = 1.2f * d
+        dashPaint.color = 0x99FFFFFF.toInt()
+        dashPaint.pathEffect = android.graphics.ComposePathEffect(DashPathEffect(floatArrayOf(5f * d, 4f * d), 0f), corner)
+        shadowPaint.strokeWidth = 4f * d
+        shadowPaint.color = 0x59000000
+        shadowPaint.pathEffect = corner
+        solidPaint.strokeWidth = 2f * d
+        solidPaint.pathEffect = corner
+        reservedPaint.strokeWidth = 1f * d
+        reservedPaint.color = 0x4DFFFFFF
+        reservedPaint.pathEffect = android.graphics.ComposePathEffect(DashPathEffect(floatArrayOf(3f * d, 5f * d), 0f), android.graphics.CornerPathEffect(12f * d))
+        val r = RectF()
+        for (i in 0 until ws.childCount) {
+            val cl = ws.getChildAt(i) as? CellLayout ?: continue
+            if (!cl.isShown || !cl.isFoldFreeCanvas) continue
+            dl.getDescendantRectRelativeToSelf(cl, tmpR)
+            if (tmpR.right <= 0 || tmpR.left >= dl.width) continue
+            val selected = if (cl === page()) ids else emptySet()
+            val selColor = if (invalid && cl === page()) 0xFFFF4B4B.toInt() else Color.WHITE
+            // The Glance rows: nothing can be placed there
+            val reserved = cl.foldReservedRows.coerceAtMost(cl.countY - 1)
+            if (reserved > 0) {
+                cl.cellToRect(0, 0, cl.countX, reserved, tmpR)
+                r.set(tmpR)
+                canvas.drawPath(outline(launcher, overlay, cl, r, 0f), reservedPaint)
+            }
+            val c = cl.shortcutsAndWidgets
+            for (j in 0 until c.childCount) {
+                val v = c.getChildAt(j)
+                if (v.visibility != View.VISIBLE || !FoldDiyItems.isDesktopItem(v)) continue
+                val info = v.tag as com.android.launcher3.model.data.ItemInfo
+                FoldDiyItems.rectOf(cl, v, r)
+                val p = outline(launcher, overlay, cl, r, v.rotation)
+                if (info.id in selected) {
+                    canvas.drawPath(p, shadowPaint)
+                    solidPaint.color = selColor
+                    canvas.drawPath(p, solidPaint)
+                } else {
+                    dashPaint.color = 0x40000000
+                    dashPaint.strokeWidth = 2.6f * d
+                    canvas.drawPath(p, dashPaint)
+                    dashPaint.color = 0x99FFFFFF.toInt()
+                    dashPaint.strokeWidth = 1.2f * d
+                    canvas.drawPath(p, dashPaint)
+                }
+                if (FoldItemStyles.get(info.id)?.locked == true) {
+                    val q = FoldDiyItems.rotatePoint(r.right, r.top, r.centerX(), r.centerY(), v.rotation)
+                    val m = map(launcher, overlay, cl, q.x, q.y)
+                    drawLock(canvas, m.x, m.y, d)
+                }
+            }
+            if (cl === page()) drawHandles(launcher, overlay, cl, canvas, d, selColor)
+        }
+    }
+
+    private fun drawHandles(launcher: Launcher, overlay: View, cl: CellLayout, canvas: Canvas, d: Float, color: Int) {
         val vs = views()
         val box = box() ?: return
         if (vs.size > 1) {
-            // The bounds of the whole selection
-            canvas.save()
-            solidPaint.pathEffect = DashPathEffect(floatArrayOf(8f * d, 4f * d), 0f)
-            solidPaint.strokeWidth = 1.2f * d
-            canvas.drawRect(box.cx - box.w / 2, box.cy - box.h / 2, box.cx + box.w / 2, box.cy + box.h / 2, solidPaint)
-            solidPaint.pathEffect = null
+            // The dashed bounds of the whole selection
+            val b = RectF(box.cx - box.w / 2, box.cy - box.h / 2, box.cx + box.w / 2, box.cy + box.h / 2)
+            val p = outline(launcher, overlay, cl, b, 0f)
+            solidPaint.pathEffect = DashPathEffect(floatArrayOf(8f * d, 5f * d), 0f)
+            solidPaint.strokeWidth = 1.5f * d
+            solidPaint.color = 0x59000000
+            shadowPaint.pathEffect = solidPaint.pathEffect
+            canvas.drawPath(p, shadowPaint)
+            solidPaint.color = color
+            canvas.drawPath(p, solidPaint)
             solidPaint.strokeWidth = 2f * d
-            canvas.restore()
         }
-        if (vs.any { FoldItemStyles.get((it.tag as com.android.launcher3.model.data.ItemInfo).id)?.locked == true }) return
-        handleFill.color = Color.WHITE
+        solidPaint.pathEffect = null
         shadowPaint.pathEffect = null
-        solidPaint.color = if (color == Color.WHITE) 0xFF5F6368.toInt() else color
-        solidPaint.strokeWidth = 1.2f * d
+        if (vs.any { FoldItemStyles.get((it.tag as com.android.launcher3.model.data.ItemInfo).id)?.locked == true }) return
+        fun m(p: PointF) = map(launcher, overlay, cl, p.x, p.y)
+        handleFill.color = Color.WHITE
+        handleShadow.color = 0x40000000
+        val ring = if (color == Color.WHITE) 0xFF5F6368.toInt() else color
         val hr = 6f * d
         // Rotate handle on a stem above the top edge
-        val top = box.edge(HANDLE_TOP)
-        val rh = box.rotateHandle(rotateOffset)
+        val top = m(box.edge(HANDLE_TOP))
+        val rh = m(box.rotateHandle(rotateOffset))
+        shadowPaint.strokeWidth = 3.5f * d
+        canvas.drawLine(top.x, top.y, rh.x, rh.y, shadowPaint)
         solidPaint.color = color
         solidPaint.strokeWidth = 1.5f * d
         canvas.drawLine(top.x, top.y, rh.x, rh.y, solidPaint)
-        solidPaint.color = if (color == Color.WHITE) 0xFF5F6368.toInt() else color
-        solidPaint.strokeWidth = 1.2f * d
-        canvas.drawCircle(rh.x, rh.y, hr * 1.25f, handleFill)
-        canvas.drawCircle(rh.x, rh.y, hr * 1.25f, solidPaint)
-        // a small turning arrow inside
+        fun handle(p: PointF, radius: Float) {
+            canvas.drawCircle(p.x, p.y + 0.8f * d, radius + 1.2f * d, handleShadow)
+            canvas.drawCircle(p.x, p.y, radius, handleFill)
+            solidPaint.color = ring
+            solidPaint.strokeWidth = 1.2f * d
+            canvas.drawCircle(p.x, p.y, radius, solidPaint)
+        }
+        handle(rh, hr * 1.25f)
         val arc = RectF(rh.x - hr * 0.65f, rh.y - hr * 0.65f, rh.x + hr * 0.65f, rh.y + hr * 0.65f)
         canvas.drawArc(arc, -60f, 280f, false, solidPaint)
-        for (i in HANDLE_TL..HANDLE_BR) {
-            val p = box.corner(i)
-            canvas.drawCircle(p.x, p.y, hr, handleFill)
-            canvas.drawCircle(p.x, p.y, hr, solidPaint)
-        }
+        for (i in HANDLE_TL..HANDLE_BR) handle(m(box.corner(i)), hr)
         val touch = Utilities.dpToPx(22f).toFloat()
         if (hasEdges(vs) && box.w > touch * 2.5f && box.h > touch * 2.5f) {
-            for (i in HANDLE_LEFT..HANDLE_BOTTOM) {
-                val p = box.edge(i)
-                canvas.save()
-                canvas.rotate(box.rotation, p.x, p.y)
-                val horizontal = i == HANDLE_TOP || i == HANDLE_BOTTOM
-                val hw = if (horizontal) hr * 1.6f else hr * 0.6f
-                val hh = if (horizontal) hr * 0.6f else hr * 1.6f
-                val rr = RectF(p.x - hw, p.y - hh, p.x + hw, p.y + hh)
-                canvas.drawRoundRect(rr, hr, hr, handleFill)
-                canvas.drawRoundRect(rr, hr, hr, solidPaint)
-                canvas.restore()
-            }
+            for (i in HANDLE_LEFT..HANDLE_BOTTOM) handle(m(box.edge(i)), hr * 0.75f)
         }
         solidPaint.strokeWidth = 2f * d
         solidPaint.color = color
@@ -362,6 +399,8 @@ object FoldDiySelection {
     private fun drawLock(canvas: Canvas, x: Float, y: Float, d: Float) {
         val r = 9f * d
         badgePaint.style = Paint.Style.FILL
+        badgePaint.color = 0x40000000
+        canvas.drawCircle(x, y + 0.8f * d, r + 1f * d, badgePaint)
         badgePaint.color = Color.WHITE
         canvas.drawCircle(x, y, r, badgePaint)
         badgePaint.color = 0xFF202124.toInt()
@@ -371,5 +410,60 @@ object FoldDiySelection {
         badgePaint.style = Paint.Style.STROKE
         badgePaint.strokeWidth = 1.4f * d
         canvas.drawArc(x - 2.4f * d, y - 4.6f * d, x + 2.4f * d, y + 0.6f * d, 180f, 180f, false, badgePaint)
+    }
+}
+
+/**
+ * Fold Launcher: DIY Home's outline layer - a full-size, touch-transparent view in the drag layer,
+ * above the workspace and below the DIY toolbar and joystick. It redraws when the selection or
+ * an item changes ([FoldDiySelection.redraw]) and whenever the workspace scrolls or lays out.
+ */
+@android.annotation.SuppressLint("ViewConstructor")
+class FoldDiyOverlay(private val launcher: Launcher) : View(launcher) {
+
+    private val scrollListener = android.view.ViewTreeObserver.OnScrollChangedListener { invalidate() }
+    private val layoutListener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        // Follow the drag layer's size (cover / inner screen, rotation)
+        val p = parent as? View
+        val lp = layoutParams as? com.android.launcher3.views.BaseDragLayer.LayoutParams
+        if (p != null && lp != null && p.width > 0 && (lp.width != p.width || lp.height != p.height)) {
+            lp.width = p.width
+            lp.height = p.height
+            requestLayout()
+        }
+        invalidate()
+    }
+
+    init {
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        setWillNotDraw(false)
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnScrollChangedListener(scrollListener)
+        viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnScrollChangedListener(scrollListener)
+        viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        try {
+            FoldDiySelection.drawOverlay(launcher, this, canvas)
+        } catch (e: RuntimeException) {
+            // Never take the home screen down over an outline
+            android.util.Log.e("FoldDiy", "Couldn't draw the DIY outlines", e)
+        }
+        // Keep up with page swipes and animations (settle, snap) while DIY Home is on
+        val ws = launcher.workspace
+        if (ws != null && (ws.isPageInTransition || !ws.isFinishedSwitchingState)) postInvalidateOnAnimation()
     }
 }
