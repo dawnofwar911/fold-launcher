@@ -756,6 +756,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 mContent.getPageCount());
     }
 
+    /** Fold: the One UI page dots bar under the icons, or null when the dots are in the title row. */
+    @Nullable
+    public View getFoldDotsBar() {
+        return mFoldDotsBar;
+    }
+
     /** Fold: the title row sits above the icons (Folder style, One UI). */
     public boolean isFoldTitleOnTop() {
         return mFoldTitleOnTop;
