@@ -53,6 +53,9 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
 
         val screenSet = IntSet()
         forEach { if (it.container == CONTAINER_DESKTOP) screenSet.add(it.screenId) }
+        // Origami: a page holding only DIY stickers (their own table) is still a page, so they
+        // don't vanish on restart
+        app.lawnchair.diy.FoldStickers.stickerPages(context).forEach { screenSet.add(it) }
         if (smartspaceEnabled || screenSet.isEmpty) {
             screenSet.add(Workspace.FIRST_SCREEN_ID)
         }

@@ -620,6 +620,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 if (finalState == NORMAL) {
                     if (!mDeferRemoveExtraEmptyScreen) {
                         removeExtraEmptyScreen(true /* stripEmptyScreens */);
+                        // Origami: also empty pages that are not at the end
+                        foldScheduleStripEmptyPages("drag ended");
                     }
                     stateManager.removeStateListener(this);
                 }
@@ -986,6 +988,186 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return items.getChildCount() - (items.findViewById(GLANCE_SLOT_ID) != null ? 1 : 0);
     }
 
+    // ---- Origami: empty pages go away right after any removal, not only after a drag ----
+
+    private static final String FOLD_HOME_TAG = "FoldHome";
+    private static final int FOLD_STRIP_DELAY_MS = 200;
+    private static final int FOLD_STRIP_RESUME_DELAY_MS = 600;
+    private static final int FOLD_STRIP_RETRY_MS = 500;
+    /** Retries while something blocks the strip (undo snackbar, a sheet, a state change): 60 s. */
+    private static final int FOLD_STRIP_MAX_TRIES = 120;
+    private static final int FOLD_STRIP_BLOCKING_VIEWS = AbstractFloatingView.TYPE_FOLDER
+            | AbstractFloatingView.TYPE_ACTION_POPUP
+            | AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME
+            | AbstractFloatingView.TYPE_WIDGETS_BOTTOM_SHEET
+            | AbstractFloatingView.TYPE_WIDGETS_FULL_SHEET
+            | AbstractFloatingView.TYPE_OPTIONS_POPUP
+            | AbstractFloatingView.TYPE_OPTIONS_POPUP_DIALOG
+            | AbstractFloatingView.TYPE_DRAG_DROP_POPUP
+            | AbstractFloatingView.TYPE_PIN_WIDGET_FROM_EXTERNAL_POPUP
+            | AbstractFloatingView.TYPE_ADD_TO_HOME_CONFIRMATION;
+
+    @Nullable
+    private String mFoldStripReason;
+    private int mFoldStripTries;
+    private final Runnable mFoldStripRunnable = this::foldRunPendingStrip;
+
+    /**
+     * Origami: removes empty pages shortly after an item left the home screen by any path (popup
+     * Remove, uninstall, widget removed, DIY/sticker removal, end of a drag). Launcher3 only
+     * strips at the end of a drag and on load, and Lawnchair keeps every page that is in the
+     * saved page order, so pages emptied in the middle stayed.
+     */
+    public void foldScheduleStripEmptyPages(String reason) {
+        foldScheduleStripEmptyPages(reason, FOLD_STRIP_DELAY_MS);
+    }
+
+    /** Origami: once on resume, in case pages were emptied while away. */
+    public void foldStripEmptyPagesOnResume() {
+        foldScheduleStripEmptyPages("resume", FOLD_STRIP_RESUME_DELAY_MS);
+    }
+
+    private void foldScheduleStripEmptyPages(String reason, int delayMs) {
+        if (mFoldStripReason == null) {
+            mFoldStripReason = reason;
+        } else if (!mFoldStripReason.contains(reason)) {
+            mFoldStripReason = mFoldStripReason + ", " + reason;
+        }
+        mFoldStripTries = 0;
+        removeCallbacks(mFoldStripRunnable);
+        postDelayed(mFoldStripRunnable, delayMs);
+    }
+
+    private void foldRunPendingStrip() {
+        if (mFoldStripReason == null) return;
+        String blocker;
+        try {
+            blocker = foldStripBlocker();
+        } catch (RuntimeException e) {
+            Log.w(FOLD_HOME_TAG, "pages: strip skipped", e);
+            mFoldStripReason = null;
+            return;
+        }
+        if (blocker != null) {
+            if (++mFoldStripTries < FOLD_STRIP_MAX_TRIES) {
+                removeCallbacks(mFoldStripRunnable);
+                postDelayed(mFoldStripRunnable, FOLD_STRIP_RETRY_MS);
+            } else {
+                // Left for the next resume
+                Log.d(FOLD_HOME_TAG, "pages: strip put off (" + blocker + ")");
+                mFoldStripReason = null;
+            }
+            return;
+        }
+        String reason = mFoldStripReason;
+        mFoldStripReason = null;
+        try {
+            foldStripEmptyPages(reason);
+        } catch (RuntimeException e) {
+            Log.e(FOLD_HOME_TAG, "pages: strip failed (" + reason + ")", e);
+        }
+    }
+
+    /** Why empty pages can't be removed right now, or null when they can. */
+    @Nullable
+    private String foldStripBlocker() {
+        if (mLauncher.isWorkspaceLocked()) return "loading or waiting for a result";
+        if (mDragController.isDragging()) return "dragging";
+        StateManager<LauncherState, Launcher> stateManager = mLauncher.getStateManager();
+        if (mIsSwitchingState || stateManager.isInTransition()
+                || !stateManager.isInStableState(NORMAL)) {
+            return "not on the home screen";
+        }
+        if (isPageInTransition()) return "page moving";
+        if (mDeferStripEmptyScreensForScreenRemap) return "pages being reordered";
+        if (mLauncher.getModelWriter().isPreparingToUndo()) return "undo pending";
+        if (app.lawnchair.diy.FoldDiyMode.isActive(mLauncher)) return "DIY mode";
+        if (AbstractFloatingView.hasOpenView(mLauncher, FOLD_STRIP_BLOCKING_VIEWS)) {
+            return "a popup or sheet is open";
+        }
+        return null;
+    }
+
+    /**
+     * Origami: whether the page holds nothing. Counts every item view on it (apps, folders, app
+     * pairs, widgets, widget stacks, DIY free-placed items, bound stickers) but not the empty
+     * slot kept for the Glance on every page (the Glance itself floats above the pages), plus
+     * DIY stickers saved for the page that are not bound yet (they live in their own table).
+     */
+    private boolean foldIsPageEmpty(int screenId) {
+        CellLayout cl = mWorkspaceScreens.get(screenId);
+        if (cl == null || cl.isDropPending()) return false;
+        if (getItemCount(cl.getShortcutsAndWidgets()) != 0) return false;
+        return !app.lawnchair.diy.FoldStickers.hasStickersOn(screenId);
+    }
+
+    /**
+     * Origami: removes empty pages. Pages go in the groups shown together (pairs on the inner
+     * screen, so the pairs stay intact), and a group goes only when all its pages are empty.
+     * Never the first group, the group holding the first page, the default page's group or the
+     * extra page added while dragging.
+     */
+    private void foldStripEmptyPages(String reason) {
+        int panelCount = Math.max(1, getPanelCount());
+        int count = mScreenOrder.size();
+        if (count <= panelCount || getChildCount() != count) return;
+        int currentPage = getNextPage();
+        int defaultPage = getDefaultPage();
+
+        IntArray removeIds = new IntArray();
+        for (int start = panelCount; start < count; start += panelCount) {
+            if (defaultPage >= start && defaultPage < start + panelCount) continue;
+            int end = Math.min(start + panelCount, count);
+            boolean allEmpty = true;
+            for (int i = start; i < end; i++) {
+                int id = mScreenOrder.get(i);
+                if (id == FIRST_SCREEN_ID || isExtraEmptyScreen(id) || !foldIsPageEmpty(id)) {
+                    allEmpty = false;
+                    break;
+                }
+            }
+            if (allEmpty) {
+                for (int i = start; i < end; i++) removeIds.add(mScreenOrder.get(i));
+            }
+        }
+        if (removeIds.isEmpty()) return;
+
+        int pagesBeforeCurrent = 0;
+        int pagesBeforeDefault = 0;
+        IntArray removedIndexes = new IntArray();
+        for (int i = 0; i < removeIds.size(); i++) {
+            int index = mScreenOrder.indexOf(removeIds.get(i));
+            removedIndexes.add(index);
+            if (index < currentPage) pagesBeforeCurrent++;
+            if (index < defaultPage) pagesBeforeDefault++;
+        }
+        for (int i = 0; i < removeIds.size(); i++) {
+            int id = removeIds.get(i);
+            CellLayout cl = mWorkspaceScreens.get(id);
+            mWorkspaceScreens.remove(id);
+            mScreenOrder.removeValue(id);
+            if (cl != null) removeView(cl);
+        }
+
+        int pageCount = getChildCount();
+        int newCurrent = Math.max(0, Math.min(currentPage - pagesBeforeCurrent, pageCount - 1));
+        newCurrent -= newCurrent % panelCount;
+        setCurrentPage(newCurrent);
+
+        int storedDefault = mDefaultPage >= 0 ? mDefaultPage
+                : PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getDefaultHomePage());
+        if (pagesBeforeDefault > 0 && storedDefault == defaultPage) {
+            setDefaultPage(Math.max(0, defaultPage - pagesBeforeDefault));
+        }
+
+        updateAccessibilityViewPageDescription();
+        showPageIndicatorAtCurrentScroll();
+        persistCurrentScreenOrderSync();
+        Log.i(FOLD_HOME_TAG, "pages: stripped " + removeIds.size() + " empty page(s) ids="
+                + removeIds.toConcatString() + " at=" + removedIndexes.toConcatString()
+                + " panels=" + panelCount + " left=" + pageCount + " (" + reason + ")");
+    }
+
     public void removeAllWorkspaceScreens() {
         // Disable all layout transitions before removing all pages to ensure that we don't get the
         // transition animations competing with us changing the scroll when we add pages
@@ -1161,6 +1343,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int screenId = mScreenOrder.get(pageIndex);
             CellLayout screen = mWorkspaceScreens.get(screenId);
             if (screen == null || getItemCount(screen.getShortcutsAndWidgets()) != 0 // Fold
+                    || app.lawnchair.diy.FoldStickers.hasStickersOn(screenId) // Origami
                     || screen.isDropPending()) {
                 // Final screen doesn't exist or it isn't empty or there's a pending drop
                 return;
@@ -1422,7 +1605,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
             // Fold: the first page is kept only while the Glance is pinned to it
             if ((!GlancePlacement.isPinned(getContext()) || id > FIRST_SCREEN_ID)
-                    && getItemCount(cl.getShortcutsAndWidgets()) == 0) {
+                    && getItemCount(cl.getShortcutsAndWidgets()) == 0
+                    // Origami: stickers live in their own table and bind after the pages, so a
+                    // page holding only stickers looked empty here (and vanished on restart)
+                    && !app.lawnchair.diy.FoldStickers.hasStickersOn(id)) {
                 removeScreens.add(id);
             }
         }

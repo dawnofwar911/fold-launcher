@@ -185,6 +185,8 @@ public final class WidgetStackController {
             CellLayout layout = parentCellLayout(sv);
             if (layout != null) layout.removeView(sv);
             launcher.getModelWriter().deleteItemFromDatabase(stack, "widget stack is empty");
+            // Origami: a page this left empty goes away
+            launcher.getWorkspace().foldScheduleStripEmptyPages("widget stack emptied");
             return;
         }
         if (n == 1) {

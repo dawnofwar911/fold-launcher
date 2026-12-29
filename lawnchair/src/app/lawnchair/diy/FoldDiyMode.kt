@@ -164,6 +164,8 @@ object FoldDiyMode {
         FoldDiyUndo.onChanged = null
         FoldDiyUndo.clear()
         refreshPages(launcher)
+        // Origami: pages DIY left empty (removals, items moved to other pages) go away
+        launcher.workspace?.foldScheduleStripEmptyPages("DIY done")
     }
 
     /** DIY mode tap on an item that reached the click handler: select it. Returns true if handled. */
