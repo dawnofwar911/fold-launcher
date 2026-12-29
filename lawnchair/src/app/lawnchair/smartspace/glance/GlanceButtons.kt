@@ -42,6 +42,8 @@ data class GlanceButton(
      * press it (performAction) instead of POSTing [url] here.
      */
     val appButton: AppButton? = null,
+    /** Fold: set instead of [url] on the phone's own Now Playing card (Play/Pause, Next). */
+    val media: PhoneMedia.Call? = null,
 ) {
     /** Origami: where an Enhanced Glance app button is routed: performAction(targetId, id). */
     data class AppButton(val targetId: String, val id: String)
@@ -103,6 +105,10 @@ object GlanceButtons {
 
     /** A tap on a button: confirm first if it asks to, then send. Must run on the main thread. */
     fun press(context: Context, button: GlanceButton) {
+        button.media?.let { call ->
+            PhoneMedia.press(context, call)
+            return
+        }
         button.cast?.let { call ->
             runCatching { GlanceCast.press(context, call) }
                 .onFailure { Log.w(GlanceCast.TAG, "Cast button failed", it) }

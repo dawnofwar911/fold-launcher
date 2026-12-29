@@ -168,10 +168,7 @@ public class LauncherClient {
         mLauncherService.mClient = new WeakReference<>(this);
         mOverlay = mLauncherService.mOverlay;
 
-        IntentFilter intentFilter = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
-        intentFilter.addDataScheme("package");
-        intentFilter.addDataSchemeSpecificPart("com.google.android.googlequicksearchbox", 0);
-        mActivity.registerReceiver(googleInstallListener, intentFilter);
+        registerPackageListener();
 
         if (apiVersion <= 0) {
             loadApiVersion(activity);
@@ -305,6 +302,7 @@ public class LauncherClient {
         } catch (Exception ignored) {
             // LC-Ignored
         }
+        mPackageListenerRegistered = false;
         if (mOverlayCallback != null) {
             mOverlayCallback.destroy();
             mOverlayCallback = null;
@@ -332,6 +330,8 @@ public class LauncherClient {
         mLauncherService.mOverlay = null;
         Log.i(FEED_TAG, "overlay: reconnect client " + mId);
         LauncherClient.loadApiVersion(mActivity);
+        // Origami: the selected provider may have changed, so watch its package from now on
+        if (!mDestroyed) registerPackageListener();
         if ((mActivityState & 2) != 0) {
             connect();
         }
@@ -553,10 +553,66 @@ public class LauncherClient {
                         .build());
     }
 
+    private static final String GOOGLE_PACKAGE = "com.google.android.googlequicksearchbox";
+
+    /**
+     * Origami: the intent the overlay service is bound with, so the API version and the package
+     * listener follow the selected feed provider (Enhanced Feed, Lawnfeed...) and not only Google.
+     */
+    static Intent getBindIntent(Context context) {
+        return getIntent(context, FeedBridge.useBridge(context));
+    }
+
+    private boolean mPackageListenerRegistered = false;
+
+    /**
+     * Origami: (re)registers the package listener for the selected provider's package (and the
+     * Google app, the fallback), so installing or updating the provider reconnects the overlay.
+     */
+    private void registerPackageListener() {
+        if (mPackageListenerRegistered) {
+            try {
+                mActivity.unregisterReceiver(googleInstallListener);
+            } catch (Exception ignored) {
+                // LC-Ignored
+            }
+            mPackageListenerRegistered = false;
+        }
+        String provider = null;
+        try {
+            provider = getBindIntent(mActivity).getPackage();
+        } catch (Throwable t) {
+            Log.w(FEED_TAG, "overlay: couldn't resolve the feed provider for the package listener", t);
+        }
+        IntentFilter intentFilter = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        intentFilter.addDataScheme("package");
+        intentFilter.addDataSchemeSpecificPart(GOOGLE_PACKAGE, 0);
+        if (provider != null && !provider.equals(GOOGLE_PACKAGE)) {
+            intentFilter.addDataSchemeSpecificPart(provider, 0);
+        }
+        try {
+            mActivity.registerReceiver(googleInstallListener, intentFilter);
+            mPackageListenerRegistered = true;
+            Log.i(FEED_TAG, "overlay: watching package " + (provider != null ? provider : GOOGLE_PACKAGE)
+                    + " for installs and updates (ACTION_PACKAGE_ADDED)");
+        } catch (Exception e) {
+            Log.w(FEED_TAG, "overlay: couldn't register the package listener", e);
+        }
+    }
+
     private static void loadApiVersion(Context context) {
-        ResolveInfo resolveService = context.getPackageManager().resolveService(getIntent(context, false), PackageManager.GET_META_DATA);
+        Intent intent;
+        try {
+            intent = getBindIntent(context);
+        } catch (Throwable t) {
+            Log.w(FEED_TAG, "overlay: couldn't resolve the feed provider, using Google", t);
+            intent = getIntent(context, false);
+        }
+        ResolveInfo resolveService = context.getPackageManager().resolveService(intent, PackageManager.GET_META_DATA);
         apiVersion = resolveService == null || resolveService.serviceInfo.metaData == null ?
                 1 :
                 resolveService.serviceInfo.metaData.getInt("service.api.version", 1);
+        Log.i(FEED_TAG, "overlay: provider " + intent.getPackage() + " api version " + apiVersion
+                + (resolveService == null ? " (service not found)" : ""));
     }
 }

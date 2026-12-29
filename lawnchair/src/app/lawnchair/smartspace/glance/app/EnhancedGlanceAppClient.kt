@@ -124,8 +124,11 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     private var rebindJob: Job? = null
     private var rebindAttempts = 0
 
-    /** The key to share with the app (launcher API v1 additive "set_host_key"); empty = clear. */
-    private var hostKey = ""
+    /**
+     * The key to share with the app (launcher API v1 additive "set_host_key"); empty = clear.
+     * Null until the key flow has emitted, so connecting early never clears the app's stored key.
+     */
+    private var hostKey: String? = null
 
     private val listener = object : IGlanceListener.Stub() {
         override fun onTargetsChanged(generation: Long) {
@@ -431,9 +434,24 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         runCatching { service.linkToDeath(deathRecipient, 0) }
         val p = IGlanceProvider.Stub.asInterface(service)
         provider = p
-        providerVersion = call("getVersion") { p.version } ?: 0
+        val version = call("getVersion") { p.version }
+        if (version == null) {
+            // The very first call failed: the app isn't usable; don't go on as if it were.
+            Log.w(TAG, "enhanced-app: getVersion failed, unbinding and using the built-in Glance")
+            providerVersion = 0
+            unbind()
+            setStatus(Status.FAILED)
+            fallBackNow("getVersion failed")
+            scheduleRebind()
+            return
+        }
+        providerVersion = version
         Log.i(TAG, "enhanced-app: connected, API v$providerVersion")
-        if (providerVersion in 1 until API_VERSION) {
+        // Version 1 or later works (later versions only add); anything below what Origami speaks
+        // (0 included) is rejected.
+        if (providerVersion < API_VERSION) {
+            Log.w(TAG, "enhanced-app: app speaks v$providerVersion, need v$API_VERSION+; using the built-in Glance")
+            unbind()
             setStatus(Status.UNSUPPORTED)
             fallBackNow("app speaks v$providerVersion")
             return
@@ -488,8 +506,12 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
      */
     private fun pushHostKey(reason: String) {
         val p = provider ?: return
+        val key = hostKey ?: run {
+            Log.d(TAG, "enhanced-app: host key not read yet, not sharing ($reason)")
+            return
+        }
         val options = Bundle().apply {
-            putString(EXTRA_HOST_KEY, hostKey)
+            putString(EXTRA_HOST_KEY, key)
             putString(EXTRA_HOST_NAME, HOST_NAME)
         }
         val stored = try {
@@ -501,7 +523,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             Log.d(TAG, "enhanced-app: host key not shared ($reason): ${e.javaClass.simpleName}")
             null
         }
-        val what = if (hostKey.isEmpty()) "cleared" else "shared"
+        val what = if (key.isEmpty()) "cleared" else "shared"
         Log.i(TAG, "enhanced-app: host key $what ($reason) -> ${stored ?: "unsupported"}")
     }
 
