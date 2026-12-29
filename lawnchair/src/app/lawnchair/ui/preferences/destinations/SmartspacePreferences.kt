@@ -108,7 +108,6 @@ fun SmartspacePreferences(
                     GlanceBoldPlatePreference() // Fold
                 }
                 EnhancedGlanceAppOffer(adapter = smartspaceModeAdapter) // Origami: once, while the app is installed
-                OrigamiHandoverGroup() // Origami: until the built-in Glance/feed settings have moved
 
                 Crossfade(
                     targetState = selectedMode,

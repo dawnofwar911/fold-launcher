@@ -339,15 +339,15 @@ fun HomeScreenTextColorPreference(
 @Composable
 fun EnhancedFeedLink() {
     val context = LocalContext.current
-    val installed = remember { app.lawnchair.handover.EnhancedAppLinks.isInstalled(context, app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE) }
+    val installed = remember { app.lawnchair.util.EnhancedAppLinks.isInstalled(context, app.lawnchair.util.EnhancedAppLinks.FEED_PACKAGE) }
     app.lawnchair.ui.preferences.components.controls.ClickablePreference(
         label = stringResource(if (installed) R.string.origami_enhanced_feed_open else R.string.origami_enhanced_feed_get),
         subtitle = stringResource(if (installed) R.string.origami_enhanced_feed_open_summary else R.string.origami_enhanced_feed_get_summary),
     ) {
-        app.lawnchair.handover.EnhancedAppLinks.openOrDownload(
+        app.lawnchair.util.EnhancedAppLinks.openOrDownload(
             context,
-            app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE,
-            app.lawnchair.handover.EnhancedAppLinks.FEED_DOWNLOAD,
+            app.lawnchair.util.EnhancedAppLinks.FEED_PACKAGE,
+            app.lawnchair.util.EnhancedAppLinks.FEED_DOWNLOAD,
         )
     }
 }

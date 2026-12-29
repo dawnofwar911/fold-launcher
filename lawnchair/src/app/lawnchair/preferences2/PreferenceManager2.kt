@@ -843,11 +843,6 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
-    // Origami: the keys of the removed built-in Glance sources (house Now Playing, calendar,
-    // timers, flights, Wallet, parcels, alarm, earbuds, app cards, F1, football, Octopus, birthdays,
-    // Met Office, rain, leave-by, "Most important first") may still be in the DataStore; nothing
-    // reads them any more, and unknown keys are ignored. Their features live in Enhanced Glance.
-
     // Fold: where At a Glance sits on the home screen (top of first page, a widget, every page)
     val glancePlacement = preference(
         key = stringPreferencesKey("glance_placement"),
@@ -1100,14 +1095,9 @@ class PreferenceManager2 @Inject constructor(
     }
 
     /**
-     * Origami: every stored value by key name, straight from the DataStore (no per-screen view),
-     * including keys of settings Origami no longer has (the removed built-in Glance's), for the
-     * hand-over to Enhanced Glance / Enhanced Feed (app.lawnchair.handover).
+     * Origami: removes stored values by key name, whatever their type and whether or not Origami
+     * still has a setting for them (the removed built-in Glance's, see LegacyGlanceFeedCleanup).
      */
-    fun rawSnapshot(): Map<String, Any?> = runBlocking { rawDataStore.data.first() }
-        .asMap().mapKeys { it.key.name }
-
-    /** Origami: removes stored values by key name (whatever their type); see [rawSnapshot]. */
     suspend fun removeRawKeys(names: Set<String>) {
         if (names.isEmpty()) return
         rawDataStore.edit { prefs -> names.forEach { prefs.remove(stringPreferencesKey(it)) } }

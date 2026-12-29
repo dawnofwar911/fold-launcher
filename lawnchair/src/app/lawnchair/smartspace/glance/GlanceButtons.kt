@@ -2,7 +2,6 @@ package app.lawnchair.smartspace.glance
 
 import android.content.Context
 import android.net.Uri
-import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.ContextThemeWrapper
@@ -18,8 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Origami: a small button on a posted At a Glance card (action1_* / action2_* extras, see
@@ -56,45 +53,6 @@ object GlanceButtons {
     private val inFlight = mutableSetOf<String>()
     private var lastPressKey: String? = null
     private var lastPressAt = 0L
-
-    /** Reads action1_* and action2_* from a GLANCE_POST broadcast. Bad buttons are dropped, logged. */
-    fun from(extras: Bundle): List<GlanceButton> = (1..MAX_BUTTONS).mapNotNull { n ->
-        val label = extras.text("action${n}_label")?.take(MAX_LABEL)
-        val rawUrl = extras.text("action${n}_url")
-        when {
-            label.isNullOrBlank() && rawUrl.isNullOrBlank() -> null
-            label.isNullOrBlank() -> {
-                Log.d(GlanceApi.TAG, "Ignoring action$n: no label")
-                null
-            }
-            rawUrl.isNullOrBlank() || !isHttps(rawUrl) || rawUrl.length > MAX_URL -> {
-                Log.w(GlanceApi.TAG, "Ignoring action$n: the url must be https")
-                null
-            }
-            else -> GlanceButton(label = label, url = rawUrl, confirm = extras.flag("action${n}_confirm"))
-        }
-    }
-
-    fun isHttps(url: String): Boolean {
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-        return uri.scheme?.lowercase(Locale.ROOT) == "https" && !uri.host.isNullOrBlank()
-    }
-
-    fun toJson(buttons: List<GlanceButton>): JSONArray = JSONArray().also { array ->
-        buttons.forEach { b ->
-            array.put(JSONObject().put("label", b.label).putOpt("url", b.url).put("confirm", b.confirm))
-        }
-    }
-
-    fun fromJson(array: JSONArray?): List<GlanceButton> {
-        if (array == null) return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            val o = array.optJSONObject(i) ?: return@mapNotNull null
-            val label = o.optString("label").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val url = o.optString("url").takeIf { o.has("url") && isHttps(it) } ?: return@mapNotNull null
-            GlanceButton(label = label, url = url, confirm = o.optBoolean("confirm", false))
-        }.take(MAX_BUTTONS)
-    }
 
     /** A tap on a button: confirm first if it asks to, then send. Must run on the main thread. */
     fun press(context: Context, button: GlanceButton) {
@@ -200,16 +158,5 @@ object GlanceButtons {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
         val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
         return host.endsWith("nabu.casa") || uri.path.orEmpty().startsWith("/api/webhook/")
-    }
-
-    @Suppress("DEPRECATION")
-    private fun Bundle.text(key: String): String? = get(key)?.toString()?.trim()
-
-    @Suppress("DEPRECATION")
-    private fun Bundle.flag(key: String): Boolean = when (val v = get(key)) {
-        is Boolean -> v
-        is Number -> v.toInt() != 0
-        is String -> v.trim().lowercase(Locale.ROOT) in setOf("true", "1", "yes", "on")
-        else -> false
     }
 }

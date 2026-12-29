@@ -248,21 +248,12 @@ fun About(
             Spacer(Modifier.height(3.dp))
         }
         item {
-            PreferenceGroupItem(cutTop = true, cutBottom = true) {
+            PreferenceGroupItem(cutTop = true, cutBottom = false) {
                 ClickablePreference(
                     label = stringResource(R.string.fold_debug_copy_feed),
                     subtitle = stringResource(R.string.fold_debug_copy_feed_summary),
                     onClick = { app.lawnchair.debug.FoldDebugReport.copyFeedDiagnostics(context) },
                 )
-            }
-        }
-        // Origami: the hand-over of the removed built-in Glance and feed's settings
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(cutTop = true, cutBottom = false) {
-                app.lawnchair.ui.preferences.destinations.OrigamiHandoverDebug()
             }
         }
         item {
@@ -292,8 +283,8 @@ fun About(
             PreferenceGroupItem(cutTop = false, cutBottom = true) {
                 app.lawnchair.ui.preferences.destinations.EnhancedSisterApp(
                     title = stringResource(R.string.origami_enhanced_glance_app),
-                    pkg = app.lawnchair.handover.EnhancedAppLinks.GLANCE_PACKAGE,
-                    downloadUrl = app.lawnchair.handover.EnhancedAppLinks.GLANCE_DOWNLOAD,
+                    pkg = app.lawnchair.util.EnhancedAppLinks.GLANCE_PACKAGE,
+                    downloadUrl = app.lawnchair.util.EnhancedAppLinks.GLANCE_DOWNLOAD,
                 )
             }
         }
@@ -304,8 +295,8 @@ fun About(
             PreferenceGroupItem(cutTop = true, cutBottom = false) {
                 app.lawnchair.ui.preferences.destinations.EnhancedSisterApp(
                     title = stringResource(R.string.origami_enhanced_feed_app),
-                    pkg = app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE,
-                    downloadUrl = app.lawnchair.handover.EnhancedAppLinks.FEED_DOWNLOAD,
+                    pkg = app.lawnchair.util.EnhancedAppLinks.FEED_PACKAGE,
+                    downloadUrl = app.lawnchair.util.EnhancedAppLinks.FEED_DOWNLOAD,
                 )
             }
         }

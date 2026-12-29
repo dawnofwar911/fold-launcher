@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Origami: the feed backdrop opacity sent to an overlay feed (Enhanced Feed) as a glass key. -->
-<resources>
-    <string name="fold_feed_background_opacity">Feed backdrop opacity</string>
-</resources>

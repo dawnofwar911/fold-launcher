@@ -21,46 +21,41 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import app.lawnchair.util.EnhancedAppPins.Pin
-import app.lawnchair.util.EnhancedAppPins.Verdict
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Origami: checks that an installed Enhanced Feed / Enhanced Glance is signed by its pinned
- * certificate ([EnhancedAppPins]). Android 9+ asks PackageManager.hasSigningCertificate with the
- * SHA-256 (a v3 rotated APK matches its release key and, through its lineage, the retired key);
- * Android 8 hashes the v1/v2 signer. Each decision is logged once per package under the caller's tag
- * (FoldFeed / FoldGlance, kept in the shareable log). Never throws.
+ * Origami: checks that an installed Enhanced Feed / Enhanced Glance is signed by its pinned release
+ * key ([EnhancedAppPins]). Android 9+ asks PackageManager.hasSigningCertificate with the SHA-256 (a
+ * v3 rotated APK matches its release key through its lineage); Android 8 hashes the v1/v2 signer,
+ * which on a rotated build is still the retired key, so the apps aren't trusted there. Each
+ * decision is logged once per package under the caller's tag (FoldFeed / FoldGlance, kept in the
+ * shareable log). Never throws.
  */
 object EnhancedAppIdentity {
 
-    private val logged = ConcurrentHashMap<String, Verdict>()
+    private val logged = ConcurrentHashMap<String, Boolean>()
 
-    fun check(context: Context, packageName: String, pin: Pin, tag: String): Verdict {
-        val verdict = runCatching {
-            val pm = context.packageManager
-            val current = matches(pm, packageName, pin.currentSha256)
-            val legacy = !current && matches(pm, packageName, pin.legacySha256)
-            EnhancedAppPins.verdict(current, legacy, pin.acceptLegacy)
-        }.getOrElse { e ->
-            Log.w(tag, "identity: couldn't read $packageName's signing certificate", e)
-            Verdict.REJECTED
-        }
-        if (logged.put(packageName, verdict) != verdict) {
-            val why = when (verdict) {
-                Verdict.CURRENT -> "trusted, signed by the ${pin.name} release key"
-                Verdict.LEGACY -> "trusted for now, signed by the retired ${pin.name} CI key (legacy accepted)"
-                Verdict.REJECTED -> "NOT trusted, signing certificate isn't pinned" +
-                    if (!pin.acceptLegacy) " (retired CI key no longer accepted)" else ""
+    /** Whether [packageName] is signed by [pin]'s release key. */
+    fun isTrusted(context: Context, packageName: String, pin: Pin, tag: String): Boolean {
+        val trusted = runCatching { matches(context.packageManager, packageName, pin.sha256) }
+            .getOrElse { e ->
+                Log.w(tag, "identity: couldn't read $packageName's signing certificate", e)
+                false
             }
-            val level = if (verdict == Verdict.REJECTED) Log.WARN else Log.INFO
-            Log.println(level, tag, "identity: $packageName $why")
+        if (logged.put(packageName, trusted) != trusted) {
+            if (trusted) {
+                Log.i(tag, "identity: $packageName trusted, signed by the ${pin.name} release key")
+            } else {
+                Log.w(tag, "identity: $packageName NOT trusted, not signed by the ${pin.name} release key")
+            }
         }
-        return verdict
+        return trusted
     }
 
-    fun isTrusted(context: Context, packageName: String, pin: Pin, tag: String): Boolean =
-        check(context, packageName, pin, tag) != Verdict.REJECTED
+    /** "trusted" / "not trusted", for the debug report. */
+    fun describe(context: Context, packageName: String, pin: Pin, tag: String): String =
+        if (isTrusted(context, packageName, pin, tag)) "trusted (release key)" else "not trusted"
 
     private fun matches(pm: PackageManager, packageName: String, sha256: String): Boolean {
         val bytes = EnhancedAppPins.sha256Bytes(sha256)
