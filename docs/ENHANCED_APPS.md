@@ -68,5 +68,5 @@ the old built-in feed moves to Enhanced Feed (or the stock default).
 
 `fold/tests/test` (`OrigamiLogicTest`, CI step "Unit tests") covers Origami's side: the
 provider fallback and auto-select rules, the old feed provider id, what the cleanup leaves alone,
-and the release-key pins. The Glance and feed behaviour itself, and the golden fixtures in
-`core/fixtures/`, are tested in Enhanced Glance and Enhanced Feed.
+and the release-key pins. Glance and feed behaviour is tested in Enhanced Glance and Enhanced
+Feed, each with its own regression cases.
