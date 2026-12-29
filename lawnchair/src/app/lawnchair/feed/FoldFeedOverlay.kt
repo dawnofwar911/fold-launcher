@@ -30,10 +30,14 @@ import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import app.lawnchair.LawnchairLauncher
+import app.lawnchair.blur.FoldScreenWallpapers
 import app.lawnchair.blur.GLASS_STYLE_LIQUID
 import app.lawnchair.blur.GlassBlurConfig
+import app.lawnchair.blur.LiveWallpaperCapture
 import app.lawnchair.blur.canBlurLauncherSurfaces
+import app.lawnchair.blur.hasCompositorBlur
 import app.lawnchair.blur.isLauncherGlassSupported
+import app.lawnchair.blur.isLiveWallpaper
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
@@ -235,6 +239,8 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         panel = view
         panelDisplayKey = displayKey()
         updatePanelClock()
+        // Creates the repository (cached pills and stories) and loads the strip if it is stale.
+        repository.refreshStripIfStale()
         // After the first layout, so sizes and window state are real.
         view.post { if (panel === view) logPanelState("built") }
         return view
@@ -320,6 +326,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
                 beginDrag(ev.rawX, ev.rawY)
                 velocityTracker?.let { track(it, ev, ev.rawX, ev.rawY) }
                 repository.refreshIfStale()
+                repository.refreshStripIfStale()
             }
             MotionEvent.ACTION_MOVE -> if (workspaceDrag) dragTo(ev, ev.rawX, ev.rawY)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -488,6 +495,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
         logPanelState("opened")
         FeedViewMemory.closedAt = 0L
         repository.refreshIfStale()
+        repository.refreshStripIfStale()
         startTimer()
     }
 
@@ -553,6 +561,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
             barsLight = -1
             updateSystemBars(progress)
             repository.refreshIfStale()
+            repository.refreshStripIfStale()
             startTimer()
         }
     }
@@ -671,7 +680,11 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
     /** Glass settings for the feed, following Lawnchair's Glass & blur switch and style, or null. */
     fun glassConfig(context: Context): GlassBlurConfig? {
         val prefs = PreferenceManager.getInstance(context)
-        if (!isLauncherGlassSupported || !prefs.glassBlurEnabled.get() || !canBlurLauncherSurfaces()) return null
+        if (!isLauncherGlassSupported || !prefs.glassBlurEnabled.get()) return null
+        // Decided for the screen the panel is built on: after a fold/unfold the other screen may
+        // have a live wallpaper (glass then needs the capture) where this one had a static one.
+        isLiveWallpaper(refresh = true)
+        if (!canBlurLauncherSurfaces()) return null
         return GlassBlurConfig(
             radiusDp = prefs.glassBlurRadius.get(),
             maxOpacity = prefs.glassMaxOpacity.get() / 100f,
@@ -784,6 +797,11 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
         } else {
             background = null
         }
+        Log.i(
+            FoldFeedOverlay.FEED_TAG,
+            "glass: ${if (config != null) "on" else "off"} (compositor=${hasCompositorBlur()} live=${isLiveWallpaper()} " +
+                "capture=${LiveWallpaperCapture.canCapture(context)} screen=${FoldScreenWallpapers.screenOf(context)})",
+        )
     }
 
     val isGlass get() = glass != null

@@ -127,7 +127,24 @@ class FeedRepository private constructor(private val context: Context) {
         }
     }
 
+    private var stripJob: Job? = null
+
+    /** When the strip was last loaded ([SystemClock.elapsedRealtime]), or 0 before the first load. */
+    @Volatile private var stripLoadedAt = 0L
+
     init {
+        // The strip first: it is small, and it is what shows at the very top of the feed.
+        scope.launch {
+            val (time, cached) = withContext(Dispatchers.IO) { store.readStripCache() }
+            val now = System.currentTimeMillis()
+            val usable = if (now - time in 0..STRIP_CACHE_MAX_MS) stillRelevant(cached, now) else emptyList()
+            Log.i(FEED_TAG, "strip: cache ${cached.size} items, ${(now - time) / 1000}s old, showing ${usable.size}")
+            if (stripLoadedAt == 0L && _state.value.strip.isEmpty() && usable.isNotEmpty()) {
+                _state.value = _state.value.copy(strip = usable)
+            }
+            // Fresh scores and weather straight away, not only after a pull to refresh.
+            refreshStrip()
+        }
         scope.launch {
             val (time, cached) = withContext(Dispatchers.IO) { store.readCache() }
             if (raw.isEmpty() && cached.isNotEmpty()) {
@@ -146,7 +163,23 @@ class FeedRepository private constructor(private val context: Context) {
             .launchIn(scope)
         // Sources changed in settings: refresh next time the feed shows.
         store.sources.drop(1).onEach { sourcesChanged = true }.launchIn(scope)
-        store.strip.drop(1).onEach { sourcesChanged = true }.launchIn(scope)
+        // Strip cards switched on or off: load the strip again now (cheap), not on the next full refresh.
+        store.strip.drop(1).onEach {
+            stripJob?.cancel()
+            refreshStrip(force = true)
+        }.launchIn(scope)
+    }
+
+    /** Cached pills that still make sense: a match is shown until 6 h after kick-off. */
+    private fun stillRelevant(items: List<StripItem>, now: Long): List<StripItem> {
+        val settings = store.strip.value
+        return items.filter { item ->
+            when (item) {
+                is StripItem.Football -> settings.football && now - item.kickOff <= 6 * 60 * 60_000L
+                is StripItem.F1 -> settings.f1
+                is StripItem.Weather -> settings.weather
+            }
+        }
     }
 
     /** Clustering compares every pair of stories, so this runs off the main thread. */
@@ -171,9 +204,9 @@ class FeedRepository private constructor(private val context: Context) {
         sourcesChanged = false
         _state.value = _state.value.copy(refreshing = true)
         refreshJob = scope.launch {
-            val stripJob = async { runCatching { FeedStrip.load(context, store.strip.value) }.getOrNull() }
+            val stripLoad = async { runCatching { FeedStrip.load(context, store.strip.value) }.getOrNull() }
             val fetched = fetchAll(store.sources.value.filter { it.enabled })
-            val strip = stripJob.await()
+            val strip = stripLoad.await()?.let { acceptStrip(it) }
             if (fetched.isNotEmpty()) {
                 raw = fetched
                 withContext(Dispatchers.IO) { store.writeCache(fetched) }
@@ -189,12 +222,47 @@ class FeedRepository private constructor(private val context: Context) {
         }
     }
 
-    /** Only the strip (live scores), cheap: every page is cached for a couple of minutes. */
-    fun refreshStrip() {
-        scope.launch {
-            val strip = runCatching { FeedStrip.load(context, store.strip.value) }.getOrNull() ?: return@launch
-            _state.value = _state.value.copy(strip = strip)
+    /**
+     * Only the strip (live scores, weather), cheap: every page is cached for a couple of minutes.
+     * Runs on its own, whatever the stories' age, so the pills never wait for a story refresh.
+     * [force] loads even if a load finished less than [STRIP_FRESH_MS] ago.
+     */
+    fun refreshStrip(force: Boolean = true) {
+        if (stripJob?.isActive == true) return
+        if (!force && stripLoadedAt != 0L && SystemClock.elapsedRealtime() - stripLoadedAt < STRIP_FRESH_MS) return
+        stripJob = scope.launch {
+            val started = SystemClock.elapsedRealtime()
+            val strip = try {
+                FeedStrip.load(context, store.strip.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(FEED_TAG, "strip: load failed", e)
+                null
+            }
+            Log.i(FEED_TAG, "strip: loaded ${strip?.size ?: -1} items in ${SystemClock.elapsedRealtime() - started}ms")
+            val accepted = strip?.let { acceptStrip(it) } ?: return@launch
+            _state.value = _state.value.copy(strip = accepted)
         }
+    }
+
+    /** The strip if it is older than [STRIP_FRESH_MS]: called whenever the feed opens or comes back. */
+    fun refreshStripIfStale() = refreshStrip(force = false)
+
+    /**
+     * Takes a freshly loaded strip: saved for the next start, and shown. An empty load while cards
+     * are switched on usually means no network; the pills already shown stay (minus finished
+     * matches) instead of disappearing.
+     */
+    private suspend fun acceptStrip(loaded: List<StripItem>): List<StripItem> {
+        stripLoadedAt = SystemClock.elapsedRealtime()
+        val settings = store.strip.value
+        val anyOn = settings.football || settings.f1 || settings.weather
+        if (loaded.isEmpty() && anyOn && _state.value.strip.isNotEmpty()) {
+            return stillRelevant(_state.value.strip, System.currentTimeMillis())
+        }
+        withContext(Dispatchers.IO) { store.writeStripCache(loaded) }
+        return loaded
     }
 
     private suspend fun fetchAll(sources: List<FeedSource>): List<FeedItem> = coroutineScope {
@@ -251,6 +319,13 @@ class FeedRepository private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "FeedRepository"
+        private const val FEED_TAG = FoldFeedOverlay.FEED_TAG
+
+        /** A strip loaded this recently isn't loaded again when the feed opens. */
+        const val STRIP_FRESH_MS = 2 * 60_000L
+
+        /** A cached strip older than this isn't shown at all (scores and weather would mislead). */
+        const val STRIP_CACHE_MAX_MS = 12 * 60 * 60_000L
         const val STALE_MS = 60 * 60_000L
 
         /** After opening a story the list keeps its order this long. */

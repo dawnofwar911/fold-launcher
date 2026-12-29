@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lawnchair.blur.FoldScreenWallpapers
 import app.lawnchair.blur.GLASS_STYLE_LIQUID
 import app.lawnchair.blur.GLASS_STYLE_STANDARD
 import app.lawnchair.blur.LiveWallpaperCapture
@@ -227,19 +228,34 @@ private fun GlassWallpaperGroup(prefs: PreferenceManager) {
     var showDialog by remember { mutableStateOf(false) }
     var liveWallpaper by remember { mutableStateOf(isLiveWallpaper(refresh = true)) }
     var shizukuRunning by remember { mutableStateOf(LiveWallpaperCapture.isShizukuRunning()) }
+    // Fold: the other screen of a foldable may have a live wallpaper while this one's is static.
+    val thisScreen = remember { FoldScreenWallpapers.screenOf(context) }
+    var otherScreenLive by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         fileAccessManager.refresh()
         liveWallpaper = isLiveWallpaper(refresh = true)
         shizukuRunning = LiveWallpaperCapture.isShizukuRunning()
+        val other = if (thisScreen == FoldScreenWallpapers.Screen.INNER) FoldScreenWallpapers.Screen.COVER else FoldScreenWallpapers.Screen.INNER
+        otherScreenLive = FoldScreenWallpapers.wasLive(context, other) == true
         onPauseOrDispose { }
     }
 
-    val showCapture = launcherGlass && noWindowBlur && liveWallpaper
+    val showCapture = launcherGlass && noWindowBlur && (liveWallpaper || otherScreenLive)
+    // Which screen's live wallpaper the capture is for, when it is only the other screen's.
+    val otherScreenOnly = otherScreenLive && !liveWallpaper
     val showAccess = launcherGlass && wallpaperAccess == FileAccessState.Denied && !showCapture
     ExpandAndShrink(visible = showCapture || showAccess) {
         PreferenceGroup(heading = stringResource(id = R.string.wallpaper)) {
             if (showCapture) {
-                LiveWallpaperCaptureSettings(prefs, shizukuRunning)
+                LiveWallpaperCaptureSettings(
+                    prefs,
+                    shizukuRunning,
+                    otherScreen = if (otherScreenOnly) {
+                        if (thisScreen == FoldScreenWallpapers.Screen.INNER) FoldScreenWallpapers.Screen.COVER else FoldScreenWallpapers.Screen.INNER
+                    } else {
+                        null
+                    },
+                )
             } else {
                 ClickablePreference(
                     label = stringResource(
@@ -268,12 +284,29 @@ private fun GlassWallpaperGroup(prefs: PreferenceManager) {
 
 /** The Shizuku capture of a live wallpaper, its frame rate, and why it's needed while it's off. */
 @Composable
-private fun LiveWallpaperCaptureSettings(prefs: PreferenceManager, shizukuRunning: Boolean) {
+private fun LiveWallpaperCaptureSettings(
+    prefs: PreferenceManager,
+    shizukuRunning: Boolean,
+    /** Set when only the other screen of a foldable has the live wallpaper. */
+    otherScreen: FoldScreenWallpapers.Screen? = null,
+) {
     val context = LocalContext.current
     val capture = prefs.glassLiveWallpaperCapture.getAdapter()
     val on = capture.state.value
     ExpandAndShrink(visible = !on) {
-        WarningPreference(text = stringResource(id = R.string.glass_live_wallpaper_unsupported))
+        WarningPreference(
+            text = stringResource(
+                id = when (otherScreen) {
+                    FoldScreenWallpapers.Screen.INNER -> R.string.glass_live_wallpaper_other_screen_inner
+                    FoldScreenWallpapers.Screen.COVER -> R.string.glass_live_wallpaper_other_screen_cover
+                    null -> R.string.glass_live_wallpaper_unsupported
+                },
+            ),
+        )
+    }
+    // On, but Shizuku stopped (after a reboot, say): glass can't blur the live wallpaper meanwhile.
+    ExpandAndShrink(visible = on && !shizukuRunning) {
+        WarningPreference(text = stringResource(id = R.string.glass_live_wallpaper_shizuku_stopped))
     }
     SwitchPreference(
         checked = on,
