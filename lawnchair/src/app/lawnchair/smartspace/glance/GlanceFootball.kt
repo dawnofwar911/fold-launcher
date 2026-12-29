@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: one football team's next match and live score, from ESPN's public site API
+ * Origami: one football team's next match and live score, from ESPN's public site API
  * (no key). Team = ESPN team id (Tottenham Hotspur is 367) and a league slug for the schedule;
  * "all" covers every competition (league, cups, Europe).
  *

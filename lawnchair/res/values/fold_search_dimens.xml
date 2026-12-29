@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: Pixel-style drawer search -->
+<!-- Origami: Pixel-style drawer search -->
 <resources>
     <!-- Results stay in a centred column this wide on the inner screen -->
     <dimen name="fold_search_results_max_width">640dp</dimen>

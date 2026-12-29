@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Fold Launcher: finds a picture for a story that came without one, lazily, as its card shows.
+ * Origami: finds a picture for a story that came without one, lazily, as its card shows.
  *
  * - RSS stories: the article's og:image / twitter:image (read from the page's <head> only).
  * - Google News stories: their links are Google redirect pages. Older links carry the publisher

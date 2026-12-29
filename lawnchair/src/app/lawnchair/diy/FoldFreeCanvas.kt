@@ -10,7 +10,7 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 
 /**
- * Fold Launcher: helpers shared by the DIY free canvas's drag, drop and resize code: the other
+ * Origami: helpers shared by the DIY free canvas's drag, drop and resize code: the other
  * items' rectangles, the page frame for [FoldSnap], the snap threshold and the snap haptic.
  * All rectangles are in the page's ([CellLayout]) coordinates.
  */
@@ -94,7 +94,7 @@ object FoldFreeCanvas {
 }
 
 /**
- * Fold Launcher: DIY free canvas z order - "Bring to front" / "Send to back" in the long-press
+ * Origami: DIY free canvas z order - "Bring to front" / "Send to back" in the long-press
  * popups of apps, folders, widgets and stacks (free-canvas pages only). Saved per item
  * ([FoldItemStyles.Style.z]) and undoable.
  */

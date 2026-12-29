@@ -17,7 +17,6 @@
 
 package app.lawnchair.ui.preferences.components.layout
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,8 +25,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import app.lawnchair.ui.preferences.components.PerScreenSelector
+import app.lawnchair.ui.preferences.components.PerScreenChip
 
+/**
+ * @param perScreen whether this screen holds settings that can differ between the cover and the
+ * inner screen; it then shows the small Cover / Inner chip in the top bar's actions while Separate
+ * settings is on.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PreferenceScaffold(
@@ -37,26 +41,26 @@ fun PreferenceScaffold(
     backArrowVisible: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = { BottomSpacer() },
+    perScreen: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scrollBehavior = if (isExpandedScreen) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            Column {
-                TopBar(
-                    backArrowVisible = backArrowVisible,
-                    label = label,
-                    isExpandedScreen = isExpandedScreen,
-                    actions = actions,
-                    scrollBehavior = scrollBehavior,
-                )
-                // Fold: Cover | Inner, while separate settings per screen are on
-                PerScreenSelector()
-            }
+            TopBar(
+                backArrowVisible = backArrowVisible,
+                label = label,
+                isExpandedScreen = isExpandedScreen,
+                actions = {
+                    // Fold: Cover / Inner chip (draws nothing unless separate settings are on)
+                    if (perScreen) PerScreenChip()
+                    actions()
+                },
+                scrollBehavior = scrollBehavior,
+            )
         },
         bottomBar = bottomBar,
-    ) {
-        content(it)
-    }
+        content = content,
+    )
 }

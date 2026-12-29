@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Fold Launcher: whether the home screen is in front (between the launcher's onResume and onPause),
+ * Origami: whether the home screen is in front (between the launcher's onResume and onPause),
  * so At a Glance sources that cost network or battery only work while someone can see them.
  */
 object LauncherVisibility {

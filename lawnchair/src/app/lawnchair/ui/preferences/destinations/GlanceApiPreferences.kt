@@ -27,7 +27,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import com.android.launcher3.R
 
 /**
- * Fold Launcher: settings for the open At a Glance API (docs/GLANCE_API.md).
+ * Origami: settings for the open At a Glance API (docs/GLANCE_API.md).
  * Turn the open receiver on, copy or replace the key, list trusted apps, clear posted cards.
  */
 @Composable
@@ -126,7 +126,7 @@ fun GlanceApiPreferences(
 }
 
 private const val LAUNCHER_PACKAGE = "dev.dawnofwar911.foldlauncher"
-private const val GUIDE_URL = "https://github.com/dawnofwar911/fold-launcher/blob/16-dev/docs/GLANCE_API.md"
+private const val GUIDE_URL = "https://github.com/dawnofwar911/origami/blob/16-dev/docs/GLANCE_API.md"
 
 private fun copy(context: Context, label: String, text: String) {
     context.getSystemService<ClipboardManager>()?.setPrimaryClip(ClipData.newPlainText(label, text))

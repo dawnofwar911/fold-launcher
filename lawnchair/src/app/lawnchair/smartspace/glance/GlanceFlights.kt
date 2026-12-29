@@ -3,7 +3,7 @@ package app.lawnchair.smartspace.glance
 import kotlin.math.ceil
 
 /**
- * Fold Launcher: flights on At a Glance, read from calendar events.
+ * Origami: flights on At a Glance, read from calendar events.
  *
  * Gmail adds flights to Google Calendar as "Flight to Hong Kong (BA 31)", starting at departure
  * and ending at arrival. Other titles work when they name a flight number and say it is a flight
@@ -159,7 +159,7 @@ object GlanceFlights {
 }
 
 /**
- * Fold Launcher: live flight data (gate, delays, boarding time) for the flight card.
+ * Origami: live flight data (gate, delays, boarding time) for the flight card.
  * The default reads nothing; a source backed by an airline or flight-status API can be set on
  * [GlanceFlights.statusSource] later without touching the provider.
  */

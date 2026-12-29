@@ -8,7 +8,7 @@ import com.android.launcher3.Utilities
 import kotlin.math.hypot
 
 /**
- * Fold Launcher: "Animate overlapping items on launch" (One UI 8 Home Up, DIY Home settings).
+ * Origami: "Animate overlapping items on launch" (One UI 8 Home Up, DIY Home settings).
  * When an app is opened from under other items on a free-canvas page (a shape or sticker on top
  * of its icon, say), those items slide away from the icon and fade while the app opens, so the
  * launch isn't hidden behind them; they come back a moment later. Off by default.

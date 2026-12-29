@@ -12,7 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
 /**
- * Fold Launcher: asks for one runtime permission with the system dialog and finishes with
+ * Origami: asks for one runtime permission with the system dialog and finishes with
  * RESULT_OK once it is granted. If Android won't show the dialog any more (denied twice), it opens
  * the app's settings page instead. Used by Glance sources' startSetup so the source sees the real
  * answer before it decides whether setup is done.

@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: separate settings for the cover and the inner screen.
+ * Origami: separate settings for the cover and the inner screen.
  *
  * One switch ("Separate settings for cover and inner screen", [KEY_ENABLED], off by default) and
  * one rule, applied in the preference layer rather than at each call site:
@@ -516,7 +516,16 @@ object ScreenScope {
         publish()
     }
 
-    /** The Cover | Inner selector. */
+    /**
+     * Settings was opened afresh: forget the screen picked last time, so [beginEditing] starts on
+     * the screen the phone is using.
+     */
+    @JvmStatic
+    fun resetEditScreen() {
+        editScreen = null
+    }
+
+    /** The Cover / Inner chip in Settings. */
     @JvmStatic
     fun setEditScreen(screen: Screen) {
         editScreen = screen

@@ -82,6 +82,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -347,7 +348,7 @@ private fun Modifier.feedSurface(look: FeedLook, shape: Shape, tonal: Boolean = 
 }
 
 /**
- * Fold Launcher: the feed's UI. Greeting and date/weather, a row of compact pills (football,
+ * Origami: the feed's UI. Greeting and date/weather, a row of compact pills (football,
  * F1, weather), then "For you": one large story, the rest compact. Two columns on the inner
  * screen (600 dp and wider). Pull down to refresh; each story has More/Less like this, Not
  * interested in its source, and Hide.
@@ -473,7 +474,13 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
             }
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
-                val result = snackbar.showSnackbar(message, actionLabel = context.getString(R.string.fold_feed_undo), withDismissAction = false)
+                // An action label makes Material 3 default to Indefinite, so the Undo never went away.
+                val result = snackbar.showSnackbar(
+                    message,
+                    actionLabel = context.getString(R.string.fold_feed_undo),
+                    withDismissAction = false,
+                    duration = SnackbarDuration.Long,
+                )
                 if (result == SnackbarResult.ActionPerformed) store.restore(snapshot)
             }
         }

@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Fold Launcher: DIY Home's operations on the selection - the floating joystick's nudge, lock,
+ * Origami: DIY Home's operations on the selection - the floating joystick's nudge, lock,
  * remove, group, match size and layers, and the bottom toolbar's align, align to the canvas,
  * distribute, tidy, reset size and reset rotation. Each is one Undo step.
  *

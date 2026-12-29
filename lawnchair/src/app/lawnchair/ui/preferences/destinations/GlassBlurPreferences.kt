@@ -68,6 +68,7 @@ fun GlassBlurPreferences(
 
     PreferenceLayout(
         label = stringResource(id = R.string.glass_blur_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {

@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: one place the feed reads stories from. Either any RSS/Atom feed by URL, or a
+ * Origami: one place the feed reads stories from. Either any RSS/Atom feed by URL, or a
  * Google News search ("topic") whose feed URL is built from [query].
  *
  * [topic] is the interest the source's stories count towards for learning and for diversity

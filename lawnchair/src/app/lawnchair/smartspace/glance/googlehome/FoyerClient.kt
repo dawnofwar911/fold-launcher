@@ -10,7 +10,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * Fold Launcher: one unary gRPC call, StructuresService/GetHomeGraph on googlehomefoyer-pa,
+ * Origami: one unary gRPC call, StructuresService/GetHomeGraph on googlehomefoyer-pa,
  * done by hand over OkHttp's HTTP/2 instead of pulling in grpc-java.
  */
 class FoyerClient(baseClient: OkHttpClient) {

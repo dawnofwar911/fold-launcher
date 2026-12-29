@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 
 /**
- * Fold Launcher: Met Office severe weather warnings for your region on At a Glance
+ * Origami: Met Office severe weather warnings for your region on At a Glance
  * (see [GlanceWarnings]). The region comes from the phone's last known coarse location, or is
  * picked in At a Glance settings. Feed checked every 15 min. Tap opens the Met Office warnings page.
  */

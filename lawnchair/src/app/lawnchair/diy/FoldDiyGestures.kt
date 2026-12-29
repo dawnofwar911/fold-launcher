@@ -5,7 +5,7 @@ import com.android.launcher3.Launcher
 import com.android.launcher3.dragndrop.DragLayer
 
 /**
- * Fold Launcher: DIY touch handling, called first from [DragLayer.dispatchTouchEvent].
+ * Origami: DIY touch handling, called first from [DragLayer.dispatchTouchEvent].
  *
  * - Tracks whether a second finger is down (the launcher's own drag places freely, without
  *   alignment snapping, while one is held).

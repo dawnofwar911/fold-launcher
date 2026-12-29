@@ -18,7 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: the small HTTP client the network-backed Glance sources share (F1, football,
+ * Origami: the small HTTP client the network-backed Glance sources share (F1, football,
  * Octopus Energy, Met Office warnings). Plain HttpURLConnection on Dispatchers.IO, a memory cache,
  * an optional disk cache for public data, and no API keys of our own: anything secret comes from
  * the user and goes only in headers, never in a log line or on disk.
@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 object GlanceNet {
     private const val TAG = "GlanceNet"
     private const val TIMEOUT_MS = 15_000
-    private const val USER_AGENT = "Origami-Glance/1 (+https://github.com/dawnofwar911/fold-launcher)"
+    private const val USER_AGENT = "Origami-Glance/1 (+https://github.com/dawnofwar911/origami)"
 
     class HttpException(val code: Int) : IOException("HTTP $code")
 
@@ -128,7 +128,7 @@ object GlanceNet {
     }
 }
 
-/** Fold Launcher: doubling retry delay for a network source, reset by a success. */
+/** Origami: doubling retry delay for a network source, reset by a success. */
 class GlanceBackoff(private val baseMs: Long = 60_000L, private val maxMs: Long = 60 * 60_000L) {
     private var failures = 0
 

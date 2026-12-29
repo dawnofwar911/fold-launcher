@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: Settings > Folders, Folder style, and the open folder's header buttons. -->
+<!-- Origami: Settings > Folders, Folder style, and the open folder's header buttons. -->
 <resources>
     <string name="fold_folder_style_heading">Folder style</string>
     <string name="fold_folder_closed_heading">Closed folder</string>

@@ -3,6 +3,7 @@ package com.google.android.libraries.launcherclient;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ServiceConnection;
+import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 import app.lawnchair.FeedBridge;
@@ -15,10 +16,22 @@ public class BaseClientService implements ServiceConnection {
 
     BaseClientService(Context context, int flags) {
         mContext = context;
-        mFlags = flags;
+        mFlags = withActivityStarts(flags);
         mBridge = FeedBridge.useBridge(context)
-                ? new LauncherClientBridge(this, flags)
+                ? new LauncherClientBridge(this, mFlags)
                 : this;
+    }
+
+    /**
+     * Origami: on Android 14+ a bound service may only start activities (a feed story, Share, the
+     * feed's settings) while the launcher is in front if the binding allows it. Enhanced Feed's
+     * LAUNCHER_INTEGRATION.md asks for this on the overlay binding, bridged or direct.
+     */
+    static int withActivityStarts(int flags) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return flags | Context.BIND_ALLOW_ACTIVITY_STARTS;
+        }
+        return flags;
     }
 
     public final boolean connect() {
@@ -46,5 +59,22 @@ public class BaseClientService implements ServiceConnection {
 
     @Override
     public void onServiceDisconnected(ComponentName name) {
+    }
+
+    /**
+     * Origami: the overlay app was force-stopped, updated or killed hard. Android never
+     * reconnects this binding by itself, so report the disconnect, unbind and bind again (which
+     * restarts the overlay app's service).
+     */
+    @Override
+    public void onBindingDied(ComponentName name) {
+        Log.w("LauncherClient", "overlay binding died: " + name + ", binding again");
+        onServiceDisconnected(name);
+        // onServiceDisconnected may already have unbound (LauncherClientService does while the
+        // launcher is stopped); then onStart binds again later, so don't rebind here.
+        if (mConnected) {
+            disconnect();
+            connect();
+        }
     }
 }

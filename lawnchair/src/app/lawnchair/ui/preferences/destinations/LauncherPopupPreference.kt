@@ -76,6 +76,7 @@ fun LauncherPopupPreference(
 
     PreferenceLayout(
         label = stringResource(R.string.popup_menu),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         isExpandedScreen = true,
         modifier = modifier,

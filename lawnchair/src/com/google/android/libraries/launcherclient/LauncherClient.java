@@ -54,6 +54,45 @@ public class LauncherClient {
     public boolean mDestroyed = false;
     private Bundle mLayoutBundle;
 
+    /**
+     * Origami: extra keys added to every windowAttached2 bundle (Glass & blur settings for an
+     * overlay feed, see app.lawnchair.feed.FeedGlassExtras). Null: none.
+     */
+    public interface AttachExtras {
+        Bundle get();
+    }
+
+    private AttachExtras mAttachExtras;
+
+    private static final String FEED_TAG = "FoldFeed";
+
+    /**
+     * Origami: the client whose launcher window the overlay is attached to now. The overlay binder
+     * is shared by every launcher activity (LauncherClientService is a process singleton), and the
+     * overlay keeps one window per windowAttached, so a client that attaches first detaches the one
+     * before it: exactly one overlay window per process, whatever order activities come and go in.
+     */
+    private static WeakReference<LauncherClient> sAttached = new WeakReference<>(null);
+
+    /** Origami: whether windowAttached(2) went out for this client's window and wasn't undone. */
+    private boolean mWindowAttached;
+
+    private final String mId = Integer.toHexString(System.identityHashCode(this));
+
+    public void setAttachExtras(AttachExtras extras) {
+        mAttachExtras = extras;
+    }
+
+    /**
+     * Origami: sends windowAttached2 again on the same window with a fresh bundle (the extras
+     * changed, or the launcher moved to the other screen). Nothing when not attached.
+     */
+    public final void resendAttach() {
+        if (mLayoutParams != null && mOverlay != null && apiVersion >= 3) {
+            exchangeConfig();
+        }
+    }
+
     public static class OverlayCallback extends ILauncherOverlayCallback.Stub implements Callback {
         public LauncherClient mClient;
         private final Handler mUIHandler = new Handler(Looper.getMainLooper(), this);
@@ -146,12 +185,15 @@ public class LauncherClient {
         }
     }
 
-    public void setEnableFeed(boolean enable) {
+    /** Returns whether the flag changed (Origami: so callers only reconnect on a real change). */
+    public boolean setEnableFeed(boolean enable) {
+        int old = mFlags;
         if (enable) {
             mFlags |= 1;
         } else {
             mFlags &= ~1;
         }
+        return old != mFlags;
     }
 
     public final void onAttachedToWindow() {
@@ -169,6 +211,7 @@ public class LauncherClient {
     public final void onResume() {
         if (!mDestroyed) {
             mActivityState |= 2;
+            claimOverlay();
             if (mOverlay != null && mLayoutParams != null) {
                 try {
                     if (apiVersion < 4) {
@@ -205,6 +248,7 @@ public class LauncherClient {
             mLauncherService.setStopped(false);
             connect();
             mActivityState |= 1;
+            claimOverlay();
             if (mOverlay != null && mLayoutParams != null) {
                 try {
                     mOverlay.setActivityState(mActivityState);
@@ -228,7 +272,33 @@ public class LauncherClient {
         }
     }
 
+    /**
+     * Origami: the started (or resumed) launcher activity owns the overlay. The overlay binder is
+     * shared by every launcher activity (LauncherClientService is a process singleton) but only
+     * handed to the client constructed last; with two launcher activities alive (both recreated
+     * after a settings change, or a second home task) that could be a hidden one, which then got
+     * the overlay window while the visible one had no binder and its swipes went nowhere. Take
+     * the shared binder and attach through it (exchangeConfig detaches the other client first).
+     */
+    private void claimOverlay() {
+        mLauncherService.mClient = new WeakReference<>(this);
+        ILauncherOverlay shared = mLauncherService.mOverlay;
+        if (shared == null) return;
+        if (mOverlay == null || mOverlay.asBinder() != shared.asBinder()) {
+            Log.i(FEED_TAG, "overlay: client " + mId + " claims the overlay");
+            setOverlay(shared);
+        } else if (!mWindowAttached && mLayoutParams != null) {
+            Log.i(FEED_TAG, "overlay: client " + mId + " attaches its window");
+            exchangeConfig();
+        }
+    }
+
     public void onDestroy() {
+        // Origami: the window is removed after onDestroy, when onDetachedFromWindow is already
+        // ignored (mDestroyed), so the overlay was never told and kept this window next to the
+        // recreated launcher's one (two overlay windows). Detach it here.
+        detachWindow("activity destroyed");
+        mLayoutParams = null;
         mDestroyed = true;
         try {
             mActivity.unregisterReceiver(googleInstallListener);
@@ -252,8 +322,15 @@ public class LauncherClient {
     }
 
     public void reconnect() {
+        // Origami: detach before unbinding, so the rebind attaches one fresh window instead of
+        // leaving the old one behind; and drop the shared binder, which an explicit unbind never
+        // clears (onServiceDisconnected isn't called), so no client attaches through a stale one.
+        detachWindow("reconnect");
+        mOverlay = null;
         mBaseService.disconnect();
         mLauncherService.disconnect();
+        mLauncherService.mOverlay = null;
+        Log.i(FEED_TAG, "overlay: reconnect client " + mId);
         LauncherClient.loadApiVersion(mActivity);
         if ((mActivityState & 2) != 0) {
             connect();
@@ -266,10 +343,7 @@ public class LauncherClient {
             if (mLayoutParams != null) {
                 exchangeConfig();
             } else if (mOverlay != null) {
-                try {
-                    mOverlay.windowDetached(mActivity.isChangingConfigurations());
-                } catch (RemoteException ignored) {
-                }
+                detachWindow("window detached");
                 mOverlay = null;
             }
         }
@@ -288,6 +362,18 @@ public class LauncherClient {
                 overlayCallback.mWindowManager.getDefaultDisplay().getRealSize(point);
                 overlayCallback.mWindowShift = -Math.max(point.x, point.y);
                 overlayCallback.mWindow = mActivity.getWindow();
+                LauncherClient previous = sAttached.get();
+                if (previous != null && previous != this) {
+                    previous.detachWindow("replaced by client " + mId);
+                }
+                sAttached = new WeakReference<>(this);
+                if (!mWindowAttached) {
+                    Log.i(FEED_TAG, "overlay: attach client " + mId + " activity "
+                            + Integer.toHexString(System.identityHashCode(mActivity)));
+                } else {
+                    Log.d(FEED_TAG, "overlay: re-send attach on the same window, client " + mId);
+                }
+                mWindowAttached = true;
                 if (apiVersion < 3) {
                     mOverlay.windowAttached(mLayoutParams, mOverlayCallback, mFlags);
                 } else {
@@ -297,6 +383,16 @@ public class LauncherClient {
                     bundle.putInt("client_options", mFlags);
                     if (mLayoutBundle != null) {
                         bundle.putAll(mLayoutBundle);
+                    }
+                    if (mAttachExtras != null) {
+                        try {
+                            Bundle extras = mAttachExtras.get();
+                            if (extras != null) {
+                                bundle.putAll(extras);
+                            }
+                        } catch (RuntimeException e) {
+                            Log.w("FoldFeed", "Couldn't add the attach extras", e);
+                        }
                     }
                     mOverlay.windowAttached2(bundle, mOverlayCallback);
                 }
@@ -402,7 +498,31 @@ public class LauncherClient {
         }
     }
 
+    /**
+     * Origami: tells the overlay this client's window is gone (windowDetached), once; the overlay
+     * removes its window for it. Nothing when it isn't attached.
+     */
+    final void detachWindow(String reason) {
+        if (mWindowAttached && mOverlay != null) {
+            try {
+                mOverlay.windowDetached(mActivity.isChangingConfigurations());
+            } catch (RemoteException ignored) {
+            }
+            Log.i(FEED_TAG, "overlay: detach client " + mId + " (" + reason + ")");
+        }
+        mWindowAttached = false;
+        if (sAttached.get() == this) {
+            sAttached = new WeakReference<>(null);
+        }
+    }
+
     final void setOverlay(ILauncherOverlay overlay) {
+        if (mWindowAttached && (overlay == null || mOverlay == null
+                || overlay.asBinder() != mOverlay.asBinder())) {
+            // The service died or was rebound: its window went with the old binder.
+            Log.i(FEED_TAG, "overlay: binder changed, client " + mId + " attaches again");
+            mWindowAttached = false;
+        }
         mOverlay = overlay;
         if (mOverlay == null) {
             setServiceState(0);

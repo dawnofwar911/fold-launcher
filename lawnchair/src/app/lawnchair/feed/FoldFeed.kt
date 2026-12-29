@@ -4,7 +4,7 @@ import android.content.Context
 import app.lawnchair.preferences.PreferenceManager
 
 /**
- * Fold Launcher: the built-in -1 screen feed ("Fold feed"), an in-process replacement for
+ * Origami: the built-in -1 screen feed ("Fold feed"), an in-process replacement for
  * Google Discover. It is one more choice under Home screen > Feed provider, stored in the same
  * preference as the external providers under the id [PROVIDER_ID]. On the fold flavour a blank
  * preference (never chosen) means the Fold feed, so it works out of the box.

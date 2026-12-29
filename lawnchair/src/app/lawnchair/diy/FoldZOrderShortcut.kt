@@ -8,7 +8,7 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.SystemShortcut
 
 /**
- * Fold Launcher: "Bring to front" / "Send to back" in an app's or folder's long-press popup on a
+ * Origami: "Bring to front" / "Send to back" in an app's or folder's long-press popup on a
  * DIY free-canvas page ([FoldZOrder]).
  */
 class FoldZOrderShortcut(

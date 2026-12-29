@@ -344,9 +344,9 @@ android {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
-        // Origami (fold) channel: same manifests as the GitHub channel
+        // Origami (fold) channel: the GitHub channel's manifest plus the updater's install permission
         fold {
-            manifest.srcFile "github/AndroidManifest.xml"
+            manifest.srcFile "fold/AndroidManifest.xml"
         }
 
         lawnWithQuickstepFold {

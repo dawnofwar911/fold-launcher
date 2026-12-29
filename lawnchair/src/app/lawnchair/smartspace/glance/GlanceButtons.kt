@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.ContextThemeWrapper
 import android.widget.Toast
+import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import com.android.launcher3.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.net.HttpURLConnection
@@ -21,7 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: a small button on a posted At a Glance card (action1_* / action2_* extras, see
+ * Origami: a small button on a posted At a Glance card (action1_* / action2_* extras, see
  * docs/GLANCE_API.md). Pressing it POSTs to [url] in the background; no browser opens.
  *
  * [url] is null for an inert button, as in Preview cards: it draws but does nothing.
@@ -35,7 +36,16 @@ data class GlanceButton(
     val homeAssistant: GlanceHomeAssistant.Call? = null,
     /** Set instead of [url] on a house Now Playing card from a Google Cast receiver ([GlanceCast]). */
     val cast: GlanceCast.Call? = null,
-)
+    /**
+     * Origami: a button on an Enhanced Glance app card (launcher API v1 final): its stable id
+     * ("button.action1", "button.cast.pause", …) and the app's card id. Pressing it asks the app to
+     * press it (performAction) instead of POSTing [url] here.
+     */
+    val appButton: AppButton? = null,
+) {
+    /** Origami: where an Enhanced Glance app button is routed: performAction(targetId, id). */
+    data class AppButton(val targetId: String, val id: String)
+}
 
 object GlanceButtons {
     const val MAX_BUTTONS = 2
@@ -98,6 +108,10 @@ object GlanceButtons {
                 .onFailure { Log.w(GlanceCast.TAG, "Cast button failed", it) }
             return
         }
+        button.appButton?.let { app ->
+            pressAppButton(context, button, app)
+            return
+        }
         button.homeAssistant?.let { call ->
             runCatching { GlanceHomeAssistant.press(context, call) }
                 .onFailure { Log.w(GlanceHomeAssistant.TAG, "Home Assistant button failed", it) }
@@ -123,6 +137,34 @@ object GlanceButtons {
                 .show()
         }.onFailure {
             // Never send without the confirmation the sender asked for.
+            Log.w(GlanceApi.TAG, "Couldn't show the confirm dialog", it)
+        }
+    }
+
+    /**
+     * Origami: an Enhanced Glance app button. The app presses it and reports the result itself, so
+     * nothing is POSTed here. A confirm button shows Origami's own "<label>?" dialog first, and the
+     * app is only asked after the user confirms (performAction presses without asking).
+     */
+    private fun pressAppButton(context: Context, button: GlanceButton, app: GlanceButton.AppButton) {
+        val now = SystemClock.elapsedRealtime()
+        val key = "app\u0000${app.targetId}\u0000${app.id}"
+        if (key == lastPressKey && now - lastPressAt < DEBOUNCE_MS) return
+        lastPressKey = key
+        lastPressAt = now
+        val client = EnhancedGlanceAppClient.get(context)
+        if (!button.confirm) {
+            client.pressButton(app.targetId, app.id)
+            return
+        }
+        runCatching {
+            MaterialAlertDialogBuilder(themed(context))
+                .setTitle(context.getString(R.string.glance_button_confirm_title, button.label))
+                .setPositiveButton(button.label) { _, _ -> client.pressButton(app.targetId, app.id) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }.onFailure {
+            // Never press without the confirmation the sender asked for.
             Log.w(GlanceApi.TAG, "Couldn't show the confirm dialog", it)
         }
     }

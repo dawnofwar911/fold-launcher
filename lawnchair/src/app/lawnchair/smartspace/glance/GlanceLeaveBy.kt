@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: "Leave by 08:20 for Dentist". When to set off for the next calendar event that
+ * Origami: "Leave by 08:20 for Dentist". When to set off for the next calendar event that
  * has a place, from a driving time (OSRM, no traffic) plus 15% and the user's buffer.
  *
  * The timing part is pure Kotlin so it can be unit tested; the JSON helpers read OSRM and

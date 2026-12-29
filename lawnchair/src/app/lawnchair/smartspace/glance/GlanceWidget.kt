@@ -29,7 +29,7 @@ import com.android.launcher3.widget.custom.CustomAppWidgetProviderInfo
 import com.android.systemui.plugins.CustomWidgetPlugin
 
 /**
- * Fold Launcher: At a Glance as a built-in, in-process custom widget, used by
+ * Origami: Enhanced Glance as a built-in, in-process custom widget, used by
  * [GlancePlacement.FREE]. CustomWidgetManager registers it without a plugin; its view is the same
  * smartspace layout the pinned Glance uses, so every provider and animation works unchanged.
  */

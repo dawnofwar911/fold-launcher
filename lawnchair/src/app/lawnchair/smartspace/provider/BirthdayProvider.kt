@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 
 /**
- * Fold Launcher: birthdays on At a Glance, from contacts' birthday dates and, when Calendar access
+ * Origami: birthdays on At a Glance, from contacts' birthday dates and, when Calendar access
  * is already granted, a synced Google "Birthdays" calendar.
  * - On the day, 07:00–21:00: "Emma's birthday · turns 31" (age when the year is known), score 5
  * - The evening before, from 18:00: "Tomorrow: Clara's birthday", score 2

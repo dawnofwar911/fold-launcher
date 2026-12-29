@@ -1,12 +1,22 @@
 package app.lawnchair.nexuslauncher
 
 import android.app.Activity
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.lifecycle.lifecycleScope
 import app.lawnchair.FeedBridge
 import app.lawnchair.LawnchairLauncher
+import app.lawnchair.feed.FeedGlassExtras
+import app.lawnchair.feed.FeedStore
 import app.lawnchair.feed.FoldFeed
+import app.lawnchair.preferences.PreferenceChangeListener
+import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import com.android.launcher3.Launcher
@@ -19,6 +29,9 @@ import com.google.android.libraries.launcherclient.LauncherClient
 import com.google.android.libraries.launcherclient.LauncherClientCallbacks
 import com.google.android.libraries.launcherclient.LauncherClientService
 import com.google.android.libraries.launcherclient.StaticInteger
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 
 /**
  * Implements [LauncherOverlay] and passes all the corresponding events to [LauncherClient],
@@ -37,6 +50,36 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     private var mWasOverlayAttached = false
     private var mFlags = 0
 
+    // Origami: Glass & blur settings for an overlay feed (FeedGlassExtras), re-sent on change.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastGlass: String? = null
+    private val resendGlass = Runnable {
+        val now = FeedGlassExtras.describe(FeedGlassExtras.build(mLauncher))
+        if (now != lastGlass) mClient.resendAttach()
+    }
+    private val glassChanged = PreferenceChangeListener { scheduleGlassResend() }
+    private val screenChanged = Runnable { scheduleGlassResend() }
+    private val glassPrefs = PreferenceManager.getInstance(mLauncher).let { p ->
+        // launcherTheme: the feed's dark/light (glass.dark) follows Origami's theme setting.
+        listOf(p.glassBlurEnabled, p.glassBlurStyle, p.glassBlurRadius, p.launcherTheme)
+    }
+
+    // Origami: glass.dark follows the system night mode when the theme follows the system.
+    private val configChanged = object : ComponentCallbacks {
+        private var lastNight = mLauncher.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            if (night != lastNight) {
+                lastNight = night
+                scheduleGlassResend()
+            }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
+    }
+
     init {
         val prefs = PreferenceManager2.getInstance(mLauncher)
         val enableFeed = prefs.enableFeed.firstCached()
@@ -45,6 +88,27 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
             this,
             StaticInteger((if (enableFeed) 1 else 0) or 2 or 4 or 8),
         )
+        mClient.setAttachExtras {
+            FeedGlassExtras.build(mLauncher).also { extras ->
+                val line = FeedGlassExtras.describe(extras)
+                FeedGlassExtras.log(extras, if (lastGlass == null) "attach" else "update")
+                lastGlass = line
+            }
+        }
+        // The constructor may already have attached (before the extras were set): send them now.
+        mClient.resendAttach()
+        glassPrefs.forEach { it.addListener(glassChanged) }
+        ScreenScope.addListener(screenChanged)
+        mLauncher.registerComponentCallbacks(configChanged)
+        FeedStore.get(mLauncher).backgroundOpacity.drop(1)
+            .onEach { scheduleGlassResend() }
+            .launchIn(mLauncher.lifecycleScope)
+    }
+
+    /** Origami: coalesces setting changes and the screen switching on fold into one re-send. */
+    private fun scheduleGlassResend() {
+        mainHandler.removeCallbacks(resendGlass)
+        mainHandler.postDelayed(resendGlass, GLASS_RESEND_DELAY_MS)
     }
 
     fun reconnect() {
@@ -52,12 +116,15 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     }
 
     fun setEnableFeed(enable: Boolean) {
-        mClient.setEnableFeed(enable)
-        reconnect()
+        // Origami: the flow emits the current value on every create; the client was built with it,
+        // so only a real change unbinds and rebinds (each rebind re-attaches the overlay window).
+        if (mClient.setEnableFeed(enable)) reconnect()
     }
 
     override fun onDeviceProvideChanged() {
         mClient.redraw()
+        // Origami: a new device profile can mean the other screen (fold), with its own glass values.
+        scheduleGlassResend()
     }
 
     override fun onAttachedToWindow() {
@@ -101,6 +168,10 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     fun onActivitySaveInstanceState(activity: Activity, bundle: Bundle) = Unit
 
     override fun onActivityDestroyed() {
+        mainHandler.removeCallbacks(resendGlass)
+        glassPrefs.forEach { it.removeListener(glassChanged) }
+        ScreenScope.removeListener(screenChanged)
+        mLauncher.unregisterComponentCallbacks(configChanged)
         mClient.onDestroy()
     }
 
@@ -146,6 +217,7 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
 
     companion object {
         private const val PREF_PERSIST_FLAGS = "pref_persistent_flags"
+        private const val GLASS_RESEND_DELAY_MS = 300L
 
         fun minusOneAvailable(context: Context): Boolean {
             // Fold: the built-in feed needs no other app, so the fold build always has a -1 screen

@@ -45,7 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: house-wide Now Playing straight from Google Cast receivers on the home Wi-Fi
+ * Origami: house-wide Now Playing straight from Google Cast receivers on the home Wi-Fi
  * (Nest speakers and displays, Chromecast / Google TV / TVs with Chromecast built in, speaker
  * groups). No sign-in and no Home Assistant: receivers are found with mDNS (`_googlecast._tcp`,
  * [CastDiscovery]) and each one gets a local Cast v2 connection ([CastChannel]) that follows its

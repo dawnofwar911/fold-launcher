@@ -30,6 +30,7 @@ fun ExperimentalFeaturesPreferences(
 
     PreferenceLayout(
         label = stringResource(id = R.string.experimental_features_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {

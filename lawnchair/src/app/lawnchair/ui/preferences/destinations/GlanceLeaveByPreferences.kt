@@ -16,7 +16,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import com.android.launcher3.R
 
 /**
- * Fold Launcher: settings for the "Leave by" Glance source: how much slack to add to the drive,
+ * Origami: settings for the "Leave by" Glance source: how much slack to add to the drive,
  * and the travel mode (driving only for now). Shown only while the source is on.
  */
 @Composable

@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
 /**
- * Fold Launcher: the Google account master token (and the android_id it was issued to) that
+ * Origami: the Google account master token (and the android_id it was issued to) that
  * lets the launcher read the user's Google Home speakers.
  *
  * Stored only in the app's no-backup storage, encrypted with an AES-GCM key that never leaves

@@ -36,7 +36,7 @@ import com.android.launcher3.popup.SystemShortcut
 import kotlin.math.roundToInt
 
 /**
- * Fold Launcher: the DIY grid's "Resize" sheets.
+ * Origami: the DIY grid's "Resize" sheets.
  *
  * - App icon / folder (long press > Resize): icon size 60-160 %, label on/off and, with the fine
  *   grid on, how many sub-cells it takes (its footprint, kept centred).

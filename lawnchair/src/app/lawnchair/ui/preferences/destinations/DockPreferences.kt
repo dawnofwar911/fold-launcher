@@ -61,6 +61,7 @@ fun DockPreferences(modifier: Modifier = Modifier) {
 
     PreferenceLayout(
         label = stringResource(id = R.string.dock_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {

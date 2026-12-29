@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: no Lawnchair "live information" (remote announcements and remote defaults from lawnchair.app). -->
+<resources>
+    <bool name="config_default_live_information_enabled">false</bool>
+    <bool name="config_default_live_information_show_announcements">false</bool>
+</resources>

@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 
 /**
- * Fold Launcher: cards other apps posted through the open At a Glance API
+ * Origami: cards other apps posted through the open At a Glance API
  * (GlanceApi / docs/GLANCE_API.md). Each shows until it expires or its app removes it.
  */
 class GlanceApiProvider(context: Context) :

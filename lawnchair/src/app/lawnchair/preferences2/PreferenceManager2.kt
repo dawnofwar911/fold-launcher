@@ -874,19 +874,19 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = setOf(),
     )
 
-    // Fold Launcher: next calendar event on At a Glance
+    // Origami: next calendar event on At a Glance
     val smartspaceCalendarEvents = preference(
         key = booleanPreferencesKey("enable_smartspace_calendar_events"),
         defaultValue = true,
     )
 
-    // Fold Launcher: running countdown timers from the phone's clock app
+    // Origami: running countdown timers from the phone's clock app
     val smartspacePhoneTimers = preference(
         key = booleanPreferencesKey("enable_smartspace_phone_timers"),
         defaultValue = true,
     )
 
-    // Fold Launcher: Google Home / Nest speaker timers (off until signed in)
+    // Origami: Google Home / Nest speaker timers (off until signed in)
     val smartspaceGoogleHomeTimers = preference(
         key = booleanPreferencesKey("enable_smartspace_google_home_timers"),
         defaultValue = false,
@@ -1023,7 +1023,7 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = "driving",
     )
 
-    // Fold Launcher: show only the one card that matters right now (Pixel-style)
+    // Origami: show only the one card that matters right now (Pixel-style)
     val smartspaceSingleLine = preference(
         key = booleanPreferencesKey("smartspace_single_line"),
         defaultValue = true,
@@ -1177,6 +1177,9 @@ class PreferenceManager2 @Inject constructor(
         key = booleanPreferencesKey(name = "enable_nightly_auto_updater"),
         defaultValue = if (BuildConfig.APPLICATION_ID.contains("nightly")) {
             context.resources.getBoolean(R.bool.config_default_enable_nightly_auto_updater)
+        } else if (BuildConfig.APPLICATION_ID == "dev.dawnofwar911.foldlauncher") {
+            // Origami: daily update check on by default (Settings > General > Updates)
+            true
         } else {
             false
         },

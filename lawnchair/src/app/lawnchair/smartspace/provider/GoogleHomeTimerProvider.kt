@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * Fold Launcher: Google Home / Nest speaker timers on At a Glance, read straight from the
+ * Origami: Google Home / Nest speaker timers on At a Glance, read straight from the
  * speakers on the home Wi-Fi (no Home Assistant). "Kitchen timer · 4:32", ticking every second.
  *
  * Polls every 60 s while the home screen is in front, every 5 s once a timer is under 2 minutes,

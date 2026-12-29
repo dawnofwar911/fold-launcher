@@ -15,7 +15,7 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 
 /**
- * Fold Launcher: one Cast v2 connection to a receiver on the home Wi-Fi (port 8009 for a device,
+ * Origami: one Cast v2 connection to a receiver on the home Wi-Fi (port 8009 for a device,
  * other ports for speaker groups): TLS, then 4-byte big-endian length-prefixed `CastMessage`
  * protobufs, encoded by hand here (the message has seven fields; no protobuf dependency needed).
  *

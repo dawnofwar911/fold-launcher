@@ -45,6 +45,7 @@ fun ColorSelection(
     modifier: Modifier = Modifier,
     dynamicEntries: List<ColorPreferenceEntry<ColorOption>> = dynamicColors,
     staticEntries: List<ColorPreferenceEntry<ColorOption>> = staticColors,
+    perScreen: Boolean = false,
 ) {
     val adapter = preference.getAdapter()
     val appliedColor = adapter.state.value
@@ -75,6 +76,7 @@ fun ColorSelection(
     PreferenceLayout(
         label = label,
         modifier = modifier,
+        perScreen = perScreen,
         bottomBar = {
             if (pagerState.currentPage == 0) {
                 BottomSpacer()

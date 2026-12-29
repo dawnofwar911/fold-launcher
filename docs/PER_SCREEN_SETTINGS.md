@@ -15,9 +15,25 @@ value: preset, colours, panel width, icon spacing, columns, rows, title, solid p
 search bar look, Glance look (single line, date/time, max cards, background plate),
 Glass & blur, DIY options and home-screen gestures.
 
-Settings shows **Settings for: Cover | Inner** under the title of every page. It starts on the
-screen Settings was opened on; picking the other one shows and changes that screen's values.
-Settings search opens pages in the picked screen too.
+Pages that hold per-screen settings show a small **Cover** / **Inner** chip (fold icon, tonal
+pill, 32dp) at the top right of the top app bar, in the same row as the back button. It shows
+the screen being edited; tapping it switches to the other screen (the label crossfades and the
+phone gives a light haptic tick). TalkBack reads "Editing settings for cover screen. Tap to
+switch to inner screen" (or inner). The chip is there only while the switch is on, on: Home
+screen, Home screen popup menu, Dock, App drawer, Folders (with Folder style), Glass & blur,
+Gestures, Enhanced Glance (its look), Search bar, Quickstep (Recents), Experimental features, and
+the colour pickers for a per-screen colour (dock and drawer background, search bar stroke, folder
+colour, notification dots, work profile tab). Pages with only shared settings don't show it:
+General, About, Acknowledgements, Backup, Debug, the icon pages, fonts, search providers, Home
+screen grid, hidden apps, the feed and Glance source pages, and the Settings home (dashboard).
+General's only per-screen rows are the notification dot's: its colours open their colour pages
+(which have the chip), and the "Show notification count" row says "For the cover screen" /
+"For the inner screen" while the switch is on.
+
+Each time Settings opens (a fresh start, opened again from the launcher or a shortcut, or back
+after more than 10 s away) it starts on the screen the phone is using; picking the other one
+shows and changes that screen's values on every page until Settings is left. Rotating or folding
+with Settings open keeps the pick. Settings search opens pages in the picked screen too.
 
 The launcher uses the values of the screen it is on, and switches with the fold itself: the
 launcher's layout for each screen (its DeviceProfile) is built ahead of time with that screen's
@@ -106,6 +122,16 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
 - **Backups** contain both screens' values: the launcher SharedPreferences and the DataStore were
   already backed up, and Folder style's file (`fold_folder_style.xml`) is now included too
   (an older backup without it restores everything else and keeps the current Folder style).
+
+- **The chip in Settings.** `PerScreenChip` (draws nothing unless the switch is on), put in the
+  top app bar's actions by `PreferenceScaffold` when a page opts in with `perScreen = true` on
+  `PreferenceLayout`, `PreferenceLayoutLazyColumn`, `TwoTabPreferenceLayout` or
+  `PreferenceScaffold`; the colour picker sets it from `ScreenScope.isPerScreen(key)`. Nothing is
+  added to the scrolling content, so nothing sits under the collapsing large title. The screen
+  edited is `ScreenScope.setEditScreen`; `PreferenceActivity` calls
+  `ScreenScope.resetEditScreen()` on a fresh create, `onNewIntent` and `onRestart` after more than
+  10 s stopped, so `beginEditing` starts on the current screen. A new page whose settings are
+  per-screen keys should opt in.
 
 Log tag: `FoldScreenScope` (`adb logcat -s FoldScreenScope`).
 

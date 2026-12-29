@@ -21,7 +21,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Fold Launcher: Google Home speaker timers (home Wi-Fi only) -->
+    <!-- Origami: Google Home speaker timers (home Wi-Fi only) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
@@ -55,6 +55,18 @@
         android:label="@string/glance_api_permission_label"
         android:description="@string/glance_api_permission_description"
         android:protectionLevel="dangerous" />
+
+    <!-- Origami: read the standalone Enhanced Glance app's cards (its launcher API, docs/LAUNCHER_API.md) -->
+    <uses-permission android:name="dev.dawnofwar911.enhancedglance.permission.READ_GLANCE" />
+
+    <!-- Origami: see the Enhanced Glance app's provider service and the Enhanced Feed overlay on Android 11+ -->
+    <queries>
+        <intent>
+            <action android:name="dev.dawnofwar911.enhancedglance.action.GLANCE_PROVIDER" />
+        </intent>
+        <package android:name="dev.dawnofwar911.enhancedglance" />
+        <package android:name="dev.dawnofwar911.enhancedfeed" />
+    </queries>
 
     <!-- Support non-cellular enabled devices -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />

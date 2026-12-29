@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: signs in to Google for speaker timers, the way glocaltokens documents it.
+ * Origami: signs in to Google for speaker timers, the way glocaltokens documents it.
  *
  * Google's own sign-in page (accounts.google.com/EmbeddedSetup) runs in a WebView; once it sets
  * the `oauth_token` cookie, that one-time cookie is exchanged for a master token and the WebView's

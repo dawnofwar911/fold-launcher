@@ -8,7 +8,7 @@ import com.android.launcher3.R
 import kotlin.math.max
 
 /**
- * Fold Launcher: the subtitle line of an At a Glance card, followed by a posted card's buttons.
+ * Origami: the subtitle line of an At a Glance card, followed by a posted card's buttons.
  *
  * Child 0 is the subtitle, child 1 the buttons. The buttons sit after the subtitle on the same
  * line when both fit, vertically centred on it; otherwise they drop to a compact row below. With

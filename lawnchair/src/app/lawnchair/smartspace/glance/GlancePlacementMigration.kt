@@ -15,7 +15,7 @@ import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.widget.custom.CustomWidgetManager
 
 /**
- * Fold Launcher: brings the workspace DB in line with [GlancePlacement] before the loader reads
+ * Origami: brings the workspace DB in line with [GlancePlacement] before the loader reads
  * it (the loader drops items that overlap a reserved row, so they must be moved first).
  *
  * - "Move anywhere": adds the Glance widget at the top of the first page when switching to it.

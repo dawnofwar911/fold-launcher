@@ -27,7 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: Settings > About > Debug. Builds a zip of the persistent log ([FoldLog]), this
+ * Origami: Settings > About > Debug. Builds a zip of the persistent log ([FoldLog]), this
  * process's logcat now, the latest crash and bug reports and a short header, and opens the share
  * sheet for it through the app's existing FileProvider (`<package>.fileprovider`, cache-path
  * "logs"). Every step is guarded: a missing piece is noted in the zip, never a crash.

@@ -16,7 +16,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Fold Launcher: the thin progress track under the 2-row Glance's headline (a timer, a Saving
+ * Origami: the thin progress track under the 2-row Glance's headline (a timer, a Saving
  * Session, an F1 countdown, a meeting in progress), drawn Material 3 Expressive style: a gently
  * wavy indicator, a gap, the flat rest of the track, and a stop dot at the end. Changes in
  * progress glide rather than jump.

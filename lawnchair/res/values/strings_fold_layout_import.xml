@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: import a home screen layout from a JSON file. English only for now. -->
+<!-- Origami: import a home screen layout from a JSON file. English only for now. -->
 <resources>
     <string name="fold_import_layout">Import layout</string>
     <string name="fold_import_layout_description">Rebuild your home screen from a layout file, such as one copied from another launcher</string>

@@ -46,9 +46,11 @@ import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
 import app.lawnchair.smartspace.glance.GlancePlacement
+import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeCredentials
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeSignInActivity
 import app.lawnchair.smartspace.glance.googlehome.GoogleHomeTimers
+import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
@@ -82,10 +84,12 @@ fun SmartspacePreferences(
     val smartspaceAdapter = preferenceManager2.enableSmartspace.getAdapter()
     val smartspaceModeAdapter = preferenceManager2.smartspaceMode.getAdapter()
     val selectedMode = smartspaceModeAdapter.state.value
-    val modeIsLawnchair = selectedMode == LawnchairSmartspace
+    // Origami: the Enhanced Glance app's cards draw in the same Glance view (and fall back to it)
+    val modeIsLawnchair = selectedMode == LawnchairSmartspace || selectedMode == EnhancedGlanceAppSmartspace
 
     PreferenceLayout(
         label = stringResource(id = R.string.smartspace_widget),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current && !fromWidget,
         modifier = modifier,
     ) {
@@ -110,6 +114,7 @@ fun SmartspacePreferences(
                     GlanceBoldPlatePreference() // Fold
                     GlanceAlarmAppPreference() // Fold
                 }
+                EnhancedGlanceAppOffer(adapter = smartspaceModeAdapter) // Origami: once, while the app is installed
 
                 Crossfade(
                     targetState = selectedMode,
@@ -124,6 +129,14 @@ fun SmartspacePreferences(
                             SmartspacerSettings()
                         }
 
+                        // Origami: the app's status and access, then the built-in settings it falls back to
+                        EnhancedGlanceAppSmartspace -> {
+                            Column {
+                                EnhancedGlanceAppPreferences()
+                                LawnchairSmartspaceSettings(smartspaceProvider, appIsProvider = true)
+                            }
+                        }
+
                         else -> {}
                     }
                 }
@@ -136,6 +149,9 @@ fun SmartspacePreferences(
 private fun LawnchairSmartspaceSettings(
     smartspaceProvider: SmartspaceProvider,
     modifier: Modifier = Modifier,
+    // Origami: the Enhanced Glance app decides the card order while it is the provider (its API,
+    // section 6), so Origami's own ranking settings are hidden and link to the app's instead.
+    appIsProvider: Boolean = false,
 ) {
     Column(
         modifier = modifier,
@@ -157,11 +173,15 @@ private fun LawnchairSmartspaceSettings(
                         if (it is NowPlayingProvider) HouseNowPlayingPreferences()
                     }
                 }
-            SwitchPreference(
-                adapter = preferenceManager2().smartspaceSingleLine.getAdapter(),
-                label = stringResource(id = R.string.smartspace_single_line),
-                description = stringResource(id = R.string.smartspace_single_line_description),
-            )
+            if (appIsProvider) {
+                EnhancedGlanceAppOrderLink()
+            } else {
+                SwitchPreference(
+                    adapter = preferenceManager2().smartspaceSingleLine.getAdapter(),
+                    label = stringResource(id = R.string.smartspace_single_line),
+                    description = stringResource(id = R.string.smartspace_single_line_description),
+                )
+            }
         }
         GoogleHomeSpeakerPreferences()
         GlanceHomeAssistantPreferences() // Fold: Home Assistant URL + token (house Now Playing)
@@ -173,7 +193,7 @@ private fun LawnchairSmartspaceSettings(
     }
 }
 
-/** Fold Launcher: sign in or out of Google Home for speaker timers. */
+/** Origami: sign in or out of Google Home for speaker timers. */
 @Composable
 fun GoogleHomeSpeakerPreferences(
     modifier: Modifier = Modifier,
@@ -217,26 +237,42 @@ fun SmartspaceProviderPreference(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    // Origami: the Enhanced Glance app is offered only while it's installed (or already chosen),
+    // and the built-in Glance is called "Built-in" beside it.
+    val appClient = remember { EnhancedGlanceAppClient.get(context) }
+    val appInstalled by appClient.installed.collectAsState()
+    val selected = adapter.state.value
+    val permissionLauncher = rememberEnhancedGlancePermissionLauncher()
 
-    val entries = remember {
-        SmartspaceMode.values().map { mode ->
-            ListPreferenceEntry(
-                value = mode,
-                label = { stringResource(id = mode.nameResourceId) },
-                enabled = mode.isAvailable(context = context),
-            )
-        }.toList()
+    val entries = remember(appInstalled, selected) {
+        SmartspaceMode.values()
+            .filter { mode -> mode != EnhancedGlanceAppSmartspace || appInstalled || selected == EnhancedGlanceAppSmartspace }
+            .map { mode ->
+                val nameRes = if (mode == LawnchairSmartspace && appInstalled) R.string.smartspace_mode_built_in else mode.nameResourceId
+                ListPreferenceEntry(
+                    value = mode,
+                    label = { stringResource(id = nameRes) },
+                    enabled = mode.isAvailable(context = context),
+                )
+            }.toList()
     }
 
     ListPreference(
-        adapter = adapter,
         entries = entries,
+        value = selected,
+        onValueChange = { mode ->
+            if (mode == EnhancedGlanceAppSmartspace) {
+                chooseEnhancedGlanceApp(context, adapter, permissionLauncher)
+            } else {
+                adapter.onChange(mode)
+            }
+        },
         label = stringResource(id = R.string.smartspace_mode_label),
         modifier = modifier,
     )
 }
 
-/** Fold Launcher: which app's alarms the next-alarm card shows. */
+/** Origami: which app's alarms the next-alarm card shows. */
 @Composable
 fun GlanceAlarmAppPreference(
     modifier: Modifier = Modifier,
@@ -254,7 +290,7 @@ fun GlanceAlarmAppPreference(
     )
 }
 
-/** Fold Launcher: top of the first page, a movable widget, or fixed on every page. */
+/** Origami: top of the first page, a movable widget, or fixed on every page. */
 @Composable
 fun GlancePlacementPreference(
     modifier: Modifier = Modifier,
@@ -277,7 +313,7 @@ fun GlancePlacementPreference(
     )
 }
 
-/** Fold Launcher: At a Glance 1 or 2 grid rows tall. */
+/** Origami: Enhanced Glance 1 or 2 grid rows tall. */
 @Composable
 fun GlanceHeightPreference(
     modifier: Modifier = Modifier,
@@ -301,7 +337,7 @@ fun GlanceHeightPreference(
     )
 }
 
-/** Fold Launcher: opt-in soft plate behind the 2-row At a Glance (off by default). */
+/** Origami: opt-in soft plate behind the 2-row At a Glance (off by default). */
 @Composable
 fun GlanceBoldPlatePreference(
     modifier: Modifier = Modifier,
@@ -317,7 +353,7 @@ fun GlanceBoldPlatePreference(
     }
 }
 
-/** Fold Launcher: the dock's search bar below the dock icons (Pixel) or above them (One UI). */
+/** Origami: the dock's search bar below the dock icons (Pixel) or above them (One UI). */
 @Composable
 fun DockSearchPositionPreference(
     modifier: Modifier = Modifier,

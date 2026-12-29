@@ -22,7 +22,7 @@ import com.android.launcher3.R
 import com.android.launcher3.model.data.AppInfo
 
 /**
- * Fold Launcher: a named index of system settings pages, like Pixel's settings results.
+ * Origami: a named index of system settings pages, like Pixel's settings results.
  *
  * Lawnchair's original settings search matches the names of the `Settings.ACTION_*` constants
  * ("ACTION_WIFI_SETTINGS"), so "Wi-Fi", "brightness" or "developer" find nothing useful and the

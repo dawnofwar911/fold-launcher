@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Fold Launcher: DIY Home's model of a desktop item - where it is (page, sub-cell, spans) and how
+ * Origami: DIY Home's model of a desktop item - where it is (page, sub-cell, spans) and how
  * it is drawn (its [FoldItemStyles.Style]: size, rotation, z order, lock, group) - and the one
  * place that puts an item into a given [State], live (while a finger moves) or saved.
  *

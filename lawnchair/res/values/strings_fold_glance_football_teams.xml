@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: football teams picker for At a Glance (several clubs and national teams) -->
+<!-- Origami: football teams picker for At a Glance (several clubs and national teams) -->
 <resources>
     <string name="glance_football_teams">Football teams</string>
     <string name="glance_football_teams_none">No teams yet</string>

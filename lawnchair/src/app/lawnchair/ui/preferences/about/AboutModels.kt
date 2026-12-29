@@ -105,7 +105,15 @@ sealed interface UpdateState {
      * @param url The URL to download the update from (used in `Available` state).
      * @param expectedSha256 The expected SHA256 hash of the APK for verification (optional).
      */
-    data class Available(val name: String, val url: String, val changelogState: ChangelogState?, val expectedSha256: String? = null) : UpdateState
+    data class Available(
+        val name: String,
+        val url: String,
+        val changelogState: ChangelogState?,
+        val expectedSha256: String? = null,
+        // Origami: the CI run number and short commit of the offered build
+        val buildNumber: Int = 0,
+        val commit: String = "",
+    ) : UpdateState
 
     /**
      * An update is currently being downloaded. Contains the download progress.

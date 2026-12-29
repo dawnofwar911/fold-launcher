@@ -24,7 +24,7 @@ import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import com.android.launcher3.R
 
 /**
- * Fold Launcher: the DIY fine grid (Good Lock Home Up style). On: every cell is split into
+ * Origami: the DIY fine grid (Good Lock Home Up style). On: every cell is split into
  * N x N sub-cells so icons and widgets can be placed and sized freely; the layout is converted
  * both ways, keeping where everything is. See docs/DIY_GRID.md.
  */

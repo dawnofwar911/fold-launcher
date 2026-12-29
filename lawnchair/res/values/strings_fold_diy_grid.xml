@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: DIY fine grid (Good Lock Home Up style placement and sizes) -->
+<!-- Origami: DIY fine grid (Good Lock Home Up style placement and sizes) -->
 <resources>
     <string name="fold_fine_grid">Fine grid (DIY)</string>
     <string name="fold_fine_grid_description">Split every cell into smaller steps so apps and widgets can be placed and sized freely. Your layout is kept when you turn it on or off.</string>

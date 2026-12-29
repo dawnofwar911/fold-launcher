@@ -18,7 +18,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Fold Launcher: DIY Home's touch handling on the desktop, called first from
+ * Origami: DIY Home's touch handling on the desktop, called first from
  * [DragLayer.dispatchTouchEvent] (through [FoldDiyGestures]) while DIY mode is on.
  *
  * In DIY mode nothing on a free-canvas page launches: a touch that starts on an item (app,

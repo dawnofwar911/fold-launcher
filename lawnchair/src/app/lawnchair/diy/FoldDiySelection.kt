@@ -15,7 +15,7 @@ import java.lang.ref.WeakReference
 import kotlin.math.hypot
 
 /**
- * Fold Launcher: DIY Home's selection, like Good Lock's Home Up editor.
+ * Origami: DIY Home's selection, like Good Lock's Home Up editor.
  *
  * - Every desktop item on a free-canvas page shows a dashed outline while DIY mode is on.
  * - Selected items show a solid white outline; the selection (one item, or the bounds of several)
@@ -414,7 +414,7 @@ object FoldDiySelection {
 }
 
 /**
- * Fold Launcher: DIY Home's outline layer - a full-size, touch-transparent view in the drag layer,
+ * Origami: DIY Home's outline layer - a full-size, touch-transparent view in the drag layer,
  * above the workspace and below the DIY toolbar and joystick. It redraws when the selection or
  * an item changes ([FoldDiySelection.redraw]) and whenever the workspace scrolls or lays out.
  */

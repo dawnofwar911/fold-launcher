@@ -10,6 +10,8 @@ import app.lawnchair.smartspace.glance.GlanceColdStart
 import app.lawnchair.smartspace.glance.GlancePreview
 import app.lawnchair.smartspace.glance.GlanceRanker
 import app.lawnchair.smartspace.glance.GlanceTimers
+import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
+import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.ui.preferences.PreferenceActivity
@@ -30,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -193,7 +196,7 @@ class SmartspaceProvider @Inject constructor(
     private val ranker = GlanceRanker()
     private val singleLine = PreferenceManager2.getInstance(context).smartspaceSingleLine.get()
 
-    private val liveTargets = merged
+    private val builtInTargets = merged
         .combine(singleLine) { result, oneCard ->
             val current = result.state
             val all = GlanceTimers.dedupe(
@@ -214,8 +217,26 @@ class SmartspaceProvider @Inject constructor(
                 shown
             }
         }
-    private val livePreviewTargets = state
+    private val builtInPreviewTargets = state
         .map { it.targets }
+
+    // Origami: the "Enhanced Glance app" provider. Its cards replace the built-in ones while the
+    // client has them (targets non-null); otherwise the built-in Glance is drawn as before.
+    private val appClient = EnhancedGlanceAppClient.get(context)
+    private val appModeActive = PreferenceManager2.getInstance(context).smartspaceMode.get()
+        .map { it == EnhancedGlanceAppSmartspace }
+        .distinctUntilChanged()
+
+    // The app's list is authoritative (launcher API v1 final, section 6): drawn in its order, every
+    // card, through the same pager as the built-in cards (pips, swipe, snapping). It is never
+    // re-ranked, its scores are never touched, and "Most important first" (a built-in ranking
+    // setting, hidden while the app is the provider) never cuts it down to one card.
+    private val liveTargets = combine(builtInTargets, appModeActive, appClient.targets) { builtIn, appMode, appCards ->
+        if (appMode && appCards != null) appCards else builtIn
+    }
+    private val livePreviewTargets = combine(builtInPreviewTargets, appModeActive, appClient.targets) { builtIn, appMode, appCards ->
+        if (appMode && appCards != null) appCards else builtIn
+    }
 
     // Fold: "Preview cards" swaps every source's sample() in for the real cards, on home and in settings.
     private val sampleLabel = context.getString(R.string.smartspace_sample)

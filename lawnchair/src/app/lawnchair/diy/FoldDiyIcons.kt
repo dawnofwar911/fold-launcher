@@ -9,7 +9,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 
 /**
- * Fold Launcher: the DIY Home editor's line icons (toolbar, joystick, arrange panel), drawn in
+ * Origami: the DIY Home editor's line icons (toolbar, joystick, arrange panel), drawn in
  * code on a 24-unit grid so they need no resources and stay crisp at any size.
  */
 class FoldDiyIcons(private val glyph: Int, color: Int) : Drawable() {

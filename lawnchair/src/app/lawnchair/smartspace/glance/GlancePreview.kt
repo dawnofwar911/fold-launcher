@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * Fold Launcher: "Preview cards" in At a Glance settings. While on, At a Glance shows every
+ * Origami: "Preview cards" in At a Glance settings. While on, At a Glance shows every
  * source's sample() card instead of the real ones, a new one in front every [FRAME_MS], each
  * marked "Sample" and untappable. Turns itself off after [DURATION_MS].
  *
