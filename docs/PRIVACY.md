@@ -27,7 +27,6 @@ request itself).
 | Google Home now playing (if on) | Google (sign-in page and Google Home) | Your Google sign-in, made on Google's own page |
 | Google Cast now playing (if on) | Devices on your local network | Discovery of Cast devices on your Wi-Fi; nothing leaves your network |
 | Search suggestions (optional) | The web search provider you pick (Google by default) | What you type in the search bar, while suggestions are on |
-| Live information (on by default; Settings → General) | Lawnchair (lawnchair.app) | A request for Lawnchair's public announcements and default feature flags file; nothing about you is sent beyond the request itself |
 | Updates | GitHub (api.github.com, github.com) | A check for the latest Origami build, and its download |
 | Fonts (if you pick a downloadable font) | Google Play services font provider | The font name |
 | Crash report upload (only if you tap Upload) | katb.in | The crash report, to make a shareable link |
