@@ -205,3 +205,96 @@ sealed interface StripItem {
         val url: String,
     ) : StripItem
 }
+
+/**
+ * The strip's offline copy, so the pills show the moment the feed opens (after a launcher restart
+ * too) while a fresh load runs, like the story cards do from their cache.
+ */
+object StripJson {
+    fun toJson(items: List<StripItem>): String = JSONArray().apply {
+        items.forEach { item ->
+            val o = JSONObject().put("key", item.key)
+            when (item) {
+                is StripItem.Football -> o.put("type", "football")
+                    .put("competition", item.competition)
+                    .put("homeName", item.homeName)
+                    .put("awayName", item.awayName)
+                    .put("homeLogo", item.homeLogo)
+                    .put("awayLogo", item.awayLogo)
+                    .put("homeScore", item.homeScore)
+                    .put("awayScore", item.awayScore)
+                    .put("kickOff", item.kickOff)
+                    .put("status", item.status)
+                    .put("live", item.live)
+                    .put("url", item.url)
+                is StripItem.F1 -> o.put("type", "f1")
+                    .put("headline", item.headline)
+                    .put("detail", item.detail)
+                    .put("startsAt", item.startsAt)
+                    .put("live", item.live)
+                    .put("url", item.url)
+                is StripItem.Weather -> o.put("type", "weather")
+                    .put("temperatureC", item.temperatureC)
+                    .put("highC", item.highC)
+                    .put("lowC", item.lowC)
+                    .put("code", item.code)
+                    .put("isDay", item.isDay)
+                    .put("place", item.place)
+                    .put("rainAt", item.rainAt)
+                    .put("url", item.url)
+            }
+            put(o)
+        }
+    }.toString()
+
+    fun fromJson(json: String): List<StripItem> {
+        val a = JSONArray(json)
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            runCatching { parse(o) }.getOrNull()
+        }
+    }
+
+    private fun parse(o: JSONObject): StripItem? {
+        val key = o.getString("key")
+        return when (o.optString("type")) {
+            "football" -> StripItem.Football(
+                key = key,
+                competition = o.str("competition"),
+                homeName = o.getString("homeName"),
+                awayName = o.getString("awayName"),
+                homeLogo = o.str("homeLogo"),
+                awayLogo = o.str("awayLogo"),
+                homeScore = o.str("homeScore"),
+                awayScore = o.str("awayScore"),
+                kickOff = o.getLong("kickOff"),
+                status = o.str("status"),
+                live = o.optBoolean("live"),
+                url = o.getString("url"),
+            )
+            "f1" -> StripItem.F1(
+                key = key,
+                headline = o.getString("headline"),
+                detail = o.getString("detail"),
+                startsAt = if (o.has("startsAt") && !o.isNull("startsAt")) o.getLong("startsAt") else null,
+                live = o.optBoolean("live"),
+                url = o.getString("url"),
+            )
+            "weather" -> StripItem.Weather(
+                key = key,
+                temperatureC = o.getInt("temperatureC"),
+                highC = if (o.has("highC") && !o.isNull("highC")) o.getInt("highC") else null,
+                lowC = if (o.has("lowC") && !o.isNull("lowC")) o.getInt("lowC") else null,
+                code = o.getInt("code"),
+                isDay = o.optBoolean("isDay", true),
+                place = o.str("place"),
+                rainAt = if (o.has("rainAt") && !o.isNull("rainAt")) o.getLong("rainAt") else null,
+                url = o.getString("url"),
+            )
+            else -> null
+        }
+    }
+
+    private fun JSONObject.str(name: String): String? =
+        if (has(name) && !isNull(name)) optString(name).takeIf { it.isNotEmpty() } else null
+}

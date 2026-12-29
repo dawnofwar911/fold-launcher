@@ -305,3 +305,36 @@ object GlassNoise {
 
     private const val SEED = 20260101
 }
+
+/**
+ * Fold Launcher: whether the wallpaper was live on each screen of a foldable. The cover and inner
+ * screens can have different wallpapers (a static one outside, a live one inside), so glass can
+ * blur on one screen and need the live wallpaper capture on the other. The launcher notes what it
+ * finds on each screen (on resume and after a fold/unfold), so Glass & blur settings opened on one
+ * screen can still say what the other needs.
+ */
+object FoldScreenWallpapers {
+    private const val PREFS = "fold_glass_screens"
+
+    enum class Screen { COVER, INNER }
+
+    /** The screen [context] is on now: the inner screen is the large one (600 dp and wider). */
+    fun screenOf(context: Context): Screen =
+        if (context.resources.configuration.smallestScreenWidthDp >= 600) Screen.INNER else Screen.COVER
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Records whether the wallpaper on the screen [context] is on is live. */
+    fun note(context: Context, live: Boolean) {
+        val key = screenOf(context).name
+        val p = prefs(context)
+        if (!p.contains(key) || p.getBoolean(key, false) != live) p.edit().putBoolean(key, live).apply()
+    }
+
+    /** Whether the wallpaper was live the last time the launcher was on [screen], or null if never seen. */
+    fun wasLive(context: Context, screen: Screen): Boolean? {
+        val p = prefs(context)
+        return if (p.contains(screen.name)) p.getBoolean(screen.name, false) else null
+    }
+}

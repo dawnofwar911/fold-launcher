@@ -228,6 +228,25 @@ class FeedStore private constructor(private val context: Context) {
         }
     }
 
+    // ---- Strip cache ----
+
+    private val stripCacheFile get() = File(context.filesDir, "fold_feed_strip.json")
+
+    /** The last strip loaded and when ([System.currentTimeMillis]), or 0 and nothing. */
+    fun readStripCache(): Pair<Long, List<StripItem>> = runCatching {
+        val file = stripCacheFile
+        if (!file.exists()) return 0L to emptyList()
+        file.lastModified() to StripJson.fromJson(file.readText())
+    }.getOrDefault(0L to emptyList())
+
+    fun writeStripCache(items: List<StripItem>) {
+        runCatching {
+            val tmp = File(context.filesDir, "fold_feed_strip.json.tmp")
+            tmp.writeText(StripJson.toJson(items))
+            tmp.renameTo(stripCacheFile)
+        }
+    }
+
     companion object {
         private const val PREFS = "fold_feed"
         private const val KEY_SOURCES = "sources"

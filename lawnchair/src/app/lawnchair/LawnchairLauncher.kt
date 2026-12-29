@@ -23,6 +23,7 @@ import android.content.Intent
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.util.Log
 import android.util.Pair
 import android.view.Display
 import android.view.View
@@ -33,6 +34,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.LawnchairApp.Companion.showQuickstepWarningIfNecessary
+import app.lawnchair.blur.FoldScreenWallpapers
 import app.lawnchair.blur.LiveWallpaperCapture
 import app.lawnchair.blur.canBlurLauncherSurfaces
 import app.lawnchair.blur.isLiveWallpaper
@@ -573,11 +575,30 @@ class LawnchairLauncher : QuickstepLauncher() {
      * launcher was created, which decides whether glass can blur here: resolve the surfaces
      * again when it flipped.
      */
-    private fun recheckGlassBlur() {
+    private fun recheckGlassBlur(reason: String = "resume") {
         if (!prefs.glassBlurEnabled.get()) return
         FileAccessManager.getInstance(this).refresh()
-        isLiveWallpaper(refresh = true)
-        if (canBlurLauncherSurfaces() != glassBlurAtCreate) recreateIfNotScheduled()
+        val live = isLiveWallpaper(refresh = true)
+        // Fold: the cover and inner screens can have different wallpapers; settings read this.
+        FoldScreenWallpapers.note(this, live)
+        val canBlur = canBlurLauncherSurfaces()
+        if (canBlur != glassBlurAtCreate) {
+            Log.i("FoldGlass", "glass can${if (canBlur) "" else "'t"} blur now ($reason, live=$live, screen=${FoldScreenWallpapers.screenOf(this)}); recreating")
+            recreateIfNotScheduled()
+        }
+    }
+
+    /**
+     * Fold/unfold doesn't recreate the launcher, but the other screen can have another wallpaper
+     * (a live one inside, a static one on the cover) and so another answer to whether glass can
+     * blur. Decided again for the new screen once the switch has been dispatched, not kept from
+     * the screen the launcher started on.
+     */
+    override fun dispatchDeviceProfileChanged() {
+        super.dispatchDeviceProfileChanged()
+        window?.decorView?.post {
+            if (!isDestroyed && !isFinishing) recheckGlassBlur("display change")
+        }
     }
 
     // Shizuku can come up after the launcher, or stop.
