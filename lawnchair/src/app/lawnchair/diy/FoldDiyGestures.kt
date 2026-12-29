@@ -34,7 +34,16 @@ object FoldDiyGestures {
             MotionEvent.ACTION_POINTER_DOWN -> secondFingerDown = true
             MotionEvent.ACTION_POINTER_UP -> secondFingerDown = ev.pointerCount > 2
         }
-        if (FoldDiyMode.isActive(launcher)) return FoldDiyTouch.onTouch(launcher, dragLayer, ev)
-        return FoldDiyEntry.onTouch(launcher, dragLayer, ev)
+        // Fold: Alex's daily launcher - a DIY bug must never take the home screen down
+        return try {
+            if (FoldDiyMode.isActive(launcher)) {
+                FoldDiyTouch.onTouch(launcher, dragLayer, ev)
+            } else {
+                FoldDiyEntry.onTouch(launcher, dragLayer, ev)
+            }
+        } catch (e: RuntimeException) {
+            android.util.Log.e("FoldDiy", "DIY touch failed", e)
+            PASS
+        }
     }
 }
