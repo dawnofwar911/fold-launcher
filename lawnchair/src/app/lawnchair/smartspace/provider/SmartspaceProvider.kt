@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import app.lawnchair.handover.EnhancedAppLinks
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
@@ -12,6 +11,7 @@ import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.Smartspace
+import app.lawnchair.util.EnhancedAppLinks
 import app.lawnchair.util.dropWhileBusy
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ApplicationContext

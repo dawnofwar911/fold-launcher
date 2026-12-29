@@ -143,9 +143,8 @@ object FoldDebugReport {
         val ef = app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED_PACKAGE
         line("enhanced feed installed") { runCatching { context.packageManager.getPackageInfo(ef, 0) }.isSuccess }
         line("enhanced feed version") { packageVersion(context, ef) }
-        line("feed switch to enhanced feed pending") { app.lawnchair.feed.FeedMigration.switchPending(context) }
         line("enhanced feed trust") {
-            app.lawnchair.util.EnhancedAppIdentity.check(context, ef, app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED, "FoldFeed")
+            app.lawnchair.util.EnhancedAppIdentity.describe(context, ef, app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED, "FoldFeed")
         }
         line("glass keys") { app.lawnchair.feed.FeedGlassExtras.describe(app.lawnchair.feed.FeedGlassExtras.build(context)) }
     }
@@ -177,10 +176,9 @@ object FoldDebugReport {
         val egClient = app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient.get(context)
         line("glance provider") { prefs2.smartspaceMode.firstCached() }
         line("enhanced glance installed") { packageVersion(context, eg) }
-        line("enhanced glance trust") { app.lawnchair.util.EnhancedAppIdentity.check(context, eg, app.lawnchair.util.EnhancedAppPins.ENHANCED_GLANCE, "FoldGlance") }
+        line("enhanced glance trust") { app.lawnchair.util.EnhancedAppIdentity.describe(context, eg, app.lawnchair.util.EnhancedAppPins.ENHANCED_GLANCE, "FoldGlance") }
         line("enhanced glance status") { "${egClient.status.value} usable=${egClient.isUsableNow()} read permission=${egClient.hasPermission()} cached cards shown=${egClient.showingCachedCards}" }
         line("enhanced feed installed") { packageVersion(context, app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED_PACKAGE) }
-        append(app.lawnchair.handover.OrigamiHandover.describeForReport(context))
         line("per-screen settings") { "${ScreenScope.isEnabled()} (using ${ScreenScope.effective()})" }
         line("glass enabled") { prefs.glassBlurEnabled.get() }
         line("glass style") { prefs.glassBlurStyle.get() }

@@ -2,7 +2,6 @@
 <resources>
     <!-- Origami: the standalone Enhanced Glance app as the At a Glance provider -->
     <string name="smartspace_mode_enhanced_glance_app">Enhanced Glance</string>
-    <string name="smartspace_mode_built_in">Built-in</string>
     <!-- Summary of the provider picker while Enhanced Glance is chosen but its cards can't be drawn -->
     <string name="smartspace_mode_enhanced_glance_fallback">Enhanced Glance (unavailable, showing Built-in)</string>
     <string name="smartspace_mode_enhanced_glance_unavailable">Enhanced Glance (install or update it to use it)</string>
@@ -25,7 +24,6 @@
 
     <string name="enhanced_glance_app_allow">Allow access</string>
     <string name="enhanced_glance_app_allow_description">Let Origami read your Enhanced Glance cards</string>
-    <string name="enhanced_glance_app_allowed">Access allowed</string>
     <string name="enhanced_glance_app_open">Open Enhanced Glance</string>
     <string name="enhanced_glance_app_open_description">Choose what the cards show</string>
     <string name="enhanced_glance_app_fallback_note">While the app\'s cards can\'t be shown, the built-in Glance below is drawn instead.</string>

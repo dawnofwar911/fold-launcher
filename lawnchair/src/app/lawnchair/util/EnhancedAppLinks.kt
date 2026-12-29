@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 
-package app.lawnchair.handover
+package app.lawnchair.util
 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
-import app.lawnchair.util.EnhancedAppPins
 
 /**
  * Origami: where Origami's settings send the user now that the Glance sources and the feed live in
@@ -33,6 +32,8 @@ object EnhancedAppLinks {
     // The nightly pre-releases: /releases/latest skips pre-releases, so it found nothing.
     const val GLANCE_DOWNLOAD = "https://github.com/dawnofwar911/enhanced-glance/releases/tag/glance-nightly"
     const val FEED_DOWNLOAD = "https://github.com/dawnofwar911/enhanced-feed/releases/tag/feed-nightly"
+
+    private const val TAG = "FoldGlance"
 
     fun isInstalled(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
@@ -49,7 +50,7 @@ object EnhancedAppLinks {
     fun open(context: Context, pkg: String): Boolean {
         val intent = runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() ?: return false
         return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }
-            .onFailure { Log.w(OrigamiHandover.TAG, "couldn't open $pkg", it) }
+            .onFailure { Log.w(TAG, "couldn't open $pkg", it) }
             .getOrDefault(false)
     }
 
@@ -57,7 +58,7 @@ object EnhancedAppLinks {
     fun download(context: Context, url: String) {
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { Log.w(OrigamiHandover.TAG, "couldn't open $url", it) }
+        }.onFailure { Log.w(TAG, "couldn't open $url", it) }
     }
 
     /** Open the app if installed, else its download page. */

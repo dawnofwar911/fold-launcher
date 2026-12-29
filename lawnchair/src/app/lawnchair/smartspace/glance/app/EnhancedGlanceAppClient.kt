@@ -375,9 +375,8 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     }
 
     /**
-     * Whether the package serving this provider is signed by Enhanced Glance's pinned certificate
-     * (EnhancedAppPins: the release key, or the retired public CI key while
-     * ACCEPT_LEGACY_ENHANCED_GLANCE_CERT is on, so today's unrotated builds keep binding). An
+     * Whether the package serving this provider is signed by Enhanced Glance's release key
+     * (EnhancedAppPins; a rotated build matches it through its v3 lineage). An
      * unpinned package exposing the action is ignored, as if it weren't installed. Debug builds of
      * Origami trust any signer, like FeedBridge. Each decision is logged once under FoldGlance.
      */
@@ -534,8 +533,6 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         }
         call("registerListener") { p.registerListener(listener) }
         pushHostKey("connected")
-        // Origami: hand the removed built-in Glance's settings over, if not done yet.
-        runCatching { app.lawnchair.handover.OrigamiHandover.onGlanceConnected(appContext) }
         load("connected")
         requestUpdate()
     }

@@ -360,9 +360,9 @@ android {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
-        // Origami: JVM unit tests for Origami's own pure logic (provider fallback and migration,
-        // signing pins). The shared Glance/feed fixtures moved with that logic to origami-core and
-        // the Enhanced apps (docs/PARITY.md, fold/parity/README.md).
+        // Origami: JVM unit tests for Origami's own pure logic (provider fallback, old feed id,
+        // cleanup lists, signing pins). The Glance/feed fixtures live in origami-core and the
+        // Enhanced apps (docs/ENHANCED_APPS.md, fold/parity/README.md).
         test {
             java.srcDirs = ['fold/parity/test']
             kotlin.directories.addAll('fold/parity/test')

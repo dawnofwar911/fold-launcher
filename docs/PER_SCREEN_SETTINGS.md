@@ -64,7 +64,7 @@ account or data source, or are internal state:
 | Icons and theme | icon pack, themed icons (home / drawer), icon shape, custom icon shape, folder shape, custom folder shape, Folder style "shape follows icon", adaptive wrapping, transparent backgrounds, icon shadows, monochrome, themed source priority, coloured background lightness, app theme, accent colour, colour style | The icon cache is built for one shape/pack/theme; per screen it would be rebuilt on every fold |
 | Fonts | font selection and every font | Cached for the whole app |
 | Apps and search | hidden apps (and in search), renamed apps, hide apps in folders, predictions, search algorithm, web suggestion provider, result counts and result types, device search | App data and search engines, not looks |
-| Feed and Glance sources | feed on/off and provider, the feed backdrop opacity, At a Glance provider, every built-in Glance source switch | Accounts, polling and data |
+| Feed and Glance sources | feed on/off and provider, At a Glance provider and its stock source switches | Accounts, polling and data |
 | System / Launcher3 | home screen rotation, taskbar on phone, two-line drawer labels, haptics level, live wallpaper capture | Read directly by Launcher3 or system-wide |
 | Internal | version, migrations, debug menu, updater, onboarding, has-opened-settings, any key containing token / api key / secret / password / home assistant / backup / debug, per-app gesture entries | State, credentials and debug |
 

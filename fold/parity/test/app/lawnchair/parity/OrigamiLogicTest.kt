@@ -1,9 +1,9 @@
 package app.lawnchair.parity
 
-import app.lawnchair.feed.FeedProviderMigration
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.util.EnhancedAppPins
-import app.lawnchair.util.EnhancedAppPins.Verdict
+import app.lawnchair.util.LegacyGlanceFeedData
+import dev.dawnofwar911.core.protocol.SigningPins
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,15 +13,15 @@ import org.junit.Test
 /**
  * Origami's own pure logic, now that the Glance and feed logic lives only in Enhanced Glance /
  * Enhanced Feed (shared through origami-core, whose fixtures they check): the At a Glance provider
- * fallback and auto-select, the saved feed provider migration off the removed built-in feed, and
- * the Enhanced Feed / Enhanced Glance signing pins.
+ * fallback and auto-select, a feed provider still saved as the removed built-in feed, what the
+ * one-time cleanup deletes, and the Enhanced Feed / Enhanced Glance signing pins (release keys only).
  */
 class OrigamiLogicTest {
 
     private val builtIn = GlanceSourceMigration.MODE_BUILT_IN
     private val enhanced = GlanceSourceMigration.MODE_ENHANCED_GLANCE
     private val ef = EnhancedAppPins.ENHANCED_FEED_PACKAGE
-    private val legacyFeed = FeedProviderMigration.LEGACY_BUILT_IN_FEED_ID
+    private val legacyFeed = LegacyGlanceFeedData.LEGACY_BUILT_IN_FEED_ID
 
     @Test fun glanceModeNamesMatchSmartspaceMode() {
         // SmartspaceMode.toString() values (upstream "lawnchair", Origami "enhanced_glance_app").
@@ -52,69 +52,59 @@ class OrigamiLogicTest {
         println("parity: glance fallback 8 cases")
     }
 
-    @Test fun feedProviderMigration() {
-        fun r(stored: String?, origami: Boolean = true, done: Boolean = false, pending: Boolean = false, usable: Boolean) =
-            FeedProviderMigration.migrate(stored, origami, done, pending, usable)
-        fun m(stored: String?, origami: Boolean = true, done: Boolean = false, pending: Boolean = false, usable: Boolean) =
-            r(stored, origami, done, pending, usable).value
-
-        // The built-in feed's id: Enhanced Feed when usable, else upstream's default (blank), switch pending.
+    @Test fun feedProviderLeftOnTheBuiltInFeed() {
+        fun m(stored: String?, usable: Boolean) = LegacyGlanceFeedData.feedProviderFor(stored, usable)
+        // The built-in feed's id: Enhanced Feed when usable, else upstream's default (blank).
         assertEquals(ef, m(legacyFeed, usable = true))
         assertEquals("", m(legacyFeed, usable = false))
-        assertTrue(r(legacyFeed, usable = false).pending)
-        assertFalse(r(legacyFeed, usable = true).pending)
-        assertEquals(ef, m(" $legacyFeed ", done = true, usable = true))
-        assertEquals("", m(legacyFeed, done = true, usable = false))
-        // Blank on Origami meant the built-in feed, but only before the first migration.
-        assertEquals(ef, m("", usable = true))
-        assertNull(m("", usable = false))
-        assertTrue(r("", usable = false).pending)
-        assertNull(m(null, usable = false))
-        assertEquals(ef, m(null, usable = true))
-        assertNull(m("", done = true, usable = true))
-        // Pending: the first time Enhanced Feed is usable, a still-blank provider moves to it, once.
-        assertEquals(ef, m("", done = true, pending = true, usable = true))
-        assertFalse(r("", done = true, pending = true, usable = true).pending)
-        assertNull(m("", done = true, pending = true, usable = false))
-        assertTrue(r("", done = true, pending = true, usable = false).pending)
-        // A provider chosen meanwhile ends the pending switch and stays.
-        assertNull(m("com.google.android.googlequicksearchbox", done = true, pending = true, usable = true))
-        assertFalse(r("com.google.android.googlequicksearchbox", done = true, pending = true, usable = true).pending)
-        // Blank on a non-Origami build is upstream's default: left alone.
-        assertNull(m("", origami = false, usable = true))
-        // Any real provider is left alone, Enhanced Feed included.
-        listOf(ef, "com.google.android.googlequicksearchbox", "app.lawnchair.lawnfeed", "com.saulhdev.neofeed").forEach { p ->
+        assertEquals(ef, m(" $legacyFeed ", usable = true))
+        // Anything else is left alone: blank, null, Enhanced Feed, other providers.
+        listOf("", null, ef, "com.google.android.googlequicksearchbox", "app.lawnchair.lawnfeed", "com.saulhdev.neofeed").forEach { p ->
             assertNull(p, m(p, usable = true))
             assertNull(p, m(p, usable = false))
         }
-        println("parity: feed provider migration 28 cases")
+        println("parity: feed provider 15 cases")
+    }
+
+    @Test fun cleanupLeavesWhatOrigamiStillUses() {
+        // Stock Lawnchair Glance keys and the Glance plate stay; the GLANCE_POST relay's prefs stay.
+        val kept = listOf(
+            "enable_smartspace_battery_status", "enable_smartspace_torch", "enable_smartspace_now_playing",
+            "enable_smartspace_onboarding", "smartspace_show_date", "smartspace_show_time",
+            "smartspace_time_format", "smartspace_calendar", "pref_foldGlanceBoldPlate", "glance_placement",
+        )
+        kept.forEach { assertFalse(it, it in LegacyGlanceFeedData.PREF_KEYS) }
+        assertFalse(LegacyGlanceFeedData.GLANCE_API_PREFS in LegacyGlanceFeedData.PREFS_FILES)
+        assertFalse("origami_eg_cards_v1.json" in LegacyGlanceFeedData.NO_BACKUP_FILES)
+        assertFalse("origami_enhanced_glance_app" in LegacyGlanceFeedData.PREFS_FILES)
+        assertTrue("enable_smartspace_f1" in LegacyGlanceFeedData.PREF_KEYS)
+        assertEquals(LegacyGlanceFeedData.PREF_KEYS.size, LegacyGlanceFeedData.PREF_KEYS.toSet().size)
     }
 
     @Test fun signingPinsParse() {
         val pins = listOf(
             EnhancedAppPins.ENHANCED_FEED_CERT_SHA256,
-            EnhancedAppPins.ENHANCED_FEED_LEGACY_CERT_SHA256,
             EnhancedAppPins.ENHANCED_GLANCE_CERT_SHA256,
-            EnhancedAppPins.ENHANCED_GLANCE_LEGACY_CERT_SHA256,
         ).map { EnhancedAppPins.sha256Bytes(it) }
         pins.forEach { assertEquals(32, it.size) }
-        assertEquals("pins must all differ", 4, pins.map { it.toList() }.toSet().size)
+        assertEquals("pins must differ", 2, pins.map { it.toList() }.toSet().size)
         val feed = EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256)
         assertEquals(0x51.toByte(), feed[0])
         assertEquals(0x8C.toByte(), feed[31])
+        val glance = EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_GLANCE_CERT_SHA256)
+        assertEquals(0x08.toByte(), glance[0])
+        assertEquals(0xD7.toByte(), glance[31])
         // case and separators don't matter
         assertTrue(feed.contentEquals(EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256.lowercase().replace(":", ""))))
         assertFalse(runCatching { EnhancedAppPins.sha256Bytes("51:D5") }.isSuccess)
     }
 
-    @Test fun signingVerdict() {
-        assertEquals(Verdict.CURRENT, EnhancedAppPins.verdict(matchesCurrent = true, matchesLegacy = true, acceptLegacy = false))
-        assertEquals(Verdict.CURRENT, EnhancedAppPins.verdict(matchesCurrent = true, matchesLegacy = false, acceptLegacy = false))
-        assertEquals(Verdict.LEGACY, EnhancedAppPins.verdict(matchesCurrent = false, matchesLegacy = true, acceptLegacy = true))
-        assertEquals(Verdict.REJECTED, EnhancedAppPins.verdict(matchesCurrent = false, matchesLegacy = true, acceptLegacy = false))
-        assertEquals(Verdict.REJECTED, EnhancedAppPins.verdict(matchesCurrent = false, matchesLegacy = false, acceptLegacy = true))
-        // Until the rotated builds have shipped, today's unrotated builds must keep working.
-        assertTrue(EnhancedAppPins.ENHANCED_FEED.acceptLegacy)
-        assertTrue(EnhancedAppPins.ENHANCED_GLANCE.acceptLegacy)
+    @Test fun onlyReleaseKeysAreTrusted() {
+        // The retired public CI keys are not trusted any more; a rotated build matches its release key.
+        assertEquals(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256, EnhancedAppPins.ENHANCED_FEED.sha256)
+        assertEquals(EnhancedAppPins.ENHANCED_GLANCE_CERT_SHA256, EnhancedAppPins.ENHANCED_GLANCE.sha256)
+        val trusted = listOf(EnhancedAppPins.ENHANCED_FEED.sha256, EnhancedAppPins.ENHANCED_GLANCE.sha256)
+        assertFalse(SigningPins.ENHANCED_FEED_LEGACY_CERT_SHA256 in trusted)
+        assertFalse(SigningPins.ENHANCED_GLANCE_LEGACY_CERT_SHA256 in trusted)
     }
 }

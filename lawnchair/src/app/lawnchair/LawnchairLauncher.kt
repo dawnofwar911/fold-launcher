@@ -192,16 +192,16 @@ class LawnchairLauncher : QuickstepLauncher() {
     val gestureController by unsafeLazy { GestureController(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Origami: move the saved feed provider off the removed built-in feed before the overlay
-        // client reads it (once; never throws)
-        app.lawnchair.feed.FeedMigration.run(this)
+        // Origami: a feed provider still saved as the removed built-in feed moves to Enhanced Feed
+        // (or the stock default) before the overlay client reads it; never throws
+        app.lawnchair.util.LegacyGlanceFeedCleanup.fixFeedProvider(this)
         layoutInflater.factory2 = LawnchairLayoutFactory(this)
         super.onCreate(savedInstanceState)
         // Origami: bind Enhanced Glance now rather than when its view attaches (cards sooner)
         runCatching { app.lawnchair.smartspace.provider.SmartspaceProvider.INSTANCE.get(this).prewarm() }
-        // Origami: hand the removed built-in Glance and feed's settings to Enhanced Glance / Feed
-        // (once per app; nothing is deleted before that app confirmed the import)
-        app.lawnchair.handover.OrigamiHandover.start(this)
+        // Origami: once, delete what the removed built-in Glance and feed left behind (their
+        // settings, sign-ins and stores now live in Enhanced Glance / Enhanced Feed)
+        app.lawnchair.util.LegacyGlanceFeedCleanup.runOnce(this)
 
         prefs.launcherTheme.subscribeChanges(this, ::updateTheme)
         prefs.feedProvider.subscribeChanges(this, defaultOverlay::reconnect)

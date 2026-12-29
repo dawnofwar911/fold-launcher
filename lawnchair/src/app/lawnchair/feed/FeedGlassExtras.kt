@@ -46,7 +46,7 @@ object FeedGlassExtras {
 
     /**
      * Origami's effective dark theme for the feed: the launcher theme setting (light / dark), or
-     * the system night mode when it follows the system, as Origami's own feed decides it.
+     * the system night mode when it follows the system.
      */
     const val KEY_DARK = GlassKeys.KEY_DARK
 
@@ -61,9 +61,8 @@ object FeedGlassExtras {
         val enabled = isLauncherGlassSupported && prefs.glassBlurEnabled.get()
         val style = if (prefs.glassBlurStyle.get() == GLASS_STYLE_LIQUID) STYLE_LIQUID else STYLE_STANDARD
         val radius = prefs.glassBlurRadius.get()
-        // No backdrop opacity: Origami's built-in feed (which owned that setting) is gone and its
-        // value was handed to Enhanced Feed, whose own setting must win (gap list #11). An overlay
-        // reads a missing KEY_OPACITY as "use your own".
+        // No backdrop opacity: the feed's own setting wins. An overlay reads a missing
+        // KEY_OPACITY as "use your own".
         // No compositor blur (e.g. an inner screen without cross-window blur): the feed should use
         // its blurred-wallpaper fallback.
         val capture = !runCatching { hasCompositorBlur() }.getOrDefault(false)
