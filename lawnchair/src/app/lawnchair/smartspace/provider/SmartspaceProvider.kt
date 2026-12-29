@@ -195,7 +195,7 @@ class SmartspaceProvider @Inject constructor(
             // Origami: only the sources that will be drawn: none while the Enhanced Glance app
             // supplies the cards.
             withTimeoutOrNull(PREWARM_MS) {
-                appCards.flatMapLatest { cards -> if (cards != null) emptyFlow() else merged }.collect { }
+                appCards.flatMapLatest { cards -> if (cards != null) emptyFlow<Merged>() else merged }.collect { }
             }
         }
     }
