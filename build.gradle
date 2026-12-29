@@ -423,6 +423,9 @@ dependencies {
     implementation projects.displaylib
     implementation projects.mechanics
 
+    // Origami: shared protocol from the origami-core submodule (launcher API AIDL + wire constants)
+    implementation projects.coreProtocol
+
     // Recents lib dependency
     withQuickstepCompileOnly projects.hiddenApi
     withQuickstepImplementation projects.shared

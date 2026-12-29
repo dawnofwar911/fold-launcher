@@ -44,6 +44,9 @@ import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.util.EnhancedAppIdentity
 import app.lawnchair.util.EnhancedAppPins
 import com.android.launcher3.BuildConfig
+import dev.dawnofwar911.core.protocol.HostKey
+import dev.dawnofwar911.core.protocol.LauncherApi
+import dev.dawnofwar911.core.protocol.Packages
 import dev.dawnofwar911.enhancedglance.api.IGlanceListener
 import dev.dawnofwar911.enhancedglance.api.IGlanceProvider
 import java.util.concurrent.Executors
@@ -688,24 +691,25 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     companion object {
         const val TAG = "FoldGlance"
 
-        const val ACTION = "dev.dawnofwar911.enhancedglance.action.GLANCE_PROVIDER"
+        const val ACTION = LauncherApi.ACTION_GLANCE_PROVIDER
         /** The release build's package, preferred when several providers are installed. */
-        const val PACKAGE = "dev.dawnofwar911.enhancedglance"
+        const val PACKAGE = Packages.ENHANCED_GLANCE
 
         /** The release build's permission, the one Origami's manifest lists. */
-        const val PERMISSION = "dev.dawnofwar911.enhancedglance.permission.READ_GLANCE"
-        const val META_API_VERSION = "dev.dawnofwar911.enhancedglance.API_VERSION"
-        const val META_PERMISSION = "dev.dawnofwar911.enhancedglance.PERMISSION"
-        const val META_PACKAGE = "dev.dawnofwar911.enhancedglance.PACKAGE"
+        const val PERMISSION = LauncherApi.PERMISSION_READ_GLANCE
+        const val META_API_VERSION = LauncherApi.META_API_VERSION
+        const val META_PERMISSION = LauncherApi.META_PERMISSION
+        const val META_PACKAGE = LauncherApi.META_PACKAGE
         private const val KEY_PENDING_INTENT = "pendingIntent"
 
         // Additive v1 host action (no AIDL change): performActionWithOptions on this target/action.
-        const val HOST_TARGET_ID = "__host__"
-        const val HOST_ACTION_SET_KEY = "set_host_key"
-        const val EXTRA_HOST_KEY = "dev.dawnofwar911.glance.host_key"
-        const val EXTRA_HOST_NAME = "dev.dawnofwar911.glance.host_name"
+        // Wire values from origami-core (core-protocol); HOST_NAME stays Origami's own.
+        const val HOST_TARGET_ID = HostKey.TARGET_ID
+        const val HOST_ACTION_SET_KEY = HostKey.ACTION_SET_KEY
+        const val EXTRA_HOST_KEY = HostKey.EXTRA_HOST_KEY
+        const val EXTRA_HOST_NAME = HostKey.EXTRA_HOST_NAME
         const val HOST_NAME = "Origami"
-        const val API_VERSION = 1
+        const val API_VERSION = LauncherApi.VERSION
 
         private const val PREFS_NAME = "origami_enhanced_glance_app"
         private const val KEY_AUTO_SELECTED = "auto_selected"

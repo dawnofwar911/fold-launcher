@@ -2,3 +2,6 @@
 	path = platform_frameworks_libs_systemui
 	url = https://github.com/LawnchairLauncher/platform_frameworks_libs_systemui
     branch = 16-dev
+[submodule "core"]
+	path = core
+	url = https://github.com/dawnofwar911/origami-core.git

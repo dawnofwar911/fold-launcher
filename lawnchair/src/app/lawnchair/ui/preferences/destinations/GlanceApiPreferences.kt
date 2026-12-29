@@ -25,6 +25,7 @@ import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.controls.TextPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import com.android.launcher3.R
+import dev.dawnofwar911.core.protocol.Packages
 
 /**
  * Origami: settings for the open At a Glance API (docs/GLANCE_API.md).
@@ -125,7 +126,7 @@ fun GlanceApiPreferences(
     }
 }
 
-private const val LAUNCHER_PACKAGE = "dev.dawnofwar911.foldlauncher"
+private const val LAUNCHER_PACKAGE = Packages.ORIGAMI
 private const val GUIDE_URL = "https://github.com/dawnofwar911/origami/blob/main/docs/GLANCE_API.md"
 
 private fun copy(context: Context, label: String, text: String) {
