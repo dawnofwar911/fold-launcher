@@ -356,5 +356,5 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/origami/blob/16-dev/docs/PRIVACY.md"
+private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/origami/blob/main/docs/PRIVACY.md"
 private const val ORIGAMI_REPO = "https://github.com/dawnofwar911/origami"
