@@ -93,6 +93,16 @@ object FoldFolderStyle {
     // Fold: folder name weight (100-900; 0 = Launcher3's, bold when the name is on top)
     const val KEY_TITLE_WEIGHT = "title_weight"
 
+    /** Fold: every key above (copied to the inner screen when separate settings are turned on). */
+    @JvmField
+    val ALL_KEYS: List<String> = listOf(
+        KEY_PRESET, KEY_SHAPE_FOLLOWS_ICON, KEY_PLATE_COLOR, KEY_PREVIEW_GRID, KEY_MINI_ICON_SCALE,
+        KEY_MINI_ICON_SPACING, KEY_PLATE_BLUR, KEY_SHOW_LABEL, KEY_PANEL_COLOR, KEY_PANEL_RADIUS_DP,
+        KEY_PANEL_BLUR, KEY_TITLE_POSITION, KEY_TITLE_SCALE, KEY_ICON_SCALE, KEY_ADD_BUTTON,
+        KEY_COLOR_BUTTON, KEY_OPEN_POSITION, KEY_PANEL_WIDTH, KEY_ICON_SPACING_H, KEY_ICON_SPACING_V,
+        KEY_FIT_CONTENTS, KEY_BASE_PRESET, KEY_SOLID_PLATE, KEY_TITLE_SIZE_SP, KEY_TITLE_WEIGHT,
+    )
+
     /** Set in a folder's options when it has its own colour; the RGB sits in bits 8-31. */
     const val FLAG_FOLD_COLOR = 0x00000040
 
@@ -137,14 +147,32 @@ object FoldFolderStyle {
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private val cacheListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> cache.clear() }
 
+    // Fold: separate settings for the cover and the inner screen: every Folder style value except
+    // "shape follows icon" (the folder shape is shared, see ScreenScope) has an inner screen copy
+    // in the same file; the cache is cleared when the screen in use changes.
+    private val scopeListener = Runnable {
+        cache.clear()
+        versionFlow.value++
+    }
+
     private fun prefs(context: Context? = null): SharedPreferences? {
         sp?.let { return it }
         val ctx = context?.applicationContext ?: runCatching { LawnchairApp.instance }.getOrNull() ?: return null
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also {
+        app.lawnchair.preferences.ScreenScope.init(ctx)
+        return app.lawnchair.preferences.ScopedSharedPreferences(rawPrefs(ctx)).also {
             it.registerOnSharedPreferenceChangeListener(cacheListener)
+            app.lawnchair.preferences.ScreenScope.addListener(scopeListener)
             sp = it
         }
     }
+
+    /** Fold: the Folder style file itself, with both screens' keys (backups, ScreenScope). */
+    @JvmStatic
+    fun rawPrefs(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Fold: the file name, for backups. */
+    const val PREFS_FILE = PREFS
 
     private inline fun <reified T : Any> cached(key: String, read: () -> T): T {
         val hit = cache[key]

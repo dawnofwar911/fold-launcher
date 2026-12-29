@@ -1,0 +1,513 @@
+package app.lawnchair.preferences
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import app.lawnchair.LawnchairLauncher
+import app.lawnchair.folderstyle.FoldFolderStyle
+import app.lawnchair.preferences2.PreferenceManager2
+import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherPrefs
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Fold Launcher: separate settings for the cover and the inner screen.
+ *
+ * One switch ("Separate settings for cover and inner screen", [KEY_ENABLED], off by default) and
+ * one rule, applied in the preference layer rather than at each call site:
+ *
+ * - The cover screen uses every preference's existing key, so nothing moves and turning the
+ *   switch off leaves exactly the settings that were there before.
+ * - The inner screen uses the same key with [INNER_SUFFIX] ("folder_columns__inner"), in the same
+ *   file (launcher SharedPreferences, the preferences DataStore, Folder style's SharedPreferences),
+ *   so backups carry both.
+ * - [isPerScreen] decides which keys are split: every key except [GLOBAL_KEYS] / [isGlobal]
+ *   (accounts, API keys and tokens, the home screen grid and dock size that pick the layout
+ *   database, icon pack / shape / theme that the shared icon cache is built for, search engines,
+ *   feed and Glance data sources, migrations and other internal state).
+ *
+ * Which screen a read or write goes to is [effective]: the cover when the switch is off;
+ * otherwise the screen being edited while Settings is in front ([beginEditing]), else the screen
+ * the launcher is on ([onDeviceProfile]). Readers get the right value through
+ * [ScopedSharedPreferences], [viewOf] (DataStore) and the listeners added with [addListener],
+ * which run on the main thread whenever [effective] changes.
+ *
+ * When the launcher moves to the other screen and the two screens' settings differ, the device
+ * profiles are rebuilt and the launcher recreated ([scheduleReapply]); with identical settings
+ * (just after turning it on) a fold does nothing extra.
+ */
+object ScreenScope {
+
+    enum class Screen { COVER, INNER }
+
+    /** Suffix of the inner screen's copy of a per-screen key. */
+    const val INNER_SUFFIX = "__inner"
+
+    /** The switch, in the launcher's SharedPreferences (never per-screen). */
+    const val KEY_ENABLED = "pref_foldPerScreenSettings"
+
+    private const val TAG = "FoldScreenScope"
+
+    /** What readers see: whether per-screen settings are on, and which screen's values. */
+    data class Token(val enabled: Boolean, val screen: Screen)
+
+    /** For the Settings UI: the switch and the screen being edited. */
+    data class UiState(val enabled: Boolean, val editing: Screen)
+
+    /**
+     * Keys that stay shared by both screens. See docs/PER_SCREEN_SETTINGS.md for why each group
+     * is shared.
+     */
+    @JvmField
+    val GLOBAL_KEYS: Set<String> = setOf(
+        KEY_ENABLED,
+        "version",
+        // Layout database: grid, dock size and pages pick and fill the shared workspace database
+        "pref_workspaceColumns", "pref_workspaceRows", "pref_hotseatColumns",
+        "pref_hotseatColumnsUnfolded", "pref_hotseatRows", "pref_dockPages",
+        "pref_workspace_increase_max_grid_size", "pref_foldFineGrid", "pref_foldFineGridLast",
+        "drawer_columns_unfolded", "enable_lawn_deck", "show_deck_layout", "lock_home_screen",
+        "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
+        "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
+        // Icons, shapes and theme: the icon cache is shared, rebuilding it on every fold is slow
+        "icon_shape", "custom_icon_shape", "folder_shape", "custom_folder_shape",
+        "always_reload_icons", "color_style", "accent_color",
+        "pref_iconPackPackage", "pref_themedIconPackPackage", "themed_icons", "drawer_themed_icons",
+        "prefs_wrapAdaptive", "prefs_transparentIconBackground", "pref_shadowBGIcons",
+        "pref_forceIconMonochrome", "pref_prioritizeThemedIconSource",
+        "pref_coloredBackgroundLightness", "pref_launcherTheme", "shape_follows_icon",
+        // Fonts are cached for the whole app
+        "enable_font_selection", "additional_fonts", "pref_workspaceFont", "pref_fontHeading",
+        "pref_fontHeadingMedium", "pref_fontBody", "pref_fontBodyMedium",
+        // Apps and search: app data and search engines, not looks
+        "hidden_apps", "hidden_apps_in_search", "hide_private_space_in_search", "pref_appNameMap",
+        "pref_hideFolderApps", "enable_global_prediction", "prediction_mode",
+        "lawnchair_prediction_use_weighted_usage", "search_algorithm", "enable_fuzzy_search",
+        "web_suggestion_provider", "web_suggestion_provider_url",
+        "web_suggestions_provider_suggestions_url", "web_suggestion_provider_name",
+        "max_search_result_count", "max_suggestion_result_count", "max_files_result_count",
+        "max_people_result_count", "max_web_suggestion_delay", "max_settings_entry_result_count",
+        "max_recent_result_count", "device_search",
+        // Feed and Glance sources (data, accounts, polling)
+        "enable_feed", "pref_feedProvider", "pref_ignoreFeedWhitelist", "smartspace_mode",
+        // System-wide or read raw by Launcher3 (rotation, taskbar, two-line toggle, haptics)
+        "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
+        "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
+        "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
+        // Debug, updater, migrations and other state
+        "show_component_names", "pref_enableDebugMenu", "enable_nightly_auto_updater",
+        "legacy_popup_options_migrated", "pref_hideVersionInfo", "pref_pseudonymVersion",
+        "pref_enableGnc", "pref_hasOpenedSettings", "pref_lawnchairMajorVersion",
+        "workspace_screen_order",
+    )
+
+    // Lower case: compared with the lower-cased key
+    private val GLOBAL_PREFIXES = listOf(
+        "pref_searchresult",
+        // Glance sources: which cards exist and their accounts / teams / regions
+        "enable_smartspace_",
+        "smartspace_house_", "smartspace_football_", "smartspace_octopus_",
+        "smartspace_weather_warning", "smartspace_leave_by", "smartspace_alarm_app",
+        "feed_", "fold_feed", "fold_glance_api", "glance_api",
+    )
+
+    private val GLOBAL_PARTS = listOf(
+        "token", "api_key", "apikey", "secret", "password", "home_assistant", "homeassistant",
+        "backup", "debug", "migrat", "notification_access", "onboarding",
+    )
+
+    /** Whether [key] has a separate value per screen (when the switch is on). */
+    @JvmStatic
+    fun isPerScreen(key: String?): Boolean {
+        if (key.isNullOrEmpty() || key.endsWith(INNER_SUFFIX)) return false
+        return !isGlobal(key)
+    }
+
+    private fun isGlobal(key: String): Boolean {
+        if (key in GLOBAL_KEYS) return true
+        // Per-app entries ("<component>:<gesture>") and anything keyed by an id
+        if (':' in key || '/' in key) return true
+        val lower = key.lowercase()
+        if (GLOBAL_PREFIXES.any { lower.startsWith(it) }) {
+            // The Glance on/off switch itself is a look, not a source
+            return key != "enable_smartspace"
+        }
+        return GLOBAL_PARTS.any { lower.contains(it) }
+    }
+
+    /** The key [key] is stored under on [screen]. */
+    @JvmStatic
+    fun keyFor(key: String, screen: Screen): String =
+        if (screen == Screen.INNER && isPerScreen(key)) key + INNER_SUFFIX else key
+
+    /** The key [key] is read from and written to now. */
+    @JvmStatic
+    fun resolve(key: String): String = keyFor(key, effective())
+
+    /** The preference a stored key belongs to ("x__inner" -> "x"). */
+    @JvmStatic
+    fun baseKeyOf(storedKey: String): String =
+        if (storedKey.endsWith(INNER_SUFFIX)) storedKey.removeSuffix(INNER_SUFFIX) else storedKey
+
+    // ---- State ----
+
+    @Volatile private var initialized = false
+    @Volatile private var enabled = false
+    @Volatile private var displayScreen = Screen.COVER
+    @Volatile private var editScreen: Screen? = null
+    @Volatile private var editing = false
+    private var editDiverged = false
+    private var appContext: Context? = null
+    private var rawSp: SharedPreferences? = null
+
+    private val stateFlow = MutableStateFlow(Token(false, Screen.COVER))
+    val state: StateFlow<Token> get() = stateFlow
+
+    private val uiFlow = MutableStateFlow(UiState(false, Screen.COVER))
+    val uiState: StateFlow<UiState> get() = uiFlow
+
+    private val listeners = CopyOnWriteArrayList<Runnable>()
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val enabledListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+        if (key == KEY_ENABLED) {
+            val on = sp.getBoolean(KEY_ENABLED, false)
+            if (on != enabled) {
+                enabled = on
+                publish()
+            }
+        }
+    }
+
+    /** Reads the switch. Safe to call more than once; the preference managers call it first. */
+    @JvmStatic
+    fun init(context: Context) {
+        if (initialized) return
+        synchronized(this) {
+            if (initialized) return
+            val app = context.applicationContext ?: context
+            appContext = app
+            val sp = LauncherPrefs.getPrefs(app)
+            rawSp = sp
+            enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+            displayScreen = screenOf(app.resources.configuration)
+            sp.registerOnSharedPreferenceChangeListener(enabledListener)
+            initialized = true
+            val token = computeToken()
+            stateFlow.value = token
+            uiFlow.value = UiState(enabled, editScreen ?: displayScreen)
+            Log.d(TAG, "init: enabled=$enabled display=$displayScreen")
+        }
+    }
+
+    /** Whether per-screen settings are on. */
+    @JvmStatic
+    fun isEnabled(): Boolean = enabled
+
+    /** The screen whose values are read and written now ([Screen.COVER] when the switch is off). */
+    @JvmStatic
+    fun effective(): Screen = stateFlow.value.screen
+
+    /** The screen the launcher is showing on. */
+    @JvmStatic
+    fun displayScreen(): Screen = displayScreen
+
+    /** Inner screen (wide, 600dp and up) or cover, from a configuration. */
+    @JvmStatic
+    fun screenOf(config: Configuration): Screen =
+        if (config.smallestScreenWidthDp >= 600) Screen.INNER else Screen.COVER
+
+    private fun computeToken(): Token {
+        if (!enabled) return Token(false, Screen.COVER)
+        val screen = if (editing) editScreen ?: displayScreen else displayScreen
+        return Token(true, screen)
+    }
+
+    private fun publish() {
+        val old = stateFlow.value
+        val token = computeToken()
+        uiFlow.value = UiState(enabled, editScreen ?: displayScreen)
+        if (editing && enabled && (editScreen ?: displayScreen) != displayScreen) editDiverged = true
+        if (token == old) return
+        stateFlow.value = token
+        Log.d(TAG, "scope $old -> $token (display=$displayScreen editing=$editing)")
+        runOnMain { listeners.forEach { runCatching { it.run() }.onFailure { e -> Log.e(TAG, "listener", e) } } }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else handler.post(block)
+    }
+
+    /** [listener] runs on the main thread each time [effective] changes. */
+    @JvmStatic
+    fun addListener(listener: Runnable) {
+        listeners.addIfAbsent(listener)
+    }
+
+    @JvmStatic
+    fun removeListener(listener: Runnable) {
+        listeners.remove(listener)
+    }
+
+    // ---- Launcher ----
+
+    /**
+     * Called by the launcher with each new device profile: notes which screen it is on. When it
+     * moved to the other screen and the two screens' settings differ, the launcher is rebuilt
+     * with the new screen's settings.
+     */
+    @JvmStatic
+    fun onDeviceProfile(isTablet: Boolean) {
+        val screen = if (isTablet) Screen.INNER else Screen.COVER
+        if (screen == displayScreen) return
+        displayScreen = screen
+        if (!initialized) return
+        val wasEffective = effective()
+        publish()
+        if (enabled && !editing && wasEffective != effective() && screensDiffer()) {
+            Log.d(TAG, "launcher moved to $screen; settings differ, reapplying")
+            scheduleReapply()
+        }
+    }
+
+    // ---- Settings ----
+
+    /** Settings came to the front on a screen that is [current] (the default screen to edit). */
+    @JvmStatic
+    fun beginEditing(current: Screen) {
+        if (editScreen == null) editScreen = current
+        editing = true
+        publish()
+    }
+
+    /** The Cover | Inner selector. */
+    @JvmStatic
+    fun setEditScreen(screen: Screen) {
+        editScreen = screen
+        publish()
+    }
+
+    /**
+     * Settings left the front. If it edited the screen the launcher isn't on, the launcher
+     * (which settings changes may have rebuilt with those values) is rebuilt with its own.
+     */
+    @JvmStatic
+    fun endEditing(finishing: Boolean) {
+        editing = false
+        if (finishing) editScreen = null
+        val diverged = editDiverged
+        editDiverged = false
+        publish()
+        if (diverged && enabled) scheduleReapply()
+    }
+
+    /**
+     * Turns separate settings on or off. Turning it on copies the current values to the inner
+     * screen first (the cover keeps them where they are), so nothing changes until a screen's
+     * settings are changed. Turning it off goes back to the cover's settings for both screens;
+     * the inner screen's copies stay in the files but aren't read (turning it on again copies
+     * the current values over them).
+     */
+    fun setEnabled(context: Context, on: Boolean, onDone: (() -> Unit)? = null) {
+        init(context)
+        val app = context.applicationContext
+        scope.launch {
+            val ok = runCatching {
+                if (on && !enabled) copyCurrentToInner(app)
+                withContext(Dispatchers.IO) {
+                    rawSp?.edit()?.putBoolean(KEY_ENABLED, on)?.commit()
+                }
+            }.onFailure { Log.e(TAG, "setEnabled($on) failed", it) }.isSuccess
+            if (ok) {
+                val wasInnerDifferent = !on && displayScreen == Screen.INNER && screensDiffer()
+                enabled = on
+                publish()
+                if (wasInnerDifferent) scheduleReapply()
+            }
+            onDone?.invoke()
+        }
+    }
+
+    private suspend fun copyCurrentToInner(app: Context) {
+        val prefs = PreferenceManager.getInstance(app)
+        withContext(Dispatchers.IO) {
+            copySharedPreferences(LauncherPrefs.getPrefs(app), prefs.prefsMap.keys)
+            copySharedPreferences(FoldFolderStyle.rawPrefs(app), FoldFolderStyle.ALL_KEYS)
+        }
+        PreferenceManager2.getInstance(app).copyCoverToInner()
+        Log.d(TAG, "copied current settings to the inner screen")
+    }
+
+    /** Copies each per-screen key in [keys] to its inner key (or removes the inner key when unset). */
+    private fun copySharedPreferences(sp: SharedPreferences, keys: Collection<String>) {
+        val all = sp.all
+        val editor = sp.edit()
+        for (key in keys) {
+            if (!isPerScreen(key)) continue
+            val inner = key + INNER_SUFFIX
+            val value = all[key]
+            if (value == null) editor.remove(inner) else putAny(editor, inner, value)
+        }
+        editor.commit()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun putAny(editor: SharedPreferences.Editor, key: String, value: Any) {
+        when (value) {
+            is Boolean -> editor.putBoolean(key, value)
+            is Int -> editor.putInt(key, value)
+            is Long -> editor.putLong(key, value)
+            is Float -> editor.putFloat(key, value)
+            is String -> editor.putString(key, value)
+            is Set<*> -> editor.putStringSet(key, value as Set<String>)
+            else -> Log.w(TAG, "can't copy $key (${value.javaClass.simpleName})")
+        }
+    }
+
+    /** Whether any per-screen setting has a different value on the two screens. */
+    @JvmStatic
+    fun screensDiffer(): Boolean {
+        val app = appContext ?: return false
+        return runCatching {
+            val main = LauncherPrefs.getPrefs(app).all
+            if (spDiffers(main, PreferenceManager.getInstance(app).prefsMap.keys)) return@runCatching true
+            if (spDiffers(FoldFolderStyle.rawPrefs(app).all, FoldFolderStyle.ALL_KEYS)) return@runCatching true
+            val raw = PreferenceManager2.getInstance(app).getRawCachedPreferences().asMap()
+            val byName = raw.entries.associate { it.key.name to it.value }
+            byName.keys.any { name ->
+                val base = baseKeyOf(name)
+                isPerScreen(base) && !sameValue(byName[base], byName[base + INNER_SUFFIX])
+            }
+        }.getOrDefault(true)
+    }
+
+    private fun spDiffers(all: Map<String, *>, keys: Collection<String>): Boolean =
+        keys.any { isPerScreen(it) && !sameValue(all[it], all[it + INNER_SUFFIX]) }
+
+    private fun sameValue(a: Any?, b: Any?): Boolean = when {
+        a is ByteArray && b is ByteArray -> a.contentEquals(b)
+        else -> a == b
+    }
+
+    private val reapplyRunnable = Runnable {
+        val app = appContext ?: return@Runnable
+        Log.d(TAG, "reapply for ${effective()}")
+        runCatching { InvariantDeviceProfile.INSTANCE.get(app).onPreferencesChanged(app) }
+            .onFailure { Log.e(TAG, "grid reload failed", it) }
+        runCatching { LawnchairLauncher.instance?.recreateIfNotScheduled() }
+            .onFailure { Log.e(TAG, "recreate failed", it) }
+    }
+
+    /** Rebuilds the device profiles and recreates the launcher with the current screen's settings. */
+    @JvmStatic
+    fun scheduleReapply() {
+        handler.removeCallbacks(reapplyRunnable)
+        handler.postDelayed(reapplyRunnable, 300)
+    }
+
+    // ---- DataStore ----
+
+    @Volatile private var memoRaw: Preferences? = null
+    @Volatile private var memoView: Preferences? = null
+
+    /**
+     * What DataStore readers see on the current screen: [raw] itself on the cover (or with the
+     * switch off); on the inner screen, each per-screen key holds its inner value (or is absent,
+     * meaning the default) and the inner keys are hidden.
+     */
+    @JvmStatic
+    fun viewOf(raw: Preferences): Preferences {
+        if (effective() != Screen.INNER) return raw
+        if (memoRaw === raw) memoView?.let { return it }
+        val view = innerView(raw)
+        memoView = view
+        memoRaw = raw
+        return view
+    }
+
+    private fun innerView(raw: Preferences): Preferences {
+        val out = raw.toMutablePreferences()
+        val inner = ArrayList<Pair<String, Any>>()
+        for ((key, value) in raw.asMap()) {
+            val name = key.name
+            if (name.endsWith(INNER_SUFFIX)) {
+                val base = name.removeSuffix(INNER_SUFFIX)
+                if (isPerScreen(base)) {
+                    out.remove(key)
+                    inner += base to value
+                }
+            } else if (isPerScreen(name)) {
+                out.remove(key)
+            }
+        }
+        for ((name, value) in inner) out.putRaw(name, value)
+        return out.toPreferences()
+    }
+
+    /**
+     * Applies an edit made on the inner screen's view ([view] -> [edited]) to [raw]: per-screen
+     * keys are written to their inner keys, shared keys as they are.
+     */
+    @Suppress("UNCHECKED_CAST")
+    internal fun writeBackInner(raw: Preferences, view: Preferences, edited: Preferences): Preferences {
+        val out = raw.toMutablePreferences()
+        val before = view.asMap()
+        val after = edited.asMap()
+        for ((key, value) in after) {
+            if (sameValue(before[key], value)) continue
+            if (isPerScreen(key.name)) {
+                out.removeByName(key.name + INNER_SUFFIX)
+                if (!out.putRaw(key.name + INNER_SUFFIX, value)) {
+                    Log.w(TAG, "can't store ${key.name} for the inner screen")
+                }
+            } else {
+                out[key as Preferences.Key<Any>] = value
+            }
+        }
+        for (key in before.keys) {
+            if (key in after) continue
+            out.removeByName(if (isPerScreen(key.name)) key.name + INNER_SUFFIX else key.name)
+        }
+        return out.toPreferences()
+    }
+
+    private fun MutablePreferences.removeByName(name: String) {
+        remove(stringPreferencesKey(name)) // keys are equal by name, whatever their type
+    }
+
+    /** Stores [value] under [name] with a key of the value's type. */
+    @Suppress("UNCHECKED_CAST")
+    internal fun MutablePreferences.putRaw(name: String, value: Any): Boolean {
+        when (value) {
+            is Boolean -> this[booleanPreferencesKey(name)] = value
+            is Int -> this[intPreferencesKey(name)] = value
+            is Long -> this[longPreferencesKey(name)] = value
+            is Float -> this[floatPreferencesKey(name)] = value
+            is Double -> this[doublePreferencesKey(name)] = value
+            is String -> this[stringPreferencesKey(name)] = value
+            is Set<*> -> this[stringSetPreferencesKey(name)] = value as Set<String>
+            else -> return false
+        }
+        return true
+    }
+}
