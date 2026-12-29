@@ -1697,10 +1697,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private boolean isEventOverQsb(float x, float y) {
-        CellLayout target = (CellLayout) getChildAt(mCurrentPage);
-        if (target.getShortcutsAndWidgets() == null)
-            return false;
-        ShortcutAndWidgetContainer container = target.getShortcutsAndWidgets();
+        // Fold: no page at mCurrentPage while the pages are being rebound (a fold/unfold or a
+        // settings rebuild removes them all first); a touch then must not crash the launcher.
+        View page = getChildAt(mCurrentPage);
+        if (!(page instanceof CellLayout)) return false;
+        ShortcutAndWidgetContainer container = ((CellLayout) page).getShortcutsAndWidgets();
+        if (container == null) return false;
         mTempFXY[0] = x;
         mTempFXY[1] = y;
         Utilities.mapCoordInSelfToDescendant(container, this, mTempFXY);
