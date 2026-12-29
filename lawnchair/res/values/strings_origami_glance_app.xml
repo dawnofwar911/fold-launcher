@@ -26,4 +26,6 @@
     <string name="enhanced_glance_app_open">Open Enhanced Glance</string>
     <string name="enhanced_glance_app_open_description">Choose what the cards show</string>
     <string name="enhanced_glance_app_fallback_note">While the app\'s cards can\'t be shown, the built-in Glance below is drawn instead.</string>
+    <string name="enhanced_glance_app_order">Card order and priorities</string>
+    <string name="enhanced_glance_app_order_description">Set in Enhanced Glance\'s settings while it provides the cards</string>
 </resources>

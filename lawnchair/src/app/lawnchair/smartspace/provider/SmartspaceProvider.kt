@@ -227,27 +227,15 @@ class SmartspaceProvider @Inject constructor(
         .map { it == EnhancedGlanceAppSmartspace }
         .distinctUntilChanged()
 
-    private val liveTargets = combine(builtInTargets, appModeActive, appClient.targets, singleLine) { builtIn, appMode, appCards, oneCard ->
-        if (appMode && appCards != null) inAppOrder(appCards).let { if (oneCard) it.take(1) else it } else builtIn
+    // The app's list is authoritative (launcher API v1 final, section 6): drawn in its order, every
+    // card, through the same pager as the built-in cards (pips, swipe, snapping). It is never
+    // re-ranked, its scores are never touched, and "Most important first" (a built-in ranking
+    // setting, hidden while the app is the provider) never cuts it down to one card.
+    private val liveTargets = combine(builtInTargets, appModeActive, appClient.targets) { builtIn, appMode, appCards ->
+        if (appMode && appCards != null) appCards else builtIn
     }
     private val livePreviewTargets = combine(builtInPreviewTargets, appModeActive, appClient.targets) { builtIn, appMode, appCards ->
-        if (appMode && appCards != null) inAppOrder(appCards) else builtIn
-    }
-
-    /**
-     * Origami: the app sends its cards front card first, already ranked. The pager sorts by score
-     * (a stable sort), so keep the scores from ever rising down the list and its order survives.
-     */
-    private fun inAppOrder(cards: List<SmartspaceTarget>): List<SmartspaceTarget> {
-        var ceiling = Float.MAX_VALUE
-        return cards.map { card ->
-            if (card.score <= ceiling) {
-                ceiling = card.score
-                card
-            } else {
-                card.copy(score = ceiling)
-            }
-        }
+        if (appMode && appCards != null) appCards else builtIn
     }
 
     // Fold: "Preview cards" swaps every source's sample() in for the real cards, on home and in settings.

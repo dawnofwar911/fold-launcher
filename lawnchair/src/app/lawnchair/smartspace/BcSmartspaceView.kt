@@ -228,7 +228,13 @@ class BcSmartspaceView @JvmOverloads constructor(
             return
         }
 
-        val sortedTargets = targets.sortedByDescending { it.score }.toMutableList()
+        // Origami: cards that come with an authoritative order (the Enhanced Glance app's rank) keep
+        // it exactly; everything else is ordered by score as before.
+        val sortedTargets = if (targets.isNotEmpty() && targets.all { it.rank != null }) {
+            targets.sortedBy { it.rank }.toMutableList()
+        } else {
+            targets.sortedByDescending { it.score }.toMutableList()
+        }
         val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val currentItem = viewPager.currentItem
         val index = if (isRtl) adapter.count - currentItem else currentItem

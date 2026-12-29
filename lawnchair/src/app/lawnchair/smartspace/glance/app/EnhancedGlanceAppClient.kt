@@ -16,6 +16,8 @@
 
 package app.lawnchair.smartspace.glance.app
 
+import android.app.ActivityOptions
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -24,10 +26,12 @@ import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.RemoteException
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.os.BundleCompat
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
@@ -110,6 +114,9 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     private var binder: IBinder? = null
     private var lastGeneration = Long.MIN_VALUE
     private var lastCards: List<SmartspaceTarget> = emptyList()
+
+    /** The provider found by discovery (any package exposing the action; release preferred). */
+    @Volatile private var current: Provider? = null
     private var fallbackJob: Job? = null
     private var unbindJob: Job? = null
     private var rebindJob: Job? = null
@@ -160,10 +167,15 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.data?.schemeSpecificPart != PACKAGE) return
-            Log.i(TAG, "enhanced-app: package ${intent.action?.substringAfterLast('.')}")
+            val pkg = intent.data?.schemeSpecificPart ?: return
             scope.launch {
-                if (intent.action == Intent.ACTION_PACKAGE_REMOVED &&
+                // Any package may expose the provider action (release, debug and test builds), so
+                // re-query by action rather than checking one fixed package.
+                val boundPkg = current?.component?.packageName
+                val nowProviding = discover().any { it.component.packageName == pkg }
+                if (pkg != boundPkg && !nowProviding) return@launch
+                Log.i(TAG, "enhanced-app: package ${intent.action?.substringAfterLast('.')} $pkg")
+                if (pkg == boundPkg && intent.action == Intent.ACTION_PACKAGE_REMOVED &&
                     !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
                 ) {
                     unbind()
@@ -217,16 +229,55 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         }
     }
 
+    /**
+     * The permission to hold: the one the provider's meta-data names (`<applicationId>.permission
+     * .READ_GLANCE`). Android only grants a permission Origami lists in its manifest, so a name that
+     * isn't listed there (a test build's applicationId) is logged and the release name is used.
+     */
+    private fun permissionName(): String {
+        val wanted = (current ?: discover().firstOrNull())?.permission ?: return PERMISSION
+        if (wanted == PERMISSION || wanted in declaredPermissions) return wanted
+        if (loggedUndeclared != wanted) {
+            loggedUndeclared = wanted
+            Log.w(TAG, "enhanced-app: provider wants $wanted, which Origami doesn't declare; using $PERMISSION")
+        }
+        return PERMISSION
+    }
+
+    @Volatile private var loggedUndeclared: String? = null
+
+    private val declaredPermissions: Set<String> by lazy {
+        runCatching {
+            @Suppress("DEPRECATION")
+            appContext.packageManager.getPackageInfo(appContext.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions?.toSet()
+        }.getOrNull().orEmpty()
+    }
+
     fun hasPermission(): Boolean =
-        ContextCompat.checkSelfPermission(appContext, PERMISSION) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(appContext, permissionName()) == PackageManager.PERMISSION_GRANTED
 
     /** The system dialog for the permission (or the app's settings page once Android stops asking). */
-    fun permissionIntent(context: Context): Intent = PermissionRequestActivity.intent(context, PERMISSION)
+    fun permissionIntent(context: Context): Intent = PermissionRequestActivity.intent(context, permissionName())
 
-    /** Enhanced Glance's own settings, to choose what its cards show. */
+    /**
+     * Enhanced Glance's own settings (its launch activity, the settings screen), where its card
+     * order, priorities and sources are chosen while it is the provider (API section 6).
+     */
     fun appLaunchIntent(): Intent? = runCatching {
-        appContext.packageManager.getLaunchIntentForPackage(PACKAGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pkg = (current ?: discover().firstOrNull())?.component?.packageName ?: PACKAGE
+        appContext.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }.getOrNull()
+
+    /** A button on one of the app's cards (id routed, launcher API v1 final section 5). */
+    fun pressButton(targetId: String, buttonId: String) {
+        scope.launch {
+            val p = provider ?: return@launch
+            val ok = call("performAction") { p.performAction(targetId, buttonId) }
+            Log.d(TAG, "enhanced-app: button $targetId/$buttonId -> $ok")
+            if (ok == false) load("button gone")
+        }
+    }
 
     var offerDismissed: Boolean
         get() = prefs.getBoolean(KEY_OFFER_DISMISSED, false)
@@ -234,16 +285,38 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             prefs.edit().putBoolean(KEY_OFFER_DISMISSED, value).apply()
         }
 
-    /** Resolves the app's provider service; null when it isn't installed or speaks no usable version. */
-    private fun resolve(): ServiceInfo? {
+    /** One installed provider, from its service meta-data (API section 1). */
+    data class Provider(val component: ComponentName, val permission: String, val info: ServiceInfo)
+
+    /**
+     * Every enabled package exposing the provider action (release, debug, test applicationIds),
+     * release package first. PACKAGE / PERMISSION meta-data, falling back to the service's own
+     * package and android:permission for a build from before v1 final.
+     */
+    private fun discover(): List<Provider> {
         val pm = appContext.packageManager
         val infos = runCatching {
             @Suppress("DEPRECATION")
-            pm.queryIntentServices(Intent(ACTION).setPackage(PACKAGE), PackageManager.GET_META_DATA)
+            pm.queryIntentServices(Intent(ACTION), PackageManager.GET_META_DATA)
         }.getOrNull().orEmpty()
-        val info = infos.firstOrNull()?.serviceInfo ?: return null
-        if (!info.applicationInfo.enabled) return null
-        return info
+        return infos.mapNotNull { it.serviceInfo }
+            .filter { it.applicationInfo?.enabled != false }
+            .map { si ->
+                val meta = si.metaData
+                val pkg = meta?.getString(META_PACKAGE)?.takeIf { it.isNotBlank() } ?: si.packageName
+                val permission = meta?.getString(META_PERMISSION)?.takeIf { it.isNotBlank() }
+                    ?: si.permission
+                    ?: "$pkg.permission.READ_GLANCE"
+                Provider(ComponentName(pkg, si.name), permission, si)
+            }
+            .sortedByDescending { it.component.packageName == PACKAGE }
+    }
+
+    /** The provider to use; null when none is installed. */
+    private fun resolve(): Provider? {
+        val all = discover()
+        if (all.size > 1) Log.d(TAG, "enhanced-app: ${all.size} providers, using ${all.first().component.packageName}")
+        return all.firstOrNull().also { current = it }
     }
 
     private fun metaVersion(info: ServiceInfo): Int =
@@ -254,13 +327,14 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         } ?: 0
 
     private suspend fun evaluate() {
-        val info = resolve()
+        val found = resolve()
+        val info = found?.info
         val version = info?.let(::metaVersion) ?: 0
         // Version 1 or later: later versions only add methods and keys, so v1 calls keep working.
         val usable = info != null && version >= API_VERSION
         _installed.value = usable
 
-        if (info == null) {
+        if (found == null || info == null) {
             unbind()
             setStatus(if (wanted) Status.NOT_INSTALLED else Status.IDLE)
             fallBackNow("not installed")
@@ -299,14 +373,17 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             return
         }
         unbindJob?.cancel()
-        if (!bound) bind(ComponentName(info.packageName, info.name))
+        if (!bound) bind(found.component)
     }
 
     private fun bind(component: ComponentName) {
         setStatus(Status.CONNECTING)
         val intent = Intent(ACTION).setComponent(component)
+        var flags = Context.BIND_AUTO_CREATE or Context.BIND_NOT_FOREGROUND
+        // Lends the launcher's right to start activities to the app, for the performAction tap fallback.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) flags = flags or Context.BIND_ALLOW_ACTIVITY_STARTS
         val ok = try {
-            appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE or Context.BIND_NOT_FOREGROUND)
+            appContext.bindService(intent, connection, flags)
         } catch (e: SecurityException) {
             Log.w(TAG, "enhanced-app: bind refused (permission)", e)
             setStatus(Status.NO_PERMISSION)
@@ -365,7 +442,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         val p = provider ?: return
         val feed = call("getTargets") { p.targets } ?: return
         val parsed = runCatching {
-            EnhancedGlanceAppCards.parse(feed, appContext.classLoader, ::performActionAsync)
+            EnhancedGlanceAppCards.parse(feed, appContext.classLoader, ::tap)
         }.onFailure { Log.w(TAG, "enhanced-app: couldn't read the cards", it) }.getOrNull() ?: return
         lastGeneration = parsed.generation
         Log.d(
@@ -391,11 +468,45 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         call("requestUpdate") { p.requestUpdate() }
     }
 
-    private fun performActionAsync(targetId: String, actionId: String) {
+    /** The launcher's own options for sending a card's PendingIntent, with the BAL opt-in (section 5). */
+    private fun tapOptions(): ActivityOptions = ActivityOptions.makeBasic().apply {
+        if (Build.VERSION.SDK_INT >= 36) {
+            setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+        }
+    }
+
+    private fun send(pi: PendingIntent, options: ActivityOptions): Result<Unit> = runCatching {
+        pi.send(appContext, 0, null, null, null, null, options.toBundle())
+    }
+
+    /**
+     * A card's header/base tap (section 5): send the card's PendingIntent ourselves (we are in
+     * front). If that fails (the card changed), ask the app for a fresh one (getActionIntent) and
+     * send that, else let the app start it with our options (performActionWithOptions, which
+     * works thanks to BIND_ALLOW_ACTIVITY_STARTS), else plain performAction for a pre-final build.
+     */
+    private fun tap(targetId: String, actionId: String, pendingIntent: PendingIntent?) {
+        val first = pendingIntent?.let { send(it, tapOptions()) }
+        if (first?.isSuccess == true) return
+        Log.w(TAG, "enhanced-app: tap PendingIntent failed, asking the app ($targetId/$actionId)", first?.exceptionOrNull())
         scope.launch {
             val p = provider ?: return@launch
+            val fresh = call("getActionIntent") { p.getActionIntent(targetId, actionId) }
+                ?.also { it.classLoader = appContext.classLoader }
+                ?.let { runCatching { BundleCompat.getParcelable(it, KEY_PENDING_INTENT, PendingIntent::class.java) }.getOrNull() }
+            if (fresh != null && send(fresh, tapOptions()).isSuccess) return@launch
+            val withOptions = call("performActionWithOptions") {
+                p.performActionWithOptions(targetId, actionId, tapOptions().toBundle())
+            }
+            if (withOptions == true) return@launch
             val ok = call("performAction") { p.performAction(targetId, actionId) }
-            if (ok == false) Log.w(TAG, "enhanced-app: performAction($targetId, $actionId): card or action gone")
+            if (ok != true) {
+                Log.w(TAG, "enhanced-app: tap $targetId/$actionId: card or action gone")
+                load("tap gone")
+            }
         }
     }
 
@@ -499,9 +610,15 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         const val TAG = "FoldGlance"
 
         const val ACTION = "dev.dawnofwar911.enhancedglance.action.GLANCE_PROVIDER"
+        /** The release build's package, preferred when several providers are installed. */
         const val PACKAGE = "dev.dawnofwar911.enhancedglance"
+
+        /** The release build's permission, the one Origami's manifest lists. */
         const val PERMISSION = "dev.dawnofwar911.enhancedglance.permission.READ_GLANCE"
         const val META_API_VERSION = "dev.dawnofwar911.enhancedglance.API_VERSION"
+        const val META_PERMISSION = "dev.dawnofwar911.enhancedglance.PERMISSION"
+        const val META_PACKAGE = "dev.dawnofwar911.enhancedglance.PACKAGE"
+        private const val KEY_PENDING_INTENT = "pendingIntent"
         const val API_VERSION = 1
 
         private const val PREFS_NAME = "origami_enhanced_glance_app"

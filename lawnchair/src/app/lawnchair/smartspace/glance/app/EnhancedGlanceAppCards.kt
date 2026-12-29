@@ -16,10 +16,8 @@
 
 package app.lawnchair.smartspace.glance.app
 
-import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.core.os.BundleCompat
@@ -46,6 +44,7 @@ internal object EnhancedGlanceAppCards {
 
     // Target
     private const val KEY_ID = "id"
+    private const val KEY_RANK = "rank"
     private const val KEY_SCORE = "score"
     private const val KEY_FEATURE_TYPE = "featureType"
     private const val KEY_HEADER_ACTION = "headerAction"
@@ -77,6 +76,9 @@ internal object EnhancedGlanceAppCards {
     private const val KEY_URL = "url"
     private const val KEY_CONFIRM = "confirm"
 
+    /** A button's legacy action id (its index), for providers from before v1 final that send no button id. */
+    private const val LEGACY_BUTTON_PREFIX = "button:"
+
     /** Action ids performAction understands for a card's own taps. */
     const val ACTION_HEADER = "header"
     const val ACTION_BASE = "base"
@@ -87,13 +89,14 @@ internal object EnhancedGlanceAppCards {
     class Feed(val version: Int, val generation: Long, val targets: List<SmartspaceTarget>, val skipped: Int)
 
     /**
-     * Reads a getTargets() Bundle. [performAction] is the fallback a tap uses when the card's
-     * PendingIntent can't be sent (the app cancelled it, or Android refused the launch).
+     * Reads a getTargets() Bundle, keeping the app's order (section 6: authoritative). [tap] runs a
+     * card's header/base tap: the launcher sends the card's PendingIntent itself and falls back to
+     * the app (performActionWithOptions / performAction) when that fails.
      */
     fun parse(
         feed: Bundle,
         classLoader: ClassLoader,
-        performAction: (targetId: String, actionId: String) -> Unit,
+        tap: (targetId: String, actionId: String, pendingIntent: PendingIntent?) -> Unit,
     ): Feed {
         feed.classLoader = classLoader
         val version = feed.getInt(KEY_VERSION, 0)
@@ -103,20 +106,23 @@ internal object EnhancedGlanceAppCards {
             .orEmpty()
         var skipped = 0
         val targets = ArrayList<SmartspaceTarget>(raw.size.coerceAtMost(MAX_TARGETS))
-        for (bundle in raw) {
+        for ((index, bundle) in raw.withIndex()) {
             if (targets.size >= MAX_TARGETS) break
-            val target = runCatching { bundle?.let { toTarget(it, classLoader, performAction) } }
+            val target = runCatching { bundle?.let { toTarget(it, index, classLoader, tap) } }
                 .onFailure { Log.w(EnhancedGlanceAppClient.TAG, "enhanced-app: skipped a card that couldn't be read", it) }
                 .getOrNull()
             if (target == null) skipped++ else targets += target
         }
-        return Feed(version, generation, targets, skipped)
+        // The list is already in rank order; a stable sort by rank only guards against a provider
+        // whose ranks and list order disagree. Scores are kept as sent and never re-ranked by.
+        return Feed(version, generation, targets.sortedBy { it.rank }, skipped)
     }
 
     private fun toTarget(
         b: Bundle,
+        index: Int,
         classLoader: ClassLoader,
-        performAction: (String, String) -> Unit,
+        tap: (String, String, PendingIntent?) -> Unit,
     ): SmartspaceTarget? {
         b.classLoader = classLoader
         val id = b.getString(KEY_ID)?.takeIf { it.isNotEmpty() } ?: return null
@@ -126,12 +132,14 @@ internal object EnhancedGlanceAppCards {
         return SmartspaceTarget(
             // Namespaced so the app's cards never share an id with a built-in card
             id = "egapp:$id",
-            headerAction = b.bundle(KEY_HEADER_ACTION, classLoader)?.let { toAction(it, id, ACTION_HEADER, performAction) },
-            baseAction = b.bundle(KEY_BASE_ACTION, classLoader)?.let { toAction(it, id, ACTION_BASE, performAction) },
+            headerAction = b.bundle(KEY_HEADER_ACTION, classLoader)?.let { toAction(it, id, ACTION_HEADER, tap) },
+            baseAction = b.bundle(KEY_BASE_ACTION, classLoader)?.let { toAction(it, id, ACTION_BASE, tap) },
             score = b.getFloat(KEY_SCORE, 0f).takeIf { !it.isNaN() } ?: 0f,
             featureType = featureType,
             bold = b.bundle(KEY_BOLD, classLoader)?.let(::toBold),
-            glanceButtons = toButtons(b, classLoader),
+            glanceButtons = toButtons(b, id, classLoader),
+            // v1 final sends "rank" (= its index); an older build's list order is its order too.
+            rank = if (b.containsKey(KEY_RANK)) b.getInt(KEY_RANK, index) else index,
         )
     }
 
@@ -139,7 +147,7 @@ internal object EnhancedGlanceAppCards {
         a: Bundle,
         targetId: String,
         fallbackActionId: String,
-        performAction: (String, String) -> Unit,
+        tap: (String, String, PendingIntent?) -> Unit,
     ): SmartspaceAction {
         val pendingIntent = runCatching { BundleCompat.getParcelable(a, KEY_PENDING_INTENT, PendingIntent::class.java) }.getOrNull()
         val actionId = a.getString(KEY_ID)?.takeIf { it.isNotEmpty() } ?: fallbackActionId
@@ -149,26 +157,10 @@ internal object EnhancedGlanceAppCards {
             title = a.charSequence(KEY_TITLE) ?: "",
             subtitle = a.charSequence(KEY_SUBTITLE),
             contentDescription = a.charSequence(KEY_CONTENT_DESCRIPTION),
-            // The tap sends the app's PendingIntent from the launcher (we are in front), and asks the
-            // app to run it itself (performAction) only if that send fails. No PendingIntent: no tap.
-            onClick = pendingIntent?.let { pi ->
-                Runnable {
-                    val sent = runCatching {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                            val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
-                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
-                            )
-                            pi.send(null, 0, null, null, null, null, options.toBundle())
-                        } else {
-                            pi.send()
-                        }
-                    }
-                    if (sent.isFailure) {
-                        Log.w(EnhancedGlanceAppClient.TAG, "enhanced-app: tap PendingIntent failed, asking the app ($targetId/$fallbackActionId)", sent.exceptionOrNull())
-                        performAction(targetId, fallbackActionId)
-                    }
-                }
-            },
+            // The tap sends the app's PendingIntent from the launcher (we are in front) with the
+            // background-activity-start opt-in, and asks the app to run it (performActionWithOptions,
+            // then performAction) only if that send fails. No PendingIntent: no tap.
+            onClick = pendingIntent?.let { pi -> Runnable { tap(targetId, actionId, pi) } },
         )
     }
 
@@ -191,17 +183,24 @@ internal object EnhancedGlanceAppCards {
         progressEndAt = b.epoch(KEY_PROGRESS_END_AT),
     )
 
-    private fun toButtons(b: Bundle, classLoader: ClassLoader): List<GlanceButton> {
+    private fun toButtons(b: Bundle, targetId: String, classLoader: ClassLoader): List<GlanceButton> {
         val raw = runCatching { BundleCompat.getParcelableArrayList(b, KEY_BUTTONS, Bundle::class.java) }.getOrNull()
             ?: return emptyList()
-        return raw.mapNotNull { button ->
+        return raw.withIndex().mapNotNull { (index, button) ->
             button ?: return@mapNotNull null
             button.classLoader = classLoader
             val label = button.getString(KEY_LABEL)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val url = button.getString(KEY_URL)?.takeIf { it.length <= GlanceButtons.MAX_URL }
+            // v1 final: every button has a stable id and the app presses it (performAction), house
+            // Cast / Home Assistant buttons included. A pre-final provider sends none: a house button
+            // (no url) is then addressed by its legacy index, and a posted button keeps its url POST.
+            val buttonId = button.getString(KEY_ID)?.takeIf { it.isNotEmpty() }
+                ?: if (url == null) "$LEGACY_BUTTON_PREFIX$index" else null
             GlanceButton(
                 label = label.take(GlanceButtons.MAX_LABEL),
-                url = button.getString(KEY_URL)?.takeIf { it.length <= GlanceButtons.MAX_URL },
+                url = url?.takeIf { buttonId == null },
                 confirm = button.getBoolean(KEY_CONFIRM, false),
+                appButton = buttonId?.let { GlanceButton.AppButton(targetId = targetId, id = it) },
             )
         }.take(GlanceButtons.MAX_BUTTONS)
     }
