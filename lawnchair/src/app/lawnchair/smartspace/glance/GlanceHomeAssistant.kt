@@ -424,17 +424,11 @@ object GlanceHomeAssistant {
         )
     }
 
-    fun normalize(text: CharSequence?): String =
-        text?.toString()?.lowercase(Locale.ROOT)?.filter { it.isLetterOrDigit() }.orEmpty()
+    fun normalize(text: CharSequence?): String = NowPlayingMatch.normalize(text)
 
     /** True when [p] shows the same track as the phone's own media session. */
-    fun sameAsPhone(p: Player, phoneTitle: CharSequence?, phoneArtist: CharSequence?): Boolean {
-        val t = normalize(phoneTitle)
-        if (t.isEmpty() || normalize(p.title) != t) return false
-        val a = normalize(phoneArtist)
-        val pa = normalize(p.artist)
-        return a.isEmpty() || pa.isEmpty() || a == pa || a.contains(pa) || pa.contains(a)
-    }
+    fun sameAsPhone(p: Player, phoneTitle: CharSequence?, phoneArtist: CharSequence?): Boolean =
+        NowPlayingMatch.sameTrack(phoneTitle, phoneArtist, p.title, p.artist)
 
     // --- buttons ---
 

@@ -5,8 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import androidx.compose.runtime.DisposableEffect
 import androidx.core.content.ContextCompat
-import java.time.Duration
-import java.time.ZonedDateTime
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -145,7 +143,7 @@ import kotlinx.coroutines.flow.first
 import com.android.launcher3.R
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -399,6 +397,10 @@ private fun FeedContent(panel: FeedPanelView, overlay: FoldFeedOverlay, look: Fe
         val state by repo.state.collectAsState()
         val liked by store.liked.collectAsState()
         val snackbar = remember { SnackbarHostState() }
+        // Fold: an Undo snackbar doesn't outlive the feed (Enhanced Feed does the same): closing the
+        // feed dismisses it, so it isn't still waiting the next time the feed opens.
+        val feedShown = panel.shown.value
+        LaunchedEffect(feedShown) { if (!feedShown) snackbar.currentSnackbarData?.dismiss() }
         val scope = rememberCoroutineScope()
         // Owned by the panel view, not this composition (see FeedPanelView.gridState).
         val gridState = panel.gridState
@@ -762,17 +764,18 @@ private fun FeedHeader(look: FeedLook, weather: StripItem.Weather?, onRefresh: (
     val name by produceState<String?>(initialValue = null) {
         value = withContext(Dispatchers.IO) { ownerFirstName(context) }
     }
-    val hour = LocalTime.now().hour
+    // Fold: the greeting and the date follow the wall clock: it ticks just after every full hour
+    // (so midnight for the date and 05:00 / 12:00 / 18:00 for the greeting), on a date, time or
+    // time zone change, and when the feed comes back into view (see rememberWallClock).
+    val clock = rememberWallClock()
     val greeting = stringResource(
-        when (hour) {
-            in 5..11 -> R.string.fold_feed_good_morning
-            in 12..17 -> R.string.fold_feed_good_afternoon
-            else -> R.string.fold_feed_good_evening
+        when (FeedClock.greeting(clock.hour)) {
+            FeedClock.Greeting.MORNING -> R.string.fold_feed_good_morning
+            FeedClock.Greeting.AFTERNOON -> R.string.fold_feed_good_afternoon
+            FeedClock.Greeting.EVENING -> R.string.fold_feed_good_evening
         },
     )
-    // Fold: the date follows the clock: it ticks over at midnight, and on a date, time or time
-    // zone change, or when the feed comes back into view.
-    val today = rememberToday()
+    val today = clock.toLocalDate()
     val date = remember(today) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM")).format(today) }
     var menu by remember { mutableStateOf(false) }
     val shown = LocalFeedShown.current
@@ -1486,21 +1489,24 @@ private class FeedFlingBehavior(
 }
 
 /**
- * Fold: today's date, kept current: it updates just after midnight (the wait is recomputed after
- * every update and on a time or zone change), on ACTION_DATE_CHANGED / TIME_SET / TIMEZONE_CHANGED,
- * and whenever the feed is shown again.
+ * Fold: the local date and time, kept current for the header (greeting and date). The feed panel
+ * stays composed across opens, so a clock read once goes stale. Updates just after every full hour
+ * ([FeedClock.millisUntilNextHour]; the wait is recomputed after every update and on a time or zone
+ * change), on ACTION_DATE_CHANGED / TIME_SET / TIMEZONE_CHANGED (a delay counts uptime, which stops
+ * while the phone sleeps, so the broadcast catches a boundary slept through), and whenever the feed
+ * is shown again. Same behaviour as Enhanced Feed's rememberWallClock (docs/PARITY.md).
  */
 @Composable
-private fun rememberToday(): LocalDate {
+private fun rememberWallClock(): LocalDateTime {
     val context = LocalContext.current
     val shown = LocalFeedShown.current
-    var today by remember { mutableStateOf(LocalDate.now()) }
-    // Bumped by a clock change, so the midnight wait below starts again from the new clock.
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    // Bumped by a clock change, so the wait below starts again from the new clock.
     var clockChanges by remember { mutableStateOf(0) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                today = LocalDate.now()
+                now = LocalDateTime.now()
                 clockChanges++
             }
         }
@@ -1514,16 +1520,12 @@ private fun rememberToday(): LocalDate {
         }.isSuccess
         onDispose { if (registered) runCatching { context.unregisterReceiver(receiver) } }
     }
-    LaunchedEffect(shown) { if (shown) today = LocalDate.now() }
-    LaunchedEffect(today, clockChanges) {
+    LaunchedEffect(shown) { if (shown) now = LocalDateTime.now() }
+    LaunchedEffect(clockChanges) {
         while (true) {
-            val now = ZonedDateTime.now()
-            val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
-            delay(Duration.between(now, midnight).toMillis().coerceAtLeast(0L) + MIDNIGHT_SLACK_MS)
-            today = LocalDate.now()
+            delay(FeedClock.millisUntilNextHour(LocalDateTime.now()))
+            now = LocalDateTime.now()
         }
     }
-    return today
+    return now
 }
-
-private const val MIDNIGHT_SLACK_MS = 1_000L
