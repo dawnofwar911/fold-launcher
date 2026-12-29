@@ -2928,11 +2928,19 @@ public class DeviceProfile {
                 mDisplayOptionSpec = createDefaultDisplayOptionSpec(mInfo, mWindowBounds,
                         mIsMultiDisplay, mInv);
             }
-            return new DeviceProfile(mContext, mInv, mInfo, mWMProxy, mThemeManager,
-                    mWindowBounds, mDotRendererCache,
-                    mIsMultiWindowMode, mTransposeLayoutWithOrientation, mIsMultiDisplay,
-                    mIsGestureMode, mViewScaleProvider, mOverrideProvider, mIsTransientTaskbar,
-                    mDisplayOptionSpec);
+            // Fold: separate settings for cover and inner screen - the profile of each screen is
+            // built with that screen's settings (see ScreenScope), so a fold just swaps them.
+            Object previousScreen = app.lawnchair.preferences.ScreenScope.beginBuilding(
+                    mInfo.isTablet(mWindowBounds));
+            try {
+                return new DeviceProfile(mContext, mInv, mInfo, mWMProxy, mThemeManager,
+                        mWindowBounds, mDotRendererCache,
+                        mIsMultiWindowMode, mTransposeLayoutWithOrientation, mIsMultiDisplay,
+                        mIsGestureMode, mViewScaleProvider, mOverrideProvider, mIsTransientTaskbar,
+                        mDisplayOptionSpec);
+            } finally {
+                app.lawnchair.preferences.ScreenScope.endBuilding(previousScreen);
+            }
         }
 
         @VisibleForTesting

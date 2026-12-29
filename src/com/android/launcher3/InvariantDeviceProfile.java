@@ -466,8 +466,13 @@ public class InvariantDeviceProfile {
                 && mPrefs.get(ENABLE_TWOLINE_ALLAPPS_TOGGLE);
         mLocale = context.getResources().getConfiguration().locale.toString();
 
-         DeviceProfileOverrides.Options overrideOptions = DeviceProfileOverrides.INSTANCE.get(context)
-                 .getOverrides(displayOption.grid, displayInfo.getDeviceType(), previewOverrides);
+        // Fold: the cover's and the inner screen's settings (separate settings for cover and
+        // inner screen): the cover's for the phone indices and single values, the inner
+        // screen's for the two-panel indices, so both screens' profiles are built ahead of time.
+        DeviceProfileOverrides.Options overrideOptions = DeviceProfileOverrides.INSTANCE.get(context)
+                .getOverridesFor(displayOption.grid, displayInfo.getDeviceType(), previewOverrides, false);
+        DeviceProfileOverrides.Options innerOverrideOptions = DeviceProfileOverrides.INSTANCE.get(context)
+                .getOverridesFor(displayOption.grid, displayInfo.getDeviceType(), previewOverrides, true);
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         GridOption closestProfile = displayOption.grid;
         numRows = dbGridInfo.getNumRows();
@@ -554,7 +559,7 @@ public class InvariantDeviceProfile {
         applyPartnerDeviceProfileOverrides(context, metrics);
 
         // Lawnchair ignores partner overrides and allows the user to customize the grid themselves
-        overrideOptions.applyUi(this);
+        overrideOptions.applyUi(this, innerOverrideOptions);
 
         // Fold: DIY fine grid; the grid counts sub-cells, the database file stays the logical one
         foldGridMultiplier = app.lawnchair.diy.FineGrid.desiredMultiplier(context);

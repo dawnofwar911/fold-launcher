@@ -47,6 +47,12 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         ScreenScope.addListener(scopeListener)
     }
 
+    /**
+     * Fold: whether a preference with this change listener only takes effect when the launcher is
+     * recreated (so a fold between screens with different values must recreate it).
+     */
+    protected open fun needsRecreate(listener: ChangeListener?): Boolean = false
+
     private var changedPrefs: MutableSet<BasePref<*>>? = null
     private var editor: SharedPreferences.Editor? = null
     private var inBatchMode = false
@@ -120,6 +126,12 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         protected var loaded = false
         private val listeners = CopyOnWriteArraySet<PreferenceChangeListener>()
 
+        init {
+            // Fold: settings the launcher only reads when created (see ScreenScope.markNeedsRecreate)
+            @Suppress("LeakingThis")
+            if (needsRecreate(primaryListener)) ScreenScope.markNeedsRecreate(key)
+        }
+
         fun invalidate() {
             loaded = false
         }
@@ -163,13 +175,15 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
 
         @Suppress("UNCHECKED_CAST")
         override fun get(): T {
-            if (!loaded) {
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
                 currentValue = if (scopedSp.contains(key)) {
                     parse(scopedSp.getString(key, null)!!)
                 } else {
                     defaultValue
                 }
-                loaded = true
+                loaded = !building
             }
             return currentValue as T
         }
@@ -204,9 +218,11 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Boolean {
-            if (!loaded) {
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
                 currentValue = scopedSp.getBoolean(key, defaultValue)
-                loaded = true
+                loaded = !building
             }
             return currentValue
         }
@@ -231,13 +247,15 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Int {
-            if (!loaded) {
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
                 currentValue = try {
                     scopedSp.getInt(key, defaultValueInternal)
                 } catch (_: ClassCastException) {
                     scopedSp.getFloat(key, defaultValueInternal.toFloat()).toInt()
                 }
-                loaded = true
+                loaded = !building
             }
             return currentValue
         }
@@ -298,9 +316,11 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Float {
-            if (!loaded) {
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
                 currentValue = scopedSp.getFloat(key, defaultValue)
-                loaded = true
+                loaded = !building
             }
             return currentValue
         }
@@ -323,9 +343,11 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
         }
 
         override fun get(): Set<String> {
-            if (!loaded) {
+            // Fold: a profile being built for the other screen reads that screen's value, uncached
+            val building = ScreenScope.isBuilding()
+            if (!loaded || building) {
                 currentValue = scopedSp.getStringSet(key, defaultValue)!!
-                loaded = true
+                loaded = !building
             }
             return currentValue
         }
