@@ -21,10 +21,6 @@ import android.widget.FrameLayout
 import android.window.BackEvent
 import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.splineBasedDecay
-import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
@@ -606,94 +602,6 @@ class FeedPanelView(context: Context, private val overlay: FoldFeedOverlay) :
         glass = null
         background = null
         compose.disposeComposition()
-    }
-
-    // ---- Vertical fling safety net ----
-    //
-    // The story list's own fling starts from the ACTION_UP Compose sees. On the inner screen it
-    // could stop dead on release (the gesture ending without a usable UP / velocity reaching the
-    // list), while the cover screen kept scrolling. This view sees every event of the gesture
-    // before any child, in screen coordinates, so it measures the release velocity itself and,
-    // if the list isn't moving a couple of frames after the finger lifts, flings it with the
-    // same decay Compose uses. A list that is already flinging is left alone, so both screens
-    // behave identically and never fling twice.
-    private val minFlingVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity
-    private val maxFlingVelocity = ViewConfiguration.get(context).scaledMaximumFlingVelocity
-    private var flingTracker: VelocityTracker? = null
-    private var flingDownRawY = 0f
-    private var verticalDrag = false
-    private var flingCheck: Runnable? = null
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        try {
-            trackFling(ev)
-        } catch (e: RuntimeException) {
-            Log.w("FoldFeed", "fling tracking failed", e) // never break the feed's touch handling
-        }
-        return super.dispatchTouchEvent(ev)
-    }
-
-    private fun trackFling(ev: MotionEvent) {
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                flingCheck?.let { removeCallbacks(it) }
-                flingCheck = null
-                flingTracker?.recycle()
-                flingTracker = VelocityTracker.obtain()
-                flingDownRawY = ev.rawY
-                verticalDrag = false
-                addRaw(ev)
-            }
-            MotionEvent.ACTION_MOVE -> {
-                addRaw(ev)
-                if (!verticalDrag && abs(ev.rawY - flingDownRawY) > touchSlop) verticalDrag = true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val tracker = flingTracker ?: return
-                addRaw(ev)
-                tracker.computeCurrentVelocity(1000, maxFlingVelocity.toFloat())
-                val vy = tracker.yVelocity
-                tracker.recycle()
-                flingTracker = null
-                // Not a closing swipe, a real vertical drag, and fast enough to be a fling
-                if (horizontal || !verticalDrag || abs(vy) < minFlingVelocity * 2f) return
-                val check = Runnable {
-                    flingCheck = null
-                    if (!gridState.isScrollInProgress) fling(-vy)
-                }
-                flingCheck = check
-                // Two frames: Compose starts its own fling from the UP within one
-                postOnAnimation { if (flingCheck === check) postOnAnimation(check) }
-            }
-        }
-    }
-
-    private fun addRaw(ev: MotionEvent) {
-        val tracker = flingTracker ?: return
-        val copy = MotionEvent.obtain(ev)
-        copy.setLocation(ev.rawX, ev.rawY)
-        tracker.addMovement(copy)
-        copy.recycle()
-    }
-
-    /** Flings the story list with [velocity] px/s (positive scrolls towards the end). */
-    private fun fling(velocity: Float) {
-        Log.d("FoldFeed", "list didn't fling on release, flinging at $velocity px/s")
-        val decay = splineBasedDecay<Float>(Density(context))
-        viewScope.launch {
-            runCatching {
-                // Default priority: the next touch on the list (user input) stops it at once
-                gridState.scroll {
-                    var last = 0f
-                    AnimationState(initialValue = 0f, initialVelocity = velocity).animateDecay(decay) {
-                        val delta = value - last
-                        last = value
-                        val consumed = scrollBy(delta)
-                        if (abs(delta - consumed) > 0.5f) cancelAnimation() // reached an end
-                    }
-                }
-            }
-        }
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
