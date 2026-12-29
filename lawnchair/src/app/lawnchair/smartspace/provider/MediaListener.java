@@ -85,7 +85,7 @@ public class MediaListener extends MediaController.Callback {
      * Fold: how long a session the user paused keeps its card (with a Play button), so pausing
      * from the Glance doesn't make the card vanish under the finger.
      */
-    private static final long PAUSED_KEEP_MS = 10 * 60_000L;
+    private static final long PAUSED_KEEP_MS = 60_000L;
     private long mPausedSince = 0L;
     private final Runnable mPausedExpiry = this::updateTracking;
 
