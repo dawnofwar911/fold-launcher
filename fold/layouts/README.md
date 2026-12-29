@@ -3,7 +3,7 @@
 `alex-oneui-cover.json` is Alex's Samsung One UI Home (Z Fold8 Ultra cover screen), transcribed
 from screenshots, since One UI's layout database can't be read by other apps.
 
-Copy the file to the phone, then Fold Launcher Settings → Backup & restore → Import layout.
+Copy the file to the phone, then Origami Settings → Backup & restore → Import layout.
 Apps are matched by package (`pkgHint`) and then by label, so unknown packages are fine.
 Items marked `"confidence":"low"` are guesses (mostly widget providers).
 

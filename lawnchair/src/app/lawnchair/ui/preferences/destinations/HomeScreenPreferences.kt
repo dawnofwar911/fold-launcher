@@ -158,7 +158,7 @@ fun HomeScreenPreferences(
             val foldFeedNav = LocalNavController.current
             ExpandAndShrink(visible = enableFeedAdapter.state.value && FoldFeed.isBuiltIn(LocalContext.current, feedProvider)) {
                 ClickablePreference(
-                    label = stringResource(id = R.string.fold_feed_settings_title),
+                    label = stringResource(id = R.string.enhanced_feed_settings_title),
                     subtitle = stringResource(id = R.string.fold_feed_settings_summary),
                     onClick = { foldFeedNav.navigate(FoldFeedSettings) },
                 )

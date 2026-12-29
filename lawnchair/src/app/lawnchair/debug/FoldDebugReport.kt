@@ -52,11 +52,11 @@ object FoldDebugReport {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Fold Launcher debug logs ${BuildConfig.VERSION_NAME}")
+                putExtra(Intent.EXTRA_SUBJECT, "Origami debug logs ${BuildConfig.VERSION_NAME}")
                 clipData = ClipData.newRawUri(file.name, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(send, "Share debug logs").apply {
+            val chooser = Intent.createChooser(send, "Share Origami debug logs").apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -73,7 +73,7 @@ object FoldDebugReport {
             val text = FeedDiagnostics.statusText(context)
             Log.i("FoldFeed", "diagnostics copied:\n$text")
             val cm = context.getSystemService(ClipboardManager::class.java)
-            cm?.setPrimaryClip(ClipData.newPlainText("Fold feed diagnostics", text))
+            cm?.setPrimaryClip(ClipData.newPlainText("Enhanced Feed diagnostics", text))
             toast(context, "Feed diagnostics copied")
         } catch (t: Throwable) {
             Log.w(TAG, "copy feed diagnostics failed", t)
@@ -91,7 +91,7 @@ object FoldDebugReport {
         dir.mkdirs()
         dir.listFiles()?.forEach { runCatching { it.delete() } }
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-        val out = File(dir, "fold-debug-$stamp.zip")
+        val out = File(dir, "origami-debug-$stamp.zip")
         ZipOutputStream(out.outputStream().buffered()).use { zip ->
             fun text(name: String, content: String) {
                 zip.putNextEntry(ZipEntry(name))
@@ -136,7 +136,7 @@ object FoldDebugReport {
         fun line(key: String, value: () -> Any?) {
             appendLine("$key: ${try { value() } catch (t: Throwable) { "? (${t.javaClass.simpleName})" }}")
         }
-        appendLine("Fold Launcher debug report ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
+        appendLine("Origami debug report ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
         line("version") { "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.VERSION_DISPLAY_NAME}" }
         line("commit") { BuildConfig.COMMIT_HASH }
         line("package") { context.packageName }

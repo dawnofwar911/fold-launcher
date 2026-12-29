@@ -26,7 +26,7 @@
     <string name="smartspace_flight_minutes">%1$d min</string>
     <!-- "1 h 20 min" -->
     <string name="smartspace_flight_hours_minutes">%1$d h %2$d min</string>
-    <string name="smartspace_flights_permission_message">Allow Calendar access in app settings so At a Glance can show the flights in your calendar.</string>
+    <string name="smartspace_flights_permission_message">Allow Calendar access in app settings so Enhanced Glance can show the flights in your calendar.</string>
 
     <!-- Wallet passes. "Boarding pass · BA 31" -->
     <string name="smartspace_boarding_pass">Boarding pass</string>
@@ -55,13 +55,13 @@
     <string name="smartspace_headphones">Headphones</string>
     <string name="smartspace_headphones_connected">Connected</string>
     <string name="smartspace_headphones_permission_title">Nearby devices access</string>
-    <string name="smartspace_headphones_permission_message">Allow Nearby devices in app settings so At a Glance can show your earbuds\' battery when they connect.</string>
+    <string name="smartspace_headphones_permission_message">Allow Nearby devices in app settings so Enhanced Glance can show your earbuds\' battery when they connect.</string>
 
     <!-- At a Glance API -->
-    <string name="glance_api_permission_label">post cards to At a Glance</string>
-    <string name="glance_api_permission_description">Lets the app add, change and remove cards on Fold Launcher\'s At a Glance.</string>
+    <string name="glance_api_permission_label">post cards to Enhanced Glance</string>
+    <string name="glance_api_permission_description">Lets the app add, change and remove cards on Origami\'s Enhanced Glance.</string>
     <string name="glance_api_heading">Cards from other apps</string>
-    <string name="glance_api_allow">Allow apps to post to At a Glance</string>
+    <string name="glance_api_allow">Allow apps to post to Enhanced Glance</string>
     <string name="glance_api_allow_description">Lets Tasker, Home Assistant and other apps add cards. They prove it\'s you by sending the key below with each card.</string>
     <string name="glance_api_guide">Setup guide</string>
     <string name="glance_api_guide_description">Step-by-step for Home Assistant and Tasker, with every option</string>
@@ -93,7 +93,7 @@
     <!-- Preview cards -->
     <string name="smartspace_preview_heading">Preview</string>
     <string name="smartspace_preview_cards">Preview cards</string>
-    <string name="smartspace_preview_cards_description">Shows a sample card from every source on At a Glance, a new one every few seconds, for two minutes</string>
+    <string name="smartspace_preview_cards_description">Shows a sample card from every source on Enhanced Glance, a new one every few seconds, for two minutes</string>
     <!-- Marks a preview card: "Sample · Departs 18:40" -->
     <string name="smartspace_sample">Sample</string>
     <string name="smartspace_sample_event">Design review</string>

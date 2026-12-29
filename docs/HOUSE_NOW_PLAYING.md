@@ -1,11 +1,11 @@
 # House Now Playing
 
-At a Glance's Now Playing card shows what this phone plays. With **Include other devices at home**
+Enhanced Glance's Now Playing card shows what this phone plays. With **Include other devices at home**
 on, it also shows up to three cards for other devices in the house, under the phone's own card:
 the track (or app) as the headline, "artist · on Kitchen Home Hub" under it, the artwork, and
 Play/Pause and Next buttons when the device supports them.
 
-Settings → At a Glance → What to show → Now Playing:
+Settings → Enhanced Glance → What to show → Now Playing:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ Code: `lawnchair/src/app/lawnchair/smartspace/glance/GlanceCast.kt`,
 
 `GlanceHomeAssistant.kt`: polls `/api/template` (falls back to `/api/states`) every 15 s while the
 home screen is visible, backing off when idle or unreachable; `media_player` services for the
-buttons. See the Home Assistant section in At a Glance settings for URL and token.
+buttons. See the Home Assistant section in Enhanced Glance settings for URL and token.
 
 ## Failure behaviour
 

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami launcher icon (drawn for Origami): a folded paper crane. Monochrome layer for themed icons: the same planes, shaded by alpha, without overlaps. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.7"
+        android:pathData="M40.67,64.42 L41.50,64.42 L43.74,58.82 L29.00,45.25 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.85"
+        android:pathData="M64.83,64.42 L69.69,50.91 L69.00,51.08 L72.33,43.58 L60.62,58.99 L62.33,64.42 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.85"
+        android:pathData="M69.00,51.08 L79.00,48.58 L72.33,43.58 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="1.0"
+        android:pathData="M53.17,64.42 L53.17,35.25 L41.50,64.42 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.6"
+        android:pathData="M53.17,64.42 L62.33,64.42 L53.17,35.25 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.75"
+        android:pathData="M37.33,64.42 L65.67,64.42 L51.50,72.75 Z" />
+</vector>

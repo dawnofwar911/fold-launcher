@@ -11,8 +11,8 @@
     <string name="fold_folder_preset_pixel_desc">Theme-coloured plate in your icon shape, panel opens from the folder, name at the bottom</string>
     <string name="fold_folder_preset_oneui">One UI</string>
     <string name="fold_folder_preset_oneui_desc">Dark see-through squircle with a 2×2 grid, solid dark panel with a light name at the top left, add and colour buttons</string>
-    <string name="fold_folder_preset_lawnchair">Lawnchair</string>
-    <string name="fold_folder_preset_lawnchair_desc">Lawnchair\'s own defaults</string>
+    <string name="fold_folder_preset_lawnchair">Classic</string>
+    <string name="fold_folder_preset_lawnchair_desc">The standard launcher defaults</string>
     <string name="fold_folder_preset_custom">Custom</string>
     <string name="fold_folder_reapply_preset">Re-apply preset</string>
     <string name="fold_folder_reapply_preset_desc">Sets every folder option back to %1$s</string>

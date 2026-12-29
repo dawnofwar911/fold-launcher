@@ -94,7 +94,7 @@ object FoldSettingsIndex {
     private class LauncherPage(val id: String, val title: String, val keywords: String, val route: PreferenceRoute)
 
     private val launcherPages = listOf(
-        LauncherPage("root", "Launcher settings", "launcher settings, home settings, fold launcher", Root),
+        LauncherPage("root", "Launcher settings", "launcher settings, home settings, origami, fold launcher", Root),
         LauncherPage("home", "Home screen", "home screen, launcher, layout, search bar position, glance height, dock width, search bar width", HomeScreen), // Fold: + new layout options
         // Fold: the DIY fine grid switch lives in Home screen > Layout
         LauncherPage("diy", "DIY fine grid", "diy, fine grid, diy grid, free placement, freeform, home up, good lock, sub grid, precision, small grid", HomeScreen),
@@ -104,8 +104,8 @@ object FoldSettingsIndex {
         LauncherPage("search", "Search", "search, keyboard, search bar", Search()),
         LauncherPage("glass", "Glass & blur", "glass, blur, liquid glass, transparency", GlassBlur),
         LauncherPage("gestures", "Gestures", "gestures, swipe, double tap", Gestures),
-        LauncherPage("glance", "At a Glance", "at a glance, glance, smartspace, glance height", Smartspace),
-        LauncherPage("feed", "Feed", "feed, discover, news, minus one", FoldFeedSettings),
+        LauncherPage("glance", "Enhanced Glance", "enhanced glance, at a glance, glance, smartspace, glance height", Smartspace),
+        LauncherPage("feed", "Enhanced Feed", "enhanced feed, feed, discover, news, minus one", FoldFeedSettings),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
     )
 
