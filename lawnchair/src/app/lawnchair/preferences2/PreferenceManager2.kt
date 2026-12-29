@@ -808,10 +808,23 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
-    // Fold: Now Playing also shows what other devices at home play, from Home Assistant (needs
-    // the Home Assistant URL and token in At a Glance settings; does nothing without them)
+    // Fold: Now Playing also shows what other devices at home play ("Include other devices at
+    // home"); the sources are the two switches below
     val smartspaceHouseNowPlaying = preference(
         key = booleanPreferencesKey("enable_smartspace_house_now_playing"),
+        defaultValue = true,
+    )
+
+    // Fold: house Now Playing source: Google Cast receivers on the Wi-Fi (no setup)
+    val smartspaceHouseCast = preference(
+        key = booleanPreferencesKey("smartspace_house_source_cast"),
+        defaultValue = true,
+    )
+
+    // Fold: house Now Playing source: Home Assistant media players (needs the Home Assistant URL
+    // and token in At a Glance settings; does nothing without them)
+    val smartspaceHouseHomeAssistant = preference(
+        key = booleanPreferencesKey("smartspace_house_source_home_assistant"),
         defaultValue = true,
     )
 

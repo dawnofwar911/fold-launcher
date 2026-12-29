@@ -153,7 +153,7 @@ private fun LawnchairSmartspaceSettings(
                             adapter = it.enabledPref.getAdapter(),
                             label = stringResource(id = it.providerName),
                         )
-                        // Fold: house-wide Now Playing from Home Assistant, under the Now Playing switch
+                        // Fold: house-wide Now Playing (Google Cast, Home Assistant), under the Now Playing switch
                         if (it is NowPlayingProvider) HouseNowPlayingPreferences()
                     }
                 }

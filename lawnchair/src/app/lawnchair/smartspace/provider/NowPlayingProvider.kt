@@ -11,7 +11,9 @@ import app.lawnchair.BlankActivity
 import app.lawnchair.getAppName
 import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceButton
+import app.lawnchair.smartspace.glance.GlanceCast
 import app.lawnchair.smartspace.glance.GlanceHomeAssistant
+import app.lawnchair.smartspace.glance.GlanceImages
 import app.lawnchair.smartspace.glance.HomeAssistantCredentials
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceScores
@@ -77,20 +79,100 @@ class NowPlayingProvider(context: Context) :
                 emit(emptyList())
             }
 
+    /** Fold: Google Cast receivers on the Wi-Fi playing, with their artwork once loaded. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val cast: Flow<List<Pair<GlanceCast.Player, Icon?>>> =
+        GlanceCast.players(context)
+            .distinctUntilChanged()
+            .flatMapLatest { players ->
+                flow {
+                    emit(players.map { it to GlanceImages.cached(it.imageUrl) })
+                    if (players.any { it.imageUrl != null && GlanceImages.cached(it.imageUrl) == null }) {
+                        emit(players.map { it to GlanceImages.load(context, it.imageUrl) })
+                    }
+                }
+            }
+            .catch {
+                if (it is CancellationException) throw it
+                Log.w(GlanceCast.TAG, "Cast Now Playing cards failed", it)
+                emit(emptyList())
+            }
+
     override val internalTargets = combine(
         phone.onStart { emit(Phone(null, null, null)) },
+        cast.onStart { emit(emptyList()) },
         house.onStart { emit(emptyList()) },
-    ) { phone, house ->
+    ) { phone, cast, house ->
         // The phone's own session comes first; a house player showing the same track (Spotify
-        // Connect, a cast from this phone) isn't shown twice.
+        // Connect, a cast from this phone) isn't shown twice. Cast beats Home Assistant for the same
+        // device or track; at most three house cards in all.
         val houseTargets = runCatching {
-            house
+            val castShown = cast.filterNot { (p, _) -> GlanceCast.sameAsPhone(p, phone.title, phone.artist) }
+            val castPlayers = cast.map { it.first }
+            val haShown = house
                 .filterNot { (p, _) -> GlanceHomeAssistant.sameAsPhone(p, phone.title, phone.artist) }
-                .mapIndexed { i, (p, art) -> houseTarget(p, art, i) }
+                .filterNot { (p, _) -> GlanceCast.coveredByCast(p, castPlayers) }
+            val targets = castShown.map { (p, art) -> { i: Int -> castTarget(p, art, i) } } +
+                haShown.map { (p, art) -> { i: Int -> houseTarget(p, art, i) } }
+            targets.take(GlanceCast.MAX_CARDS).mapIndexed { i, make -> make(i) }
         }.onFailure { Log.w(GlanceHomeAssistant.TAG, "Couldn't build house Now Playing cards", it) }
             .getOrDefault(emptyList())
         listOfNotNull(phone.target) + houseTargets
     }
+
+    /** Fold: a Now Playing card for a Google Cast receiver: "Track", "Artist · on Kitchen Home Hub". */
+    private fun castTarget(p: GlanceCast.Player, art: Icon?, index: Int): SmartspaceTarget {
+        val title = p.displayTitle.orEmpty()
+        val on = context.getString(R.string.glance_house_on_device, p.deviceName)
+        val second = if (p.title != null) {
+            p.artist
+        } else {
+            // App only (Netflix on a TV): its status line when it says more than the app's name.
+            p.statusText?.takeIf { GlanceHomeAssistant.normalize(it) != GlanceHomeAssistant.normalize(p.app) }
+        }
+        val subtitle = listOfNotNull(second, on).joinToString(GlanceBold.SEPARATOR)
+        val app = p.app?.takeIf { p.title != null && it != second }
+        val label = context.getString(R.string.glance_bold_now_playing)
+        val buttons = buildList {
+            when {
+                p.playing && p.canPause -> add(castButton(R.string.glance_house_pause, p, GlanceCast.Command.PAUSE))
+                p.paused && p.canPlay -> add(castButton(R.string.glance_house_play, p, GlanceCast.Command.PLAY))
+            }
+            if (p.canNext && p.playing) add(castButton(R.string.glance_house_next, p, GlanceCast.Command.NEXT))
+        }
+        return SmartspaceTarget(
+            id = "houseNowPlaying-${p.id}",
+            headerAction = SmartspaceAction(
+                id = "houseNowPlayingAction-${p.id}",
+                icon = defaultIcon,
+                title = title,
+                subtitle = subtitle,
+                intent = googleHomeIntent(),
+            ),
+            score = SmartspaceScores.SCORE_MEDIA - 0.1f - index * 0.01f,
+            featureType = SmartspaceTarget.FeatureType.FEATURE_MEDIA,
+            glanceButtons = buttons,
+            bold = GlanceBold.Info(
+                eyebrow = app?.let { "$label${GlanceBold.SEPARATOR}$it" } ?: label,
+                headline = title,
+                support = subtitle,
+                visuals = listOf(art ?: defaultIcon),
+                visualStyle = if (art != null) GlanceBold.VisualStyle.ROUNDED else GlanceBold.VisualStyle.TONAL,
+            ),
+        )
+    }
+
+    private fun castButton(labelRes: Int, p: GlanceCast.Player, command: GlanceCast.Command) = GlanceButton(
+        label = context.getString(labelRes),
+        url = null,
+        confirm = false,
+        cast = GlanceCast.Call(p.id, command),
+    )
+
+    /** The Google Home app, if installed. */
+    private fun googleHomeIntent(): Intent? = runCatching {
+        context.packageManager.getLaunchIntentForPackage(GOOGLE_HOME_PACKAGE)
+    }.getOrNull()?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** Fold: a Now Playing card for a Home Assistant media player: "Track", "Artist · on Living Room TV". */
     private fun houseTarget(p: GlanceHomeAssistant.Player, art: Icon?, index: Int): SmartspaceTarget {
@@ -116,7 +198,7 @@ class NowPlayingProvider(context: Context) :
                 subtitle = subtitle,
                 intent = homeAssistantIntent(),
             ),
-            // Under the phone's own card, in the order Home Assistant's players were picked.
+            // Under the phone's own card, after the Cast cards, in the order they were picked.
             score = SmartspaceScores.SCORE_MEDIA - 0.1f - index * 0.01f,
             featureType = SmartspaceTarget.FeatureType.FEATURE_MEDIA,
             glanceButtons = buttons,
@@ -241,3 +323,6 @@ class NowPlayingProvider(context: Context) :
         )
     }
 }
+
+/** Fold: the Google Home app, opened from a Cast Now Playing card. */
+private const val GOOGLE_HOME_PACKAGE = "com.google.android.apps.chromecast.app"
