@@ -221,6 +221,7 @@ object FoldDiyItems {
             }
         }
         to.invalidate()
+        FoldDiyMode.invalidateOverlay()
         return true
     }
 

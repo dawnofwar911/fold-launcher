@@ -326,13 +326,26 @@ dock is untouched.
 
 Every gesture is one Undo step.
 
-### Selection and outlines (`FoldDiySelection`, drawn in `CellLayout.dispatchDraw`)
+### Selection and outlines (`FoldDiySelection`, drawn by `FoldDiyOverlay`)
 
-Ids (stickers negative), one page at a time. Dashed white outline (with a faint dark shadow for
-contrast) on every visible item; solid white outline on selected items; the selection box (one
-item: its rotated footprint; several: the dashed bounds of all) with four corner handles and the
-rotate handle; widget edge handles; a padlock badge on locked items. Drawn by the page itself, so
-outlines follow page swipes with no overlay to keep in step.
+Ids (stickers negative), one page at a time. The outlines are drawn by `FoldDiyOverlay`, a
+full-size, touch-transparent view added to the drag layer above the workspace (and below the
+toolbar, joystick, panels and hints). Each footprint is rotated with its item in page space and
+mapped into the overlay through the drag layer, so it sits above every widget's own drawing and
+hardware layer and follows page scale. It redraws on every selection or item change, on workspace
+scroll (`OnScrollChangedListener`) and layout, and every frame while a page is settling.
+
+- Unselected items: faint dashed white outline over a faint dark one.
+- Selected items: solid white 2 dp rounded outline over a 4 dp soft dark stroke (shows on light
+  and dark wallpapers); red at a limit.
+- Several selected: each outlined, plus a dashed bounding box around them all.
+- Handles: four white corner circles with a grey ring and a small shadow, the rotate handle on a
+  stem above the top edge, and edge handles for a single widget, stack or sticker. None on a
+  locked selection; locked items get a padlock badge.
+- The Glance rows get a faint dashed outline.
+
+The first version drew inside `CellLayout.dispatchDraw` and checked DIY mode through the page's
+context, which is a theme wrapper, not the Launcher, so nothing was drawn (Alex, 29 Dec).
 
 ### Rotation
 
@@ -422,6 +435,8 @@ it slide 14 dp away and fade (160 ms), coming back after 0.9 s (`FoldDiyLaunchAn
 
 ### Limits and risks
 
+- DIY touch handling is wrapped so an exception logs (`FoldDiy`) and passes the touch on instead
+  of crashing the home screen; sticker binding and the outline layer are guarded the same way.
 - Not run on a device (CI build only). Riskiest: touch routing in `FoldDiyTouch` (a touch taken
   on DOWN never reaches `BaseDragLayer`, which then cancels its stale state on the next DOWN),
   rotated widgets (RemoteViews hosts under `setRotation`), and the edge-dwell page move.
