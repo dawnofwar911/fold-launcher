@@ -328,7 +328,9 @@ class BcSmartspaceView @JvmOverloads constructor(
 
         // Fold: 2-row Glance: dots shown at most (Pixel's condensed indicator), and how fast a
         // sliding card fades (fully gone at 1 / TALL_PAGE_FADE of the way across)
-        const val TALL_MAX_VISIBLE_DOTS = 5
+        // Fold: one pip per card up to 10, so the active pip shows the real position; past that
+        // a window that only slides between the ends (the active pip reaches the first/last pip).
+        const val TALL_MAX_VISIBLE_DOTS = 10
         const val TALL_PAGE_FADE = 2f
     }
 }
