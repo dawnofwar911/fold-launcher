@@ -84,6 +84,12 @@ object FoldStickers {
     )
 
     private var lastTab = 0
+
+    // Origami: which page each sticker is on (row id -> page), so a page holding only stickers
+    // counts as a page: kept when empty pages are removed and created again on load. Filled
+    // from the table on the model thread (stickerPages, bind) and kept up to date on add, move
+    // and delete.
+    private val pageByRow = java.util.concurrent.ConcurrentHashMap<Long, Int>()
     private var shapeColor = 0xFF8AB4F8.toInt()
     private var shapeAlpha = 0.6f
 
@@ -115,6 +121,40 @@ object FoldStickers {
         FoldItemStyles.foreignSaver = { context, id, style -> saveStyle(context, id, style) }
     }
 
+    // ---- Pages ----
+
+    /** Origami: whether a sticker is saved on page [screenId] (bound or not). Any thread. */
+    @JvmStatic
+    fun hasStickersOn(screenId: Int): Boolean = pageByRow.containsValue(screenId)
+
+    /**
+     * Origami: the pages that hold stickers. Off the main thread (the loader, see
+     * WorkspaceData.collectWorkspaceScreens) it reads the table, which follows the grid's
+     * database; on the main thread it answers from what is known.
+     */
+    @JvmStatic
+    fun stickerPages(context: Context): Set<Int> {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            try {
+                val db = db(context)
+                create(db)
+                val fresh = HashMap<Long, Int>()
+                db.rawQuery("SELECT _id, page FROM $TABLE", null).use { c ->
+                    while (c.moveToNext()) fresh[c.getLong(0)] = c.getInt(1)
+                }
+                setPages(fresh)
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Couldn't read sticker pages", e)
+            }
+        }
+        return pageByRow.values.filter { it >= 0 }.toSet()
+    }
+
+    private fun setPages(pages: Map<Long, Int>) {
+        pageByRow.keys.retainAll(pages.keys)
+        pageByRow.putAll(pages)
+    }
+
     // ---- Binding ----
 
     /** Adds every sticker to its page (after the workspace is bound). */
@@ -127,6 +167,7 @@ object FoldStickers {
             try {
                 val db = db(app)
                 create(db)
+                rows.clear()
                 db.rawQuery(
                     "SELECT _id, page, x, y, w, h, rotation, z, type, payload, action_component, locked, group_id FROM $TABLE",
                     null,
@@ -139,6 +180,7 @@ object FoldStickers {
                         )
                     }
                 }
+                setPages(rows.associate { it.id to it.page })
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Couldn't read stickers", e)
             }
@@ -167,7 +209,11 @@ object FoldStickers {
         for (r in rows) {
             val id = -r.id.toInt()
             FoldItemStyles.putForeign(id, FoldItemStyles.Style(z = r.z, rotation = r.rotation, locked = r.locked, groupId = r.group))
-            val cl = ws.getScreenWithId(r.page) ?: continue
+            val cl = ws.getScreenWithId(r.page)
+            if (cl == null) {
+                Log.w(TAG, "Sticker ${r.id} is on page ${r.page}, which isn't there")
+                continue
+            }
             val info = FoldStickerInfo(id, r.type, r.payload, r.action)
             val st = FoldDiyItems.State(
                 id, r.page, (r.x * m).roundToInt(), (r.y * m).roundToInt(),
@@ -221,6 +267,7 @@ object FoldStickers {
     fun saveGeometry(launcher: Launcher, view: FoldStickerView, st: FoldDiyItems.State) {
         val m = FineGrid.multiplier(launcher).toFloat()
         val rowId = -view.info.id
+        pageByRow[rowId.toLong()] = st.screenId
         val app = launcher.applicationContext
         val style = st.style
         MODEL_EXECUTOR.execute {
@@ -292,6 +339,8 @@ object FoldStickers {
         val image = view.imageFile()
         FoldItemStyles.setLive(view.info.id, FoldItemStyles.Style())
         (view.parent as? ViewGroup)?.removeView(view)
+        pageByRow.remove(rowId.toLong())
+        launcher.workspace?.foldScheduleStripEmptyPages("sticker removed")
         val app = launcher.applicationContext
         MODEL_EXECUTOR.execute {
             try {
@@ -344,6 +393,7 @@ object FoldStickers {
                 -1L
             }
             if (rowId <= 0) return@execute
+            pageByRow[rowId] = screenId
             MAIN_EXECUTOR.execute {
                 val id = -rowId.toInt()
                 FoldItemStyles.putForeign(id, FoldItemStyles.Style(z = z))
