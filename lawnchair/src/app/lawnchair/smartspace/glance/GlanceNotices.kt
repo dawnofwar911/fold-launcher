@@ -153,8 +153,24 @@ object GlanceNotices {
             """next stop|\d+ stops? away|is nearby|on board for delivery)\b""",
     )
 
+    /**
+     * A delivery that has already happened, checked before [ARRIVING] (whose "delivered today" is
+     * there for future phrasings that [NOT_DELIVERED] already caught, like "will be delivered
+     * today"): "was / has been / have been / got delivered", "delivered (today|yesterday)? at
+     * 10:42 / at 2pm", "delivered yesterday", and "delivered today" unless a time limit or a
+     * question follows ("delivered today by 6pm", "want it delivered today?" stay arriving).
+     * "Delivery today", "Arriving today" and "Out for delivery" never match it.
+     */
+    private val DELIVERED_DONE = Regex(
+        """(?i)\b(?:was|has been|have been|got)\s+delivered\b|""" +
+            """\bdelivered\s+(?:(?:today|yesterday)\s*,?\s*)?(?:at|@)\s*\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?\b|""" +
+            """\bdelivered\s+yesterday\b|""" +
+            """\bdelivered\s+today\b(?!\s*(?:(?:by|before|between|from|until|after)\b|\?))""",
+    )
+
     fun parcelState(text: String): ParcelState? = when {
         NOT_DELIVERED.containsMatchIn(text) -> if (ARRIVING.containsMatchIn(text)) ParcelState.ARRIVING_TODAY else null
+        DELIVERED_DONE.containsMatchIn(text) -> ParcelState.DELIVERED
         ARRIVING.containsMatchIn(text) -> ParcelState.ARRIVING_TODAY
         DELIVERED.containsMatchIn(text) -> ParcelState.DELIVERED
         else -> null

@@ -1,6 +1,6 @@
 {
   "fixture": "glance_notices",
-  "version": 1,
+  "version": 2,
   "about": "GlanceNotices: which Wallet/parcel notifications become Glance cards. Inputs are what a notification carries (no Android types). Missing optional fields mean null/false. 'expect' is what Origami returns today; every app must return the same.",
   "walletAppName": [
     {
@@ -373,7 +373,7 @@
     },
     {
       "text": "Delivered today at 10:42 - left with a neighbour",
-      "expect": "ARRIVING_TODAY"
+      "expect": "DELIVERED"
     },
     {
       "text": "Your parcel will be delivered today",
@@ -393,6 +393,38 @@
     },
     {
       "text": "Your DPD driver Sam is on the way to you",
+      "expect": "ARRIVING_TODAY"
+    },
+    {
+      "text": "Your parcel was delivered today at 10:42",
+      "expect": "DELIVERED"
+    },
+    {
+      "text": "Delivered yesterday at 18:05",
+      "expect": "DELIVERED"
+    },
+    {
+      "text": "Your parcel has been delivered",
+      "expect": "DELIVERED"
+    },
+    {
+      "text": "Royal Mail Delivered today",
+      "expect": "DELIVERED"
+    },
+    {
+      "text": "Delivered today by 6pm",
+      "expect": "ARRIVING_TODAY"
+    },
+    {
+      "text": "Delivery today",
+      "expect": null
+    },
+    {
+      "text": "Arriving today",
+      "expect": "ARRIVING_TODAY"
+    },
+    {
+      "text": "Out for delivery",
       "expect": "ARRIVING_TODAY"
     }
   ]
