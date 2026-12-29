@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Fold Launcher: alignment guides for the DIY free canvas, like Good Lock's Home Up.
+ * Origami: alignment guides for the DIY free canvas, like Good Lock's Home Up.
  *
  * Pure geometry, in the coordinates of one home screen page ([com.android.launcher3.CellLayout]).
  * While an item is dragged or resized its rectangle is pulled, within a threshold (about 7 dp),

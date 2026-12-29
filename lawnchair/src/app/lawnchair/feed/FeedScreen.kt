@@ -347,7 +347,7 @@ private fun Modifier.feedSurface(look: FeedLook, shape: Shape, tonal: Boolean = 
 }
 
 /**
- * Fold Launcher: the feed's UI. Greeting and date/weather, a row of compact pills (football,
+ * Origami: the feed's UI. Greeting and date/weather, a row of compact pills (football,
  * F1, weather), then "For you": one large story, the rest compact. Two columns on the inner
  * screen (600 dp and wider). Pull down to refresh; each story has More/Less like this, Not
  * interested in its source, and Hide.

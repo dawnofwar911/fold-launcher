@@ -15,7 +15,7 @@ import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.GridOccupancy
 
 /**
- * Fold Launcher: a safety copy of the home screen layout for DIY mode, and a one-time recovery.
+ * Origami: a safety copy of the home screen layout for DIY mode, and a one-time recovery.
  *
  * **Backup.** Before DIY mode is entered and before the fine grid's precision changes (the loader
  * converting the rows, [FineGridDb]), the whole favorites table is copied into [TABLE] (and the

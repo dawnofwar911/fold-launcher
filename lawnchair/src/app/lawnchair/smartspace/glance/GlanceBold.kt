@@ -11,7 +11,7 @@ import app.lawnchair.smartspace.model.SmartspaceTarget
 import com.android.launcher3.R
 
 /**
- * Fold Launcher: the 2-row At a Glance's "bold" layout, in the spirit of the Pixel 9/10 large At
+ * Origami: the 2-row At a Glance's "bold" layout, in the spirit of the Pixel 9/10 large At
  * a Glance and Material 3 Expressive. A card reads as up to three lines:
  *
  *  1. an eyebrow: a small accent-coloured label with the card's icon ("Premier League", "Timer");

@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * Fold Launcher: a boarding pass, ticket or other pass that Google Wallet (or Samsung Wallet)
+ * Origami: a boarding pass, ticket or other pass that Google Wallet (or Samsung Wallet)
  * puts in a notification near the time you need it. "Boarding pass · BA 31"; tap opens the pass.
  *
  * Shown for as long as the notification is there. Reads the launcher's notification listener,

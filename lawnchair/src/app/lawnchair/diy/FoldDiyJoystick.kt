@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Fold Launcher: DIY Home's floating joystick toolbar, like Good Lock's - a white circle you can
+ * Origami: DIY Home's floating joystick toolbar, like Good Lock's - a white circle you can
  * drag anywhere. Tapping it shows a set of buttons around it; tapping again switches set:
  *
  * - D-pad: nudges the selection one step (one sub-cell, ~3-4 dp at Free) per tap, repeating

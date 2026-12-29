@@ -1,7 +1,7 @@
 package app.lawnchair.feed
 
 /**
- * Fold Launcher: how each signal moves the on-device weights (see [FeedRanker]). Explicit
+ * Origami: how each signal moves the on-device weights (see [FeedRanker]). Explicit
  * feedback moves them a lot, implicit signals (opening a story, how long you stayed) a little.
  */
 object FeedLearning {

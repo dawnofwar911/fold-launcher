@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Fold Launcher: how folders look, closed (the plate on the home screen) and open (the panel).
+ * Origami: how folders look, closed (the plate on the home screen) and open (the panel).
  *
  * Builds on Lawnchair's own folder settings (folder shape, colour, preview and background opacity,
  * columns and rows, labels, animation speed, Glass & blur), and adds what's needed to look like

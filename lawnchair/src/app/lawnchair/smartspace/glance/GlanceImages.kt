@@ -15,7 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: small public images for the 2-row Glance's bold layout (football crests). Each is
+ * Origami: small public images for the 2-row Glance's bold layout (football crests). Each is
  * fetched once over https, scaled down, kept on disk for [MAX_AGE_MS] and in memory as one [Icon]
  * per url, so a card rebuilt every minute keeps the same Icon and the view doesn't reload it.
  * [cached] never touches the network, for code that can't wait.

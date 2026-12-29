@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /**
- * Fold Launcher: reads the running timers of every Google Home / Nest speaker on the home Wi-Fi.
+ * Origami: reads the running timers of every Google Home / Nest speaker on the home Wi-Fi.
  *
  * master token -> access token (1 h) -> home graph (cached a day: speaker names, local tokens,
  * cloud ids) -> mDNS discovery (cloud id -> LAN IP) -> each speaker's /setup/assistant/alarms.

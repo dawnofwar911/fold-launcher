@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Fold Launcher: which app's alarms the next-alarm card shows -->
+    <!-- Origami: which app's alarms the next-alarm card shows -->
     <string name="glance_alarm_app">Alarm app</string>
     <string name="glance_alarm_app_any">Any app</string>
     <string name="glance_alarm_app_sleep_as_android">Sleep as Android</string>

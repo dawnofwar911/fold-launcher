@@ -28,7 +28,7 @@ import app.lawnchair.ui.preferences.navigation.SmartspaceFootballTeams
 import com.android.launcher3.R
 
 /**
- * Fold Launcher: settings for the network-backed Glance sources: which football team, the
+ * Origami: settings for the network-backed Glance sources: which football team, the
  * Octopus Energy API key / account number / price thresholds, and the Met Office region.
  * Each part shows only while its source is on.
  */

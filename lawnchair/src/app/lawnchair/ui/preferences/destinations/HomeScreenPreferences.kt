@@ -82,6 +82,7 @@ fun HomeScreenPreferences(
     val panToMoveEnabledAdapter = prefs.panToMoveEnabled.getAdapter()
     PreferenceLayout(
         label = stringResource(id = R.string.home_screen_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {

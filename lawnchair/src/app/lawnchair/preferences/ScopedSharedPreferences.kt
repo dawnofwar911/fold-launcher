@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Fold Launcher: [delegate] seen from the current screen (see [ScreenScope]). Each read, write
+ * Origami: [delegate] seen from the current screen (see [ScreenScope]). Each read, write
  * and contains() goes to the key [ScreenScope] resolves for the screen in use at that moment;
  * change listeners are told the preference's own key ("x" for a change to "x__inner").
  * With separate settings off this is [delegate] key for key.

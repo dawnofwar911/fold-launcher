@@ -307,7 +307,7 @@ object GlassNoise {
 }
 
 /**
- * Fold Launcher: whether the wallpaper was live on each screen of a foldable. The cover and inner
+ * Origami: whether the wallpaper was live on each screen of a foldable. The cover and inner
  * screens can have different wallpapers (a static one outside, a live one inside), so glass can
  * blur on one screen and need the live wallpaper capture on the other. The launcher notes what it
  * finds on each screen (on resume and after a fold/unfold), so Glass & blur settings opened on one

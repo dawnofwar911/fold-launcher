@@ -67,7 +67,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * Fold Launcher: settings for the built-in feed. Topics (Google News searches, with suggestions),
+ * Origami: settings for the built-in feed. Topics (Google News searches, with suggestions),
  * every source with an on/off switch, adding any RSS/Atom feed by URL (fetched and parsed first,
  * so only a real feed is added), removing your own sources, the top strip, and the on-device
  * learning (muted publishers, reset).

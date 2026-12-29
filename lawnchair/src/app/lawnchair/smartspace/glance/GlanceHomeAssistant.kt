@@ -50,7 +50,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: house-wide Now Playing from Home Assistant. Every `media_player.*` entity that is
+ * Origami: house-wide Now Playing from Home Assistant. Every `media_player.*` entity that is
  * playing (or paused in the last [PAUSED_KEEP_MS]) becomes a Now Playing card under the phone's
  * own, with play/pause and next buttons that call the media_player services.
  *
@@ -560,7 +560,7 @@ object GlanceHomeAssistant {
 }
 
 /**
- * Fold Launcher: the user's Home Assistant URL and long-lived access token (Profile → Security →
+ * Origami: the user's Home Assistant URL and long-lived access token (Profile → Security →
  * Long-lived access tokens), encrypted with a Keystore key in no-backup storage.
  */
 class HomeAssistantCredentials private constructor(context: Context) {

@@ -64,7 +64,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Fold Launcher: the built-in -1 screen. Replaces Google's overlay client ([app.lawnchair.nexuslauncher.OverlayCallbackImpl])
+ * Origami: the built-in -1 screen. Replaces Google's overlay client ([app.lawnchair.nexuslauncher.OverlayCallbackImpl])
  * when the Fold feed is the chosen feed provider.
  *
  * How it hooks in: Launcher3 already turns an overscroll past page 0 into overlay events. Once we
@@ -815,7 +815,7 @@ class FoldFeedOverlay(private val launcher: LawnchairLauncher) : LauncherOverlay
 }
 
 /**
- * Fold Launcher: the full-screen container of the feed. Hosts the Compose UI, takes the launcher's
+ * Origami: the full-screen container of the feed. Hosts the Compose UI, takes the launcher's
  * insets, draws the blurred-wallpaper glass background when Glass & blur is on, and turns a
  * leftward horizontal swipe into closing the feed (except over the horizontally scrolling pills).
  */

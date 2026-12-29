@@ -37,6 +37,8 @@ fun UpdateSection(
     onForceInstall: (File) -> Unit,
     onDismissMajorUpdate: (File) -> Unit,
     modifier: Modifier = Modifier,
+    // Origami: "Check for updates", shown when nothing is in progress (null hides it)
+    onCheck: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showMajorDialog by remember(updateState) { mutableStateOf(updateState is UpdateState.MajorUpdate) }
@@ -62,6 +64,14 @@ fun UpdateSection(
             }
 
             is UpdateState.Available -> {
+                if (updateState.buildNumber > 0) {
+                    Text(
+                        text = stringResource(R.string.origami_update_available, updateState.buildNumber),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    )
+                }
                 Button(
                     onClick = onViewChanges,
                     shapes = ButtonDefaults.shapes(),
@@ -78,7 +88,7 @@ fun UpdateSection(
                         .padding(16.dp),
                 )
                 Text(
-                    text = "${(updateState.progress * 100).toInt()}%",
+                    text = stringResource(R.string.origami_update_downloading, (updateState.progress * 100).toInt()),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -151,6 +161,19 @@ fun UpdateSection(
                         .padding(top = 8.dp)
                         .padding(horizontal = 12.dp),
                 )
+            }
+        }
+        val idle = updateState is UpdateState.Hidden ||
+            updateState is UpdateState.UpToDate ||
+            updateState is UpdateState.Failed ||
+            updateState is UpdateState.Disabled
+        if (onCheck != null && idle) {
+            TextButton(
+                onClick = onCheck,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Text(text = stringResource(R.string.origami_check_updates))
             }
         }
     }

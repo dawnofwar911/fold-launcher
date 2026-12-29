@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: the built-in -1 screen feed ("Fold feed"). English only for now. -->
+<!-- Origami: the built-in -1 screen feed ("Fold feed"). English only for now. -->
 <resources>
     <string name="fold_feed_provider_name" translatable="false">Enhanced Feed (built in)</string>
     <string name="enhanced_feed_settings_title">Enhanced Feed</string>

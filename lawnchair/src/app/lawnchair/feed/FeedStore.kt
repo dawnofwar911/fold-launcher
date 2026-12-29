@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: everything the feed keeps on the device, in one small SharedPreferences file
+ * Origami: everything the feed keeps on the device, in one small SharedPreferences file
  * ("fold_feed") plus the cached stories in filesDir. Nothing leaves the phone: the learning is
  * a handful of weights per topic, per source and per publisher.
  *
@@ -284,7 +284,7 @@ class FeedStore private constructor(private val context: Context) {
     }
 }
 
-/** Fold Launcher: the sources a new install starts with, from Alex's interests. Every URL checked with curl. */
+/** Origami: the sources a new install starts with, from Alex's interests. Every URL checked with curl. */
 object FeedDefaults {
     val PRESET_TOPICS = listOf(
         "McLaren F1",

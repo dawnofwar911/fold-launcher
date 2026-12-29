@@ -4,7 +4,7 @@ import app.lawnchair.smartspace.model.SmartspaceScores
 import app.lawnchair.smartspace.model.SmartspaceTarget
 
 /**
- * Fold Launcher: orders At a Glance Pixel-style. The card that matters most sits in front,
+ * Origami: orders At a Glance Pixel-style. The card that matters most sits in front,
  * and everything else stays one swipe away.
  *
  * Hysteresis keeps the current front card unless a challenger beats it by [margin],

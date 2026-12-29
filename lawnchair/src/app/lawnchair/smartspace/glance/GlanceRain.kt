@@ -4,7 +4,7 @@ import kotlin.math.ceil
 import org.json.JSONObject
 
 /**
- * Fold Launcher: "rain soon" nowcast from Open-Meteo's 15-minute precipitation forecast.
+ * Origami: "rain soon" nowcast from Open-Meteo's 15-minute precipitation forecast.
  *
  * The decision part ([nowcast], [score]) is pure Kotlin so it can be unit tested; [parse] only
  * reads the JSON Open-Meteo returns for `minutely_15=precipitation,precipitation_probability`

@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: Octopus Energy on At a Glance. Saving Sessions you can join or have joined, and
+ * Origami: Octopus Energy on At a Glance. Saving Sessions you can join or have joined, and
  * cheap / peak electricity prices on time-of-use tariffs (Agile, Go, Intelligent Go, Flux…).
  *
  * The user's own API key and account number (octopus.energy → Personal details → API access)
@@ -250,7 +250,7 @@ object GlanceOctopus {
 }
 
 /**
- * Fold Launcher: the user's Octopus API key and account number, in no-backup storage, encrypted
+ * Origami: the user's Octopus API key and account number, in no-backup storage, encrypted
  * with an AES-GCM key that never leaves the Android Keystore. Never logged.
  */
 class OctopusCredentials private constructor(context: Context) {

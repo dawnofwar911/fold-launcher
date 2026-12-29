@@ -15,9 +15,16 @@ value: preset, colours, panel width, icon spacing, columns, rows, title, solid p
 search bar look, Glance look (single line, date/time, max cards, background plate),
 Glass & blur, DIY options and home-screen gestures.
 
-Settings shows **Settings for: Cover | Inner** under the title of every page. It starts on the
-screen Settings was opened on; picking the other one shows and changes that screen's values.
-Settings search opens pages in the picked screen too.
+Pages that hold per-screen settings show **Settings for: Cover | Inner** as their first item,
+scrolling with the page: General (notification dots), Home screen, Home screen popup menu, Dock,
+App drawer, Folders (with Folder style), Glass & blur, Gestures, Enhanced Glance (its look),
+Search bar, Quickstep (Recents), Experimental features, and the colour pickers for a per-screen
+colour (dock and drawer background, search bar stroke, folder colour, notification dots, work
+profile tab). Pages with only shared settings don't show it: About, Acknowledgements, Backup,
+Debug, the icon pages, fonts, search providers, Home screen grid, hidden apps, the feed and
+Glance source pages, and the Settings home. It starts on the screen Settings was opened on;
+picking the other one shows and changes that screen's values on every page. Settings search
+opens pages in the picked screen too.
 
 The launcher uses the values of the screen it is on, and switches with the fold itself: the
 launcher's layout for each screen (its DeviceProfile) is built ahead of time with that screen's
@@ -106,6 +113,12 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
 - **Backups** contain both screens' values: the launcher SharedPreferences and the DataStore were
   already backed up, and Folder style's file (`fold_folder_style.xml`) is now included too
   (an older backup without it restores everything else and keeps the current Folder style).
+
+- **The selector in Settings.** `PerScreenSelector` (only while the switch is on). A page opts
+  in with `perScreen = true` on `PreferenceLayout`, `PreferenceLayoutLazyColumn` (first item,
+  key `perScreenSelector`), `TwoTabPreferenceLayout` or `PreferenceScaffold` (above the content,
+  for pages drawn straight on the scaffold); the colour picker sets it from
+  `ScreenScope.isPerScreen(key)`. A new page whose settings are per-screen keys should opt in.
 
 Log tag: `FoldScreenScope` (`adb logcat -s FoldScreenScope`).
 

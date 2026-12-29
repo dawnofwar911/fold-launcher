@@ -12,7 +12,7 @@ import com.android.launcher3.Workspace
 import com.android.launcher3.views.BaseDragLayer
 
 /**
- * Fold Launcher: keeps one live Glance at the top of the home screen while the pages scroll
+ * Origami: keeps one live Glance at the top of the home screen while the pages scroll
  * ([GlancePlacement.EVERY_PAGE]).
  *
  * Every page keeps an empty slot view in row 0 (so the grid, drops and resizes avoid it). The

@@ -4,7 +4,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 
 /**
- * Fold Launcher: orders stories for the feed, all on the device.
+ * Origami: orders stories for the feed, all on the device.
  *
  * score = recency × topic weight × source weight × publisher weight, where recency halves every
  * [HALF_LIFE_HOURS] hours. Stories about the same event are grouped ([StoryClusterer]) into one

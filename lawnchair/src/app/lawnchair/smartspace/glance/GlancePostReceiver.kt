@@ -8,7 +8,7 @@ import android.util.Log
 import java.security.MessageDigest
 
 /**
- * Fold Launcher: takes GLANCE_POST / GLANCE_REMOVE broadcasts from apps holding the launcher's
+ * Origami: takes GLANCE_POST / GLANCE_REMOVE broadcasts from apps holding the launcher's
  * POST_GLANCE permission. The manifest makes the system enforce the permission, so anything
  * that arrives here is allowed.
  */
@@ -32,7 +32,7 @@ open class GlancePostReceiver : BroadcastReceiver() {
 }
 
 /**
- * Fold Launcher: the open door, for apps that can't hold another app's permission (Tasker,
+ * Origami: the open door, for apps that can't hold another app's permission (Tasker,
  * Home Assistant). Off unless the user turns on "Allow apps to post to At a Glance"; then a
  * broadcast must carry the user's key, or on Android 14+ come from a trusted app that shared
  * its identity with BroadcastOptions.setShareIdentityEnabled(true).

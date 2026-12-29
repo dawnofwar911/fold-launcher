@@ -11,7 +11,7 @@ import app.lawnchair.search.fold.FoldSearch
 import com.android.launcher3.R
 
 /*
- * Fold Launcher: section builders for the Pixel-style drawer search. The order is set in
+ * Origami: section builders for the Pixel-style drawer search. The order is set in
  * LawnchairLocalSearchAlgorithm: apps row, shortcuts, settings, contacts, calculator, files,
  * web suggestions, history, then "Search Google for “query”" as the last row.
  */

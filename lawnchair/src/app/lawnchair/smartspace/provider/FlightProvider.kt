@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
 /**
- * Fold Launcher: the next flight on At a Glance, from calendar events (Gmail adds them for you).
+ * Origami: the next flight on At a Glance, from calendar events (Gmail adds them for you).
  * - From 24 h before: "BA 31 to Hong Kong" · "Departs 18:40"
  * - Within 3 h: "Boarding in 25 min · departs 18:40", then "Departs in 10 min"
  * - In the air: "BA 31 lands 13:55" (in the arrival airport's time zone when the event has one)

@@ -85,6 +85,7 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
     PreferenceLayout(
         backArrowVisible = !LocalIsExpandedScreen.current,
         label = stringResource(id = R.string.general_label),
+        perScreen = true,
         modifier = modifier,
     ) {
         // Fold: separate settings for the cover and the inner screen (off until turned on)
@@ -99,7 +100,14 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
             )
         }
         PreferenceGroup(heading = stringResource(id = R.string.updater)) {
-            if (BuildConfig.APPLICATION_ID.contains("nightly")) {
+            if (app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported) {
+                // Origami: once a day from the launcher, notifies on a new fold-nightly build
+                SwitchPreference(
+                    adapter = prefs2.autoUpdaterNightly.getAdapter(),
+                    label = stringResource(id = R.string.origami_auto_update_label),
+                    description = stringResource(id = R.string.origami_auto_update_description),
+                )
+            } else if (BuildConfig.APPLICATION_ID.contains("nightly")) {
                 SwitchPreference(
                     adapter = prefs2.autoUpdaterNightly.getAdapter(),
                     label = stringResource(id = R.string.auto_updater_label),

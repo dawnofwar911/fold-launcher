@@ -47,7 +47,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Fold Launcher: DIY Home stickers - decorative items on the home screen, like Good Lock's: an
+ * Origami: DIY Home stickers - decorative items on the home screen, like Good Lock's: an
  * emoji or text label, a shape (rounded square or circle, any colour and opacity) or an image
  * from the gallery. They are moved, resized, rotated, layered, locked, grouped and removed like
  * any item, and can open an app when tapped ("Sticker action").
@@ -675,7 +675,7 @@ object FoldStickers {
     }
 }
 
-/** Fold Launcher: a sticker's item info - not a favorites row (negative id, type no code acts on). */
+/** Origami: a sticker's item info - not a favorites row (negative id, type no code acts on). */
 class FoldStickerInfo(id: Int, @JvmField val type: String, @JvmField var payload: String, @JvmField var action: String?) : ItemInfo() {
     init {
         this.id = id
@@ -689,7 +689,7 @@ class FoldStickerInfo(id: Int, @JvmField val type: String, @JvmField var payload
     }
 }
 
-/** Fold Launcher: draws a DIY Home sticker (emoji/text fitted to its box, a shape, or an image). */
+/** Origami: draws a DIY Home sticker (emoji/text fitted to its box, a shape, or an image). */
 class FoldStickerView(context: Context, @JvmField val info: FoldStickerInfo) : View(context) {
 
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)

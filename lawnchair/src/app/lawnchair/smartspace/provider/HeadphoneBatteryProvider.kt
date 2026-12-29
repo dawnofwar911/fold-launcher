@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.runningFold
 
 /**
- * Fold Launcher: earbud / headphone battery on At a Glance for a minute after they connect.
+ * Origami: earbud / headphone battery on At a Glance for a minute after they connect.
  * "Pixel Buds · 80%" (or "· Connected" until the buds report a level).
  *
  * Listens for Bluetooth audio (A2DP, headset, LE Audio) connections and the system's

@@ -49,14 +49,19 @@ CI builds the signed APK on every pull request (`.github/workflows/fold.yml`):
 ```
 
 The Origami branding (launcher icon and the app name inside Lawnchair's strings) lives in
-`fold/res`, which only the fold build uses. After merging upstream Lawnchair, regenerate the
-English regional overrides with `python3 fold/tools/generate_english_overrides.py`.
+`fold/res`, which only the fold build uses. Every translated language gets the same names swapped
+inside its own translation. After merging upstream Lawnchair or a translation sync, regenerate them
+with `python3 fold/tools/generate_locale_overrides.py`.
+
+**Updates:** Settings → About → Check for updates installs the newest `fold-nightly` build over the
+installed one. With Settings → General → Check for updates automatically (on by default), Origami
+checks once a day and posts a notification when a new build is out; tap it to install.
 
 ## Credits and licence
 
 Origami is based on [Lawnchair](https://lawnchair.app) by the Lawnchair team and contributors,
-and on Launcher3 by The Android Open Source Project. Thank you to both. Lawnchair's team is
-credited in Origami under Settings → About.
+and on Launcher3 by The Android Open Source Project. Thank you to both. Lawnchair and Launcher3
+are credited in Origami under Settings → About → Credits.
 
 Origami is licensed under the Apache License 2.0, like Lawnchair and Launcher3: see
 [LICENSE.txt](LICENSE.txt). Original copyright and licence notices are kept in the source files.

@@ -50,7 +50,7 @@ import com.android.launcher3.R
 import kotlinx.coroutines.launch
 
 /**
- * Fold Launcher: the user's Home Assistant (URL and long-lived token, kept encrypted), used by the
+ * Origami: the user's Home Assistant (URL and long-lived token, kept encrypted), used by the
  * house-wide Now Playing. The token is never put back in a field or shown whole.
  */
 @Composable
@@ -112,7 +112,7 @@ fun GlanceHomeAssistantPreferences(
 }
 
 /**
- * Fold Launcher: under the Now Playing switch: include other devices at home, from which sources
+ * Origami: under the Now Playing switch: include other devices at home, from which sources
  * (Google Cast receivers on the Wi-Fi, no setup; Home Assistant, optional), and which devices to
  * leave out (any Yoto is left out unless the user ticks it off).
  */

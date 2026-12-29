@@ -71,6 +71,7 @@ fun AppDrawerPreferences(
 
     PreferenceLayout(
         label = stringResource(id = R.string.app_drawer_label),
+        perScreen = true,
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {

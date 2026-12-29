@@ -16,7 +16,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Fold Launcher: keeps the favorites table in step with the DIY fine grid ([FineGrid]).
+ * Origami: keeps the favorites table in step with the DIY fine grid ([FineGrid]).
  *
  * The multiplier the desktop rows were written with is stored in the same database file, in a
  * one-row table ([META_TABLE]), so it travels with backups and with the file itself. Whenever the

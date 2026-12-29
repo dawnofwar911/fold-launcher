@@ -27,7 +27,7 @@ import com.android.launcher3.views.BaseDragLayer
 import java.lang.ref.WeakReference
 
 /**
- * Fold Launcher: DIY Home - a replica of Good Lock Home Up's "DIY Home" editor on the free canvas.
+ * Origami: DIY Home - a replica of Good Lock Home Up's "DIY Home" editor on the free canvas.
  *
  * Entered from the home screen's long-press menu, the "DIY Home" button at the top right of the
  * home screen edit mode (long-press menu → Edit, or pinch in), or "DIY Home" in an app's,

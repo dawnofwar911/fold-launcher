@@ -12,7 +12,7 @@ import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import com.android.launcher3.R
 
-/** Fold Launcher: "Preview cards" shows a sample of every At a Glance source for two minutes. */
+/** Origami: "Preview cards" shows a sample of every At a Glance source for two minutes. */
 @Composable
 fun GlancePreviewPreferences(
     modifier: Modifier = Modifier,

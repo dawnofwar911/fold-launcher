@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Fold Launcher: what the Fold feed did last, for Settings > About > Copy feed diagnostics and the
+ * Origami: what the Fold feed did last, for Settings > About > Copy feed diagnostics and the
  * shared debug logs. Plain fields written by the overlay and the repository; reading them never
  * fails and never touches the feed itself.
  */

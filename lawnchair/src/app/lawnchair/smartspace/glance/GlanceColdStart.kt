@@ -4,7 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 
 /**
- * Fold Launcher: timing of At a Glance on a cold start, from Launcher onCreate to the first card.
+ * Origami: timing of At a Glance on a cold start, from Launcher onCreate to the first card.
  *
  * Read it with `adb logcat -s FoldGlance`. Lines:
  * - `cold start: cache N card(s) ready after X ms`: the stored cards were read.

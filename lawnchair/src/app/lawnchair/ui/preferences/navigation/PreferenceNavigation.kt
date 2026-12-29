@@ -252,6 +252,8 @@ fun PreferenceNavigation(
                 label = stringResource(id = model.labelRes),
                 preference = model.prefObject,
                 dynamicEntries = model.dynamicEntries,
+                // Fold: Cover | Inner only for a colour kept per screen (not the accent colour)
+                perScreen = app.lawnchair.preferences.ScreenScope.isPerScreen(screen.prefKey),
             )
         }
 

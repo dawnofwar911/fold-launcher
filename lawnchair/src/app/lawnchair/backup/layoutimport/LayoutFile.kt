@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Fold Launcher: a home screen layout written by hand (or transcribed from screenshots of another
+ * Origami: a home screen layout written by hand (or transcribed from screenshots of another
  * launcher, whose own database other apps can't read), for [LayoutImporter].
  *
  * ```

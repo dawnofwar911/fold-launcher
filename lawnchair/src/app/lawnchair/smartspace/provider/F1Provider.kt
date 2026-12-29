@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 
 /**
- * Fold Launcher: the next F1 session on At a Glance (see [GlanceF1]). Schedule cached 6 h.
+ * Origami: the next F1 session on At a Glance (see [GlanceF1]). Schedule cached 6 h.
  * Tap opens the F1 app if it is installed, else F1 live timing on the web.
  */
 class F1Provider(context: Context) :

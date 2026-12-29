@@ -20,7 +20,7 @@ import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 
 /**
- * Fold Launcher: "Dock width": how much of the home grid's width the dock spans. 100% puts each
+ * Origami: "Dock width": how much of the home grid's width the dock spans. 100% puts each
  * dock icon on a home screen column (like One UI) when the dock has as many icons as the grid has
  * columns.
  */
@@ -46,7 +46,7 @@ fun DockWidthPreference(
 }
 
 /**
- * Fold Launcher: "Search bar width" of the dock's search bar, on its own: matching the home grid
+ * Origami: "Search bar width" of the dock's search bar, on its own: matching the home grid
  * (the outer icons' edges, the default) or 60-100% of the width inside the home screen padding.
  */
 @Composable

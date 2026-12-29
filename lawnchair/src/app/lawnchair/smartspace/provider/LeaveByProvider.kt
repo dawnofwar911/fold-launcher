@@ -47,7 +47,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onCompletion
 
 /**
- * Fold Launcher: "Leave by 08:20 for Dentist · 25 min drive to Aylesbury" for the next calendar
+ * Origami: "Leave by 08:20 for Dentist · 25 min drive to Aylesbury" for the next calendar
  * event in the next 3 hours that has a place to drive to. The place is geocoded once (the phone's
  * Geocoder, else OpenStreetMap Nominatim) and the drive timed by the public OSRM server from the
  * last known location, plus 15% for traffic and the buffer from settings. Shown from 90 min

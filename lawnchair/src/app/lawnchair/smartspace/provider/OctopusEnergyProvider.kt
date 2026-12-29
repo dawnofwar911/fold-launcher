@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * Fold Launcher: Octopus Energy on At a Glance (see [GlanceOctopus]).
+ * Origami: Octopus Energy on At a Glance (see [GlanceOctopus]).
  * - "Saving Session 17:30–18:30" from 3 h before (9 in the last hour), "ends in 20 min" during (9.6)
  * - "Cheap power now · 7.5p until 05:30" while the rate is under the user's threshold (4)
  * - "Peak price 16:00–19:00" heads-up from 3 h before and while it lasts (3)

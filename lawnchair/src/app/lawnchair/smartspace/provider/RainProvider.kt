@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 
 /**
- * Fold Launcher: "Rain starting in 15 min" / "Light rain for the next 30 min" / "Rain stopping in
+ * Origami: "Rain starting in 15 min" / "Light rain for the next 30 min" / "Rain stopping in
  * 20 min" on At a Glance, from Open-Meteo's free 15-minute forecast (Met Office UKV model in the
  * UK) at the phone's last known coarse location. Checked every 10 min, every 5 while rain is
  * close, and only while the home screen is showing. Hidden when it stays dry.

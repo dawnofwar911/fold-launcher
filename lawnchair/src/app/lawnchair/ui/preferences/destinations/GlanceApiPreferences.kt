@@ -27,7 +27,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import com.android.launcher3.R
 
 /**
- * Fold Launcher: settings for the open At a Glance API (docs/GLANCE_API.md).
+ * Origami: settings for the open At a Glance API (docs/GLANCE_API.md).
  * Turn the open receiver on, copy or replace the key, list trusted apps, clear posted cards.
  */
 @Composable

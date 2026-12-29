@@ -39,7 +39,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Fold Launcher: the 2-row At a Glance's bold layout for one card (see [GlanceBold]).
+ * Origami: the 2-row At a Glance's bold layout for one card (see [GlanceBold]).
  *
  * The block is always as tall as three lines (eyebrow, headline, supporting line), the progress
  * track and, while any card has them, a row of buttons, so paging between cards or a card

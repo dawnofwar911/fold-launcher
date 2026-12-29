@@ -17,7 +17,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Fold Launcher: a small persistent log, so Alex can share what happened without adb.
+ * Origami: a small persistent log, so Alex can share what happened without adb.
  *
  * An app may read its own process's logcat without any permission, but that buffer is lost with
  * the process (a crash, a restart). So on start a background thread runs

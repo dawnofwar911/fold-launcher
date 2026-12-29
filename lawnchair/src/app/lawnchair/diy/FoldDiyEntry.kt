@@ -19,7 +19,7 @@ import com.android.launcher3.views.BaseDragLayer
 import kotlin.math.hypot
 
 /**
- * Fold Launcher: ways into DIY Home, as in Good Lock.
+ * Origami: ways into DIY Home, as in Good Lock.
  *
  * - The home screen edit mode (long-press menu → Edit home screen, or a two-finger pinch in on
  *   the home screen) shows a "DIY Home" button at the top right.

@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
- * Fold Launcher: a running countdown timer from the phone's clock app on At a Glance.
+ * Origami: a running countdown timer from the phone's clock app on At a Glance.
  * "Timer · 4:32 left" (or the timer's label), ticking every second; tap opens the clock app.
  *
  * Reads the launcher's existing notification listener (the one behind notification dots),
@@ -374,7 +374,7 @@ class TimerProvider(context: Context) :
         private const val TAG = "TimerProvider"
         private const val SAMPLE_PROGRESS = 0.55f // Fold
 
-        // Fold Launcher: shows why a clock notification wasn't read. Turn off once timers work.
+        // Origami: shows why a clock notification wasn't read. Turn off once timers work.
         private const val MAX_LABEL = 30
 
         // Notification.CATEGORY_STOPWATCH is API 36; the value is stable.

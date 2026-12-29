@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fold Launcher: house-wide Now Playing from Google Cast receivers and Home Assistant -->
+<!-- Origami: house-wide Now Playing from Google Cast receivers and Home Assistant -->
 <resources>
     <string name="glance_house_on_device">on %1$s</string>
     <string name="glance_house_play">Play</string>

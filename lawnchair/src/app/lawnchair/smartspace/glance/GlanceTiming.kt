@@ -3,7 +3,7 @@ package app.lawnchair.smartspace.glance
 import kotlin.math.ceil
 
 /**
- * Fold Launcher: when a calendar event deserves the At a Glance line, and how urgent it is.
+ * Origami: when a calendar event deserves the At a Glance line, and how urgent it is.
  *
  * Pure logic (no Android types) so it can be unit tested.
  * - Upcoming: shown from [LEAD_MINUTES] before start, counting down.
