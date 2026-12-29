@@ -1,4 +1,4 @@
-package app.lawnchair.parity
+package app.lawnchair.origamitests
 
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.util.EnhancedAppPins
@@ -36,7 +36,7 @@ class OrigamiLogicTest {
         listOf("google", "google_search", "smartspacer", enhanced).forEach { other ->
             assertFalse(other, GlanceSourceMigration.shouldAutoSelect(other, appUsable = true))
         }
-        println("parity: glance auto-select 6 cases")
+        println("tests: glance auto-select 6 cases")
     }
 
     @Test fun glanceFallsBackToBuiltIn() {
@@ -49,7 +49,7 @@ class OrigamiLogicTest {
         listOf(builtIn, "google", "google_search", "smartspacer").forEach { other ->
             assertFalse(other, GlanceSourceMigration.fallsBackToBuiltIn(other, appUsable = false, appSupplyingCards = false))
         }
-        println("parity: glance fallback 8 cases")
+        println("tests: glance fallback 8 cases")
     }
 
     @Test fun feedProviderLeftOnTheBuiltInFeed() {
@@ -63,7 +63,7 @@ class OrigamiLogicTest {
             assertNull(p, m(p, usable = true))
             assertNull(p, m(p, usable = false))
         }
-        println("parity: feed provider 15 cases")
+        println("tests: feed provider 15 cases")
     }
 
     @Test fun cleanupLeavesWhatOrigamiStillUses() {

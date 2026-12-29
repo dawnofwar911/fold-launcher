@@ -48,18 +48,18 @@ jobs:
             echo "storeFile=$GITHUB_WORKSPACE/fold/signing/fold-ci.p12"
           } > keystore.properties
 
-      # Parity unit tests (fold/parity: shared golden fixtures + Origami pure logic). A failure fails
+      # Origami unit tests (fold/tests: launcher-side logic). A failure fails
       # the build before any APK is made.
-      - name: Parity unit tests
-        run: ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.parity.*'
+      - name: Unit tests
+        run: ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
 
-      - name: Parity test summary
+      - name: Unit test summary
         if: always()
         run: |
           shopt -s nullglob
           files=(build/test-results/testLawnWithQuickstepFoldReleaseUnitTest/*.xml)
           if [ ${#files[@]} -eq 0 ]; then
-            echo "::error title=No parity test results::no JUnit XML under build/test-results/testLawnWithQuickstepFoldReleaseUnitTest"
+            echo "::error title=No unit test results::no JUnit XML under build/test-results/testLawnWithQuickstepFoldReleaseUnitTest"
             exit 1
           fi
           python3 - "${files[@]}" <<'PY'
@@ -73,20 +73,20 @@ jobs:
                   e += int(suite.get("errors", 0)); s += int(suite.get("skipped", 0))
                   lines.append(f"- {suite.get('name')}: {suite.get('tests')} tests")
                   out = suite.findtext("system-out") or ""
-                  lines += [f"  - {l.strip()}" for l in out.splitlines() if l.strip().startswith("parity:")]
-          total = f"Parity unit tests: {t} run, {f} failed, {e} errors, {s} skipped"
+                  lines += [f"  - {l.strip()}" for l in out.splitlines() if l.strip().startswith("tests:")]
+          total = f"Unit tests: {t} run, {f} failed, {e} errors, {s} skipped"
           print(total); print("\n".join(lines))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               out.write(f"### {total}\n" + "\n".join(lines) + "\n")
           if t == 0:
-              print("::error title=No parity tests ran::0 tests in the results"); sys.exit(1)
+              print("::error title=No unit tests ran::0 tests in the results"); sys.exit(1)
           PY
 
-      - name: Upload parity test report
+      - name: Upload unit test report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: parity-test-report
+          name: unit-test-report
           path: |
             build/reports/tests/testLawnWithQuickstepFoldReleaseUnitTest/
             build/test-results/testLawnWithQuickstepFoldReleaseUnitTest/
