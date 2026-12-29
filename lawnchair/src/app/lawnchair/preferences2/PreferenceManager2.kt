@@ -20,6 +20,7 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -40,6 +41,7 @@ import app.lawnchair.icons.shape.IconShape
 import app.lawnchair.icons.shape.IconShapeManager
 import app.lawnchair.predictions.PredictionMode
 import app.lawnchair.preferences.PreferenceManager as LawnchairPreferenceManager
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.qsb.providers.QsbSearchProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
 import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
@@ -112,14 +114,46 @@ class PreferenceManager2 @Inject constructor(
         onSet = onSet,
     )
 
-    override val preferencesDataStore = context.preferencesDataStore
-
-    @Volatile
-    private var cachedPreferences: Preferences = runBlocking {
-        preferencesDataStore.data.first()
+    // Fold: the DataStore itself, and the view every preference uses: the cover and the inner
+    // screen each get their own values when "Separate settings for cover and inner screen" is
+    // on (see ScreenScope); with it off the view is the DataStore as it is.
+    private val rawDataStore: DataStore<Preferences> = context.preferencesDataStore.also {
+        ScreenScope.init(context)
     }
 
-    fun getCachedPreferences(): Preferences = cachedPreferences
+    override val preferencesDataStore: DataStore<Preferences> = ScopedPreferencesDataStore(rawDataStore)
+
+    // Fold: the stored values; getCachedPreferences gives the current screen's view of them
+    @Volatile
+    private var cachedPreferences: Preferences = runBlocking {
+        rawDataStore.data.first()
+    }
+
+    fun getCachedPreferences(): Preferences = ScreenScope.viewOf(cachedPreferences)
+
+    /** Fold: the stored values with both screens' keys (see [ScreenScope]). */
+    fun getRawCachedPreferences(): Preferences = cachedPreferences
+
+    /**
+     * Fold: copies every per-screen value to the inner screen's key, and removes the inner key of
+     * each per-screen value that isn't set (so it reads as the default there too).
+     */
+    internal suspend fun copyCoverToInner() {
+        rawDataStore.edit { prefs ->
+            val snapshot = prefs.asMap().toMap()
+            for (key in snapshot.keys) {
+                val name = key.name
+                if (name.endsWith(ScreenScope.INNER_SUFFIX) && ScreenScope.isPerScreen(ScreenScope.baseKeyOf(name))) {
+                    prefs.remove(key)
+                }
+            }
+            with(ScreenScope) {
+                for ((key, value) in snapshot) {
+                    if (ScreenScope.isPerScreen(key.name)) prefs.putRaw(key.name + ScreenScope.INNER_SUFFIX, value)
+                }
+            }
+        }
+    }
 
     /**
      * Runs [block] on the main thread once the cache has every value written so far. A preference's
@@ -130,7 +164,7 @@ class PreferenceManager2 @Inject constructor(
     internal fun withFreshCache(block: () -> Unit) {
         scope.launch {
             val cacheBeforeRead = cachedPreferences
-            val freshPreferences = preferencesDataStore.data.first()
+            val freshPreferences = rawDataStore.data.first()
             if (cachedPreferences === cacheBeforeRead) cachedPreferences = freshPreferences
             block()
         }
@@ -1148,7 +1182,7 @@ class PreferenceManager2 @Inject constructor(
     )
 
     init {
-        preferencesDataStore.data
+        rawDataStore.data
             .onEach { cachedPreferences = it }
             .launchIn(scope)
 

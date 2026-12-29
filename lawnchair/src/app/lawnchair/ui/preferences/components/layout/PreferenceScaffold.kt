@@ -17,6 +17,7 @@
 
 package app.lawnchair.ui.preferences.components.layout
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +26,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.lawnchair.ui.preferences.components.PerScreenSelector
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,13 +43,17 @@ fun PreferenceScaffold(
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopBar(
-                backArrowVisible = backArrowVisible,
-                label = label,
-                isExpandedScreen = isExpandedScreen,
-                actions = actions,
-                scrollBehavior = scrollBehavior,
-            )
+            Column {
+                TopBar(
+                    backArrowVisible = backArrowVisible,
+                    label = label,
+                    isExpandedScreen = isExpandedScreen,
+                    actions = actions,
+                    scrollBehavior = scrollBehavior,
+                )
+                // Fold: Cover | Inner, while separate settings per screen are on
+                PerScreenSelector()
+            }
         },
         bottomBar = bottomBar,
     ) {

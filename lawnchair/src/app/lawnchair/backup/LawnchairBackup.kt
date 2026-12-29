@@ -131,6 +131,7 @@ class LawnchairBackup(
         private const val PREFS_FILE_NAME = "${LauncherFiles.SHARED_PREFERENCES_KEY}.xml"
         private const val PREFS_DB_FILE_NAME = "preferences"
         private const val PREFS_DATASTORE_FILE_NAME = "preferences.preferences_pb"
+        private const val FOLDER_STYLE_FILE_NAME = "${app.lawnchair.folderstyle.FoldFolderStyle.PREFS_FILE}.xml"
 
         const val INFO_FILE_NAME = "info.pb"
         const val WALLPAPER_FILE_NAME = "wallpaper.png"
@@ -182,6 +183,10 @@ class LawnchairBackup(
                 PREFS_FILE_NAME to prefsFile(context),
                 PREFS_DB_FILE_NAME to prefsDbFile(context),
                 PREFS_DATASTORE_FILE_NAME to prefsDataStoreFile(context),
+                // Fold: Folder style (both screens' values when separate settings per screen
+                // are on; the inner screen's copies of the other settings are in the two files
+                // above). A backup without it restores the rest and keeps the current one.
+                FOLDER_STYLE_FILE_NAME to folderStyleFile(context),
             )
         }
 
@@ -648,6 +653,11 @@ class LawnchairBackup(
         private fun prefsFile(context: Context): File {
             val dir = context.cacheDir.parent
             return File(dir, "shared_prefs/$PREFS_FILE_NAME")
+        }
+
+        private fun folderStyleFile(context: Context): File {
+            val dir = context.cacheDir.parent
+            return File(dir, "shared_prefs/$FOLDER_STYLE_FILE_NAME")
         }
 
         private fun prefsDbFile(context: Context): File {

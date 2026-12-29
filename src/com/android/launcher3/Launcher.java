@@ -757,6 +757,9 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
         mModelWriter = mModel.getWriter(true, mCellPosMapper, this);
         updateFixedLandscape();
+        // Fold: separate settings for the cover and the inner screen follow the screen in use
+        app.lawnchair.preferences.ScreenScope.onDeviceProfile(
+                mDeviceProfile.getDeviceProperties().isTablet());
         return true;
     }
 

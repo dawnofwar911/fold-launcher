@@ -66,6 +66,26 @@ class PreferenceActivity : ComponentActivity() {
         }
     }
 
+    // Fold: with separate settings for the cover and the inner screen, Settings edits the screen
+    // picked at the top (the one it opened on until another is picked) while it's in front.
+    override fun onResume() {
+        super.onResume()
+        app.lawnchair.preferences.ScreenScope.init(this)
+        app.lawnchair.preferences.ScreenScope.beginEditing(
+            app.lawnchair.preferences.ScreenScope.screenOf(resources.configuration),
+        )
+    }
+
+    override fun onPause() {
+        app.lawnchair.preferences.ScreenScope.endEditing(finishing = isFinishing)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) app.lawnchair.preferences.ScreenScope.endEditing(finishing = true)
+        super.onDestroy()
+    }
+
     companion object {
 
         private const val EXTRA_DESTINATION_ROUTE = "app.lawnchair.ui.preferences.DESTINATION_ROUTE"
