@@ -30,7 +30,8 @@ import kotlinx.coroutines.runBlocking
  * Origami: deletes, once, what the removed built-in Glance and -1 feed left behind
  * ([LegacyGlanceFeedData]): their settings, encrypted sign-ins and Keystore keys, feed store and
  * caches, and the old Glance API's key and settings (fold_glance_api). All of it was handed to
- * Enhanced Glance / Enhanced Feed before this build. Runs on its own thread; every step is guarded and logged under [TAG] (names only, never a value). Never throws.
+ * Enhanced Glance / Enhanced Feed before this build. Runs on its own thread; every step is
+ * guarded and logged under [TAG] (names only, never a value). Never throws.
  */
 object LegacyGlanceFeedCleanup {
     const val TAG = "OrigamiCleanup"
