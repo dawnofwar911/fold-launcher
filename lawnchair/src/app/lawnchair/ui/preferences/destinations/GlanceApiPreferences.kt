@@ -28,8 +28,10 @@ import com.android.launcher3.R
 import dev.dawnofwar911.core.protocol.Packages
 
 /**
- * Origami: settings for the open At a Glance API (docs/GLANCE_API.md).
- * Turn the open receiver on, copy or replace the key, list trusted apps, clear posted cards.
+ * Origami: settings for the open At a Glance API key (docs/GLANCE_API.md). Origami no longer shows
+ * posted cards itself: Enhanced Glance receives them (on its own actions and Origami's) and accepts
+ * this key as the launcher's host key, handed over by EnhancedGlanceAppClient while "Allow apps to
+ * post" is on. Shown while Enhanced Glance is the At a Glance provider.
  */
 @Composable
 fun GlanceApiPreferences(
@@ -40,7 +42,6 @@ fun GlanceApiPreferences(
     val allowOpen by store.allowOpen.collectAsState()
     val key by store.key.collectAsState()
     val trusted by store.trustedPackages.collectAsState()
-    val cards by store.cards.collectAsState()
 
     PreferenceGroup(
         heading = stringResource(id = R.string.glance_api_heading),
@@ -73,19 +74,6 @@ fun GlanceApiPreferences(
                 }
             }
             ClickablePreference(
-                label = stringResource(id = R.string.glance_api_test),
-                subtitle = stringResource(id = R.string.glance_api_test_description),
-            ) {
-                val now = System.currentTimeMillis()
-                store.post(
-                    GlanceApi.Card(
-                        id = "fold_test", title = context.getString(R.string.glance_api_test_title),
-                        subtitle = context.getString(R.string.glance_api_test_subtitle), icon = "info",
-                        score = GlanceApi.scoreFor("high"), expiresAt = now + 60_000L, tapUri = null, postedAt = now,
-                    ),
-                )
-            }
-            ClickablePreference(
                 label = stringResource(id = R.string.glance_api_copy_ha),
                 subtitle = stringResource(id = R.string.glance_api_copy_ha_description),
             ) {
@@ -113,14 +101,6 @@ fun GlanceApiPreferences(
                     label = stringResource(id = R.string.glance_api_trusted),
                     description = { value -> if (value.isBlank()) "$none · $hint" else value },
                 )
-            }
-        }
-        if (cards.isNotEmpty()) {
-            ClickablePreference(
-                label = stringResource(id = R.string.glance_api_clear),
-                subtitle = pluralStringResource(id = R.plurals.glance_api_clear_description, cards.size, cards.size),
-            ) {
-                store.clear()
             }
         }
     }

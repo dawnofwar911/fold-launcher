@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Origami へようこそ！</string>
     <string name="quickswitch_ignored_warning">Origamiが最近使ったアプリを表示するプロバイダーとして設定されていないため、これらの機能は無視されます</string>
     <string name="set_default_launcher_tip">ショートカットと追加機能にアクセスするには、Origami をデフォルトのランチャーとして設定してください。</string>
-    <string name="smartspace_calendar_label">Enhanced Glance calendar customization</string>
-    <string name="smartspace_mode_label">Enhanced Glance のプロバイダー</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Origami ウィジェットで Enhanced Glance を追加できます</string>
+    <string name="smartspace_widget_toggle_description">Origami ウィジェットで At a Glance を追加できます</string>
     <string name="unfolded_grid_description">Origamiは２つのページを使い大きなディスプレイに対応させます</string>
 </resources>

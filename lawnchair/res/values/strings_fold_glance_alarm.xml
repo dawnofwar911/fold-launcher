@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Origami: which app's alarms the next-alarm card shows -->
-    <string name="glance_alarm_app">Alarm app</string>
-    <string name="glance_alarm_app_any">Any app</string>
-    <string name="glance_alarm_app_sleep_as_android">Sleep as Android</string>
-    <string name="glance_alarm_app_google_clock">Google Clock</string>
-    <string name="glance_alarm_app_samsung_clock">Samsung Clock</string>
-</resources>

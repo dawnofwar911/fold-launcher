@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Willkommen bei Origami!</string>
     <string name="quickswitch_ignored_warning">Diese Einstellungen werden ignoriert, da Origami nicht als Anbieter für „Zuletzt verwendet“ festgelegt ist</string>
     <string name="set_default_launcher_tip">Um auf Verknüpfungen und zusätzliche Funktionen zuzugreifen, richte Origami als Standard-Start-App ein</string>
-    <string name="smartspace_calendar_label">„Enhanced Glance“-Kalenderanpassung</string>
-    <string name="smartspace_mode_label">„Enhanced Glance“-Anbieter</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">„Enhanced Glance“ kann mit dem Origami-Widget auf den Startbildschirm hinzugefügt werden</string>
+    <string name="smartspace_widget_toggle_description">„Auf einen Blick“ kann mit dem Origami-Widget auf den Startbildschirm hinzugefügt werden</string>
     <string name="unfolded_grid_description">Origami fügt zwei Seiten zusammen, um den größeren Bildschirm auszufüllen</string>
 </resources>

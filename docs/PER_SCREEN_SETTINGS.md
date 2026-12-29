@@ -12,7 +12,7 @@ behaviour setting: home screen (icon and label sizes, paddings, page indicator, 
 rounded widgets, Glance look), folders (Lawnchair's folder settings and every Folder style
 value: preset, colours, panel width, icon spacing, columns, rows, title, solid panel…), dock
 (background, search bar, width, labels), app drawer (columns, opacity, sizes, layout options),
-search bar look, Glance look (single line, date/time, max cards, background plate),
+search bar look, Glance look (date/time, max cards, background plate),
 Glass & blur, DIY options and home-screen gestures.
 
 Pages that hold per-screen settings show a small **Cover** / **Inner** chip (fold icon, tonal
@@ -21,7 +21,7 @@ the screen being edited; tapping it switches to the other screen (the label cros
 phone gives a light haptic tick). TalkBack reads "Editing settings for cover screen. Tap to
 switch to inner screen" (or inner). The chip is there only while the switch is on, on: Home
 screen, Home screen popup menu, Dock, App drawer, Folders (with Folder style), Glass & blur,
-Gestures, Enhanced Glance (its look), Search bar, Quickstep (Recents), Experimental features, and
+Gestures, At a Glance (its look), Search bar, Quickstep (Recents), Experimental features, and
 the colour pickers for a per-screen colour (dock and drawer background, search bar stroke, folder
 colour, notification dots, work profile tab). Pages with only shared settings don't show it:
 General, About, Acknowledgements, Backup, Debug, the icon pages, fonts, search providers, Home
@@ -64,11 +64,11 @@ account or data source, or are internal state:
 | Icons and theme | icon pack, themed icons (home / drawer), icon shape, custom icon shape, folder shape, custom folder shape, Folder style "shape follows icon", adaptive wrapping, transparent backgrounds, icon shadows, monochrome, themed source priority, coloured background lightness, app theme, accent colour, colour style | The icon cache is built for one shape/pack/theme; per screen it would be rebuilt on every fold |
 | Fonts | font selection and every font | Cached for the whole app |
 | Apps and search | hidden apps (and in search), renamed apps, hide apps in folders, predictions, search algorithm, web suggestion provider, result counts and result types, device search | App data and search engines, not looks |
-| Feed and Glance sources | built-in feed on/off and provider, Glance mode, every Glance source switch and its settings (teams, regions, Octopus, Leave by, Home Assistant house now playing, alarm app…) | Accounts, polling and data |
+| Feed and Glance sources | feed on/off and provider, the feed backdrop opacity, At a Glance provider, every built-in Glance source switch | Accounts, polling and data |
 | System / Launcher3 | home screen rotation, taskbar on phone, two-line drawer labels, haptics level, live wallpaper capture | Read directly by Launcher3 or system-wide |
 | Internal | version, migrations, debug menu, updater, onboarding, has-opened-settings, any key containing token / api key / secret / password / home assistant / backup / debug, per-app gesture entries | State, credentials and debug |
 
-Also shared: the Glance API keys file, the feed's own store, DIY Home's editor toggles (Snap,
+Also shared: the Glance API keys file, the feed backdrop opacity, DIY Home's editor toggles (Snap,
 Grid), and everything in the launcher database.
 
 ## Design

@@ -61,7 +61,6 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupHeading
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayoutLazyColumn
-import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.navigation.AboutLicenses
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
@@ -249,12 +248,21 @@ fun About(
             Spacer(Modifier.height(3.dp))
         }
         item {
-            PreferenceGroupItem(cutTop = true, cutBottom = false) {
+            PreferenceGroupItem(cutTop = true, cutBottom = true) {
                 ClickablePreference(
                     label = stringResource(R.string.fold_debug_copy_feed),
                     subtitle = stringResource(R.string.fold_debug_copy_feed_summary),
                     onClick = { app.lawnchair.debug.FoldDebugReport.copyFeedDiagnostics(context) },
                 )
+            }
+        }
+        // Origami: the hand-over of the removed built-in Glance and feed's settings
+        item {
+            Spacer(Modifier.height(3.dp))
+        }
+        item {
+            PreferenceGroupItem(cutTop = true, cutBottom = false) {
+                app.lawnchair.ui.preferences.destinations.OrigamiHandoverDebug()
             }
         }
         item {
@@ -276,15 +284,16 @@ fun About(
                 }
             }
         }
-        // Origami: sister apps (repositories not public yet, so no links)
+        // Origami: sister apps (installed version + open, else the nightly release)
         item {
             PreferenceGroupHeading(stringResource(R.string.origami_sister_apps))
         }
         item {
             PreferenceGroupItem(cutTop = false, cutBottom = true) {
-                PreferenceTemplate(
-                    title = { Text(stringResource(R.string.origami_enhanced_glance_app)) },
-                    description = { Text(stringResource(R.string.origami_coming_soon)) },
+                app.lawnchair.ui.preferences.destinations.EnhancedSisterApp(
+                    title = stringResource(R.string.origami_enhanced_glance_app),
+                    pkg = app.lawnchair.handover.EnhancedAppLinks.GLANCE_PACKAGE,
+                    downloadUrl = app.lawnchair.handover.EnhancedAppLinks.GLANCE_DOWNLOAD,
                 )
             }
         }
@@ -293,9 +302,10 @@ fun About(
         }
         item {
             PreferenceGroupItem(cutTop = true, cutBottom = false) {
-                PreferenceTemplate(
-                    title = { Text(stringResource(R.string.origami_enhanced_feed_app)) },
-                    description = { Text(stringResource(R.string.origami_coming_soon)) },
+                app.lawnchair.ui.preferences.destinations.EnhancedSisterApp(
+                    title = stringResource(R.string.origami_enhanced_feed_app),
+                    pkg = app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE,
+                    downloadUrl = app.lawnchair.handover.EnhancedAppLinks.FEED_DOWNLOAD,
                 )
             }
         }

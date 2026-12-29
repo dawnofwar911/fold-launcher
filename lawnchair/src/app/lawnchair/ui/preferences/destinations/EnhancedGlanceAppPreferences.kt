@@ -152,6 +152,8 @@ fun EnhancedGlanceAppPreferences(
             ) {
                 client.appLaunchIntent()?.let { intent -> runCatching { context.startActivity(intent) } }
             }
+        } else {
+            EnhancedGlanceGetLink()
         }
     }
 }

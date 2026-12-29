@@ -1,47 +1,93 @@
 package app.lawnchair.parity
 
-import app.lawnchair.feed.FeedClock
+import app.lawnchair.feed.FeedProviderMigration
+import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.util.EnhancedAppPins
 import app.lawnchair.util.EnhancedAppPins.Verdict
-import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Origami-only pure logic that sits beside the shared fixtures: the feed header's wall clock
- * (Enhanced Feed's FeedClock follows the same rule) and the Enhanced Feed / Enhanced Glance
- * signing pins.
+ * Origami's own pure logic, now that the Glance and feed logic lives only in Enhanced Glance /
+ * Enhanced Feed (shared through origami-core, whose fixtures they check): the At a Glance provider
+ * fallback and auto-select, the saved feed provider migration off the removed built-in feed, and
+ * the Enhanced Feed / Enhanced Glance signing pins.
  */
 class OrigamiLogicTest {
 
-    private fun at(h: Int, m: Int, s: Int = 0, nanos: Int = 0) = LocalDateTime.of(2026, 12, 29, h, m, s, nanos)
+    private val builtIn = GlanceSourceMigration.MODE_BUILT_IN
+    private val enhanced = GlanceSourceMigration.MODE_ENHANCED_GLANCE
+    private val ef = EnhancedAppPins.ENHANCED_FEED_PACKAGE
+    private val legacyFeed = FeedProviderMigration.LEGACY_BUILT_IN_FEED_ID
 
-    @Test fun clockTicksJustAfterEveryGreetingBoundary() {
-        // 04:59:30 -> 30 s to 05:00 (morning) + slack
-        assertEquals(30_000L + FeedClock.SLACK_MS, FeedClock.millisUntilNextHour(at(4, 59, 30)))
-        assertEquals(500L + FeedClock.SLACK_MS, FeedClock.millisUntilNextHour(at(11, 59, 59, 500_000_000)))
-        assertEquals(60_000L + FeedClock.SLACK_MS, FeedClock.millisUntilNextHour(at(17, 59)))
-        // exactly on the hour waits the full next hour
-        assertEquals(3_600_000L + FeedClock.SLACK_MS, FeedClock.millisUntilNextHour(at(12, 0)))
-        // 23:30 -> midnight (the date) is 30 min away
-        assertEquals(1_800_000L + FeedClock.SLACK_MS, FeedClock.millisUntilNextHour(at(23, 30)))
-        // never more than an hour, so 05:00 / 12:00 / 18:00 / 00:00 are each caught within the slack
-        for (h in 0..23) for (m in listOf(0, 1, 29, 59)) {
-            val wait = FeedClock.millisUntilNextHour(at(h, m))
-            assertTrue("wait at $h:$m = $wait", wait in 1..3_600_000L + FeedClock.SLACK_MS)
-        }
+    @Test fun glanceModeNamesMatchSmartspaceMode() {
+        // SmartspaceMode.toString() values (upstream "lawnchair", Origami "enhanced_glance_app").
+        assertEquals("lawnchair", builtIn)
+        assertEquals("enhanced_glance_app", enhanced)
     }
 
-    @Test fun greetingBoundaries() {
-        val expected = mapOf(
-            0 to FeedClock.Greeting.EVENING, 4 to FeedClock.Greeting.EVENING,
-            5 to FeedClock.Greeting.MORNING, 11 to FeedClock.Greeting.MORNING,
-            12 to FeedClock.Greeting.AFTERNOON, 17 to FeedClock.Greeting.AFTERNOON,
-            18 to FeedClock.Greeting.EVENING, 23 to FeedClock.Greeting.EVENING,
-        )
-        expected.forEach { (hour, greeting) -> assertEquals("hour $hour", greeting, FeedClock.greeting(hour)) }
+    @Test fun glanceAutoSelect() {
+        // Only from the built-in provider (Origami's old Glance), only when the app is usable.
+        assertTrue(GlanceSourceMigration.shouldAutoSelect(builtIn, appUsable = true))
+        assertFalse(GlanceSourceMigration.shouldAutoSelect(builtIn, appUsable = false))
+        listOf("google", "google_search", "smartspacer", enhanced).forEach { other ->
+            assertFalse(other, GlanceSourceMigration.shouldAutoSelect(other, appUsable = true))
+        }
+        println("parity: glance auto-select 6 cases")
+    }
+
+    @Test fun glanceFallsBackToBuiltIn() {
+        // Enhanced Glance chosen: stock cards when it is unusable or not supplying cards.
+        assertFalse(GlanceSourceMigration.fallsBackToBuiltIn(enhanced, appUsable = true, appSupplyingCards = true))
+        assertTrue(GlanceSourceMigration.fallsBackToBuiltIn(enhanced, appUsable = false, appSupplyingCards = false))
+        assertTrue(GlanceSourceMigration.fallsBackToBuiltIn(enhanced, appUsable = false, appSupplyingCards = true))
+        assertTrue(GlanceSourceMigration.fallsBackToBuiltIn(enhanced, appUsable = true, appSupplyingCards = false))
+        // Any other provider is never "falling back".
+        listOf(builtIn, "google", "google_search", "smartspacer").forEach { other ->
+            assertFalse(other, GlanceSourceMigration.fallsBackToBuiltIn(other, appUsable = false, appSupplyingCards = false))
+        }
+        println("parity: glance fallback 8 cases")
+    }
+
+    @Test fun feedProviderMigration() {
+        fun r(stored: String?, origami: Boolean = true, done: Boolean = false, pending: Boolean = false, usable: Boolean) =
+            FeedProviderMigration.migrate(stored, origami, done, pending, usable)
+        fun m(stored: String?, origami: Boolean = true, done: Boolean = false, pending: Boolean = false, usable: Boolean) =
+            r(stored, origami, done, pending, usable).value
+
+        // The built-in feed's id: Enhanced Feed when usable, else upstream's default (blank), switch pending.
+        assertEquals(ef, m(legacyFeed, usable = true))
+        assertEquals("", m(legacyFeed, usable = false))
+        assertTrue(r(legacyFeed, usable = false).pending)
+        assertFalse(r(legacyFeed, usable = true).pending)
+        assertEquals(ef, m(" $legacyFeed ", done = true, usable = true))
+        assertEquals("", m(legacyFeed, done = true, usable = false))
+        // Blank on Origami meant the built-in feed, but only before the first migration.
+        assertEquals(ef, m("", usable = true))
+        assertNull(m("", usable = false))
+        assertTrue(r("", usable = false).pending)
+        assertNull(m(null, usable = false))
+        assertEquals(ef, m(null, usable = true))
+        assertNull(m("", done = true, usable = true))
+        // Pending: the first time Enhanced Feed is usable, a still-blank provider moves to it, once.
+        assertEquals(ef, m("", done = true, pending = true, usable = true))
+        assertFalse(r("", done = true, pending = true, usable = true).pending)
+        assertNull(m("", done = true, pending = true, usable = false))
+        assertTrue(r("", done = true, pending = true, usable = false).pending)
+        // A provider chosen meanwhile ends the pending switch and stays.
+        assertNull(m("com.google.android.googlequicksearchbox", done = true, pending = true, usable = true))
+        assertFalse(r("com.google.android.googlequicksearchbox", done = true, pending = true, usable = true).pending)
+        // Blank on a non-Origami build is upstream's default: left alone.
+        assertNull(m("", origami = false, usable = true))
+        // Any real provider is left alone, Enhanced Feed included.
+        listOf(ef, "com.google.android.googlequicksearchbox", "app.lawnchair.lawnfeed", "com.saulhdev.neofeed").forEach { p ->
+            assertNull(p, m(p, usable = true))
+            assertNull(p, m(p, usable = false))
+        }
+        println("parity: feed provider migration 28 cases")
     }
 
     @Test fun signingPinsParse() {

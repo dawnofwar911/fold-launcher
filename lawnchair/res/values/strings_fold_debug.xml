@@ -5,5 +5,5 @@
     <string name="fold_debug_share_logs" translatable="false">Share debug logs</string>
     <string name="fold_debug_share_logs_summary" translatable="false">Logs, crashes and device info as a zip, for reporting a problem</string>
     <string name="fold_debug_copy_feed" translatable="false">Copy feed diagnostics</string>
-    <string name="fold_debug_copy_feed_summary" translatable="false">Enhanced Feed status to the clipboard</string>
+    <string name="fold_debug_copy_feed_summary" translatable="false">Feed provider, Enhanced Feed trust and glass keys to the clipboard</string>
 </resources>

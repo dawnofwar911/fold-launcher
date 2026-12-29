@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Welkom bij Origami!</string>
     <string name="quickswitch_ignored_warning">Deze instellingen worden genegeerd omdat Origami niet is ingesteld als de aanbieder voor het scherm Recente apps</string>
     <string name="set_default_launcher_tip">Stel Origami in als standaard launcher voor toegang tot snelkoppelingen en extra functies</string>
-    <string name="smartspace_calendar_label">Enhanced Glance calendar customization</string>
-    <string name="smartspace_mode_label">Glance provider</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance kan aan het startscherm worden toegevoegd met de Origami-widget</string>
+    <string name="smartspace_widget_toggle_description">In een oogopslag kan aan het startscherm worden toegevoegd met de Origami-widget</string>
     <string name="unfolded_grid_description">Origami voegt twee pagina\'s samen om het grotere scherm te vullen</string>
 </resources>

@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">ยินดีต้อนรับเข้าสู่ Origami!</string>
     <string name="quickswitch_ignored_warning">These settings will be ignored because Origami isn\'t set as the Recents screen provider</string>
     <string name="set_default_launcher_tip">หากต้องการเข้าถึงทางลัดและคุณสมบัติเพิ่มเติม ให้ตั้งค่า Origami เป็นแอปหน้าแรกเริ่มต้น</string>
-    <string name="smartspace_calendar_label">ปรับแต่งปฎิบัติEnhanced Glance</string>
-    <string name="smartspace_mode_label">ผู้ให้บริการEnhanced Glance</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">สามารถเพิ่มEnhanced Glanceในหน้าหลักได้ด้วยตนเองด้วยวิดเจ็ต Origami</string>
+    <string name="smartspace_widget_toggle_description">สามารถเพิ่มข้อมูลโดยย่อในหน้าหลักได้ด้วยตนเองด้วยวิดเจ็ต Origami</string>
     <string name="unfolded_grid_description">Origami จับคู่หน้าจอสองหน้าเข้าด้วยกันเพื่อเติมพื้นที่บนหน้าจอที่มีขนาดใหญ่</string>
 </resources>

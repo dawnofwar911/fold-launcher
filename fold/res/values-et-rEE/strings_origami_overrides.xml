@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Tere tulemast Origamii kasutajaks!</string>
     <string name="quickswitch_ignored_warning">Neid sätteid eiratakse, kuna Origami ei ole seatud viimaste rakenduste akna pakkujaks</string>
     <string name="set_default_launcher_tip">Otseteede ja lisafunktsioonide kasutamiseks määra Origami vaikekäivitajaks</string>
-    <string name="smartspace_calendar_label">Enhanced Glance calendar customization</string>
-    <string name="smartspace_mode_label">Glance provider</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance can be added to the home screen with the Origami widget</string>
+    <string name="smartspace_widget_toggle_description">Ülevaate saab avakuvale lisada Origami vidinaga</string>
     <string name="unfolded_grid_description">Origami ühendab suurema ekraani täitmiseks kaks lehte paari</string>
 </resources>

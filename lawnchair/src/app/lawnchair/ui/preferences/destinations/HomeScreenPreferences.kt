@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.lawnchair.LawnchairApp
 import app.lawnchair.data.iconoverride.IconOverrideRepository
-import app.lawnchair.feed.FoldFeed
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
@@ -49,7 +48,6 @@ import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
-import app.lawnchair.ui.preferences.navigation.FoldFeedSettings
 import app.lawnchair.ui.preferences.navigation.HomeScreenGrid
 import app.lawnchair.util.collectAsStateBlocking
 import com.android.launcher3.LauncherAppState
@@ -154,16 +152,8 @@ fun HomeScreenPreferences(
             ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
                 FeedPreference()
             }
-            // Fold: sources, topics and learning of the built-in feed
-            val feedProvider = preferenceManager().feedProvider.getAdapter().state.value
-            val foldFeedNav = LocalNavController.current
-            ExpandAndShrink(visible = enableFeedAdapter.state.value && FoldFeed.isBuiltIn(LocalContext.current, feedProvider)) {
-                ClickablePreference(
-                    label = stringResource(id = R.string.enhanced_feed_settings_title),
-                    subtitle = stringResource(id = R.string.fold_feed_settings_summary),
-                    onClick = { foldFeedNav.navigate(FoldFeedSettings) },
-                )
-            }
+            // Origami: the feed's sources, learning and look are Enhanced Feed's own settings now
+            EnhancedFeedLink()
         }
         PreferenceGroup(heading = stringResource(R.string.style)) {
             HomeScreenTextColorPreference()
@@ -340,4 +330,24 @@ fun HomeScreenTextColorPreference(
         label = stringResource(id = R.string.home_screen_text_color),
         modifier = modifier,
     )
+}
+
+/**
+ * Origami: Enhanced Feed's settings (sources, learning, strip, backdrop opacity) when it is
+ * installed, else where to get it. Origami's own built-in feed and its settings were removed.
+ */
+@Composable
+fun EnhancedFeedLink() {
+    val context = LocalContext.current
+    val installed = remember { app.lawnchair.handover.EnhancedAppLinks.isInstalled(context, app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE) }
+    app.lawnchair.ui.preferences.components.controls.ClickablePreference(
+        label = stringResource(if (installed) R.string.origami_enhanced_feed_open else R.string.origami_enhanced_feed_get),
+        subtitle = stringResource(if (installed) R.string.origami_enhanced_feed_open_summary else R.string.origami_enhanced_feed_get_summary),
+    ) {
+        app.lawnchair.handover.EnhancedAppLinks.openOrDownload(
+            context,
+            app.lawnchair.handover.EnhancedAppLinks.FEED_PACKAGE,
+            app.lawnchair.handover.EnhancedAppLinks.FEED_DOWNLOAD,
+        )
+    }
 }

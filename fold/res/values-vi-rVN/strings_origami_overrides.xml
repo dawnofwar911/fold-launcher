@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Chào mừng tới Origami!</string>
     <string name="quickswitch_ignored_warning">Các thiết lập này sẽ bị bỏ qua vì Origami không được đặt làm nhà cung cấp màn hình Gần đây</string>
     <string name="set_default_launcher_tip">Để truy cập các phím tắt và tính năng bổ sung, hãy đặt Origami làm ứng dụng mặc định màn hình chính của bạn</string>
-    <string name="smartspace_calendar_label">Tuỳ chỉnh lịch trong Enhanced Glance</string>
-    <string name="smartspace_mode_label">Nhà cung cấp Enhanced Glance</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance can be added to the home screen with the Origami widget</string>
+    <string name="smartspace_widget_toggle_description">Bạn có thể thêm mục \"Tổng quan\" vào màn hình chính bằng tiện ích Origami</string>
     <string name="unfolded_grid_description">Origami ghép hai trang lại với nhau để lấp đầy màn hình lớn hơn</string>
 </resources>

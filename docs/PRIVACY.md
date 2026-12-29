@@ -17,23 +17,18 @@ request itself).
 
 | Feature | Service | What is sent |
 |---|---|---|
-| Weather and rain in Glance | Open-Meteo (api.open-meteo.com) | Your location (latitude and longitude) |
-| UK weather warnings (if on) | Met Office (metoffice.gov.uk) | The warnings region you picked |
-| Built-in feed and Glance news | Google News RSS and the RSS feeds you pick (BBC and others) | The feed address and your topics or region |
-| Sports and F1 in Glance and the feed (if on) | ESPN's public scores API, the Jolpica F1 API (api.jolpi.ca), formula1.com | The teams, leagues or series you follow |
-| Leave by (if on) | OpenStreetMap Nominatim (place search) and OSRM (driving times) | The addresses you enter and your location |
-| Octopus Energy in Glance (if on) | Octopus Energy's API | The API key and account details you enter |
-| Home Assistant (if on) | Your own Home Assistant server | The address and token you enter; data goes to your server only |
-| Google Home now playing (if on) | Google (sign-in page and Google Home) | Your Google sign-in, made on Google's own page |
-| Google Cast now playing (if on) | Devices on your local network | Discovery of Cast devices on your Wi-Fi; nothing leaves your network |
 | Search suggestions (optional) | The web search provider you pick (Google by default) | What you type in the search bar, while suggestions are on |
 | Updates | GitHub (api.github.com, github.com) | A check for the latest Origami build, and its download |
 | Fonts (if you pick a downloadable font) | Google Play services font provider | The font name |
 | Crash report upload (only if you tap Upload) | katb.in | The crash report, to make a shareable link |
 
-Location is used only for weather, rain and Leave by, and only with your permission. Notification
-access, if you grant it, is used on the phone to show media and notification cards; it is not
-sent anywhere.
+Origami doesn't use your location. Notification access, if you grant it, is used on the phone to
+show the media card in At a Glance; it is not sent anywhere.
+
+At a Glance and the -1 screen can come from the separate Enhanced Glance and Enhanced Feed apps
+(or Google's app, or another feed app you pick). Origami reads their cards on the phone; those
+apps fetch their own data, and their own privacy policies apply. Cards other apps post to Origami
+are passed on, on the phone, to Enhanced Glance.
 
 ## Your control
 

@@ -33,10 +33,8 @@
     <string name="glass_smoother_home_description">Allow wallpaper access so Origami blurs your wallpaper once itself, instead of the system blurring it on every frame. Live wallpapers keep the system blur</string>
     <string name="glass_blur_system_note">The home screen surfaces blur the wallpaper through the system compositor. Where it can\'t blur, Origami blurs a copy of your wallpaper itself. Battery saver turns blur off; the surfaces then use a solid tint.</string>
 
-    <!-- At a Glance is "Enhanced Glance" in Origami -->
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_calendar_label">Enhanced Glance calendar customization</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance can be added to the home screen with the Origami widget</string>
-    <string name="smartspace_mode_label">Glance provider</string>
-    <string name="smartspace_mode_lawnchair" translatable="false">Enhanced Glance</string>
+    <!-- At a Glance keeps its name; upstream's own provider is "Built-in" (no Lawnchair name in the UI).
+         Enhanced Glance is the separate app, one more provider (smartspace_mode_enhanced_glance_app). -->
+    <string name="smartspace_widget_toggle_description">At a Glance can be added to the home screen with the Origami widget</string>
+    <string name="smartspace_mode_lawnchair" translatable="false">Built-in</string>
 </resources>

@@ -455,6 +455,17 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                     .removeFromInstallQueue(removedPackages, mUser);
         }
 
+        // Origami: also on OP_UPDATE. Upstream relies on AppWidgetHost.onProvidersChanged for app
+        // updates, but that only arrives while the host is listening (launcher in front), so an
+        // app updated from its installer in the background kept the widgets it removed (e.g.
+        // Enhanced Glance's "swipe test" widget) in the picker until the launcher restarted.
+        if (mOp == OP_UPDATE) {
+            for (int i = 0; i < packageCount; i++) {
+                dataModel.widgetsModel.update(new PackageUserKey(packages[i], mUser));
+            }
+            taskController.bindUpdatedWidgets(dataModel);
+        }
+
         if (mOp == OP_ADD) {
             // Load widgets for the new package. Changes due to app updates are handled through
             // AppWidgetHost events, this is just to initialize the long-press options.

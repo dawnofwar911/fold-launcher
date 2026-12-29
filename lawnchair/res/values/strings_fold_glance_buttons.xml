@@ -6,6 +6,4 @@
     <string name="glance_button_failed">Couldn\'t send</string>
     <!-- Confirm dialog title, from the button's own label: "Disarm?" -->
     <string name="glance_button_confirm_title">%1$s?</string>
-    <string name="glance_button_sample_title">Alarm is off</string>
-    <string name="glance_button_sample_label">Arm</string>
 </resources>

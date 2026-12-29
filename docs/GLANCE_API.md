@@ -1,10 +1,18 @@
-# Enhanced Glance cards API
+# At a Glance cards API
 
-Origami lets other apps put their own cards on Enhanced Glance: "Bins out tonight",
-"Washing machine done", "Front door unlocked". A card is added or replaced with one broadcast
-and removed with another. Cards are kept across restarts until they expire or are removed.
+Other apps can put their own cards on At a Glance: "Bins out tonight", "Washing machine done",
+"Front door unlocked". A card is added or replaced with one broadcast and removed with another.
 
-Turn **Settings → Enhanced Glance → Cards from other apps** on (it is on by default) to show them.
+**Since Origami's own Glance was removed, the cards are shown by the
+[Enhanced Glance](https://github.com/dawnofwar911/enhanced-glance) app.** Origami still takes the
+broadcasts below, so automations that target Origami keep working: it checks them exactly as
+before and forwards each allowed one unchanged to Enhanced Glance (only to a copy signed by
+Enhanced Glance's pinned key), with Origami's key, which Enhanced Glance accepts as the launcher's
+host key. Enhanced Glance also takes the same broadcasts sent to it directly. Without Enhanced
+Glance installed, posted cards aren't shown (logged under `GlanceApi`).
+
+Turn on **Settings → At a Glance → Cards from other apps → Allow apps to post** (shown while
+Enhanced Glance is the At a Glance provider) to get your key.
 
 ## Broadcasts
 
@@ -30,7 +38,7 @@ Action: `dev.dawnofwar911.foldlauncher.action.GLANCE_POST`
 | `action1_confirm` | boolean or string | no | `true` (or `"true"`, `"1"`) asks "Arm?" before sending. Default false. |
 | `action2_label`, `action2_url`, `action2_confirm` | | no | A second button, the same way. |
 
-Priority decides where the card sits among the launcher's own:
+Priority decides where the card sits among Enhanced Glance's own:
 
 | Priority | Score | Sits |
 |---|---|---|
@@ -82,7 +90,7 @@ Two receivers take these broadcasts; a broadcast is accepted when either lets it
    reinstall it so Android knows the permission exists.
 
 2. **Apps sending your key**, once **Allow apps to post to Enhanced Glance** is on
-   (Settings → Enhanced Glance → Cards from other apps). Copy the key from the same screen and add it
+   (Settings → At a Glance → Cards from other apps). Copy the key from the same screen and add it
    as the `key` extra. Make a new key there at any time; the old one stops working at once.
    On Android 14+ you can also list trusted package names; a broadcast from one of them is
    accepted without the key, but only if that app shares its identity with the broadcast

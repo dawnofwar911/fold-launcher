@@ -2,14 +2,15 @@
 <!-- Origami: Settings > About, the Settings home and the updater. English only for now. -->
 <resources>
     <string name="origami_tagline" translatable="false">The foldable-first launcher for Galaxy Z Fold</string>
-    <string name="origami_description" translatable="false">Enhanced Glance, Enhanced Feed, DIY Home, separate settings for the cover and inner screens, and One UI-style folders.</string>
+    <string name="origami_description" translatable="false">Works with the Enhanced Glance and Enhanced Feed apps. DIY Home, separate settings for the cover and inner screens, and One UI-style folders.</string>
     <string name="origami_version" translatable="false">Version %1$s</string>
     <string name="origami_source_code" translatable="false">Source code</string>
     <string name="origami_latest_build" translatable="false">Latest build</string>
     <string name="origami_sister_apps" translatable="false">Sister apps</string>
     <string name="origami_enhanced_glance_app" translatable="false">Enhanced Glance</string>
     <string name="origami_enhanced_feed_app" translatable="false">Enhanced Feed</string>
-    <string name="origami_coming_soon" translatable="false">Coming soon</string>
+    <string name="origami_sister_installed" translatable="false">Installed · %1$s · tap to open</string>
+    <string name="origami_sister_get" translatable="false">Not installed · tap to get the nightly build</string>
     <string name="origami_credits" translatable="false">Credits</string>
     <string name="origami_credits_summary" translatable="false">Built on Lawnchair and AOSP Launcher3, Apache License 2.0</string>
     <string name="origami_credits_licence" translatable="false">Origami is based on Lawnchair (lawnchair.app), which builds on Launcher3 from the Android Open Source Project. Both are licensed under the Apache License, Version 2.0 (apache.org/licenses/LICENSE-2.0) and are distributed on an \"as is\" basis, without warranties or conditions of any kind. Thanks to the Lawnchair team and contributors, whose work Origami builds on.</string>

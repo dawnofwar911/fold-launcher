@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">مرحبًا بك في Origami!</string>
     <string name="quickswitch_ignored_warning">سيتم تجاهل هذه الإعدادات لأن Origami ليس معيّنًا كمزود شاشة التطبيقات الأخيرة</string>
     <string name="set_default_launcher_tip">للوصول إلى الاختصارات والميزات الإضافية، عيّن Origami كمشغل افتراضي</string>
-    <string name="smartspace_calendar_label">تخصيص تقويم Enhanced Glance</string>
-    <string name="smartspace_mode_label">مزوّد Enhanced Glance</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">يمكن إضافة Enhanced Glance إلى الشاشة الرئيسية باستخدام التطبيق المصغّر من Origami</string>
+    <string name="smartspace_widget_toggle_description">يمكن إضافة اللمحة السريعة إلى الشاشة الرئيسية باستخدام التطبيق المصغّر من Origami</string>
     <string name="unfolded_grid_description">يجمع Origami بين صفحتين لملء الشاشة الأكبر</string>
 </resources>

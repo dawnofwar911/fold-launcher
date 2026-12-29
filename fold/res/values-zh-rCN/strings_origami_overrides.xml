@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">欢迎来到 Origami！</string>
     <string name="quickswitch_ignored_warning">这些设置将被忽略，因为 Origami 未被设置为“最近任务”屏幕提供方</string>
     <string name="set_default_launcher_tip">要访问快捷方式和其他功能，请将 Origami 设置为默认启动器</string>
-    <string name="smartspace_calendar_label">自定义Enhanced Glance日历</string>
-    <string name="smartspace_mode_label">Enhanced Glance提供程序</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Enhanced Glance可以通过 Origami 小部件添加到主屏幕</string>
+    <string name="smartspace_widget_toggle_description">资讯一览可以通过 Origami 小部件添加到主屏幕</string>
     <string name="unfolded_grid_description">Origami 将两页纸拼在一起，以填充更大的显示空间</string>
 </resources>

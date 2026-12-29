@@ -224,7 +224,7 @@ class GlanceBoldView @JvmOverloads constructor(
     private fun updateCountdown(animate: Boolean): Boolean {
         val endsAt = content?.countdownEndsAt ?: return false
         val now = System.currentTimeMillis()
-        val text = GlanceTimers.formatRemaining(endsAt - now)
+        val text = GlanceBold.formatRemaining(endsAt - now)
         val previous = countdownText
         scheduleCountdown(endsAt, now)
         if (previous == text && headline.text is android.text.Spanned) return false

@@ -540,14 +540,14 @@ class PreferenceManager2 @Inject constructor(
         key = booleanPreferencesKey(name = "auto_show_keyboard_in_drawer"),
         // Fold: Pixel's "Always show keyboard" is on by default in the fold build
         defaultValue = context.resources.getBoolean(R.bool.config_default_auto_show_keyboard_in_drawer) ||
-            app.lawnchair.feed.FoldFeed.isFoldBuild(context),
+            app.lawnchair.util.OrigamiBuild.isOrigami(context),
     )
 
     // Fold: Pixel-style drawer search (result order, Enter behaviour, Google intents, named
     // system settings). On by default in the fold build.
     val foldPixelSearch = preference(
         key = booleanPreferencesKey(name = "fold_pixel_search"),
-        defaultValue = app.lawnchair.feed.FoldFeed.isFoldBuild(context),
+        defaultValue = app.lawnchair.util.OrigamiBuild.isOrigami(context),
         onSet = { reloadHelper.recreate() },
     )
 
@@ -555,7 +555,7 @@ class PreferenceManager2 @Inject constructor(
     // the search provider's app. Long-press keeps "Open Google app".
     val dockSearchOpensDrawer = preference(
         key = booleanPreferencesKey(name = "fold_dock_search_opens_drawer"),
-        defaultValue = app.lawnchair.feed.FoldFeed.isFoldBuild(context),
+        defaultValue = app.lawnchair.util.OrigamiBuild.isOrigami(context),
     )
 
     val workspaceTextColor = preference(
@@ -771,9 +771,10 @@ class PreferenceManager2 @Inject constructor(
 
     val enableFeed = preference(
         key = booleanPreferencesKey(name = "enable_feed"),
-        // Fold: the built-in feed is on by default in the fold build
+        // Origami: the -1 feed stays on by default (kept when the built-in feed was removed, so
+        // phones that never touched the switch keep their -1 screen with Enhanced Feed)
         defaultValue = context.resources.getBoolean(R.bool.config_default_enable_feed) ||
-            app.lawnchair.feed.FoldFeed.isFoldBuild(context),
+            app.lawnchair.util.OrigamiBuild.isOrigami(context),
     )
 
     val showComponentNames = preference(
@@ -842,192 +843,10 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
-    // Fold: Now Playing also shows what other devices at home play ("Include other devices at
-    // home"); the sources are the two switches below
-    val smartspaceHouseNowPlaying = preference(
-        key = booleanPreferencesKey("enable_smartspace_house_now_playing"),
-        defaultValue = true,
-    )
-
-    // Fold: house Now Playing source: Google Cast receivers on the Wi-Fi (no setup)
-    val smartspaceHouseCast = preference(
-        key = booleanPreferencesKey("smartspace_house_source_cast"),
-        defaultValue = true,
-    )
-
-    // Fold: house Now Playing source: Home Assistant media players (needs the Home Assistant URL
-    // and token in At a Glance settings; does nothing without them)
-    val smartspaceHouseHomeAssistant = preference(
-        key = booleanPreferencesKey("smartspace_house_source_home_assistant"),
-        defaultValue = true,
-    )
-
-    // Fold: Home Assistant media players the house Now Playing leaves out (entity ids)
-    val smartspaceHouseIgnored = preference(
-        key = stringSetPreferencesKey("smartspace_house_ignored"),
-        defaultValue = setOf(),
-    )
-
-    // Fold: players left out by default (any Yoto) that the user chose to show after all
-    val smartspaceHouseAllowed = preference(
-        key = stringSetPreferencesKey("smartspace_house_allowed"),
-        defaultValue = setOf(),
-    )
-
-    // Origami: next calendar event on At a Glance
-    val smartspaceCalendarEvents = preference(
-        key = booleanPreferencesKey("enable_smartspace_calendar_events"),
-        defaultValue = true,
-    )
-
-    // Origami: running countdown timers from the phone's clock app
-    val smartspacePhoneTimers = preference(
-        key = booleanPreferencesKey("enable_smartspace_phone_timers"),
-        defaultValue = true,
-    )
-
-    // Origami: Google Home / Nest speaker timers (off until signed in)
-    val smartspaceGoogleHomeTimers = preference(
-        key = booleanPreferencesKey("enable_smartspace_google_home_timers"),
-        defaultValue = false,
-    )
-
-    // Fold: flights from calendar events (replaces their plain calendar card)
-    val smartspaceFlights = preference(
-        key = booleanPreferencesKey("enable_smartspace_flights"),
-        defaultValue = true,
-    )
-
-    // Fold: boarding passes and tickets from Google / Samsung Wallet notifications
-    val smartspaceWalletPasses = preference(
-        key = booleanPreferencesKey("enable_smartspace_wallet_passes"),
-        defaultValue = true,
-    )
-
-    // Fold: parcels out for delivery / delivered, from delivery apps' notifications
-    val smartspaceParcels = preference(
-        key = booleanPreferencesKey("enable_smartspace_parcels"),
-        defaultValue = true,
-    )
-
-    // Fold: next alarm, the evening before
-    val smartspaceNextAlarm = preference(
-        key = booleanPreferencesKey("enable_smartspace_next_alarm"),
-        defaultValue = true,
-    )
-
-    // Fold: only show the next alarm when it was set by this app ("" = any app)
-    val smartspaceAlarmApp = preference(
-        key = stringPreferencesKey("smartspace_alarm_app"),
-        defaultValue = "",
-    )
-
-    // Fold: earbud battery when they connect (needs Nearby devices, so off until asked)
-    val smartspaceHeadphoneBattery = preference(
-        key = booleanPreferencesKey("enable_smartspace_headphone_battery"),
-        defaultValue = false,
-    )
-
-    // Fold: cards other apps post through the At a Glance API (docs/GLANCE_API.md)
-    val smartspaceAppCards = preference(
-        key = booleanPreferencesKey("enable_smartspace_app_cards"),
-        defaultValue = true,
-    )
-
-    // Fold: next F1 session (Jolpica schedule), off until turned on
-    val smartspaceF1 = preference(
-        key = booleanPreferencesKey("enable_smartspace_f1"),
-        defaultValue = false,
-    )
-
-    // Fold: football team's next match and live score (ESPN), off until turned on
-    val smartspaceFootball = preference(
-        key = booleanPreferencesKey("enable_smartspace_football"),
-        defaultValue = false,
-    )
-
-    // Fold: ESPN team id (Tottenham Hotspur = 367) and league slug ("all" = every competition)
-    val smartspaceFootballTeamId = preference(
-        key = stringPreferencesKey("smartspace_football_team_id"),
-        defaultValue = "367",
-    )
-
-    val smartspaceFootballLeague = preference(
-        key = stringPreferencesKey("smartspace_football_league"),
-        defaultValue = "all",
-    )
-
-    // Fold: tracked football teams as a JSON list (GlanceFootballTeams); blank = the two settings above
-    val smartspaceFootballTeams = preference(
-        key = stringPreferencesKey("smartspace_football_teams"),
-        defaultValue = "",
-    )
-
-    // Fold: Octopus Energy Saving Sessions and cheap / peak prices (key kept in OctopusCredentials)
-    val smartspaceOctopus = preference(
-        key = booleanPreferencesKey("enable_smartspace_octopus"),
-        defaultValue = false,
-    )
-
-    // Fold: "Cheap power now" below this many pence per kWh
-    val smartspaceOctopusCheapPence = preference(
-        key = floatPreferencesKey("smartspace_octopus_cheap_pence"),
-        defaultValue = 10f,
-    )
-
-    // Fold: "Peak price" from this many pence per kWh
-    val smartspaceOctopusPeakPence = preference(
-        key = floatPreferencesKey("smartspace_octopus_peak_pence"),
-        defaultValue = 30f,
-    )
-
-    // Fold: birthdays from contacts (needs Contacts access, so off until asked)
-    val smartspaceBirthdays = preference(
-        key = booleanPreferencesKey("enable_smartspace_birthdays"),
-        defaultValue = false,
-    )
-
-    // Fold: Met Office severe weather warnings, off until turned on
-    val smartspaceWeatherWarnings = preference(
-        key = booleanPreferencesKey("enable_smartspace_weather_warnings"),
-        defaultValue = false,
-    )
-
-    // Fold: Met Office region code ("se", "wm"…), or "auto" for the phone's coarse location
-    val smartspaceWeatherWarningRegion = preference(
-        key = stringPreferencesKey("smartspace_weather_warning_region"),
-        defaultValue = "auto",
-    )
-
-    // Fold: "Rain starting in 15 min" nowcast (Open-Meteo), on by default
-    val smartspaceRain = preference(
-        key = booleanPreferencesKey("enable_smartspace_rain"),
-        defaultValue = true,
-    )
-
-    // Fold: "Leave by 08:20 for Dentist" for calendar events with a place, on by default
-    val smartspaceLeaveBy = preference(
-        key = booleanPreferencesKey("enable_smartspace_leave_by"),
-        defaultValue = true,
-    )
-
-    // Fold: minutes of slack added to the leave-by drive time
-    val smartspaceLeaveByBufferMinutes = preference(
-        key = intPreferencesKey("smartspace_leave_by_buffer_minutes"),
-        defaultValue = 10,
-    )
-
-    // Fold: leave-by travel mode; only "driving" for now
-    val smartspaceLeaveByMode = preference(
-        key = stringPreferencesKey("smartspace_leave_by_mode"),
-        defaultValue = "driving",
-    )
-
-    // Origami: show only the one card that matters right now (Pixel-style)
-    val smartspaceSingleLine = preference(
-        key = booleanPreferencesKey("smartspace_single_line"),
-        defaultValue = true,
-    )
+    // Origami: the keys of the removed built-in Glance sources (house Now Playing, calendar,
+    // timers, flights, Wallet, parcels, alarm, earbuds, app cards, F1, football, Octopus, birthdays,
+    // Met Office, rain, leave-by, "Most important first") may still be in the DataStore; nothing
+    // reads them any more, and unknown keys are ignored. Their features live in Enhanced Glance.
 
     // Fold: where At a Glance sits on the home screen (top of first page, a widget, every page)
     val glancePlacement = preference(
@@ -1278,6 +1097,20 @@ class PreferenceManager2 @Inject constructor(
         CustomAdaptiveIconDrawable.sInitialized = true
         CustomAdaptiveIconDrawable.sMaskId = shape.getHashString()
         CustomAdaptiveIconDrawable.sMask = shape.getMaskPath()
+    }
+
+    /**
+     * Origami: every stored value by key name, straight from the DataStore (no per-screen view),
+     * including keys of settings Origami no longer has (the removed built-in Glance's), for the
+     * hand-over to Enhanced Glance / Enhanced Feed (app.lawnchair.handover).
+     */
+    fun rawSnapshot(): Map<String, Any?> = runBlocking { rawDataStore.data.first() }
+        .asMap().mapKeys { it.key.name }
+
+    /** Origami: removes stored values by key name (whatever their type); see [rawSnapshot]. */
+    suspend fun removeRawKeys(names: Set<String>) {
+        if (names.isEmpty()) return
+        rawDataStore.edit { prefs -> names.forEach { prefs.remove(stringPreferencesKey(it)) } }
     }
 
     override fun close() {

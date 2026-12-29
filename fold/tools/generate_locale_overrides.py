@@ -6,10 +6,10 @@ Lawnchair's translations (lawnchair/res/values-*/strings.xml) name "Lawnchair" a
 not values/, so the fold build overrides them. Lawnchair's own files stay untouched, so upstream
 merges stay clean.
 
-For each locale, every string whose English text names Lawnchair or At a Glance keeps its
-translation with the names swapped: "Lawnchair" -> "Origami", and the locale's word for At a Glance
-(its translation of smartspace_widget, or "At a Glance") -> "Enhanced Glance". Brand names are not
-translated. English regional locales (en-r*) take the exact English Origami text from
+For each locale, every string whose English text names Lawnchair keeps its translation with the
+name swapped: "Lawnchair" -> "Origami". Brand names are not translated. At a Glance keeps each
+language's own name: since Origami's own Glance was removed, "Enhanced Glance" is only the separate
+app, offered as one more At a Glance provider. English regional locales (en-r*) take the exact English Origami text from
 fold/res/values where there is one. When a translation doesn't contain the name to swap (the
 translator transliterated or rephrased it), the English Origami text is used if there is one,
 otherwise the string is left as Lawnchair's and listed on stdout.
@@ -30,7 +30,6 @@ OVERLAY = ROOT / "fold/res"
 OUT_NAME = "strings_origami_overrides.xml"
 STRING_RE = re.compile(r'<string name="([^"]+)"([^>]*)>(.*?)</string>', re.S)
 KEEP_LAWNCHAIR = {"search_provider_sponsored_description"}
-GLANCE_BRAND = "Enhanced Glance"
 APP_BRAND = "Origami"
 
 
@@ -45,7 +44,7 @@ ours = strings(OVERLAY / "values/strings_origami_overrides.xml")
 
 brand_names = {
     n for n, (attrs, text) in default.items()
-    if ("Lawnchair" in text or "At a Glance" in text)
+    if "Lawnchair" in text
     and 'translatable="false"' not in attrs
     and n not in KEEP_LAWNCHAIR
 }
@@ -90,21 +89,11 @@ for src in sorted(UPSTREAM.glob("values-*/strings.xml")):
             if "Lawnchair" in text:
                 out.append((name, attrs, text.replace("Lawnchair", APP_BRAND)))
             continue
-        if name == "smartspace_widget":
-            out.append((name, attrs, GLANCE_BRAND))
-            continue
         new = text
         ok = True
         if "Lawnchair" in english:
             if "Lawnchair" in new:
                 new = new.replace("Lawnchair", APP_BRAND)
-            else:
-                ok = False
-        if "At a Glance" in english:
-            hit = next((t for t in tokens if t in new), None)
-            if hit:
-                for t in tokens:
-                    new = new.replace(t, GLANCE_BRAND)
             else:
                 ok = False
         if not ok:

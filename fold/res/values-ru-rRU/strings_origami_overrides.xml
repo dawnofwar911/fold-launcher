@@ -17,9 +17,6 @@
     <string name="onboarding_welcome">Добро пожаловать в Origami!</string>
     <string name="quickswitch_ignored_warning">Эти настройки будут проигнорированы, так как Origami не установлен в качестве провайдера Экрана недавних приложений</string>
     <string name="set_default_launcher_tip">Для доступа к ярлыкам и доп. функциям, установите Origami в качестве лаунчера по умолчанию</string>
-    <string name="smartspace_calendar_label">Настройки календаря виджета \"Enhanced Glance\"</string>
-    <string name="smartspace_mode_label">Провайдер виджета \"Enhanced Glance\"</string>
-    <string name="smartspace_widget">Enhanced Glance</string>
-    <string name="smartspace_widget_toggle_description">Данные виджета \"Enhanced Glance\" можно добавить на глав. экран вручную с помощью виджета \"Origami\"</string>
+    <string name="smartspace_widget_toggle_description">Данные виджета \"Самое главное\" можно добавить на глав. экран вручную с помощью виджета \"Origami\"</string>
     <string name="unfolded_grid_description">Origami объединяет две страницы вместе для заполнения дисплея большего размера</string>
 </resources>
