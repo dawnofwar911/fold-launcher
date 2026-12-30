@@ -158,7 +158,7 @@ private fun PreferenceScreen(
                                 popUpTo(navController.graph.id)
                             }
                             if (route == app.lawnchair.ui.preferences.navigation.About) {
-                                onRouteChange(route)
+                                onRouteChange(app.lawnchair.ui.preferences.navigation.About)
                             } else {
                                 app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
                             }
