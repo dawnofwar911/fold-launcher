@@ -20,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import app.lawnchair.folderstyle.FoldFolderStyle
+import app.lawnchair.preferences.RegisterPerScreenKeys
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
@@ -48,6 +50,9 @@ fun FolderPreferences(
         val context = LocalContext.current
         val prefs = preferenceManager()
         val prefs2 = preferenceManager2()
+        // Fold: Folder style's values aren't read through preference adapters; count them for
+        // the Cover / Inner pill's dot
+        RegisterPerScreenKeys(FoldFolderStyle.ALL_KEYS)
         val folderIconShapeAdapter = prefs2.folderShape.getAdapter()
         val folderIconShapeSubtitle = iconShapeEntries(context)
             .firstOrNull { it.value == folderIconShapeAdapter.state.value }

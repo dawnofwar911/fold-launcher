@@ -4,11 +4,15 @@
     <string name="fold_per_screen_heading">Screens</string>
     <string name="fold_per_screen_label">Separate settings for cover and inner screen</string>
     <string name="fold_per_screen_description_off">Both screens use the same settings. Turn on to give the cover and the inner screen their own look and behaviour; your current settings are copied to both.</string>
-    <string name="fold_per_screen_description_on">Each screen keeps its own settings. Use the Cover/Inner chip at the top of a settings page to switch. Grid size, dock size, icon pack, icon shape, theme colours, fonts, search engines, accounts and Glance sources stay shared.</string>
-    <string name="fold_per_screen_cover">Cover</string>
-    <string name="fold_per_screen_inner">Inner</string>
-    <string name="fold_per_screen_cover_selected">Editing settings for cover screen. Tap to switch to inner screen</string>
-    <string name="fold_per_screen_inner_selected">Editing settings for inner screen. Tap to switch to cover screen</string>
+    <string name="fold_per_screen_description_on">Each screen keeps its own settings. Settings edits the screen you're using; tap the other half of the Cover/Inner toggle at the top of a settings page to edit the other screen. Grid size, dock size, icon pack, icon shape, theme colours, fonts, search engines, accounts and Glance sources stay shared.</string>
+    <string name="fold_per_screen_pill_cover">Editing settings for cover screen</string>
+    <string name="fold_per_screen_pill_inner">Editing settings for inner screen</string>
+    <string name="fold_per_screen_pill_action_cover">edit cover screen</string>
+    <string name="fold_per_screen_pill_action_inner">edit inner screen</string>
+    <string name="fold_per_screen_pill_peeking">Not the screen in use</string>
+    <string name="fold_per_screen_pill_differs">Some settings here differ between the screens</string>
+    <string name="fold_per_screen_editing_cover">Editing Cover screen</string>
+    <string name="fold_per_screen_editing_inner">Editing Inner screen</string>
     <string name="fold_per_screen_row_cover">For the cover screen</string>
     <string name="fold_per_screen_row_inner">For the inner screen</string>
 </resources>

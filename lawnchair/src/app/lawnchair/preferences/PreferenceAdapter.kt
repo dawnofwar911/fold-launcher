@@ -111,6 +111,7 @@ private fun <P, T> getAdapter(
     set: (T) -> Unit,
 ): PreferenceAdapter<T> {
     val adapter = remember { PreferenceAdapterImpl(get, set) }
+    RegisterPerScreenKey(pref.key) // Fold: the Cover / Inner pill's dot
     DisposableEffect(pref) {
         pref.addListener(adapter)
         onDispose { pref.removeListener(adapter) }
@@ -120,6 +121,7 @@ private fun <P, T> getAdapter(
 
 @Composable
 fun <T> Preference<T, *, *>.getAdapter(): PreferenceAdapter<T> {
+    RegisterPerScreenKey(key.name) // Fold: the Cover / Inner pill's dot
     return createStateAdapter(state = asState(), set = this::set)
 }
 

@@ -7,6 +7,10 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   fall back to the built-in cards while Enhanced Glance can't supply them), a feed provider still
   saved as the removed built-in feed, what the one-time cleanup of the old Glance/feed data leaves
   alone, and the Enhanced Feed / Enhanced Glance release-key pins.
+- `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
+  inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
+  Settings is opened again) and when the Cover / Inner pill's dot is lit
+  ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'

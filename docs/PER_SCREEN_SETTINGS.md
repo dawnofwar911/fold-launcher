@@ -15,11 +15,12 @@ value: preset, colours, panel width, icon spacing, columns, rows, title, solid p
 search bar look, Glance look (date/time, max cards, background plate),
 Glass & blur, DIY options and home-screen gestures.
 
-Pages that hold per-screen settings show a small **Cover** / **Inner** chip (fold icon, tonal
-pill, 32dp) at the top right of the top app bar, in the same row as the back button. It shows
-the screen being edited; tapping it switches to the other screen (the label crossfades and the
-phone gives a light haptic tick). TalkBack reads "Editing settings for cover screen. Tap to
-switch to inner screen" (or inner). The chip is there only while the switch is on, on: Home
+Pages that hold per-screen settings show a **Cover / Inner toggle** at the top right of the top
+app bar, in the same row as the back button: a two-part pill (40dp tall), a closed phone on the
+left for the cover and an open phone on the right for the inner screen. The lit half (filled with
+the accent colour; the other icon in the muted on-surface-variant colour) is the screen whose
+settings the page shows and changes; the lit half slides across with a light spring and the phone
+gives a light haptic tick. The toggle is there only while the switch is on, on: Home
 screen, Home screen popup menu, Dock, App drawer, Folders (with Folder style), Glass & blur,
 Gestures, At a Glance (its look), Search bar, Quickstep (Recents), Experimental features, and
 the colour pickers for a per-screen colour (dock and drawer background, search bar stroke, folder
@@ -27,13 +28,31 @@ colour, notification dots, work profile tab). Pages with only shared settings do
 General, About, Acknowledgements, Backup, Debug, the icon pages, fonts, search providers, Home
 screen grid, hidden apps, the feed and Glance source pages, and the Settings home (dashboard).
 General's only per-screen rows are the notification dot's: its colours open their colour pages
-(which have the chip), and the "Show notification count" row says "For the cover screen" /
+(which have the toggle), and the "Show notification count" row says "For the cover screen" /
 "For the inner screen" while the switch is on.
 
-Each time Settings opens (a fresh start, opened again from the launcher or a shortcut, or back
-after more than 10 s away) it starts on the screen the phone is using; picking the other one
-shows and changes that screen's values on every page until Settings is left. Rotating or folding
-with Settings open keeps the pick. Settings search opens pages in the picked screen too.
+**It follows the hinge.** Settings edits the screen the phone is using: open, the inner screen;
+shut, the cover. Folding or unfolding with Settings open switches the edited screen (and every
+value on the page) straight away.
+
+**Peeking at the other screen.** Tapping the other half shows and changes the other screen's
+settings: the pill turns the cool tertiary tint (tertiary container, the lit half tertiary) and a
+line under the page title says "Editing Cover screen" / "Editing Inner screen" in that tint. The
+peek holds across pages and Settings search until the phone is folded or unfolded, or Settings is
+opened again (a fresh start, opened again from the launcher or a shortcut, or back after more
+than 10 s away); then it snaps back to the screen in use. Tapping the lit half of the screen in
+use ends it too.
+
+**The dot.** A small accent dot on the pill's top right corner means at least one per-screen
+setting on the page has a different value on the cover and the inner screen. The page's settings
+are the ones its preference adapters read while they're composed (`PerScreenPageKeys`, kept per
+navigation destination), plus every Folder style value on Folders; a setting further down a long
+lazily composed list counts once it has been scrolled into view, and a row that only opens
+another page (a colour, a sub-page) counts on that page.
+
+TalkBack reads the pill as one button: "Editing settings for inner screen. Double-tap to edit
+cover screen" (or the other way round), adding "Not the screen in use" while peeking and "Some
+settings here differ between the screens" with the dot.
 
 The launcher uses the values of the screen it is on, and switches with the fold itself: the
 launcher's layout for each screen (its DeviceProfile) is built ahead of time with that screen's
@@ -123,15 +142,23 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
   already backed up, and Folder style's file (`fold_folder_style.xml`) is now included too
   (an older backup without it restores everything else and keeps the current Folder style).
 
-- **The chip in Settings.** `PerScreenChip` (draws nothing unless the switch is on), put in the
+- **The toggle in Settings.** `PerScreenPill` (draws nothing unless the switch is on), put in the
   top app bar's actions by `PreferenceScaffold` when a page opts in with `perScreen = true` on
   `PreferenceLayout`, `PreferenceLayoutLazyColumn`, `TwoTabPreferenceLayout` or
-  `PreferenceScaffold`; the colour picker sets it from `ScreenScope.isPerScreen(key)`. Nothing is
-  added to the scrolling content, so nothing sits under the collapsing large title. The screen
-  edited is `ScreenScope.setEditScreen`; `PreferenceActivity` calls
-  `ScreenScope.resetEditScreen()` on a fresh create, `onNewIntent` and `onRestart` after more than
-  10 s stopped, so `beginEditing` starts on the current screen. A new page whose settings are
-  per-screen keys should opt in.
+  `PreferenceScaffold`, which also gives `TopBar` the peek line (`perScreenSubtitle`); the colour
+  picker sets it from `ScreenScope.isPerScreen(key)`. Nothing is added to the scrolling content.
+  Which screen Settings edits is `ScreenEditState` (pure, unit tested in
+  `fold/tests/.../ScreenEditStateTest`): the screen in use (`ScreenScope.displayScreen`, from the
+  display listener; re-read in `beginEditing`), or a peek set by `ScreenScope.setEditScreen`. Every
+  move of the physical screen (`ScreenScope.moveTo`) ends the peek, and `PreferenceActivity`
+  calls `ScreenScope.resetEditScreen()` on a fresh create, `onNewIntent` and `onRestart` after
+  more than 10 s stopped. `ScreenScope.uiState` carries `editing`, `physical` and `peeking`.
+  While Settings is in front the launcher isn't rebuilt on a fold (unchanged); when a fold happens
+  then and a setting the launcher only reads when created differs, it's rebuilt once Settings
+  leaves the front, as after a peek (`editDiverged`). The dot is
+  `ScreenScope.differsBetweenScreens(keys)` over the page's `PerScreenPageKeys`, recomputed when
+  the launcher SharedPreferences, Folder style or the DataStore change. A new page whose settings
+  are per-screen keys should opt in.
 
 Log tag: `FoldScreenScope` (`adb logcat -s FoldScreenScope`).
 

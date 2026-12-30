@@ -81,8 +81,13 @@ object ScreenScope {
     /** What readers see: whether per-screen settings are on, and which screen's values. */
     data class Token(val enabled: Boolean, val screen: Screen)
 
-    /** For the Settings UI: the switch and the screen being edited. */
-    data class UiState(val enabled: Boolean, val editing: Screen)
+    /**
+     * For the Settings UI: the switch, the screen being edited and the screen the phone is using
+     * ([physical]); [peeking] when Settings shows the screen that isn't in use.
+     */
+    data class UiState(val enabled: Boolean, val editing: Screen, val physical: Screen = editing) {
+        val peeking: Boolean get() = editing != physical
+    }
 
     /**
      * Keys that stay shared by both screens. See docs/PER_SCREEN_SETTINGS.md for why each group
@@ -185,7 +190,8 @@ object ScreenScope {
     @Volatile private var initialized = false
     @Volatile private var enabled = false
     @Volatile private var displayScreen = Screen.COVER
-    @Volatile private var editScreen: Screen? = null
+    /** Settings: which screen it edits (the one in use, or a peek at the other; see [ScreenEditState]). */
+    private val editState = ScreenEditState()
     @Volatile private var editing = false
 
     /** Per-screen rebuilds crashed the launcher; the cover's (shared) settings are used. */
@@ -236,7 +242,7 @@ object ScreenScope {
             initialized = true
             val token = computeToken()
             stateFlow.value = token
-            uiFlow.value = UiState(enabled, editScreen ?: displayScreen)
+            uiFlow.value = uiStateNow()
             Log.d(TAG, "init: enabled=$enabled display=$displayScreen")
         }
     }
@@ -330,15 +336,17 @@ object ScreenScope {
 
     private fun computeToken(): Token {
         if (!enabled || suspended) return Token(false, Screen.COVER)
-        val screen = if (editing) editScreen ?: displayScreen else displayScreen
+        val screen = if (editing) editState.editing(displayScreen) else displayScreen
         return Token(true, screen)
     }
+
+    private fun uiStateNow() = UiState(enabled, editState.editing(displayScreen), displayScreen)
 
     private fun publish() {
         val old = stateFlow.value
         val token = computeToken()
-        uiFlow.value = UiState(enabled, editScreen ?: displayScreen)
-        if (editing && enabled && (editScreen ?: displayScreen) != displayScreen) editDiverged = true
+        uiFlow.value = uiStateNow()
+        if (editing && enabled && editState.isPeeking(displayScreen)) editDiverged = true
         if (token == old) return
         stateFlow.value = token
         Log.d(TAG, "scope $old -> $token (display=$displayScreen editing=$editing)")
@@ -427,8 +435,12 @@ object ScreenScope {
     private fun moveTo(screen: Screen, source: String) {
         if (screen == displayScreen) return
         displayScreen = screen
+        // Settings follows the hinge: a fold or unfold switches the screen it edits and ends a
+        // peek at the other one (settings side only; the launcher handling below is unchanged)
+        if (editState.onPhysicalChanged()) Log.d(TAG, "peek ended by the fold ($source)")
         try {
             val wasEffective = effective()
+            if (editing && enabled && !suspended) noteFoldWhileEditing()
             publish()
             if (enabled && !suspended && !editing && wasEffective != effective()) {
                 val differing = differingKeys()
@@ -508,28 +520,67 @@ object ScreenScope {
 
     // ---- Settings ----
 
-    /** Settings came to the front on a screen that is [current] (the default screen to edit). */
+    /**
+     * Settings came to the front on a screen that is [current] (its configuration): it edits the
+     * screen the phone is using (or keeps a peek at the other one from before a short leave). The
+     * display is read again first, in case the panel swapped while nothing was listening.
+     */
     @JvmStatic
     fun beginEditing(current: Screen) {
-        if (editScreen == null) editScreen = current
         editing = true
+        val physical = appContext?.let(::physicalScreen) ?: current
+        if (physical != displayScreen) moveTo(physical, "settings") else publish()
+    }
+
+    /**
+     * While Settings is in front the launcher isn't rebuilt on a fold (Settings edits that
+     * screen's values). When a setting the launcher only reads when created differs between the
+     * screens, it's rebuilt for its screen once Settings leaves the front, as after a peek.
+     */
+    private fun noteFoldWhileEditing() {
+        if (editDiverged) return
+        if (differingKeys().any { it in recreateKeys }) editDiverged = true
+    }
+
+    /**
+     * Settings was opened afresh (a fresh start, a new intent, back after more than 10 s away):
+     * end a peek, so it edits the screen the phone is using.
+     */
+    @JvmStatic
+    fun resetEditScreen() {
+        editState.reset()
+        if (initialized) publish()
+    }
+
+    /**
+     * The Cover / Inner pill in Settings: [screen] is the screen to edit. The other screen than
+     * the one in use is a peek, ended by the next fold or unfold ([ScreenEditState]).
+     */
+    @JvmStatic
+    fun setEditScreen(screen: Screen) {
+        editState.pick(screen, displayScreen)
         publish()
     }
 
     /**
-     * Settings was opened afresh: forget the screen picked last time, so [beginEditing] starts on
-     * the screen the phone is using.
+     * Whether any per-screen setting among [keys] (a Settings page's) has a different value on
+     * the two screens. Reads the stored values of the launcher SharedPreferences, Folder style and
+     * the DataStore ([dataStore]: its stored values, both screens' keys; the cached ones when
+     * null); false when they can't be read.
      */
     @JvmStatic
-    fun resetEditScreen() {
-        editScreen = null
-    }
-
-    /** The Cover / Inner chip in Settings. */
-    @JvmStatic
-    fun setEditScreen(screen: Screen) {
-        editScreen = screen
-        publish()
+    fun differsBetweenScreens(keys: Collection<String>, dataStore: Preferences? = null): Boolean {
+        if (keys.isEmpty()) return false
+        val app = appContext ?: return false
+        return runCatching {
+            val raw = (dataStore ?: PreferenceManager2.getInstance(app).getRawCachedPreferences()).asMap()
+            val stores = listOf<Map<String, Any?>>(
+                LauncherPrefs.getPrefs(app).all,
+                FoldFolderStyle.rawPrefs(app).all,
+                raw.entries.associate { it.key.name to it.value },
+            )
+            ScreenEditState.anyDiffers(keys, stores, ::isPerScreen)
+        }.onFailure { Log.e(TAG, "comparing a page's settings failed", it) }.getOrDefault(false)
     }
 
     /**
@@ -539,7 +590,7 @@ object ScreenScope {
     @JvmStatic
     fun endEditing(finishing: Boolean) {
         editing = false
-        if (finishing) editScreen = null
+        if (finishing) editState.reset()
         val diverged = editDiverged
         editDiverged = false
         publish()
