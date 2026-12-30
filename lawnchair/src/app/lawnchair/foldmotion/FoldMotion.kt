@@ -720,6 +720,19 @@ object FoldMotion {
         /** The x offset the unfold has added to a page's own translationX (taken off again at the end). */
         var edgeOffsetX = 0f
 
+        /**
+         * The cascade's pull toward the hinge at the start (px, ≥ 0), capped so the item never
+         * reaches the hinge line (see [UnfoldHinge.maxPullPx]).
+         */
+        var pullPx = 0f
+
+        /** The half it belongs to (an item, a dock icon); null: not checked against the hinge (a page). */
+        var side: UnfoldHinge.Side? = null
+
+        /** How far its animated bounds went over the hinge (px) and at what progress (logged). */
+        var worstOverPx = 0f
+        var worstOverT = 0f
+
         /** Distance from the shared pivot to the view's farthest point (px), for the landing log. */
         val reach: Float = maxOf(kotlin.math.abs(saved.view.pivotX), kotlin.math.abs(saved.view.pivotX - saved.view.width))
         val reachY: Float = maxOf(kotlin.math.abs(saved.view.pivotY), kotlin.math.abs(saved.view.pivotY - saved.view.height))
@@ -751,10 +764,66 @@ object FoldMotion {
     }
 
     /**
+     * A view's clipping, lifted while the unfold runs and put back at the end. The halves are
+     * clipped surfaces whose inner edges sit on the hinge (each page's item container clips to its
+     * padding and outline, the workspace clips each page to its bounds), so anything that moved
+     * over the hinge mid-run was sliced there. [keepChildClip]: the item container keeps clipping
+     * each item to the item's own bounds (as at rest), only the clip to the container goes.
+     */
+    private class ClipLift(private val view: android.view.ViewGroup, private val label: String, private val keepChildClip: Boolean) {
+        private val children = view.clipChildren
+        private val padding = view.clipToPadding
+        private val outline = view.clipToOutline
+        private var lifted = ""
+
+        fun lift() {
+            val what = ArrayList<String>(3)
+            runCatching {
+                if (!keepChildClip && children) {
+                    view.clipChildren = false
+                    what += "children"
+                }
+                if (padding) {
+                    view.clipToPadding = false
+                    what += "padding"
+                }
+                if (outline) {
+                    view.clipToOutline = false
+                    what += "outline"
+                }
+            }
+            lifted = what.joinToString("+")
+        }
+
+        fun restore() {
+            runCatching {
+                if (view.clipChildren != children) view.clipChildren = children
+                if (view.clipToPadding != padding) view.clipToPadding = padding
+                if (view.clipToOutline != outline) view.clipToOutline = outline
+            }
+        }
+
+        fun describe(): String? = if (lifted.isEmpty()) null else "$label ($lifted)"
+    }
+
+    /** The hinge line in root x, and what start() found and changed about it (for the hinge log). */
+    private class HingeSetup(
+        val hingeX: Float,
+        val acrossAtRest: List<String>,
+        val byCentre: List<String>,
+        val capped: List<String>,
+        val clips: List<ClipLift>,
+    )
+
+    /**
      * Paper unfold ([UnfoldStyle.PAPER]). Two panels: each visible CellLayout rotates about the
      * hinge (left pivot at its right edge, right pivot at its left edge). One wide page: each item
      * on it gets its own rotation with its pivot on the shared hinge line and page centre, so the
      * page projects as one sheet folding about the hinge; an item across the hinge stays flat.
+     * Nothing is ever sliced at the hinge ([UnfoldHinge]): each item belongs wholly to one half,
+     * its cascade pull toward the hinge is capped so it never reaches the line, the halves'
+     * clips (workspace → page, item container padding/outline) are lifted while it runs, and every
+     * frame checks each item's animated bounds against the hinge ("unfold hinge: ..." log line).
      * The fold sign is worked out with the same camera maths the RenderNode uses, so the outer
      * edges always come toward the viewer (a valley fold) whatever the platform's sign.
      *
@@ -794,6 +863,8 @@ object FoldMotion {
         private val focal: Float,
         /** Measures the halves' inner edges at the hinge at a few frames (null: nothing to pair). */
         private val seam: SeamProbe?,
+        /** The hinge line, what sat across it, which pulls were capped, which clips were lifted. */
+        private val hinge: HingeSetup,
     ) : Running(launcher) {
         private var animator: ValueAnimator? = null
         private var done = false
@@ -839,7 +910,7 @@ object FoldMotion {
                         val s = FoldMotionTimeline.scaleFor(c, FoldMotionTimeline.ICON_START_SCALE)
                         val sx = s * p.saved.baseScaleX
                         val sy = s * p.saved.baseScaleY
-                        v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.iconPullDp(p.ring) * density * c -
+                        v.translationX = p.saved.baseTranslationX + p.towardHinge * p.pullPx * c -
                             (1f - sx) * p.pivotDx
                         v.translationY = p.saved.baseTranslationY - (1f - sy) * p.pivotDy
                         v.scaleX = sx
@@ -851,7 +922,7 @@ object FoldMotion {
                         val s = FoldMotionTimeline.scaleFor(g, FoldMotionTimeline.GLANCE_START_SCALE)
                         val sx = s * p.saved.baseScaleX
                         val sy = s * p.saved.baseScaleY
-                        v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.GLANCE_PULL_DP * density * g -
+                        v.translationX = p.saved.baseTranslationX + p.towardHinge * p.pullPx * g -
                             (1f - sx) * p.pivotDx
                         v.translationY = p.saved.baseTranslationY - (1f - sy) * p.pivotDy
                         v.scaleX = sx
@@ -872,6 +943,7 @@ object FoldMotion {
                     Piece.Kind.STILL -> Unit
                 }
             }
+            if (t < 1f) runCatching { checkHinge(t) }
             // Only the overlay redraws (a few gradient rects); the views above only move.
             drawable.progress = t
             drawable.invalidateSelf()
@@ -889,6 +961,60 @@ object FoldMotion {
         }
 
         private val edgePts = FloatArray(2)
+        private val cornerPts = FloatArray(8)
+
+        /**
+         * Every item's animated bounds this frame, in root coordinates (its own matrix and every
+         * parent's up to the root, so the page's turn and the workspace scroll are in), against the
+         * hinge line: anything over it from its own half is kept for the hinge log. Four corners
+         * through a few matrices per item, no allocation.
+         */
+        private fun checkHinge(t: Float) {
+            for (i in pieces.indices) {
+                val p = pieces[i]
+                val side = p.side ?: continue
+                if (side == UnfoldHinge.Side.ACROSS) continue
+                val v = p.saved.view
+                val w = v.width.toFloat()
+                val h = v.height.toFloat()
+                val pts = cornerPts
+                pts.fill(0f)
+                pts[2] = w
+                pts[5] = h
+                pts[6] = w
+                pts[7] = h
+                if (!mapToRoot(v, pts)) continue
+                val minX = minOf(minOf(pts[0], pts[2]), minOf(pts[4], pts[6]))
+                val maxX = maxOf(maxOf(pts[0], pts[2]), maxOf(pts[4], pts[6]))
+                val over = UnfoldHinge.overHingePx(side, minX, maxX, hinge.hingeX)
+                if (over > p.worstOverPx) {
+                    p.worstOverPx = over
+                    p.worstOverT = t
+                }
+            }
+        }
+
+        /** Maps [pts] from [v]'s own coordinates to [root]'s (false: not under the root). */
+        private fun mapToRoot(v: View, pts: FloatArray): Boolean {
+            var cur: View = v
+            var guard = 0
+            while (cur !== root) {
+                if (++guard > 32) return false
+                val m = cur.matrix
+                if (!m.isIdentity) m.mapPoints(pts)
+                val parent = cur.parent as? View ?: return false
+                val dx = (cur.left - parent.scrollX).toFloat()
+                val dy = (cur.top - parent.scrollY).toFloat()
+                var k = 0
+                while (k < pts.size) {
+                    pts[k] += dx
+                    pts[k + 1] += dy
+                    k += 2
+                }
+                cur = parent
+            }
+            return true
+        }
 
         /**
          * Keeps a page's inner edge exactly where it rests while it turns. Both pages turn about
@@ -912,6 +1038,19 @@ object FoldMotion {
             val offset = if (kotlin.math.abs(drift) < 0.01f) 0f else -drift
             p.edgeOffsetX = offset
             if (offset != 0f) v.translationX = own + offset
+        }
+
+        private fun hingeLine(): String {
+            val crossed = ArrayList<String>()
+            for (i in pieces.indices) {
+                val p = pieces[i]
+                if (p.worstOverPx > UnfoldHinge.CROSS_TOLERANCE_PX) {
+                    crossed += "${LauncherRest.name(p.saved.view, "${p.label}[$i]")} ${p.side?.name?.lowercase()} " +
+                        "over ${"%.1f".format(java.util.Locale.US, p.worstOverPx)} px at t=${"%.2f".format(java.util.Locale.US, p.worstOverT)}"
+                }
+            }
+            return UnfoldHinge.summary(pieces.size, hinge.acrossAtRest, hinge.byCentre, hinge.capped, hinge.clips.mapNotNull { it.describe() }, crossed) +
+                " (hinge x ${"%.1f".format(java.util.Locale.US, hinge.hingeX)})"
         }
 
         /** The last progress drawn before the end (the frame the end's reset follows). */
@@ -987,6 +1126,8 @@ object FoldMotion {
             }
             // Every property it wrote goes to Launcher's own rest value now, not a start value
             for (p in pieces) p.saved.restore()
+            // The halves' clips go back on (lifted so nothing could be sliced at the hinge)
+            for (c in hinge.clips) c.restore()
             runCatching { root.overlay.remove(drawable) }
             runCatching { stateManager?.removeStateListener(stateListener) }
             val rated = rateViews.zip(savedRates.asList())
@@ -1002,6 +1143,7 @@ object FoldMotion {
             if (running === this) running = null
             if (reason != "end") Log.d(TAG, "unfold snapped to rest ($reason)")
             runCatching { seam?.log() }
+            runCatching { Log.d(TAG, hingeLine()) }
             runCatching { Log.d(TAG, landingLine(reason)) }
             // Proof for the next log: anything not at rest now, and again once layout and the
             // held glass have landed (something of Launcher's moving it after the end shows there)
@@ -1091,6 +1233,7 @@ object FoldMotion {
             }
             handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS + (durationMs - FoldMotionTimeline.UNFOLD_DURATION_MS).coerceAtLeast(0L))
             runCatching { requestHighFrameRate(containers) }
+            for (c in hinge.clips) c.lift()
             root.overlay.add(drawable)
             apply(0f)
             // This frame builds the layers (a static pose, so a slow one isn't seen as a stutter);
@@ -1155,7 +1298,45 @@ object FoldMotion {
                 var dockLeft: Piece? = null
                 var dockRight: Piece? = null
                 var dockFolds = false
+                val acrossAtRest = ArrayList<String>()
+                val byCentre = ArrayList<String>()
+                val capped = ArrayList<String>()
+                val clips = ArrayList<ClipLift>()
+                val marginPx = UnfoldHinge.MARGIN_DP * density
+                /**
+                 * Which half [saved]'s item belongs to (root x of its rest bounds, its parent at
+                 * [parentX]) and the pull it may have toward the hinge: [wantedPx] capped so its
+                 * near edge stays on its own side the whole run.
+                 */
+                fun hingeFit(piece: Piece, parentX: Float, wantedPx: Float, startScale: Float) {
+                    val saved = piece.saved
+                    val v = saved.view
+                    val w = v.width.toFloat()
+                    val px = saved.startPivotX
+                    val base = saved.baseScaleX
+                    val x0 = parentX + v.left + saved.baseTranslationX
+                    val restLeft = x0 + px * (1f - base)
+                    val restRight = x0 + px + (w - px) * base
+                    val side = UnfoldHinge.side(minOf(restLeft, restRight), maxOf(restLeft, restRight), hinge)
+                    piece.side = side
+                    val name = LauncherRest.name(v, "${piece.label}[${pieces.size}]")
+                    if (restLeft < hinge && restRight > hinge && side != UnfoldHinge.Side.ACROSS) byCentre += "$name ${side.name.lowercase()}"
+                    if (side == UnfoldHinge.Side.ACROSS || wantedPx <= 0f) {
+                        piece.pullPx = 0f
+                        return
+                    }
+                    val left = side == UnfoldHinge.Side.LEFT
+                    val gap = if (left) hinge - restRight else restLeft - hinge
+                    val arm = if (left) w - px else px
+                    val max = UnfoldHinge.maxPullPx(gap, arm, base, startScale, FoldMotionTimeline.FOLD_START_DEG, marginPx)
+                    piece.pullPx = UnfoldHinge.cappedPull(wantedPx, max)
+                    if (piece.pullPx < wantedPx - 0.05f) {
+                        capped += "$name gap ${"%.0f".format(java.util.Locale.US, gap)} px: " +
+                            "${"%.0f".format(java.util.Locale.US, wantedPx)}->${"%.0f".format(java.util.Locale.US, piece.pullPx)} px"
+                    }
+                }
                 try {
+                    clips += ClipLift(ws, "workspace", keepChildClip = false)
                     val pageIndices = if (twoPanel) listOf(ws.currentPage, ws.currentPage + 1) else listOf(ws.currentPage)
                     val pages = pageIndices.mapNotNull { i ->
                         val cl = ws.getPageAt(i) as? CellLayout ?: return@mapNotNull null
@@ -1191,6 +1372,8 @@ object FoldMotion {
                     for ((i, cl, container) in pages) {
                         structure += cl to "page$i"
                         structure += container to "page$i items"
+                        clips += ClipLift(cl, "page$i", keepChildClip = false)
+                        clips += ClipLift(container, "page$i items", keepChildClip = true)
                         val loc = IntArray(2).also { container.getLocationInWindow(it) }
                         val cx0 = (loc[0] - rootLoc[0]).toFloat()
                         val cy0 = (loc[1] - rootLoc[1]).toFloat()
@@ -1231,7 +1414,8 @@ object FoldMotion {
                             val onLeft = cx < hingeX
                             val saved = Saved(child)
                             if (spansHinge && !twoPanel) {
-                                // Across the hinge: stays flat, only the shading shows
+                                // Across the hinge: stays flat as one piece, only the shading shows
+                                acrossAtRest += LauncherRest.name(child, "still[${pieces.size}]")
                                 pieces += Piece(saved, 0f, Piece.Kind.STILL, 0f, 0, 0f)
                                 continue
                             }
@@ -1251,6 +1435,11 @@ object FoldMotion {
                                 saved, sign, if (glance) Piece.Kind.GLANCE else Piece.Kind.ICON, ring, row, toward,
                                 parentX = cx0, parentY = cy0,
                             )
+                            if (glance) {
+                                hingeFit(piece, cx0, FoldMotionTimeline.GLANCE_PULL_DP * density, FoldMotionTimeline.GLANCE_START_SCALE)
+                            } else {
+                                hingeFit(piece, cx0, FoldMotionTimeline.iconPullDp(ring) * density, FoldMotionTimeline.ICON_START_SCALE)
+                            }
                             pieces += piece
                             if (!twoPanel) {
                                 // One page: the seam is between the items nearest the hinge
@@ -1269,6 +1458,8 @@ object FoldMotion {
                     // icons settle last
                     dockItems?.let { dock ->
                         structure += dock to "dock items"
+                        launcher.hotseat?.let { clips += ClipLift(it, "hotseat", keepChildClip = false) }
+                        clips += ClipLift(dock, "dock items", keepChildClip = true)
                         val loc = IntArray(2).also { dock.getLocationInWindow(it) }
                         val dx0 = (loc[0] - rootLoc[0]).toFloat()
                         val dy0 = (loc[1] - rootLoc[1]).toFloat()
@@ -1296,6 +1487,12 @@ object FoldMotion {
                                 saved, sign, Piece.Kind.DOCK, (kotlin.math.abs(cx - hingeX) / half).coerceIn(0f, 1f), 0, 0f,
                                 parentX = dx0, parentY = dy0,
                             )
+                            // No sideways pull on the dock; the side is for the crossing check
+                            hingeFit(piece, dx0, 0f, FoldMotionTimeline.DOCK_START_SCALE)
+                            if (spansHinge) {
+                                piece.side = UnfoldHinge.Side.ACROSS
+                                acrossAtRest += LauncherRest.name(child, "dock[${pieces.size}] flat")
+                            }
                             pieces += piece
                             if (sign != 0f) {
                                 val gap = if (onLeft) hingeX - child.right else child.left - hingeX
@@ -1349,6 +1546,7 @@ object FoldMotion {
                 val r = PaperUnfold(
                     WeakReference(launcher), root, pieces, density, drawable, stateManager, backdrop, probe, structure,
                     durationMs, focal, seam,
+                    HingeSetup(hinge, acrossAtRest, byCentre, capped, clips),
                 )
                 try {
                     r.prepare(listOf(ws, launcher.hotseat, launcher.dragLayer))
