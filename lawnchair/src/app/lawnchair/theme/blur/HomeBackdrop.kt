@@ -147,8 +147,63 @@ private constructor(
 
     private var observedRoot: View? = null
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        invalidateMovedHosts()
+        // Held for the unfold: moving glass surfaces aren't redrawn each frame (see holdForAnimation)
+        if (!held) invalidateMovedHosts()
         true
+    }
+
+    /** Renders and captures started by [load] that haven't come back to the main thread yet. */
+    private var inFlight = 0
+
+    /**
+     * Whether work that will redraw the glass surfaces is still to come: the first load, a copy
+     * for a new window size (the old one stretched meanwhile), or a render in flight. The unfold
+     * waits for it a little before it starts.
+     */
+    val isSettling: Boolean get() = !destroyed && (isLoading || stretchWidth != 0 || inFlight > 0)
+
+    /** Held for an animation; see [holdForAnimation]. */
+    private var held = false
+    private val deferred = ArrayList<Runnable>()
+    private val autoRelease = Runnable { releaseHold() }
+
+    /**
+     * Holds the glass still while home animates (the unfold): surfaces that move aren't redrawn
+     * every frame to follow the wallpaper behind them, a live-wallpaper stream pauses, captures
+     * don't start, and a copy that finishes meanwhile is applied when [releaseHold] is called.
+     * Released by itself after [MAX_HOLD_MS] whatever happens. Main thread. False if not held.
+     */
+    fun holdForAnimation(): Boolean {
+        if (destroyed || held) return false
+        held = true
+        if (resumed) stream?.pause()
+        handler.removeCallbacks(autoRelease)
+        handler.postDelayed(autoRelease, MAX_HOLD_MS)
+        return true
+    }
+
+    /** Ends [holdForAnimation]: applies what came meanwhile and redraws surfaces that moved. */
+    fun releaseHold() {
+        if (!held) return
+        held = false
+        handler.removeCallbacks(autoRelease)
+        val runs = deferred.toList()
+        deferred.clear()
+        runs.forEach { r ->
+            try {
+                r.run()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Deferred backdrop update failed", t)
+            }
+        }
+        if (destroyed) return
+        if (resumed) stream?.resume()
+        invalidateMovedHosts()
+    }
+
+    /** Runs [r] now, or after the hold when held. */
+    private fun deliver(r: Runnable) {
+        if (held) deferred += r else r.run()
     }
 
     private val colorsListener = WallpaperManager.OnColorsChangedListener { _, which ->
@@ -172,7 +227,7 @@ private constructor(
 
     private val refreshCapture = Runnable {
         if (destroyed || !resumed) return@Runnable
-        if (!isShown || capturing) scheduleCaptureRefresh() else load()
+        if (!isShown || capturing || held) scheduleCaptureRefresh() else load()
     }
 
     // The capture service connected, or capture was allowed or revoked.
@@ -261,7 +316,7 @@ private constructor(
             blurRadius = radiusPx / factor,
             frameRate = { LiveWallpaperCapture.frameRate(context) },
             listener = object : LiveWallpaperStream.Listener {
-                override fun onFirstFrame() = showStream(width, height)
+                override fun onFirstFrame() = deliver(Runnable { if (!destroyed) showStream(width, height) })
 
                 // The node draws the frame node, so a frame of the window is all it needs.
                 override fun onFrame() {
@@ -424,6 +479,7 @@ private constructor(
         val gen = ++generation
         capturing = capture
         captureMode = capture
+        inFlight++
         THREAD_POOL_EXECUTOR.execute {
             val result = try {
                 if (capture) renderCapture(width, height, radiusPx) else render(width, height, radiusPx)
@@ -431,30 +487,34 @@ private constructor(
                 Log.w(TAG, "Wallpaper backdrop unavailable", t)
                 null
             }
-            MAIN_EXECUTOR.execute {
-                if (gen != generation || destroyed) {
-                    result?.bitmap?.recycle()
-                    return@execute
-                }
-                capturing = false
-                // Rendered for a size the window no longer has, or access was revoked meanwhile.
-                if (windowSize() != (width to height)) {
-                    result?.bitmap?.recycle()
-                    load()
-                } else if (result != null && !result.fromCapture && !hasWallpaperAccess()) {
-                    result.bitmap.recycle()
-                    apply(null, 0, 0)
-                } else if (result == null && capture && isReady) {
-                    // One capture failed, for example while the wallpaper was hidden; keep the last.
-                    scheduleCaptureRefresh()
-                } else if (result != null && result.fromCapture && fromCapture && isReady) {
-                    swapFrame(result)
-                    scheduleCaptureRefresh()
-                } else {
-                    apply(result, width, height)
-                    scheduleCaptureRefresh()
-                }
-            }
+            MAIN_EXECUTOR.execute { deliver(Runnable { onLoaded(gen, capture, width, height, result) }) }
+        }
+    }
+
+    /** A render or capture from [load] is back on the main thread (after any animation hold). */
+    private fun onLoaded(gen: Int, capture: Boolean, width: Int, height: Int, result: Rendered?) {
+        inFlight = (inFlight - 1).coerceAtLeast(0)
+        if (gen != generation || destroyed) {
+            result?.bitmap?.recycle()
+            return
+        }
+        capturing = false
+        // Rendered for a size the window no longer has, or access was revoked meanwhile.
+        if (windowSize() != (width to height)) {
+            result?.bitmap?.recycle()
+            load()
+        } else if (result != null && !result.fromCapture && !hasWallpaperAccess()) {
+            result.bitmap.recycle()
+            apply(null, 0, 0)
+        } else if (result == null && capture && isReady) {
+            // One capture failed, for example while the wallpaper was hidden; keep the last.
+            scheduleCaptureRefresh()
+        } else if (result != null && result.fromCapture && fromCapture && isReady) {
+            swapFrame(result)
+            scheduleCaptureRefresh()
+        } else {
+            apply(result, width, height)
+            scheduleCaptureRefresh()
         }
     }
 
@@ -800,6 +860,11 @@ private constructor(
     private fun destroy() {
         destroyed = true
         generation++
+        // Anything held for an animation only frees its bitmaps now (destroyed is set)
+        held = false
+        val runs = deferred.toList()
+        deferred.clear()
+        runs.forEach { runCatching { it.run() } }
         WallpaperManager.getInstance(context).removeOnColorsChangedListener(colorsListener)
         LiveWallpaperCapture.removeListener(captureListener)
         handler.removeCallbacksAndMessages(null)
@@ -820,6 +885,9 @@ private constructor(
 
         /** How long surfaces wait for the capture service before they stop waiting. */
         private const val CONNECT_TIMEOUT_MS = 3_000L
+
+        /** The longest [holdForAnimation] lasts if nobody releases it. */
+        private const val MAX_HOLD_MS = 2_000L
 
         /** Glass surfaces over the home wallpaper that draw slices of the backdrop. */
         private val HOME_SURFACES = listOf(

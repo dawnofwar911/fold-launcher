@@ -1,7 +1,9 @@
 package app.lawnchair.origamitests
 
 import app.lawnchair.foldmotion.FoldMotionTimeline as T
+import app.lawnchair.foldmotion.UnfoldFrameTiming
 import app.lawnchair.foldmotion.UnfoldHome
+import app.lawnchair.foldmotion.UnfoldRenderTiming
 import app.lawnchair.foldmotion.UnfoldTrigger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,5 +142,47 @@ class FoldMotionTest {
         val other = Any()
         assertSame(other, UnfoldHome.pick(listOf(showing to resumedFocused, other to resumedFocused), signalled = other))
         println("tests: unfold no-recreate path 13 cases")
+    }
+
+    /** The tilt holds at the start (One UI's screen-on transition) and the run is long enough to be seen. */
+    @Test fun unfoldHoldsThenSettles() {
+        assertTrue(T.UNFOLD_DURATION_MS >= 700L)
+        val holdT = T.FOLD_HOLD_S * 1000f / T.UNFOLD_DURATION_MS
+        assertEquals(T.FOLD_START_DEG, T.foldAngle(holdT * 0.5f), eps)
+        assertEquals(T.FOLD_START_DEG, T.foldAngle(holdT), eps)
+        assertTrue(T.foldAngle(holdT + 0.05f) < T.FOLD_START_DEG)
+        // No sheen while the tilt holds
+        assertEquals(0f, T.sheenStrength(holdT), eps)
+        println("tests: unfold hold 5 cases")
+    }
+
+    @Test fun frameTimingSummary() {
+        val ui = UnfoldFrameTiming(1000f / 120f)
+        repeat(10) { ui.addInterval(8.33f) }
+        ui.addInterval(25f) // two vsyncs missed
+        ui.addInterval(Float.NaN) // ignored
+        ui.addInterval(-1f) // ignored
+        assertEquals(11, ui.frames)
+        assertEquals(1, ui.janky)
+        assertEquals(2, ui.missedVsyncs)
+        assertEquals(25f, ui.worstMs, eps)
+        assertTrue(ui.summary().contains("janky 1"))
+        // A panel that fell to 60 Hz shows it in the rate used
+        val slow = UnfoldFrameTiming(1000f / 120f)
+        repeat(20) { slow.addInterval(16.67f) }
+        assertEquals(60f, slow.effectiveHz, 0.5f)
+        assertEquals(20, slow.janky)
+        assertEquals("no frames", UnfoldFrameTiming(8.33f).summary())
+
+        val render = UnfoldRenderTiming(1000f / 120f)
+        render.add(6f, 8.3f, 3f, 1f, 0.2f, 1f, 0.3f)
+        render.add(12f, Float.NaN, Float.NaN, 4f, 0.5f, 2f, 0.4f) // no deadline: the vsync budget
+        render.add(7f, 16.6f, 9f, 1f, 0.2f, 1f, 0.3f)
+        assertEquals(3, render.frames)
+        assertEquals(1, render.overDeadline)
+        assertEquals(12f, render.worstTotalMs, eps)
+        assertEquals(9f, render.worstGpuMs, eps)
+        assertTrue(render.summary().contains("over deadline 1"))
+        println("tests: frame timing 14 cases")
     }
 }

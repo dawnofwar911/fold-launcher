@@ -7,15 +7,23 @@ package app.lawnchair.foldmotion
  * springs are closed-form ([spring]) of the elapsed seconds, so the curves are deterministic and
  * clamped: at t >= 1 every value is exactly at rest (flat, no shade, no sheen, no offset).
  *
- * Paper unfold (620 ms): the two halves start tipped toward you like an opening book (a valley
- * fold, [FOLD_START_DEG]) and spring flat; a soft shadow in the crease sweeps outward and fades
+ * Paper unfold (750 ms; 620 in the concept, plus a short hold of the tilt): the two halves start
+ * tipped toward you like an opening book (a valley fold, [FOLD_START_DEG]) and spring flat; a soft shadow in the crease sweeps outward and fades
  * with the angle, a faint paper sheen travels from the hinge to the edges, the icons spread out
  * from the hinge on a spring stagger (35 ms a column, 15 ms a row) and the dock settles last.
  */
 object FoldMotionTimeline {
 
-    const val UNFOLD_DURATION_MS = 620L
+    /**
+     * 750 ms (620 in the concept): on the Fold8 the inner screen is still finishing One UI's own
+     * screen-on transition when it starts, so the tilt holds a little longer ([FOLD_HOLD_S])
+     * and the whole run is longer, so the settle isn't over before it is seen.
+     */
+    const val UNFOLD_DURATION_MS = 750L
     private const val DURATION_S = UNFOLD_DURATION_MS / 1000f
+
+    /** How long the halves hold their starting tilt before springing flat (seconds). */
+    const val FOLD_HOLD_S = 0.08f
 
     /** The lighter variant for reduced motion: the sheen only, no movement. */
     const val REDUCED_DURATION_MS = 250L
@@ -54,7 +62,7 @@ object FoldMotionTimeline {
         if (t.isNaN() || t >= 1f) 0f else value()
 
     /** The halves' fold angle in degrees: [FOLD_START_DEG] at t = 0, springing flat (k 220, ζ 0.86). */
-    fun foldAngle(t: Float): Float = atRest(t) { FOLD_START_DEG * spring(seconds(t), 220f, 0.86f) }
+    fun foldAngle(t: Float): Float = atRest(t) { FOLD_START_DEG * spring(seconds(t) - FOLD_HOLD_S, 220f, 0.86f) }
 
     /** How folded it still is, 1 at the start to 0 flat (drives the crease shadow and bloom). */
     fun foldAmount(t: Float): Float = atRest(t) { (foldAngle(t) / FOLD_START_DEG).coerceIn(0f, 1f) }
@@ -74,9 +82,9 @@ object FoldMotionTimeline {
     /** The warm persimmon glow in the crease core. */
     fun bloom(t: Float): Float = BLOOM_MAX * foldAmount(t)
 
-    /** The sheen's own progress (120 to 560 ms), or -1 while it isn't showing. */
+    /** The sheen's own progress (120 to 560 ms after the hold), or -1 while it isn't showing. */
     private fun sheenProgress(t: Float): Float {
-        val s = seconds(t)
+        val s = seconds(t) - FOLD_HOLD_S
         val p = (s - 0.12f) / 0.44f
         return if (t >= 1f || p <= 0f || p >= 1f) -1f else p
     }

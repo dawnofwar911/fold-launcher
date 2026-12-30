@@ -15,17 +15,22 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.Shader
-import android.os.Build
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.Choreographer
 import android.view.Display
+import android.view.FrameMetrics
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.Window
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
@@ -33,6 +38,8 @@ import app.lawnchair.LawnchairApp
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.theme.blur.GlassDrawable
+import app.lawnchair.theme.blur.HomeBackdrop
 import app.lawnchair.util.getFolderAnimDuration
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.CellLayout
@@ -47,7 +54,7 @@ import java.lang.ref.WeakReference
  * 1. Unfold animation ("Unfold animation": [UnfoldStyle]; Paper unfold by default): when the inner
  *    screen comes on after the cover, home's two halves spring flat from a valley fold with real
  *    perspective, a soft crease shadow sweeps off, a paper sheen travels outward and the icons
- *    cascade from the hinge (PaperUnfold, 620 ms, curves in [FoldMotionTimeline]). With
+ *    cascade from the hinge (PaperUnfold, 750 ms, curves in [FoldMotionTimeline]). With
  *    animations removed (animator scale 0) a lighter variant plays only the sheen, no movement.
  * 2. Folders open like a sheet unfolding from its crease ([decorateFolder]); closing reverses it.
  *
@@ -73,6 +80,14 @@ object FoldMotion {
      */
     private const val UNFOLD_WINDOW_MS = 4000L
 
+    /**
+     * How long after home's first drawn frame on the inner screen the reveal starts. On the Fold8
+     * the inner panel is still in One UI's own screen-on transition for a moment after the
+     * window is resized and drawn (14:40 log: OPENED 17.324, resized 17.365, first frame ~17.48),
+     * so a start right on that frame spent the tilt where it couldn't be seen.
+     */
+    private const val DISPLAY_SETTLE_MS = 140L
+
     /** If the armed frame never draws, check again after this long. */
     private const val DRAW_WAIT_MS = 400L
 
@@ -84,8 +99,15 @@ object FoldMotion {
     private const val BIND_WAIT_MS = 1500L
     private const val RETRY_MS = 32L
 
+    /**
+     * How long the reveal waits for the glass blur's new copy for the inner screen (rendered on a
+     * background thread after the window changes size) before it goes ahead anyway. While it
+     * runs it holds the glass, so a copy that lands meanwhile is applied after the last frame.
+     */
+    private const val GLASS_SETTLE_MAX_MS = 900L
+
     /** Restores everything even if the animator never ends (e.g. the window went away). */
-    private const val HARD_TIMEOUT_MS = 1500L
+    private const val HARD_TIMEOUT_MS = 1800L
 
     /** The folder sheet's camera distance (dp). */
     private const val CAMERA_DISTANCE_DP = 10000f
@@ -107,6 +129,9 @@ object FoldMotion {
 
     /** Ready and waiting for one real drawn frame before the reveal starts. */
     private var armed: Armed? = null
+
+    /** When the reveal started waiting for the glass blur to settle (0 = not waiting). */
+    private var glassWaitSince = 0L
 
     /** The last reason the reveal was held back (logged once per change, per unfold). */
     private var lastWait: String? = null
@@ -212,6 +237,7 @@ object FoldMotion {
         }
         if (trigger.onScreen(screen, SystemClock.uptimeMillis())) {
             lastWait = null
+            glassWaitSince = 0L
             Log.d(TAG, "unfold seen")
         }
     }
@@ -260,6 +286,8 @@ object FoldMotion {
             }
             val notReady = notReadyReason(launcher)
             if (notReady != null) {
+                // The frame that starts it must come after everything settled: arm again later
+                disarm()
                 waitFor(notReady)
                 return@safely
             }
@@ -283,9 +311,17 @@ object FoldMotion {
                 }
                 return@safely
             }
+            val settledFor = now - a.drawnAt
+            if (settledFor < DISPLAY_SETTLE_MS) {
+                // Drawn: give the panel's own screen-on transition time to finish
+                handler.removeCallbacks(retry)
+                handler.postDelayed(retry, DISPLAY_SETTLE_MS - settledFor)
+                return@safely
+            }
             disarm()
             if (!trigger.consume(now)) return@safely
             lastWait = null
+            glassWaitSince = 0L
             running?.finish("restart")
             // Reduced motion (animator scale 0 / remove animations): the sheen only, no movement
             running = if (reduced) ReducedSheen.start(launcher) else PaperUnfold.start(launcher)
@@ -319,10 +355,15 @@ object FoldMotion {
         val since = SystemClock.uptimeMillis()
         var drawn = false
             private set
+
+        /** When the first frame after arming drew (uptime ms). */
+        var drawnAt = 0L
+            private set
         private val root: View? = launcher.rootView
         private val listener = ViewTreeObserver.OnDrawListener {
             if (!drawn) {
                 drawn = true
+                drawnAt = SystemClock.uptimeMillis()
                 // Listeners can't be removed inside onDraw; the next frame starts the reveal.
                 handler.post { release() }
                 handler.removeCallbacks(retry)
@@ -391,17 +432,33 @@ object FoldMotion {
         if (!root.isAttachedToWindow || root.width <= 0 || root.height <= 0) return "overlay not attached / root not laid out"
         val density = root.resources.displayMetrics.density
         if (minOf(root.width, root.height) / density < 600f) return "not laid out for the inner screen yet"
+        val displayState = runCatching { root.display?.state }.getOrNull()
+        if (displayState != null && displayState != Display.STATE_ON) return "inner display not fully on (state $displayState)"
         val ws = launcher.workspace ?: return "no workspace"
         if (ws.childCount <= 0 || ws.width <= 0) return "workspace empty"
+        // Last: the glass blur rendering its copy for the new screen (its redraw of every glass
+        // surface and the texture upload would land mid-animation)
+        val settling = runCatching { HomeBackdrop.current()?.isSettling == true }.getOrDefault(false)
+        if (settling) {
+            val now = SystemClock.uptimeMillis()
+            if (glassWaitSince == 0L) glassWaitSince = now
+            if (now - glassWaitSince < GLASS_SETTLE_MAX_MS) return "glass blur still rendering for this screen"
+            if (lastWait != GLASS_LATE) {
+                Log.d(TAG, "unfold going ahead: glass blur still rendering after $GLASS_SETTLE_MAX_MS ms (held until the end)")
+                lastWait = GLASS_LATE
+            }
+        }
         return null
     }
+
+    private const val GLASS_LATE = "glass late"
 
     /** A running unfold; [finish] puts every view back exactly as it found it (idempotent). */
     private abstract class Running(val launcher: WeakReference<Launcher>) {
         abstract fun finish(reason: String)
     }
 
-    /** A view's transform before the unfold, put back once. */
+    /** A view's transform (and layer type) before the unfold, put back once. */
     private class Saved(val view: View) {
         private val rotationY = view.rotationY
         private val pivotX = view.pivotX
@@ -412,9 +469,28 @@ object FoldMotion {
         private val scaleX = view.scaleX
         private val scaleY = view.scaleY
         private val pivotSet = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || view.isPivotSet
+        private val layerType = view.layerType
+
+        /** Whether the unfold gave this view a hardware layer (taken off again in [restore]). */
+        var layered = false
+            private set
 
         val baseTranslationX get() = translationX
         val baseTranslationY get() = translationY
+
+        /**
+         * Renders the view once into a GPU texture for the animation, so each frame only moves
+         * that texture (rotation, translation and scale are layer properties and don't redraw
+         * it). Only for a view with no layer of its own.
+         */
+        fun useHardwareLayer(): Boolean {
+            if (layered || layerType != View.LAYER_TYPE_NONE) return false
+            return runCatching {
+                view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                layered = true
+                true
+            }.getOrDefault(false)
+        }
 
         fun restore() {
             runCatching {
@@ -430,6 +506,10 @@ object FoldMotion {
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     view.resetPivot()
                 }
+            }
+            if (layered) {
+                layered = false
+                runCatching { view.setLayerType(View.LAYER_TYPE_NONE, null) }
             }
         }
     }
@@ -467,6 +547,22 @@ object FoldMotion {
      * page projects as one sheet folding about the hinge; an item across the hinge stays flat.
      * The fold sign is worked out with the same camera maths the RenderNode uses, so the outer
      * edges always come toward the viewer (a valley fold) whatever the platform's sign.
+     *
+     * Smoothness (120 Hz on the Fold's inner screen):
+     * - Every moving item (icon, folder, widget, Glance, dock icon) is drawn once into its own
+     *   hardware layer for the animation (750 ms), so a frame is only textures being moved:
+     *   nothing is redrawn, widgets don't re-render, glass paths and their blur masks aren't
+     *   re-rasterised. Layers come off in [finish]. One wide page can't be split into two
+     *   rotating views without hiding the page itself, so its items fold one by one about the
+     *   shared hinge, each as a layer, which costs the same as two halves.
+     * - The layers are built in a frame of their own, at the start pose, before the clock starts.
+     * - Glass ([HomeBackdrop]) is held while it runs: no redraw of the glass surfaces that move,
+     *   a live-wallpaper stream paused, and a new blurred copy that finishes meanwhile is applied
+     *   after the last frame. The reveal also waits (up to [GLASS_SETTLE_MAX_MS]) for a copy
+     *   still rendering for the new screen before it starts.
+     * - A view with compositor blur regions inside keeps no layer (the regions follow the view's
+     *   own position, which a layer would hide from them).
+     * - It asks for the high refresh rate (Android 15+) while it runs, and logs its frame timing.
      */
     private class PaperUnfold(
         launcher: WeakReference<Launcher>,
@@ -475,10 +571,16 @@ object FoldMotion {
         private val density: Float,
         private val drawable: UnfoldShadeDrawable,
         private val stateManager: StateManager<LauncherState, Launcher>?,
+        private val backdrop: HomeBackdrop?,
+        private val probe: FrameProbe?,
     ) : Running(launcher) {
         private var animator: ValueAnimator? = null
         private var done = false
+        /** Views asked for the high refresh rate while it runs, with what they asked before. */
+        private val rateViews = ArrayList<View>()
+        private var savedRates = FloatArray(0)
         private val hardTimeout = Runnable { finish("timeout") }
+        private val startFrame = Runnable { startClock() }
         private val stateListener = object : StateManager.StateListener<LauncherState> {
             override fun onStateTransitionStart(toState: LauncherState) {
                 handler.post { finish("state") }
@@ -487,7 +589,8 @@ object FoldMotion {
 
         fun apply(t: Float) {
             val angle = FoldMotionTimeline.foldAngle(t)
-            for (p in pieces) {
+            for (i in pieces.indices) {
+                val p = pieces[i]
                 val v = p.saved.view
                 when (p.kind) {
                     Piece.Kind.PAGE -> v.rotationY = p.foldSign * angle
@@ -521,6 +624,7 @@ object FoldMotion {
                     Piece.Kind.STILL -> Unit
                 }
             }
+            // Only the overlay redraws (a few gradient rects); the views above only move.
             drawable.progress = t
             drawable.invalidateSelf()
         }
@@ -529,6 +633,7 @@ object FoldMotion {
             if (done) return
             done = true
             handler.removeCallbacks(hardTimeout)
+            runCatching { root.removeCallbacks(startFrame) }
             animator?.let {
                 it.removeAllListeners()
                 it.removeAllUpdateListeners()
@@ -537,11 +642,63 @@ object FoldMotion {
             for (p in pieces) p.saved.restore()
             runCatching { root.overlay.remove(drawable) }
             runCatching { stateManager?.removeStateListener(stateListener) }
+            restoreFrameRate()
+            // After the views are back at rest, so held glass redraws land on the final layout
+            runCatching { backdrop?.releaseHold() }
+            runCatching { probe?.stop(reason) }
             if (running === this) running = null
             if (reason != "end") Log.d(TAG, "unfold snapped to rest ($reason)")
         }
 
-        fun run() {
+        /**
+         * Android 15+ picks the refresh rate each frame from the views that drew or moved in it,
+         * and on the Fold8 it fell from high to normal (60 Hz) 60 ms into the run. Every view that
+         * moves, its containers and the root (which redraws the shading every frame) ask for the
+         * high category until [finish].
+         */
+        private fun requestHighFrameRate(extra: List<View?>) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+            val views = LinkedHashSet<View>()
+            views += root
+            extra.forEach { if (it != null) views += it }
+            pieces.forEach { views += it.saved.view }
+            val saved = FloatArray(views.size)
+            var n = 0
+            for (v in views) {
+                try {
+                    val before = v.requestedFrameRate
+                    v.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                    saved[n++] = before
+                    rateViews += v
+                } catch (t: Throwable) {
+                    // left as it was
+                }
+            }
+            savedRates = saved
+        }
+
+        private fun restoreFrameRate() {
+            if (rateViews.isEmpty()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                for (i in rateViews.indices) runCatching { rateViews[i].requestedFrameRate = savedRates[i] }
+            }
+            rateViews.clear()
+        }
+
+        /** Sets everything up at the start pose; the clock starts on the next frame. */
+        fun prepare(containers: List<View?>) {
+            runCatching { stateManager?.addStateListener(stateListener) }
+            handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS)
+            runCatching { requestHighFrameRate(containers) }
+            root.overlay.add(drawable)
+            apply(0f)
+            // This frame builds the layers (a static pose, so a slow one isn't seen as a stutter);
+            // the animator's own first frame is the one after it.
+            root.postOnAnimation(startFrame)
+        }
+
+        private fun startClock() {
+            if (done) return
             val a = ValueAnimator.ofFloat(0f, 1f)
             a.duration = FoldMotionTimeline.UNFOLD_DURATION_MS
             a.interpolator = LinearInterpolator() // the curves are in FoldMotionTimeline
@@ -559,13 +716,13 @@ object FoldMotion {
                 override fun onAnimationCancel(animation: Animator) = finish("cancel")
             })
             animator = a
-            runCatching { stateManager?.addStateListener(stateListener) }
-            handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS)
+            runCatching { probe?.startClock() }
             a.start()
         }
 
         companion object {
             fun start(launcher: Launcher): Running? {
+                val setupStart = SystemClock.uptimeMillis()
                 val root = launcher.rootView ?: return null
                 val res = root.resources
                 val dm = res.displayMetrics
@@ -576,6 +733,16 @@ object FoldMotion {
                 val rootLoc = IntArray(2).also { root.getLocationInWindow(it) }
                 val hinge = root.width / 2f
                 val pieces = ArrayList<Piece>()
+                var layers = 0
+                var unlayered = 0
+                fun layer(saved: Saved) {
+                    // Compositor blur regions follow their view's own position; a layer hides it
+                    if (GlassDrawable.hasCompositorBlurWithin(saved.view)) {
+                        unlayered++
+                    } else if (saved.useHardwareLayer()) {
+                        layers++
+                    }
+                }
                 try {
                     val pageIndices = if (twoPanel) listOf(ws.currentPage, ws.currentPage + 1) else listOf(ws.currentPage)
                     for (i in pageIndices) {
@@ -595,6 +762,8 @@ object FoldMotion {
                             cl.pivotY = cl.height / 2f
                             cl.cameraDistance = camera
                             val outer = if (left) -cl.width.toFloat() else cl.width.toFloat()
+                            // The page itself keeps no layer: its items have their own, and a page
+                            // layer would be redrawn every frame as they cascade inside it
                             pieces += Piece(saved, valleySign(outer, cl.height / 2f, camera, dm.densityDpi), Piece.Kind.PAGE, 0f, 0, 0f)
                         }
                         val leftSign = if (twoPanel) 0f else valleySign(-container.width / 2f, container.height / 2f, camera, dm.densityDpi)
@@ -621,6 +790,7 @@ object FoldMotion {
                             val row = ((child.top + child.height / 2f) / cellH).toInt()
                             val toward = if (onLeft) 1f else -1f
                             val glance = child.javaClass.name.let { it.contains("Smartspace", true) || it.contains("Glance", true) }
+                            layer(saved)
                             pieces += Piece(saved, sign, if (glance) Piece.Kind.GLANCE else Piece.Kind.ICON, ring, row, toward)
                         }
                     }
@@ -633,7 +803,9 @@ object FoldMotion {
                             val child = dock.getChildAt(c) ?: continue
                             if (child.visibility != View.VISIBLE) continue
                             val cx = child.left + child.width / 2f
-                            pieces += Piece(Saved(child), 0f, Piece.Kind.DOCK, (kotlin.math.abs(cx - hingeX) / half).coerceIn(0f, 1f), 0, 0f)
+                            val saved = Saved(child)
+                            layer(saved)
+                            pieces += Piece(saved, 0f, Piece.Kind.DOCK, (kotlin.math.abs(cx - hingeX) / half).coerceIn(0f, 1f), 0, 0f)
                         }
                     }
                 } catch (t: Throwable) {
@@ -645,12 +817,16 @@ object FoldMotion {
                 val drawable = UnfoldShadeDrawable(creaseX = hinge, reduced = false)
                 drawable.setBounds(0, 0, root.width, root.height)
                 val stateManager = runCatching { launcher.stateManager }.getOrNull()
-                val r = PaperUnfold(WeakReference(launcher), root, pieces, density, drawable, stateManager)
+                // Glass surfaces stop following the moving views until the last frame
+                val backdrop = runCatching { HomeBackdrop.current()?.takeIf { it.holdForAnimation() } }.getOrNull()
+                val label = "paper, ${if (twoPanel) "two panels" else "one page"}, ${pieces.size} pieces, " +
+                    "$layers layers" + (if (unlayered > 0) ", $unlayered without (compositor blur)" else "") +
+                    (if (backdrop != null) ", glass held" else "")
+                val probe = runCatching { FrameProbe.start(launcher, root, label) }.getOrNull()
+                val r = PaperUnfold(WeakReference(launcher), root, pieces, density, drawable, stateManager, backdrop, probe)
                 try {
-                    root.overlay.add(drawable)
-                    r.apply(0f)
-                    r.run()
-                    Log.d(TAG, "unfold: paper (${if (twoPanel) "two panels" else "one page"}, ${pieces.size} pieces)")
+                    r.prepare(listOf(ws, launcher.hotseat, launcher.dragLayer))
+                    Log.d(TAG, "unfold: $label (setup ${SystemClock.uptimeMillis() - setupStart} ms)")
                     return r
                 } catch (t: Throwable) {
                     Log.e(TAG, "unfold failed", t)
@@ -677,6 +853,143 @@ object FoldMotion {
             } catch (t: Throwable) {
                 Log.w(TAG, "fold sign fallback", t)
                 1f
+            }
+        }
+    }
+
+    /**
+     * Frame timing for one unfold, logged once when it ends (to FoldLog's file too): the UI
+     * thread's frame intervals from [Choreographer] (missed vsyncs show as long gaps) and each
+     * rendered frame's [FrameMetrics] (total time against its deadline, GPU time), plus the
+     * worst frame of the layer-building frame before the clock starts.
+     */
+    private class FrameProbe private constructor(
+        private val window: Window?,
+        private val label: String,
+        private val refreshHz: Float,
+    ) {
+        private val vsyncMs = 1000f / refreshHz
+        private val ui = UnfoldFrameTiming(vsyncMs)
+        private val render = UnfoldRenderTiming(vsyncMs)
+        private val prepNanos = System.nanoTime()
+
+        @Volatile private var startNanos = Long.MAX_VALUE
+
+        @Volatile private var stopNanos = Long.MAX_VALUE
+        private var lastFrame = 0L
+        private var active = false
+        private var stopped = false
+        private var prepWorstMs = 0f
+        private var prepFrames = 0
+        private var startUptime = 0L
+
+        private val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!active) return
+                if (lastFrame == 0L) {
+                    startNanos = frameTimeNanos
+                } else {
+                    ui.addInterval((frameTimeNanos - lastFrame) / 1_000_000f)
+                }
+                lastFrame = frameTimeNanos
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+
+        // Runs on the metrics thread; every field it writes is only read there.
+        private val metricsListener = Window.OnFrameMetricsAvailableListener { _, m, _ ->
+            val vsync = m.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+            if (vsync < prepNanos || vsync > stopNanos) return@OnFrameMetricsAvailableListener
+            val total = m.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000f
+            if (vsync < startNanos) {
+                prepFrames++
+                prepWorstMs = maxOf(prepWorstMs, total)
+                return@OnFrameMetricsAvailableListener
+            }
+            var deadline = Float.NaN
+            var gpu = Float.NaN
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                deadline = m.getMetric(FrameMetrics.DEADLINE) / 1_000_000f
+                gpu = m.getMetric(FrameMetrics.GPU_DURATION) / 1_000_000f
+            }
+            val uiMs = (
+                m.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) + m.getMetric(FrameMetrics.ANIMATION_DURATION) +
+                    m.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) + m.getMetric(FrameMetrics.DRAW_DURATION)
+                ) / 1_000_000f
+            render.add(
+                totalMs = total,
+                deadlineMs = deadline,
+                gpuMs = gpu,
+                uiMs = uiMs,
+                syncMs = m.getMetric(FrameMetrics.SYNC_DURATION) / 1_000_000f,
+                commandMs = m.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION) / 1_000_000f,
+                swapMs = m.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION) / 1_000_000f,
+            )
+        }
+        private var listening = false
+
+        private fun listen() {
+            val w = window ?: return
+            val h = metricsHandler() ?: return
+            runCatching {
+                w.addOnFrameMetricsAvailableListener(metricsListener, h)
+                listening = true
+            }.onFailure { Log.w(TAG, "frame metrics unavailable", it) }
+        }
+
+        /** The animator's clock starts: frame intervals count from its first frame. */
+        fun startClock() {
+            if (stopped || active) return
+            active = true
+            startUptime = SystemClock.uptimeMillis()
+            Log.d(TAG, "unfold clock start at uptime $startUptime (display ${"%.0f".format(java.util.Locale.US, refreshHz)} Hz, ${FoldMotionTimeline.UNFOLD_DURATION_MS} ms)")
+            Choreographer.getInstance().postFrameCallback(frameCallback)
+        }
+
+        fun stop(reason: String) {
+            if (stopped) return
+            stopped = true
+            active = false
+            runCatching { Choreographer.getInstance().removeFrameCallback(frameCallback) }
+            stopNanos = System.nanoTime()
+            val endUptime = SystemClock.uptimeMillis()
+            val span = if (startUptime > 0L) "uptime $startUptime to $endUptime (${endUptime - startUptime} ms)" else "clock never started"
+            val uiLine = ui.summary()
+            // Metrics for the last frames arrive a little later, on the metrics thread
+            handler.postDelayed({
+                if (listening) runCatching { window?.removeOnFrameMetricsAvailableListener(metricsListener) }
+                val post = Runnable {
+                    Log.d(
+                        TAG,
+                        "unfold frames ($label, ended: $reason, $span) display ${"%.0f".format(java.util.Locale.US, refreshHz)} Hz " +
+                            "(${"%.1f".format(java.util.Locale.US, vsyncMs)} ms): ui $uiLine; render ${render.summary()}; " +
+                            "layer build ${if (prepFrames > 0) "%.1f ms".format(java.util.Locale.US, prepWorstMs) else "n/a"}",
+                    )
+                }
+                val h = if (listening) metricsHandler() else null
+                if (h != null) h.post(post) else post.run()
+            }, METRICS_FLUSH_MS)
+        }
+
+        companion object {
+            private const val METRICS_FLUSH_MS = 300L
+            private var thread: HandlerThread? = null
+            private var threadHandler: Handler? = null
+
+            /** A background thread for frame metrics, made once and kept. Main thread only. */
+            fun metricsHandler(): Handler? {
+                threadHandler?.let { return it }
+                return runCatching {
+                    val t = HandlerThread("FoldMotionFrames", android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                    t.start()
+                    thread = t
+                    Handler(t.looper).also { threadHandler = it }
+                }.getOrNull()
+            }
+
+            fun start(launcher: Launcher, root: View, label: String): FrameProbe {
+                val hz = runCatching { root.display?.refreshRate }.getOrNull()?.takeIf { it >= 1f } ?: 60f
+                return FrameProbe(launcher.window, label, hz).also { it.listen() }
             }
         }
     }
@@ -742,28 +1055,37 @@ object FoldMotion {
      * Drawn over home in the root view's overlay: the valley shadow in the crease (a gaussian that
      * widens as it fades, so it sweeps off rather than shrinking to a line) and a broad ramp toward
      * it, a warm persimmon bloom in its core, and the paper sheen travelling from the hinge to the
-     * edges (added light). No stroke anywhere. One draw a frame; the gradients are built once and
-     * moved with their local matrix.
+     * edges (added light). No stroke anywhere. One draw a frame and nothing allocated in it: the
+     * gradients are built once (the ramp when the bounds are set) and each band is placed with the
+     * canvas matrix, so no shader is changed (a new local matrix rebuilds the native shader).
      */
     private class UnfoldShadeDrawable(
         private val creaseX: Float,
         private val reduced: Boolean,
     ) : Drawable() {
         var progress = 0f
-        private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = gaussian(NAVY) }
         private val ramp = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val bloom = Paint(Paint.ANTI_ALIAS_FLAG).apply { additive() }
-        private val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply { additive() }
-        private val shadeShader = gaussian(NAVY)
-        private val bloomShader = gaussian(PERSIMMON)
-        private val sheenShader = gaussian(PAPER)
-        private val matrix = Matrix()
-        private var rampWidth = -1f
+        private val bloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            additive()
+            shader = gaussian(PERSIMMON)
+        }
+        private val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            additive()
+            shader = gaussian(PAPER)
+        }
 
-        init {
-            shade.shader = shadeShader
-            bloom.shader = bloomShader
-            sheen.shader = sheenShader
+        override fun onBoundsChange(bounds: Rect) {
+            super.onBoundsChange(bounds)
+            val w = bounds.width().toFloat()
+            if (w <= 0f) return
+            val c = NAVY and 0x00FFFFFF
+            ramp.shader = LinearGradient(
+                0f, 0f, w, 0f,
+                intArrayOf(c, c or 0xFF000000.toInt(), c),
+                floatArrayOf(0f, (creaseX / w).coerceIn(0f, 1f), 1f),
+                Shader.TileMode.CLAMP,
+            )
         }
 
         override fun draw(canvas: Canvas) {
@@ -778,45 +1100,37 @@ object FoldMotion {
             }
             // Broad ramp darkening toward the crease (both halves)
             val r = FoldMotionTimeline.creaseRamp(t)
-            if (r > 0.004f) {
-                if (rampWidth != w) {
-                    rampWidth = w
-                    val c = NAVY and 0x00FFFFFF
-                    ramp.shader = LinearGradient(
-                        0f, 0f, w, 0f,
-                        intArrayOf(c, c or 0xFF000000.toInt(), c),
-                        floatArrayOf(0f, creaseX / w, 1f),
-                        Shader.TileMode.CLAMP,
-                    )
-                }
+            if (r > 0.004f && ramp.shader != null) {
                 ramp.alpha = (r * 255).toInt()
                 canvas.drawRect(0f, 0f, w, h, ramp)
             }
             // The valley shadow, widening as it fades
             val s = FoldMotionTimeline.creaseShade(t)
-            if (s > 0.004f) drawBand(canvas, shade, shadeShader, creaseX, FoldMotionTimeline.creaseWidth(t) * half, s, h)
+            if (s > 0.004f) drawBand(canvas, shade, creaseX, FoldMotionTimeline.creaseWidth(t) * half, s, h)
             // Warm bloom in the crease core
             val bl = FoldMotionTimeline.bloom(t)
-            if (bl > 0.004f) drawBand(canvas, bloom, bloomShader, creaseX, 0.05f * half, bl, h)
+            if (bl > 0.004f) drawBand(canvas, bloom, creaseX, 0.05f * half, bl, h)
             drawSheen(canvas, h, half, FoldMotionTimeline.sheenPosition(t), FoldMotionTimeline.sheenStrength(t))
         }
 
         private fun drawSheen(canvas: Canvas, h: Float, half: Float, position: Float, strength: Float) {
             if (strength <= 0.004f) return
             val offset = position * half
-            drawBand(canvas, sheen, sheenShader, creaseX - offset, 0.09f * half, strength, h)
-            drawBand(canvas, sheen, sheenShader, creaseX + offset, 0.09f * half, strength, h)
+            drawBand(canvas, sheen, creaseX - offset, 0.09f * half, strength, h)
+            drawBand(canvas, sheen, creaseX + offset, 0.09f * half, strength, h)
         }
 
         /** A gaussian band centred on [x], [width] px wide (its 1/e half-width), at [alpha]. */
-        private fun drawBand(canvas: Canvas, paint: Paint, shader: Shader, x: Float, width: Float, alpha: Float, h: Float) {
+        private fun drawBand(canvas: Canvas, paint: Paint, x: Float, width: Float, alpha: Float, h: Float) {
             if (width <= 0.5f) return
             val reach = GAUSS_REACH * width
-            matrix.setScale(reach, 1f)
-            matrix.postTranslate(x, 0f)
-            shader.setLocalMatrix(matrix)
             paint.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
-            canvas.drawRect(x - reach, 0f, x + reach, h, paint)
+            // The shader spans x = -1..1; the canvas stretches it to the band
+            val save = canvas.save()
+            canvas.translate(x, 0f)
+            canvas.scale(reach, 1f)
+            canvas.drawRect(-1f, 0f, 1f, h, paint)
+            canvas.restoreToCount(save)
         }
 
         override fun setAlpha(alpha: Int) = Unit
@@ -834,7 +1148,7 @@ object FoldMotion {
             private const val GAUSS_REACH = 2.5f
             private const val STOPS = 17
 
-            /** exp(-z²) across z = -2.5..2.5, laid out over x = -1..1 (moved by the local matrix). */
+            /** exp(-z²) across z = -2.5..2.5, laid out over x = -1..1 (placed by the canvas). */
             fun gaussian(color: Int): Shader {
                 val rgb = color and 0x00FFFFFF
                 val colors = IntArray(STOPS)

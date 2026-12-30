@@ -326,6 +326,22 @@ public class GlassDrawable extends GradientDrawable {
      * Redraws every view with compositor glass, for when the system turns window blur off or on
      * (battery saver). Each draw then picks the blur or the plain tint again.
      */
+    /**
+     * Whether {@code view} or a view inside it holds compositor blur regions. Those regions are
+     * placed from the host's own position each frame, so a hardware layer on the view (as the
+     * unfold uses) would leave them behind; such a view is animated without one.
+     */
+    public static boolean hasCompositorBlurWithin(@NonNull View view) {
+        for (View host : sGlassHosts.keySet()) {
+            View v = host;
+            while (v != null) {
+                if (v == view) return true;
+                v = v.getParent() instanceof View ? (View) v.getParent() : null;
+            }
+        }
+        return false;
+    }
+
     public static void invalidateGlassHosts() {
         java.util.Set<View> hosts = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<>());
