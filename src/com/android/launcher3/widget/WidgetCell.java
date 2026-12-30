@@ -234,6 +234,7 @@ public class WidgetCell extends LinearLayout {
             mActiveRequest.cancel();
             mActiveRequest = null;
         }
+        cancelHeldPreview();
         mRemoteViewsPreview = null;
         if (mAppWidgetHostViewPreview != null) {
             mWidgetImageContainer.removeView(mAppWidgetHostViewPreview);
@@ -285,16 +286,51 @@ public class WidgetCell extends LinearLayout {
             setTag(new PendingAddWidgetInfo(item.widgetInfo, mSourceContainer));
         }
 
+        app.lawnchair.widgetpicker.PickerOpenMonitor.onPreviewRequested();
         if (mRemoteViewsPreview != null) {
             WidgetPreviewInfo previewInfo = new WidgetPreviewInfo();
             previewInfo.providerInfo = item.widgetInfo;
             previewInfo.remoteViews = mRemoteViewsPreview;
-            applyPreview(previewInfo);
+            applyPreviewWhenSheetIsUp(previewInfo);
         } else {
             if (mActiveRequest == null) {
                 mActiveRequest = mWidgetPreviewLoader.loadPreview(
-                        mItem, mWidgetSize, this::applyPreview);
+                        mItem, mWidgetSize, this::applyPreviewWhenSheetIsUp);
             }
+        }
+    }
+
+    /** Origami: the preview waiting for the widget picker's open animation to end, if any. */
+    @Nullable private Runnable mHeldPreview;
+
+    /**
+     * Origami: puts the preview in now, or once the widget picker has finished sliding up
+     * (app.lawnchair.widgetpicker.PickerOpenMonitor): a layout preview inflates its RemoteViews
+     * on the main thread, which made the open stutter. The cell keeps its sized, empty preview
+     * box until then.
+     */
+    private void applyPreviewWhenSheetIsUp(WidgetPreviewInfo previewInfo) {
+        cancelHeldPreview();
+        final WidgetItem item = mItem;
+        Runnable apply = new Runnable() {
+            @Override
+            public void run() {
+                if (mHeldPreview == this) mHeldPreview = null;
+                if (mItem != item) return;
+                applyPreview(previewInfo);
+                app.lawnchair.widgetpicker.PickerOpenMonitor.onPreviewShown();
+            }
+        };
+        mHeldPreview = apply;
+        if (app.lawnchair.widgetpicker.PickerOpenMonitor.submitPreview(apply)) {
+            mHeldPreview = null;
+        }
+    }
+
+    private void cancelHeldPreview() {
+        if (mHeldPreview != null) {
+            app.lawnchair.widgetpicker.PickerOpenMonitor.cancelPreview(mHeldPreview);
+            mHeldPreview = null;
         }
     }
 

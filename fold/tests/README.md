@@ -96,6 +96,13 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   (`WidgetPreviewContainerSize.forSpans`): the preview container is matched on the whole cells
   the user sees and handed back in sub-cells, so it is the same at every precision (x2-x4, Free
   x24) as with the fine grid off; before, a 4x3 *sub-cell* container drew every preview as a dot.
+- `WidgetPickerLoadTest`: opening the widget picker (build 292): a grid change that keeps the
+  icon size and dpi keeps the icon database (`IconParams`; wiping it made the next load draw all
+  ~470 icons again, 14.8 s), "Loading widgets…" rather than "Widgets and shortcuts aren't
+  available" until the widget list has arrived (`PickerListState`), previews held while the sheet
+  slides up then put in two per frame, a recycled cell's held preview dropped (`PreviewQueue`),
+  and the FoldWidget "picker open: first frame, list ready, previews N/N, frames" line
+  (`PickerOpenTimeline`).
 - `OrigamiDockTest`: Origami Dock's pure rules (`app.lawnchair.dock`, work/dock-design/DESIGN.md):
   the recents list (newest first, max 20, never the app on screen, pinned apps, Origami or
   unlaunchable packages; Usage access seeding; stored form), every hide rule and its order

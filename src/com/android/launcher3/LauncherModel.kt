@@ -319,7 +319,9 @@ constructor(
             binder.bindWorkspace(/* incrementBindId= */ false, /* isBindSync= */ true)
             if (task.hasBoundAllApps()) binder.bindAllApps()
             if (task.hasBoundDeepShortcuts()) binder.bindDeepShortcuts()
-            if (task.hasBoundWidgets()) binder.bindWidgets()
+            // Fold: the widget list kept from the last load too, so the new launcher's picker
+            // isn't empty until this load reaches its widget step (build 292, 23:16)
+            if (task.hasBoundWidgets() || task.hasBoundEarlyWidgets()) binder.bindWidgets()
             return true
         }
     }
