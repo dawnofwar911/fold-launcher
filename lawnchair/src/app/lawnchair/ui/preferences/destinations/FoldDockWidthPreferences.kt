@@ -1,16 +1,12 @@
 package app.lawnchair.ui.preferences.destinations
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
@@ -28,21 +24,16 @@ import com.android.launcher3.R
 fun DockWidthPreference(
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        SliderPreference(
-            label = stringResource(id = R.string.fold_dock_width),
-            adapter = preferenceManager2().dockWidthFactor.getAdapter(),
-            step = 0.01f,
-            valueRange = 0.6f..1f,
-            showAsPercentage = true,
-        )
-        Text(
-            text = stringResource(id = R.string.fold_dock_width_description),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-        )
-    }
+    SliderPreference(
+        label = stringResource(id = R.string.fold_dock_width),
+        adapter = preferenceManager2().dockWidthFactor.getAdapter(),
+        step = 0.01f,
+        valueRange = 0.6f..1f,
+        modifier = modifier,
+        showAsPercentage = true,
+        // In the card under the label, like other rows' summaries (it was loose text below it)
+        description = stringResource(id = R.string.fold_dock_width_description),
+    )
 }
 
 /**

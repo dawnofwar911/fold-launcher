@@ -301,14 +301,17 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
     /** The system dialog for the permission (or the app's settings page once Android stops asking). */
     fun permissionIntent(context: Context): Intent = PermissionRequestActivity.intent(context, permissionName())
 
+    /** The package of the Enhanced Glance app in use (or the default one). */
+    fun appPackage(): String =
+        runCatching { (current ?: discover().firstOrNull())?.component?.packageName }.getOrNull() ?: PACKAGE
+
     /**
-     * Enhanced Glance's own settings (its launch activity, the settings screen), where its card
-     * order, priorities and sources are chosen while it is the provider (API section 6).
+     * Enhanced Glance's own settings screen (its ACTION_APPLICATION_PREFERENCES activity, else its
+     * launch activity), where its card order, priorities and sources are chosen while it is the
+     * provider (API section 6).
      */
-    fun appLaunchIntent(): Intent? = runCatching {
-        val pkg = (current ?: discover().firstOrNull())?.component?.packageName ?: PACKAGE
-        appContext.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }.getOrNull()
+    fun appSettingsIntent(): Intent? =
+        app.lawnchair.util.EnhancedAppLinks.settingsIntent(appContext, appPackage())
 
     /** A button on one of the app's cards (id routed, launcher API v1 final section 5). */
     fun pressButton(targetId: String, buttonId: String) {
