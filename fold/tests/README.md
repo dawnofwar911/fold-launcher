@@ -55,6 +55,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   `dark.<role>` for exactly the roles the settings scheme sets (dark leaves tertiaryContainer /
   onTertiaryContainer out), equal to the colours Origami's settings draw with; the change
   signature moves only when a colour or the source changes.
+- `UpdateChannelTest`: the updater's update channel: Stable is the default (and the value for a
+  missing or unknown stored choice), which releases are stable (not draft, not pre-release, tag
+  `v*`; never `fold-nightly`), Stable picks the highest build, the build number comes from the
+  APK name or the release notes, "No stable release yet", and no downgrade (on Stable with a
+  newer build installed it is "ahead of the latest stable release").
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'

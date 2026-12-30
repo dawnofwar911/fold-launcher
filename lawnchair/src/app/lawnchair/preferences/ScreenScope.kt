@@ -136,7 +136,7 @@ object ScreenScope {
         "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
         "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
         // Debug, updater, migrations and other state
-        "show_component_names", "pref_enableDebugMenu", "enable_nightly_auto_updater",
+        "show_component_names", "pref_enableDebugMenu", "enable_nightly_auto_updater", "pref_updateChannel",
         "legacy_popup_options_migrated", "pref_hideVersionInfo", "pref_pseudonymVersion",
         "pref_enableGnc", "pref_hasOpenedSettings", "pref_lawnchairMajorVersion",
         "workspace_screen_order",

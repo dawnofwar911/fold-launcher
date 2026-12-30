@@ -1097,6 +1097,18 @@ class PreferenceManager2 @Inject constructor(
         },
     )
 
+    // Origami: which releases the updater offers. Stable (v* releases) for fresh installs and
+    // for installs that never chose; switching checks the new channel straight away.
+    val updateChannel = preference(
+        key = stringPreferencesKey(name = "pref_updateChannel"),
+        defaultValue = app.lawnchair.ui.preferences.about.UpdateChannel.DEFAULT,
+        parse = { app.lawnchair.ui.preferences.about.UpdateChannel.fromKey(it) },
+        save = { it.key },
+        onSet = { channel ->
+            app.lawnchair.ui.preferences.about.OrigamiUpdater.onChannelChanged(context, channel)
+        },
+    )
+
     private inline fun <reified T> serializablePreference(
         key: Preferences.Key<String>,
         defaultValue: T,

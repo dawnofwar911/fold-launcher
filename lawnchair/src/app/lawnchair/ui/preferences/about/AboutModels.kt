@@ -113,6 +113,9 @@ sealed interface UpdateState {
         // Origami: the CI run number and short commit of the offered build
         val buildNumber: Int = 0,
         val commit: String = "",
+        // Origami: the update channel it was found on and its release tag (v1.0.0, fold-nightly)
+        val channel: UpdateChannel = UpdateChannel.NIGHTLY,
+        val tag: String = "",
     ) : UpdateState
 
     /**
@@ -126,6 +129,15 @@ sealed interface UpdateState {
      * @param file The [File] object representing the downloaded update package (used in `Downloaded` state).
      */
     data class Downloaded(val file: File) : UpdateState
+
+    /**
+     * Origami, Stable channel: the installed build is newer than the newest stable release, so
+     * nothing is offered (never a downgrade) until a stable release with a higher build is out.
+     */
+    data class AheadOfStable(val stableTag: String, val stableBuild: Int) : UpdateState
+
+    /** Origami, Stable channel: no stable release has been published yet. */
+    data object NoStableRelease : UpdateState
 
     /** An update download has failed. */
     data object Failed : UpdateState

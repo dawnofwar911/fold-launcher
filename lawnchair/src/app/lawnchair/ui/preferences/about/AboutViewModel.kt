@@ -51,7 +51,8 @@ class AboutViewModel(
             }
             // Opening About checks once when automatic checks are on (unless a download is under way)
             val state = nightlyBuildsRepository.updateState.value
-            val idle = state is UpdateState.Hidden || state is UpdateState.UpToDate || state is UpdateState.Failed
+            val idle = state is UpdateState.Hidden || state is UpdateState.UpToDate || state is UpdateState.Failed ||
+                state is UpdateState.AheadOfStable || state is UpdateState.NoStableRelease
             if (idle && runCatching { prefs2.autoUpdaterNightly.firstCached() }.getOrDefault(false)) {
                 nightlyBuildsRepository.checkForUpdate()
             }

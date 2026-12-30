@@ -24,6 +24,10 @@ interface GitHubService {
     @GET("repos/dawnofwar911/origami/releases/tags/fold-nightly")
     suspend fun getOrigamiNightly(): GitHubRelease
 
+    // Origami: every release, newest first, for the Stable channel (tags v1.0.0 and on)
+    @GET("repos/dawnofwar911/origami/releases")
+    suspend fun getOrigamiReleases(@Query("per_page") perPage: Int = 30): List<GitHubRelease>
+
     @GET("repos/{owner}/{repo}/commits")
     suspend fun getRepositoryCommits(
         @Path("owner") owner: String,
@@ -56,6 +60,11 @@ data class GitHubRelease(
     val tagName: String,
     @SerialName("target_commitish")
     val targetCommitish: String = "",
+    // Origami: the update channels pick releases by these (UpdateChannels.kt)
+    val name: String? = null,
+    val body: String? = null,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
     val assets: List<GitHubAsset> = emptyList(),
 ) {
     /**
