@@ -161,11 +161,11 @@ internal class FractionBar(context: Context, private val fraction: Float, privat
 internal class GlanceWideChartView(
     context: Context,
     private val chart: GlanceWideModel.ChartData,
-    private val style: GlanceWideStyle,
+    private val ws: GlanceWideStyle,
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = style.secondary
+        color = ws.secondary
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, context.resources.displayMetrics)
     }
     private val rect = RectF()
@@ -182,31 +182,31 @@ internal class GlanceWideChartView(
     private fun drawBars(canvas: Canvas) {
         val n = chart.values.size
         if (n == 0) return
-        val labelH = if (chart.labels.isEmpty()) 0f else label.textSize + style.dp(4f)
-        val top = style.dp(6f).toFloat()
+        val labelH = if (chart.labels.isEmpty()) 0f else label.textSize + ws.dp(4f)
+        val top = ws.dp(6f).toFloat()
         val bottom = height - labelH
         val slot = width.toFloat() / n
         val barW = max(1f, slot * 0.7f)
-        val r = min(barW / 2f, style.dp(2f).toFloat())
+        val r = min(barW / 2f, ws.dp(2f).toFloat())
         for ((i, v) in chart.values.withIndex()) {
             val share = GlanceWideModel.barShare(v, chart)
             val x = i * slot + (slot - barW) / 2f
             rect.set(x, bottom - (bottom - top) * share, x + barW, bottom)
-            paint.color = style.tone(GlanceWideModel.barTone(chart, v))
+            paint.color = ws.tone(GlanceWideModel.barTone(chart, v))
             if (chart.highlight != null && i !in chart.highlight) paint.alpha = (paint.alpha * 0.55f).toInt()
             canvas.drawRoundRect(rect, r, r, paint)
         }
         chart.highlight?.let { h ->
-            paint.color = style.text
-            val y = bottom + style.dp(1.5f)
-            canvas.drawRect(h.first * slot, y, (h.last + 1) * slot, y + style.dp(1.5f), paint)
+            paint.color = ws.text
+            val y = bottom + ws.dp(1.5f)
+            canvas.drawRect(h.first * slot, y, (h.last + 1) * slot, y + ws.dp(1.5f), paint)
         }
         chart.marker?.let { m ->
-            paint.color = style.text
-            canvas.drawCircle(m * slot + slot / 2f, top - style.dp(2f), style.dp(2.5f).toFloat(), paint)
+            paint.color = ws.text
+            canvas.drawCircle(m * slot + slot / 2f, top - ws.dp(2f), ws.dp(2.5f).toFloat(), paint)
         }
         for ((i, text) in chart.labels) {
-            canvas.drawText(text, i * slot, height - style.dp(1f).toFloat(), label)
+            canvas.drawText(text, i * slot, height - ws.dp(1f).toFloat(), label)
         }
     }
 
@@ -216,9 +216,9 @@ internal class GlanceWideChartView(
         val cells = (hi - lo).toInt().coerceAtLeast(0) + 1
         val value = chart.values.firstOrNull() ?: return
         val at = (value - lo).toInt().coerceIn(0, cells - 1)
-        val gap = style.dp(2f)
+        val gap = ws.dp(2f)
         val cellW = (width - gap * (cells - 1)).toFloat() / cells
-        val h = style.dp(10f).toFloat()
+        val h = ws.dp(10f).toFloat()
         val y = (height - h) / 2f
         for (i in 0 until cells) {
             val v = lo + i
@@ -227,10 +227,10 @@ internal class GlanceWideChartView(
                 chart.high != null && v >= chart.high -> Tone.BAD
                 else -> Tone.MID
             }
-            paint.color = style.tone(t)
+            paint.color = ws.tone(t)
             if (i != at) paint.alpha = 0x70
             val x = i * (cellW + gap)
-            rect.set(x, if (i == at) y - style.dp(3f) else y, x + cellW, if (i == at) y + h + style.dp(3f) else y + h)
+            rect.set(x, if (i == at) y - ws.dp(3f) else y, x + cellW, if (i == at) y + h + ws.dp(3f) else y + h)
             canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
         }
     }
@@ -240,20 +240,20 @@ internal class GlanceWideChartView(
         val golden = chart.values[0].coerceIn(0f, 1f)
         val now = chart.values[1].coerceIn(0f, 1f)
         val y = height / 2f
-        val h = style.dp(4f).toFloat()
-        paint.color = style.faint
+        val h = ws.dp(4f).toFloat()
+        paint.color = ws.faint
         rect.set(0f, y - h / 2f, width.toFloat(), y + h / 2f)
         canvas.drawRoundRect(rect, h, h, paint)
-        paint.color = style.tone(Tone.MID)
+        paint.color = ws.tone(Tone.MID)
         rect.set(width * golden, y - h / 2f, width.toFloat(), y + h / 2f)
         canvas.drawRoundRect(rect, h, h, paint)
-        paint.color = style.text
-        canvas.drawCircle(width * now, y, style.dp(4f).toFloat(), paint)
+        paint.color = ws.text
+        canvas.drawCircle(width * now, y, ws.dp(4f).toFloat(), paint)
     }
 
     private fun drawRing(canvas: Canvas) {
         val pct = (chart.values.firstOrNull() ?: 0f).coerceIn(0f, 100f)
-        val stroke = style.dp(5f).toFloat()
+        val stroke = ws.dp(5f).toFloat()
         val size = min(width, height) - stroke
         val left = (width - size) / 2f
         val top = (height - size) / 2f
@@ -261,9 +261,9 @@ internal class GlanceWideChartView(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = stroke
         paint.strokeCap = Paint.Cap.ROUND
-        paint.color = style.faint
+        paint.color = ws.faint
         canvas.drawArc(rect, 0f, 360f, false, paint)
-        paint.color = if (pct <= 15f) style.tone(Tone.BAD) else style.accent
+        paint.color = if (pct <= 15f) ws.tone(Tone.BAD) else ws.accent
         canvas.drawArc(rect, -90f, 360f * pct / 100f, false, paint)
         paint.style = Paint.Style.FILL
     }
