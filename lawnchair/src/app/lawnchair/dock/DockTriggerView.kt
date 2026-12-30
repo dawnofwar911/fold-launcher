@@ -33,7 +33,8 @@ import kotlin.math.roundToInt
  * (never invalidates) unless the handle hint is on, and then only a faint pill for 1.2 s after an
  * app switch, or unless Developer options › Show trigger strip tints it. A touch that starts on it
  * is fed to [DockTriggerGesture] (the window that got ACTION_DOWN keeps the whole gesture, also
- * once the finger leaves the strip); a swipe or a hold opens the dock; a tap is swallowed (v1).
+ * once the finger leaves the strip); a swipe or a hold opens the dock; anything else (a tap, a
+ * long-press, a sideways or downward move) is handed back for the service to replay in the app.
  * Every event on it is logged with its position, travel and velocity, and why a gesture was turned
  * down. With the debug tint on, the window also watches outside touches (Android zeroes their
  * coordinates for other apps' windows), which tells a finger that missed the strip from a strip
@@ -61,8 +62,12 @@ class DockTriggerView(
         /** A finger held still on the trigger: open the dock without a swipe. */
         fun onTriggerHold(heldMs: Long)
 
-        /** A tap on the strip, swallowed in v1 (tap pass-through is v3). */
-        fun onTriggerTap(durationMs: Long)
+        /**
+         * A touch that wasn't the dock's (a tap, a long-press, a sideways or downward move): the
+         * service replays it in the app underneath. [path] is the finger's raw screen path in px
+         * (x, y pairs), the first point where it went down.
+         */
+        fun onTriggerPassThrough(kind: DockTriggerGesture.PassKind, path: FloatArray, durationMs: Long)
 
         /** A move that isn't the reveal (sideways, away from the screen, cancelled): nothing happens. */
         fun onTriggerAbandon(why: String)
@@ -107,7 +112,10 @@ class DockTriggerView(
     private var hintAlpha = 0f
     private var hintAnimator: android.animation.ValueAnimator? = null
 
-    private val gesture = DockTriggerGesture()
+    private val gesture = DockTriggerGesture(longPressMs = android.view.ViewConfiguration.getLongPressTimeout().toLong())
+
+    /** The finger's path since the down (raw px), for a stroke pass-through. */
+    private val path = ArrayList<Float>(64)
     private var tracker: VelocityTracker? = null
     private var downRawX = 0f
     private var downRawY = 0f
@@ -208,19 +216,28 @@ class DockTriggerView(
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain().also { it.addMovement(event) }
                 logEvent("down", event, 0f)
+                path.clear()
+                path.add(event.rawX)
+                path.add(event.rawY)
                 removeCallbacks(holdCheck)
-                if (gesture.holdToOpen) postDelayed(holdCheck, DockGesture.HOLD_MS)
+                if (gesture.holdToOpen) postDelayed(holdCheck, DockGesture.holdMs(trigger))
                 dispatch(gesture.down(xDp, yDp, now))
                 if (debugTint) invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
                 tracker?.addMovement(event)
+                if (path.size < 400) {
+                    path.add(event.rawX)
+                    path.add(event.rawY)
+                }
                 val v = velocityToward()
                 logEvent("move", event, v)
                 dispatch(gesture.move(xDp, yDp, now))
             }
             MotionEvent.ACTION_UP -> {
                 tracker?.addMovement(event)
+                path.add(event.rawX)
+                path.add(event.rawY)
                 val v = velocityToward()
                 logEvent("up", event, v)
                 removeCallbacks(holdCheck)
@@ -263,7 +280,7 @@ class DockTriggerView(
                 if (callbacks.hapticsOn()) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 callbacks.onTriggerHold(out.heldMs)
             }
-            is DockTriggerGesture.Out.Tap -> callbacks.onTriggerTap(out.durationMs)
+            is DockTriggerGesture.Out.PassThrough -> callbacks.onTriggerPassThrough(out.kind, path.toFloatArray(), out.durationMs)
             is DockTriggerGesture.Out.Rejected -> {
                 removeCallbacks(holdCheck)
                 callbacks.onTriggerAbandon(out.why)

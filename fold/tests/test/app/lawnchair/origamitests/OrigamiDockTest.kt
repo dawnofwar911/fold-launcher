@@ -290,13 +290,13 @@ class OrigamiDockTest {
 
     // ---- the trigger's touch (DockTriggerGesture), positions in dp, y down ----
 
-    /** Fold8 inner screen: the strip's default is 20 dp × 60 %, just above a 65 px (24.8 dp) inset. */
-    @Test fun defaultStripIs20dpBy60PercentOnTheFold8() {
+    /** Fold8 inner screen: the strip's default is 14 dp × 60 % (build 282), just above a 65 px (24.8 dp) inset. */
+    @Test fun defaultStripIs14dpBy60PercentOnTheFold8() {
         val r = DockGeometry.stripRect(2256, 2504, density, 65, DockGeometry.STRIP_HEIGHT_DEFAULT_DP, DockGeometry.STRIP_WIDTH_DEFAULT_PERCENT)
-        assertEquals(53, r.height) // 20 dp, was 32 px (12 dp)
+        assertEquals(37, r.height) // 14 dp; 53 px (20 dp) in build 281 covered apps' input bars
         assertEquals(1354, r.width) // 60 %, was 902 px (40 %)
         assertEquals(2439, r.bottom) // on the top of the gesture inset, never in it
-        assertEquals(2386, r.top)
+        assertEquals(2402, r.top)
     }
 
     @Test fun shortSwipeUpFromTheStripOpens() {
@@ -334,7 +334,8 @@ class OrigamiDockTest {
         val side = g.move(530f, 915f, 30) as Out.Rejected
         assertTrue(side.why, side.why.startsWith("sideways"))
         assertEquals(Out.None, g.move(530f, 880f, 60)) // rejected stays rejected
-        assertEquals(Out.None, g.up(530f, 880f, 70, 2000f))
+        // ...and the app gets the move instead (pass-through along the finger's path)
+        assertEquals(Out.PassThrough(DockTriggerGesture.PassKind.STROKE, 70), g.up(530f, 880f, 70, 2000f))
         g.down(500f, 920f, 100)
         val down = g.move(500f, 930f, 120) as Out.Rejected
         assertTrue(down.why, down.why.contains("away from the screen"))
@@ -350,11 +351,12 @@ class OrigamiDockTest {
     }
 
     @Test fun holdOpensWithoutASwipe() {
+        // The bottom strip (hold turned on in Settings) takes 600 ms
         val g = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = true)
         g.down(500f, 920f, 1000)
-        assertEquals(Out.None, g.holdCheck(1300)) // too soon
-        g.move(502f, 918f, 1350) // a little wobble is still a hold
-        assertEquals(Out.Hold(400), g.holdCheck(1400))
+        assertEquals(Out.None, g.holdCheck(1400)) // too soon
+        g.move(502f, 918f, 1450) // a little wobble is still a hold
+        assertEquals(Out.Hold(600), g.holdCheck(1600))
         assertEquals(DockTriggerGesture.State.HELD, g.state)
         // Lifting (or moving) after the hold does nothing more
         assertEquals(Out.None, g.move(500f, 880f, 1500))
@@ -364,11 +366,15 @@ class OrigamiDockTest {
     @Test fun holdIsAlsoSeenOnAMoveAndNotWhenOffOrMoved() {
         val g = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = true)
         g.down(500f, 920f, 0)
-        assertEquals(Out.Hold(450), g.move(501f, 921f, 450))
+        assertEquals(Out.Hold(650), g.move(501f, 921f, 650))
+        val edge = DockTriggerGesture(DockTrigger.RIGHT, holdToOpen = true)
+        edge.down(855f, 500f, 0)
+        assertEquals(Out.Hold(400), edge.holdCheck(400)) // edge handles: 400 ms
         val off = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = false)
         off.down(500f, 920f, 0)
         assertEquals(Out.None, off.holdCheck(1000))
-        assertEquals(Out.Tap(1000), off.up(500f, 920f, 1000, 0f))
+        // Hold off: a still finger is the app's long-press
+        assertEquals(Out.PassThrough(DockTriggerGesture.PassKind.LONG_PRESS, 1000), off.up(500f, 920f, 1000, 0f))
         // Moved 8 dp sideways first (not enough to reject): no longer a hold
         val moved = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = true)
         moved.down(500f, 920f, 0)
@@ -376,10 +382,10 @@ class OrigamiDockTest {
         assertEquals(Out.None, moved.holdCheck(500))
     }
 
-    @Test fun tapIsSwallowed() {
+    @Test fun tapPassesThroughToTheApp() {
         val g = DockTriggerGesture(DockTrigger.BOTTOM)
         g.down(500f, 920f, 0)
-        assertEquals(Out.Tap(120), g.up(500f, 921f, 120, 0f))
+        assertEquals(Out.PassThrough(DockTriggerGesture.PassKind.TAP, 120), g.up(500f, 921f, 120, 0f))
     }
 
     @Test fun systemCancelNeverOpens() {

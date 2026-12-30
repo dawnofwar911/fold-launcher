@@ -11,6 +11,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
   ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+- `SettingsDiffersTest`: Settings' differs dots and "N settings differ" count compare what each
+  screen reads, with an unset key read as its default: a toggle turned on and off again, a slider
+  moved back (within 0.0001), a choice set back, and a Folder style made "Custom" and changed
+  back no longer differ; a default that can't be told keeps the old rule (set on one screen only
+  differs).
 - `FoldStabilityTest`: the launcher hidden for a per-screen rebuild on a fold is always shown
   again (`RevealGate`: first signal or the 1.5 s timeout, once), the Glass & blur maximum
   opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
@@ -94,6 +99,11 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   handle, the slot rule (10 slots portrait = drawer + 6 + 3 at 599 dp, 12 landscape at 711 dp,
   recents shrink first), the reveal gesture (slop, abandon, rubber band, commit and fling) and the
   long-press menu kept off the crease and the edges.
+- `OrigamiDockPassThroughTest`: tap pass-through on the dock's trigger strip (build 282, the strip
+  sat over Hark's message box): a tap, a still finger (long-press) and a sideways or downward move
+  are replayed in the app underneath; a swipe up is the dock's even when it doesn't open; hold to
+  open is off on the bottom strip by default (600 ms when on, earlier releases are long-presses)
+  and always on for edge handles; replay durations and path thinning.
 - `OrigamiDockSplitTest`: Origami Dock v2 (build 281 feedback): the keyboard side handle (the strip
   stays, as a handle above the keyboard, instead of hiding; the dock's own drawer search never
   hides it), overlay windows (Dynamic Island apps, the screen recorder toolbar) not counted as

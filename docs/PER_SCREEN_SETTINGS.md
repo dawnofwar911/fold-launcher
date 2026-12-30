@@ -50,6 +50,13 @@ navigation destination), plus every Folder style value on Folders; a setting fur
 lazily composed list counts once it has been scrolled into view, and a row that only opens
 another page (a colour, a sub-page) counts on that page.
 
+A setting differs only when what the two screens read is different. A screen that doesn't set a
+key reads its default there, so a setting changed and changed back (or set to the other screen's
+value) loses its dot, its entry's dot, the pill's dot and its place in the "N settings differ"
+count at once, even though the screen keeps a key of its own for it. Sliders compare within
+0.0001; Folder style compares what its getters read (the look's own defaults included), and a
+style made "Custom" by a change counts as differing only when the look itself differs.
+
 TalkBack reads the pill as one button: "Editing settings for inner screen. Double-tap to edit
 cover screen" (or the other way round), adding "Not the screen in use" while peeking and "Some
 settings here differ between the screens" with the dot.
@@ -164,7 +171,9 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
   While Settings is in front the launcher isn't rebuilt on a fold (unchanged); when a fold happens
   then and a setting the launcher only reads when created differs, it's rebuilt once Settings
   leaves the front, as after a peek (`editDiverged`). The dot is
-  `ScreenScope.differsBetweenScreens(keys)` over the page's `PerScreenPageKeys`, recomputed when
+  `ScreenScope.differsBetweenScreens(keys)` over the page's `PerScreenPageKeys` (the same rule as
+  `ScreenScope.differingKeys()`: `ScreenEditState.differing` with each store's stored defaults,
+  `FoldFolderStyleValues` for Folder style), recomputed when
   the launcher SharedPreferences, Folder style or the DataStore change. A new page whose settings
   are per-screen keys should opt in.
 

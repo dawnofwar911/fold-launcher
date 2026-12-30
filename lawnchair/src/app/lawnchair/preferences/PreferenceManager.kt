@@ -168,10 +168,10 @@ class PreferenceManager @Inject constructor(
     // changes, nothing polls.
     val origamiDockEnabled = BoolPref("pref_origamiDockEnabled", false)
     val origamiDockTrigger = StringPref("pref_origamiDockTrigger", "bottom")
-    val origamiDockStripHeight = IntPref("pref_origamiDockStripHeight", 20)
+    val origamiDockStripHeight = IntPref("pref_origamiDockStripHeight", 14)
     val origamiDockStripWidth = IntPref("pref_origamiDockStripWidth", 60)
     val origamiDockHandleHint = BoolPref("pref_origamiDockHandleHint", false)
-    val origamiDockHoldToOpen = BoolPref("pref_origamiDockHoldToOpen", true)
+    val origamiDockHoldToOpen = BoolPref("pref_origamiDockHoldToOpen", false)
     val origamiDockDebugStrip = BoolPref("pref_origamiDockDebugStrip", false)
     val origamiDockPinned = StringPref("pref_origamiDockPinned", "home")
     val origamiDockRecents = IntPref("pref_origamiDockRecents", 3)

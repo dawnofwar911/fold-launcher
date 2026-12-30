@@ -6,7 +6,9 @@
   Origami Dock (work/dock-design/DESIGN.md §3, C5): app switches (window state changes) and the
   window list (window types and bounds only: keyboard, picture-in-picture, shade).
   canRetrieveWindowContent is what getWindows() requires; the service never calls getRoot(),
-  getSource() or getRootInActiveWindow(). No screenshots, no gestures, no key events. The service
+  getSource() or getRootInActiveWindow(). canPerformGestures only replays the user's own touch on
+  the trigger strip in the app under it (tap pass-through, build 282), at the same place and for
+  the same time. No screenshots, no key events. The service
   narrows this at runtime: no events while the dock is off, no window list while Settings › Hide
   over the keyboard is off.
 -->
@@ -15,7 +17,7 @@
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
-    android:canPerformGestures="false"
+    android:canPerformGestures="true"
     android:canRequestFilterKeyEvents="false"
     android:notificationTimeout="100"
     android:description="@string/origami_dock_service_description" />

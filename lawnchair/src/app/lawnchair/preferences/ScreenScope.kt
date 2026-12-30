@@ -21,6 +21,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
+import app.lawnchair.folderstyle.FoldFolderStyleValues
 import app.lawnchair.preferences2.PreferenceManager2
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
@@ -703,8 +704,8 @@ object ScreenScope {
     }
 
     /**
-     * Whether any per-screen setting among [keys] (a Settings page's) has a different value on
-     * the two screens. Reads the stored values of the launcher SharedPreferences, Folder style and
+     * Whether any per-screen setting among [keys] (a Settings page's) reads differently on the
+     * two screens. Reads the stored values of the launcher SharedPreferences, Folder style and
      * the DataStore ([dataStore]: its stored values, both screens' keys; the cached ones when
      * null); false when they can't be read.
      */
@@ -712,15 +713,8 @@ object ScreenScope {
     fun differsBetweenScreens(keys: Collection<String>, dataStore: Preferences? = null): Boolean {
         if (keys.isEmpty()) return false
         val app = appContext ?: return false
-        return runCatching {
-            val raw = (dataStore ?: PreferenceManager2.getInstance(app).getRawCachedPreferences()).asMap()
-            val stores = listOf<Map<String, Any?>>(
-                LauncherPrefs.getPrefs(app).all,
-                FoldFolderStyle.rawPrefs(app).all,
-                raw.entries.associate { it.key.name to it.value },
-            )
-            ScreenEditState.anyDiffers(keys, stores, ::isPerScreen)
-        }.onFailure { Log.e(TAG, "comparing a page's settings failed", it) }.getOrDefault(false)
+        return runCatching { differingAmong(app, keys, dataStore).isNotEmpty() }
+            .onFailure { Log.e(TAG, "comparing a page's settings failed", it) }.getOrDefault(false)
     }
 
     /**
@@ -886,50 +880,55 @@ object ScreenScope {
         }
     }
 
-    /** The per-screen settings whose values differ between the two screens. */
+    /**
+     * The per-screen settings that read differently on the two screens (see [differingAmong]);
+     * [dataStore]: the DataStore's stored values to compare (the cached ones when null).
+     */
     @JvmStatic
-    fun differingKeys(): Set<String> {
+    @JvmOverloads
+    fun differingKeys(dataStore: Preferences? = null): Set<String> {
         val app = appContext ?: return emptySet()
-        val out = HashSet<String>()
-        runCatching {
-            val main = LauncherPrefs.getPrefs(app).all
-            PreferenceManager.getInstance(app).prefsMap.keys.filterTo(out) {
-                isPerScreen(it) && !sameValue(main[it], main[it + INNER_SUFFIX])
-            }
-            val folder = FoldFolderStyle.rawPrefs(app).all
-            FoldFolderStyle.ALL_KEYS.filterTo(out) {
-                isPerScreen(it) && !sameValue(folder[it], folder[it + INNER_SUFFIX])
-            }
-            val raw = PreferenceManager2.getInstance(app).getRawCachedPreferences().asMap()
-            val byName = raw.entries.associate { it.key.name to it.value }
-            byName.keys.forEach { name ->
-                val base = baseKeyOf(name)
-                if (isPerScreen(base) && !sameValue(byName[base], byName[base + INNER_SUFFIX])) out += base
-            }
-        }.onFailure { Log.e(TAG, "comparing screens failed", it) }
-        return out
+        return runCatching { differingAmong(app, null, dataStore) }
+            .onFailure { Log.e(TAG, "comparing screens failed", it) }.getOrDefault(emptySet())
     }
 
-    /** Whether any per-screen setting has a different value on the two screens. */
+    /** Whether any per-screen setting reads differently on the two screens. */
     @JvmStatic
     fun screensDiffer(): Boolean {
         val app = appContext ?: return false
-        return runCatching {
-            val main = LauncherPrefs.getPrefs(app).all
-            if (spDiffers(main, PreferenceManager.getInstance(app).prefsMap.keys)) return@runCatching true
-            if (spDiffers(FoldFolderStyle.rawPrefs(app).all, FoldFolderStyle.ALL_KEYS)) return@runCatching true
-            val raw = PreferenceManager2.getInstance(app).getRawCachedPreferences().asMap()
-            val byName = raw.entries.associate { it.key.name to it.value }
-            byName.keys.any { name ->
-                val base = baseKeyOf(name)
-                isPerScreen(base) && !sameValue(byName[base], byName[base + INNER_SUFFIX])
-            }
-        }.getOrDefault(true)
+        return runCatching { differingAmong(app, null, null).isNotEmpty() }.getOrDefault(true)
     }
 
-    private fun spDiffers(all: Map<String, *>, keys: Collection<String>): Boolean =
-        keys.any { isPerScreen(it) && !sameValue(all[it], all[it + INNER_SUFFIX]) }
+    /**
+     * The per-screen settings among [keys] (every one when null) whose value reads differently on
+     * the two screens: what each screen reads, with a key that isn't set on a screen read as its
+     * default there ([ScreenEditState.differing]), not whether the inner screen has a key of its
+     * own. A setting changed and changed back, or set to the other screen's value, no longer
+     * differs. Folder style compares what its getters read ([FoldFolderStyleValues]).
+     */
+    private fun differingAmong(app: Context, keys: Collection<String>?, dataStore: Preferences?): Set<String> {
+        val out = LinkedHashSet<String>()
+        val prefsMap = PreferenceManager.getInstance(app).prefsMap
+        val main = ScreenEditState.Store(LauncherPrefs.getPrefs(app).all) { key ->
+            prefsMap[key]?.let { pref -> runCatching { pref.storedDefault() }.getOrNull() }
+        }
+        out += ScreenEditState.differing(keys ?: prefsMap.keys, listOf(main), ::isPerScreen)
 
+        val folderKeys = keys?.filter { it in FoldFolderStyle.ALL_KEYS } ?: FoldFolderStyle.ALL_KEYS
+        if (folderKeys.isNotEmpty()) {
+            out += FoldFolderStyleValues.differing(FoldFolderStyle.rawPrefs(app).all, folderKeys, ::isPerScreen)
+        }
+
+        val prefs2 = PreferenceManager2.getInstance(app)
+        val raw = (dataStore ?: prefs2.getRawCachedPreferences()).asMap()
+        val byName = raw.entries.associate { it.key.name to it.value }
+        val defaults = prefs2.storedDefaultsByKeyName
+        val dataStoreKeys = keys ?: byName.keys.mapTo(LinkedHashSet()) { baseKeyOf(it) }
+        out += ScreenEditState.differing(dataStoreKeys, listOf(ScreenEditState.Store(byName) { defaults[it] }), ::isPerScreen)
+        return out
+    }
+
+    /** Exactly the same stored value (an edit to write back, not a comparison of the screens). */
     private fun sameValue(a: Any?, b: Any?): Boolean = when {
         a is ByteArray && b is ByteArray -> a.contentEquals(b)
         else -> a == b

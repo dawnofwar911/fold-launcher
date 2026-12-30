@@ -27,7 +27,7 @@
     <string name="origami_dock_handle_hint" translatable="false">Handle hint</string>
     <string name="origami_dock_handle_hint_summary" translatable="false">Shows a faint pill for 1.2 s after you switch apps</string>
     <string name="origami_dock_hold_to_open" translatable="false">Hold to open</string>
-    <string name="origami_dock_hold_to_open_summary" translatable="false">Touch and hold the strip or handle for a moment to open the dock, no swipe needed</string>
+    <string name="origami_dock_hold_to_open_summary" translatable="false">Bottom strip: touch and hold 0.6 s to open the dock (off by default, since apps use long-press there; a shorter hold is passed to the app as a long-press). Edge handles always open on a hold</string>
 
     <string name="origami_dock_section_apps" translatable="false">Apps</string>
     <string name="origami_dock_pinned" translatable="false">Pinned apps</string>
@@ -71,7 +71,7 @@
     <string name="origami_dock_disclosure_why" translatable="false">Why it needs an accessibility service</string>
     <string name="origami_dock_disclosure_why_body" translatable="false">Android only lets a launcher draw over other apps through one. Origami uses it to draw the dock, note the name of each app you open (for Recents), and see when the keyboard or picture-in-picture is up so it can step aside. For that it reads the list of open windows: their kind and position only.</string>
     <string name="origami_dock_disclosure_never" translatable="false">What it never does</string>
-    <string name="origami_dock_disclosure_never_body" translatable="false">It doesn\'t read text or anything inside apps, take screenshots, type or tap for you. Recents stay on this phone and are never sent anywhere. Turning the dock off clears them.</string>
+    <string name="origami_dock_disclosure_never_body" translatable="false">It doesn\'t read text or anything inside apps, take screenshots or type for you. The only taps it makes are yours: a touch on the strip that isn\'t a swipe up is passed on to the app underneath, at the same spot. Recents stay on this phone and are never sent anywhere. Turning the dock off clears them.</string>
     <string name="origami_dock_disclosure_extras" translatable="false">Optional extras</string>
     <string name="origami_dock_disclosure_extras_body" translatable="false">Usage access fills Recents after a restart. Step aside for the keyboard can be turned off, and then the window list isn\'t read at all.</string>
     <string name="origami_dock_disclosure_warning" translatable="false">Android\'s own warning will say the service can see your screen; that is the generic text for every accessibility service. Because Origami isn\'t from Play, you may first need App info › three-dot menu › Allow restricted settings.</string>
@@ -82,7 +82,7 @@
 
     <!-- Android's accessibility screen -->
     <string name="origami_dock_service_label" translatable="false">Origami Dock</string>
-    <string name="origami_dock_service_description" translatable="false">Shows Origami\'s dock over apps on the inner screen when you swipe up from just above the gesture bar. It uses app switches (package names, for Recents) and the list of open windows (their kind and position only, to step aside for the keyboard and picture-in-picture). It never reads text or content inside apps, takes screenshots, types or taps, and sends nothing anywhere.</string>
+    <string name="origami_dock_service_description" translatable="false">Shows Origami\'s dock over apps on the inner screen when you swipe up from just above the gesture bar. It uses app switches (package names, for Recents) and the list of open windows (their kind and position only, to step aside for the keyboard and picture-in-picture). A touch on its strip that isn\'t a swipe up is passed on to the app underneath at the same spot; it makes no other taps. It never reads text or content inside apps, takes screenshots or types, and sends nothing anywhere.</string>
 
     <!-- The dock -->
     <string name="origami_dock_drawer_button" translatable="false">App drawer</string>
