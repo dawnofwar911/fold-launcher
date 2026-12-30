@@ -34,6 +34,10 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   60 Hz, normal and the 5× slow debug speed), the crease shadow, ramp, bloom and sheen are gone
   before the end and fade with no step, the crease is soft (no narrow core), and two halves
   turning about one shared hinge point are mirror images with no vertical step at the hinge.
+- `UnfoldHingeTest`: Paper Unfold never slices an item at the hinge (`UnfoldHinge`): each item
+  belongs wholly to one half (the one with its centre, or flat as one piece when it really sits
+  across), and the cascade's pull toward the hinge is capped so the item's near edge stays on its
+  own side for the whole run (every ring and row, real curves, the fold's foreshortening).
 - `RestoreLogicTest`: restoring a backup or importing a layout without losing widgets, folders or
   per-screen settings (`RestoreLogic`): widget minimum sizes in whole cells during a grid
   migration with the DIY fine grid (and never deleted for being too big), the backup's own grid
