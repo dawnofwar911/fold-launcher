@@ -1,17 +1,23 @@
 package app.lawnchair.origamitests
 
 import app.lawnchair.ui.preferences.destinations.OrigamiHeaderArrangement
+import app.lawnchair.ui.preferences.destinations.OrigamiHeaderArrangement.CORNER
 import app.lawnchair.ui.preferences.destinations.OrigamiHeaderArrangement.ONE_ROW
 import app.lawnchair.ui.preferences.destinations.OrigamiHeaderArrangement.PILL_AND_ACTIONS_BELOW
 import app.lawnchair.ui.preferences.destinations.OrigamiHeaderArrangement.PILL_BELOW
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * The Settings home's crane header never cuts "Settings": where the crane, the title, the
  * Cover | Inner pill and the ⋮ don't fit on one row, the pill (and at the largest fonts the ⋮)
- * moves under the title. Widths in dp, as on the Fold8: the inner screen's list pane is 728 px at
- * 420 dpi ≈ 277 dp; the cover screen ≈ 411 dp; the header pads 20 + 12 dp.
+ * moves under the title on the cover screen. On the inner screen's two panes the pill and the ⋮
+ * are at the top right of the whole screen and the list pane's header holds the crane and the
+ * title only (build 281: the pill on its own row in the list pane sat over the search field).
+ * Widths in dp, as on the Fold8: the inner screen's list pane is 728 px at 420 dpi ≈ 277 dp and
+ * the open page beside it ≈ 400 dp; the cover screen ≈ 411 dp; the header pads 20 + 12 dp.
  */
 class OrigamiSettingsHeaderTest {
 
@@ -25,20 +31,54 @@ class OrigamiSettingsHeaderTest {
     private fun inner(width: Int) = width - 20 - 12
 
     @Test
-    fun listPaneAtNormalFontMovesThePillUnderTheTitle() {
-        // The bug: one row left "Settings" ~45 dp and it showed "Settin…"
-        assertEquals(PILL_BELOW, OrigamiHeaderArrangement.choose(inner(277), lead(1f), pill, menu))
+    fun listPaneAlwaysPutsThePillAndTheMenuInTheScreensCorner() {
+        for (scale in listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f, 2f)) {
+            val arrangement = OrigamiHeaderArrangement.choose(inner(277), lead(scale), pill, menu, twoPane = true)
+            assertEquals("font $scale×", CORNER, arrangement)
+            assertFalse(arrangement.pillInHeader)
+        }
+        // Also when separate settings are off (no pill): the ⋮ is in the corner on its own
+        assertEquals(CORNER, OrigamiHeaderArrangement.choose(inner(277), lead(1f), 0, menu, twoPane = true))
     }
 
     @Test
-    fun listPaneAtSlightlyLargerFontKeepsTheMenuBesideTheTitle() {
-        assertEquals(PILL_BELOW, OrigamiHeaderArrangement.choose(inner(277), lead(1.15f), pill, menu))
+    fun listPaneTitleGetsTheWholeHeaderAtNormalAndLargeFont() {
+        // CORNER gives the lead the header's full width: "Settings" at 1× and 1.3× fits uncut
+        for (scale in listOf(1f, 1.15f, 1.3f)) {
+            assertTrue("font $scale×", lead(scale) <= inner(277))
+        }
     }
 
     @Test
-    fun listPaneAtLargeFontMovesTheMenuToo() {
-        assertEquals(PILL_AND_ACTIONS_BELOW, OrigamiHeaderArrangement.choose(inner(277), lead(1.3f), pill, menu))
-        assertEquals(PILL_AND_ACTIONS_BELOW, OrigamiHeaderArrangement.choose(inner(277), lead(2f), pill, menu))
+    fun cornerHoldsThePillAndTheMenuBesideThePagesWidth() {
+        // The strip above the open page: pill + ⋮ + its 12 dp end padding, well inside the page
+        // pane (icons don't scale with the font, so the same at 1.3×)
+        val pagePane = 400
+        assertTrue(pill + menu + 12 <= pagePane)
+    }
+
+    @Test
+    fun cornerStripMatchesTheHeaderRowSoThePillIsCentredOnTheCrane() {
+        val craneDp = 52
+        // headlineMedium 36 sp line + bodyLarge 24 sp line
+        for (scale in listOf(0.85f, 1f, 1.3f, 2f)) {
+            val row = OrigamiHeaderArrangement.rowHeight(craneDp, (36 * scale).toInt(), (24 * scale).toInt())
+            assertTrue(row >= craneDp)
+            assertTrue(row >= ((36 + 24) * scale).toInt())
+            val pillTop = OrigamiHeaderArrangement.centredTop(row, 48)
+            val craneTop = OrigamiHeaderArrangement.centredTop(row, craneDp)
+            // Same centre line (within a dp of rounding)
+            assertTrue("font $scale×", kotlin.math.abs((pillTop + 24) - (craneTop + 26)) <= 1)
+            // The dot sits on the pill's top edge, inside the strip (never clipped)
+            assertTrue(pillTop >= 0)
+        }
+    }
+
+    @Test
+    fun coverScreenNeverUsesTheCorner() {
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            assertTrue(OrigamiHeaderArrangement.choose(inner(411), lead(scale), pill, menu).pillInHeader)
+        }
     }
 
     @Test
@@ -65,7 +105,7 @@ class OrigamiSettingsHeaderTest {
                 val titleRoom = when (OrigamiHeaderArrangement.choose(available, need, pill, menu)) {
                     ONE_ROW -> available - pill - menu
                     PILL_BELOW -> available - menu
-                    PILL_AND_ACTIONS_BELOW -> available
+                    PILL_AND_ACTIONS_BELOW, CORNER -> available
                 }
                 if (need <= available) {
                     assert(titleRoom >= need) { "width $width dp, font $scale×: title gets $titleRoom of $need dp" }

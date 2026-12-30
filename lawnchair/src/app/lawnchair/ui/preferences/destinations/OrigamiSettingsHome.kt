@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,14 +98,17 @@ object OrigamiPalette {
 /**
  * The crane header in place of the top app bar: the crane in its circle, "Settings" with
  * "Origami" under it, then the Cover | Inner pill (lit when any setting differs) and [actions].
- * The title is never cut: where the row is too narrow for all of it (the inner screen's list
- * pane, a large font) the pill moves to a row of its own under the title, end-aligned, and at
- * the largest font scales the ⋮ goes with it ([OrigamiHeaderArrangement]).
+ * The title is never cut: where the row is too narrow for all of it (a large font on the cover
+ * screen) the pill moves to a row of its own under the title, end-aligned, and at the largest
+ * font scales the ⋮ goes with it ([OrigamiHeaderArrangement]). [pillInCorner]: the inner
+ * screen's two panes, where the header holds the crane and the title only and the pill and the ⋮
+ * are at the screen's top right ([OrigamiScreenCorner]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrigamiSettingsHeader(
     modifier: Modifier = Modifier,
+    pillInCorner: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val differing = origamiDiffering()
@@ -112,14 +116,85 @@ fun OrigamiSettingsHeader(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(TopAppBarDefaults.windowInsets),
-        pill = { PerScreenPill(differsOverride = differing.isNotEmpty()) },
-        actions = actions,
+        pill = { if (!pillInCorner) PerScreenPill(differsOverride = differing.isNotEmpty()) },
+        actions = if (pillInCorner) NoHeaderActions else actions,
+        twoPane = pillInCorner,
     )
 }
+
+private val NoHeaderActions: @Composable RowScope.() -> Unit = {}
 
 private val CraneSize = 52.dp
 private val CraneGap = 12.dp
 private val HeaderRowGap = 6.dp
+private val HeaderTop = 10.dp
+private val HeaderBottom = 14.dp
+private val HeaderEnd = 12.dp
+
+/**
+ * The header's first row height ([OrigamiHeaderArrangement.rowHeight]): the crane, or the
+ * title over "Origami" at full size when they are taller. Shared by the header and the corner
+ * strip so the pill is centred on the crane's row.
+ */
+@Composable
+private fun rememberOrigamiHeaderRowHeight(
+    title: String = stringResource(R.string.settings),
+    subtitle: String = stringResource(R.string.derived_app_name),
+): androidx.compose.ui.unit.Dp {
+    val titleStyle = MaterialTheme.typography.headlineMedium
+    val subtitleStyle = MaterialTheme.typography.bodyLarge
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    return remember(title, subtitle, titleStyle, subtitleStyle, density, measurer) {
+        val t = measurer.measure(text = title, style = titleStyle, maxLines = 1, softWrap = false).size.height
+        val s = measurer.measure(text = subtitle, style = subtitleStyle, maxLines = 1, softWrap = false).size.height
+        with(density) { OrigamiHeaderArrangement.rowHeight(CraneSize.roundToPx(), t, s).toDp() }
+    }
+}
+
+/**
+ * The inner screen's two panes: the Cover | Inner pill (its differs dot, a long-press opens the
+ * per-screen sheet) then [actions] (the ⋮) at the top right of the whole screen, on a strip above
+ * the open page, centred on the crane header's row in the list pane. Nothing of the page sits
+ * under it, so the page's own title and actions never meet it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OrigamiScreenCorner(
+    differs: Boolean,
+    modifier: Modifier = Modifier,
+    pill: @Composable () -> Unit = { PerScreenPill(differsOverride = differs) },
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    OrigamiScreenCornerLayout(
+        pill = pill,
+        actions = actions,
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(TopAppBarDefaults.windowInsets),
+    )
+}
+
+@Composable
+internal fun OrigamiScreenCornerLayout(
+    pill: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rowHeight = rememberOrigamiHeaderRowHeight()
+    Row(
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            // The header's top padding and row height, so the pill is centred on the crane's row;
+            // a small gap under it to the open page
+            .padding(top = HeaderTop, end = HeaderEnd, bottom = 4.dp)
+            .heightIn(min = rowHeight),
+    ) {
+        pill()
+        actions()
+    }
+}
 
 /**
  * The crane header's layout without its state, so it can be previewed at the list pane's width
@@ -132,6 +207,7 @@ internal fun OrigamiSettingsHeaderLayout(
     modifier: Modifier = Modifier,
     title: String = stringResource(R.string.settings),
     subtitle: String = stringResource(R.string.derived_app_name),
+    twoPane: Boolean = false,
 ) {
     val titleStyle = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface)
     val subtitleStyle = MaterialTheme.typography.bodyLarge
@@ -143,8 +219,13 @@ internal fun OrigamiSettingsHeaderLayout(
         val s = measurer.measure(text = subtitle, style = subtitleStyle, maxLines = 1, softWrap = false).size.width
         with(density) { (CraneSize + CraneGap).roundToPx() } + maxOf(t, s) + 1
     }
+    val rowHeight = rememberOrigamiHeaderRowHeight(title, subtitle)
     val lead: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            // The same row height as the corner strip in the other pane ([OrigamiScreenCorner])
+            modifier = Modifier.heightIn(min = rowHeight),
+        ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_origami_about),
                 contentDescription = null,
@@ -181,27 +262,30 @@ internal fun OrigamiSettingsHeaderLayout(
     }
     Layout(
         contents = listOf(lead, pill, actionsRow),
-        modifier = modifier.padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 14.dp),
+        modifier = modifier.padding(start = 20.dp, end = HeaderEnd, top = HeaderTop, bottom = HeaderBottom),
     ) { (leadMeasurables, pillMeasurables, actionMeasurables), constraints ->
         val bounded = constraints.hasBoundedWidth
         val maxW = if (bounded) constraints.maxWidth else Constraints.Infinity
         val loose = if (bounded) Constraints(maxWidth = maxW) else Constraints()
-        val pills = pillMeasurables.map { it.measure(loose) }
-        val acts = actionMeasurables.map { it.measure(loose) }
+        val gap = HeaderRowGap.roundToPx()
+        // Two panes: the pill and the ⋮ are in the screen's corner, never measured here
+        val pills = if (twoPane) emptyList() else pillMeasurables.map { it.measure(loose) }
+        val acts = if (twoPane) emptyList() else actionMeasurables.map { it.measure(loose) }
         val pillW = pills.maxOfOrNull { it.width } ?: 0
         val pillH = pills.maxOfOrNull { it.height } ?: 0
         val actW = acts.maxOfOrNull { it.width } ?: 0
         val actH = acts.maxOfOrNull { it.height } ?: 0
-        val gap = HeaderRowGap.roundToPx()
-        val arrangement = if (bounded) {
-            OrigamiHeaderArrangement.choose(maxW, leadPx, pillW, actW)
+        val arrangement = if (bounded || twoPane) {
+            OrigamiHeaderArrangement.choose(maxW, leadPx, pillW, actW, twoPane = twoPane)
         } else {
             OrigamiHeaderArrangement.ONE_ROW
         }
         val leadMax = when (arrangement) {
             OrigamiHeaderArrangement.ONE_ROW -> maxW - pillW - actW
             OrigamiHeaderArrangement.PILL_BELOW -> maxW - actW
-            OrigamiHeaderArrangement.PILL_AND_ACTIONS_BELOW -> maxW
+            OrigamiHeaderArrangement.PILL_AND_ACTIONS_BELOW,
+            OrigamiHeaderArrangement.CORNER,
+            -> maxW
         }.coerceAtLeast(0)
         val leads = leadMeasurables.map { it.measure(if (bounded) Constraints(maxWidth = leadMax) else Constraints()) }
         val leadH = leads.maxOfOrNull { it.height } ?: 0
@@ -233,6 +317,11 @@ internal fun OrigamiSettingsHeaderLayout(
                     acts.forEach { it.placeRelative(width - it.width, leadH + gap + (row2 - it.height) / 2) }
                 }
             }
+            OrigamiHeaderArrangement.CORNER -> {
+                layout(width, leadH) {
+                    leads.forEach { it.placeRelative(0, 0) }
+                }
+            }
         }
     }
 }
@@ -258,32 +347,84 @@ private fun PreviewPill() {
 }
 
 @Composable
-private fun PreviewHeader() {
+private fun PreviewHeader(twoPane: Boolean = false) {
     OrigamiSettingsHeaderLayout(
         title = "Settings",
         subtitle = "Origami",
         pill = { PreviewPill() },
-        actions = {
-            IconButton(onClick = {}) {
-                Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = null)
-            }
-        },
+        actions = { PreviewMenu() },
+        twoPane = twoPane,
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
-/** The inner screen's list pane (Fold8: 728 px at 420 dpi ≈ 277 dp): the pill under the title. */
+@Composable
+private fun PreviewMenu() {
+    IconButton(onClick = {}) {
+        Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = null)
+    }
+}
+
+/**
+ * The inner screen's two panes as on the Fold8 (list pane ≈ 277 dp, the open page beside it):
+ * the crane and the title alone in the list pane, the pill then the ⋮ at the screen's top right,
+ * centred on the crane's row, and the page's large title under them in its panel.
+ */
+@Composable
+private fun PreviewTwoPane() {
+    Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.width(277.dp)) {
+            PreviewHeader(twoPane = true)
+            Box(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            OrigamiScreenCornerLayout(pill = { PreviewPill() }, actions = { PreviewMenu() }, modifier = Modifier.fillMaxWidth())
+            Box(
+                Modifier
+                    .padding(end = 12.dp)
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            ) {
+                Text(
+                    text = "System",
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.padding(start = 16.dp, top = 76.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The inner screen's list pane (Fold8: 728 px at 420 dpi ≈ 277 dp): the crane and the title only. */
 @Preview(name = "Header · two-pane list pane", widthDp = 277, showBackground = true, backgroundColor = 0xFF1A1512)
 @Composable
-private fun OrigamiSettingsHeaderPreviewPane() = PreviewHeader()
+private fun OrigamiSettingsHeaderPreviewPane() = PreviewHeader(twoPane = true)
 
 @Preview(name = "Header · list pane, font 1.3×", widthDp = 277, fontScale = 1.3f, showBackground = true, backgroundColor = 0xFF1A1512)
 @Composable
-private fun OrigamiSettingsHeaderPreviewPaneLarge() = PreviewHeader()
+private fun OrigamiSettingsHeaderPreviewPaneLarge() = PreviewHeader(twoPane = true)
 
 @Preview(name = "Header · list pane, font 2×", widthDp = 277, fontScale = 2f, showBackground = true, backgroundColor = 0xFF1A1512)
 @Composable
-private fun OrigamiSettingsHeaderPreviewPaneHuge() = PreviewHeader()
+private fun OrigamiSettingsHeaderPreviewPaneHuge() = PreviewHeader(twoPane = true)
+
+/** The inner screen whole (Fold8 ≈ 690 dp): the pill and the ⋮ at the top right. */
+@Preview(name = "Two panes · pill top right", widthDp = 690, showBackground = true, backgroundColor = 0xFF1A1512)
+@Composable
+private fun OrigamiSettingsTwoPanePreview() = PreviewTwoPane()
+
+@Preview(name = "Two panes · pill top right, font 1.3×", widthDp = 690, fontScale = 1.3f, showBackground = true, backgroundColor = 0xFF1A1512)
+@Composable
+private fun OrigamiSettingsTwoPanePreviewLarge() = PreviewTwoPane()
 
 /** The cover screen (single pane): one row, as mockup 01. */
 @Preview(name = "Header · cover screen", widthDp = 411, showBackground = true, backgroundColor = 0xFF1A1512)

@@ -18,6 +18,12 @@ package app.lawnchair.ui.preferences
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,6 +50,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.DisplayFeature
 import app.lawnchair.ui.preferences.destinations.PreferencesDashboard
+import app.lawnchair.ui.preferences.destinations.PreferencesOverflowMenu
 import app.lawnchair.ui.preferences.navigation.IconPicker
 import app.lawnchair.ui.preferences.navigation.PreferenceNavigation
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
@@ -140,41 +147,63 @@ private fun PreferenceScreen(
     val moveableNavHost = remember { movableContentOf { navHost() } }
     when {
         useTwoPane -> {
+            val navigateRoot: (PreferenceRootRoute) -> Unit = {
+                navController.navigate(it) {
+                    launchSingleTop = true
+                    popUpTo(navController.graph.id)
+                }
+                onRouteChange(it)
+            }
+            // Origami: what differs between the screens, once for the list pane and the pill
+            val differing = app.lawnchair.ui.preferences.destinations.rememberOrigamiDiffering()
             TwoPane(
                 first = {
-                    PreferencesDashboard(
-                        currentRoute = currentTopRoute,
-                        onNavigate = {
-                            navController.navigate(it) {
-                                launchSingleTop = true
-                                popUpTo(navController.graph.id)
-                            }
-                            onRouteChange(it)
-                        },
-                        // Origami: a search result opens in the detail pane
-                        onNavigateTo = { route ->
-                            navController.navigate(route) {
-                                launchSingleTop = true
-                                popUpTo(navController.graph.id)
-                            }
-                            if (route == app.lawnchair.ui.preferences.navigation.About) {
-                                onRouteChange(app.lawnchair.ui.preferences.navigation.About)
-                            } else {
-                                app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
-                            }
-                        },
-                    )
+                    CompositionLocalProvider(
+                        app.lawnchair.ui.preferences.destinations.LocalOrigamiDiffering provides differing,
+                    ) {
+                        PreferencesDashboard(
+                            currentRoute = currentTopRoute,
+                            onNavigate = navigateRoot,
+                            // Origami: a search result opens in the detail pane
+                            onNavigateTo = { route ->
+                                navController.navigate(route) {
+                                    launchSingleTop = true
+                                    popUpTo(navController.graph.id)
+                                }
+                                if (route == app.lawnchair.ui.preferences.navigation.About) {
+                                    onRouteChange(app.lawnchair.ui.preferences.navigation.About)
+                                } else {
+                                    app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
+                                }
+                            },
+                            // Origami: the pill and the ⋮ are at the screen's top right
+                            pillInCorner = true,
+                        )
+                    }
                 },
                 second = {
-                    // Origami: the open page sits in a rounded panel and scrolls on its own
-                    Surface(
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = 12.dp, end = 12.dp, bottom = 12.dp),
-                    ) {
-                        moveableNavHost()
+                    Column(Modifier.fillMaxSize()) {
+                        // Origami: the Cover | Inner pill then the ⋮ at the top right of the
+                        // screen, centred on the crane header's row, on a strip of their own
+                        // so no page's title or actions sit under them
+                        app.lawnchair.ui.preferences.destinations.OrigamiScreenCorner(
+                            differs = differing.value.isNotEmpty(),
+                        ) {
+                            PreferencesOverflowMenu(currentRoute = currentTopRoute, onNavigate = navigateRoot)
+                        }
+                        // Origami: the open page sits in a rounded panel and scrolls on its own;
+                        // the strip above has taken the status bar, so its top bar doesn't again
+                        Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(end = 12.dp, bottom = 12.dp)
+                                .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                        ) {
+                            moveableNavHost()
+                        }
                     }
                 },
                 strategy = HorizontalTwoPaneStrategy(splitOffset = 360.dp),
