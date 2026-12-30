@@ -15,7 +15,6 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
@@ -125,6 +124,31 @@ object FoldMotion {
 
     /** The unfold's camera distance (× density, as the concept: 9000 × density). */
     private const val UNFOLD_CAMERA_DP = 9000f
+
+    /** System › Advanced › Slow unfold animation (5×): how much slower it plays (debug). */
+    private const val SLOW_FACTOR = 5L
+
+    /** Progress at which the seam (the halves' inner edges at the hinge) is logged. */
+    private val SEAM_SAMPLES = floatArrayOf(0f, 0.15f, 0.3f, 0.5f, 0.75f, 0.95f)
+
+    /**
+     * Progress at which the held glass is re-recorded once (see [HomeBackdrop.refreshHeld]):
+     * glass slices are recorded with the view's window matrix when drawn, and the hold kept the
+     * start pose's slice all the way, so at the end every glass surface jumped to its true one.
+     * Re-recorded mid-run (while moving) and again once the motion is within a hair of rest, the
+     * end changes nothing that can be seen.
+     */
+    private val GLASS_REFRESH_AT = floatArrayOf(0.55f, 0.90f)
+
+    /** How much longer than the run the glass hold may last before it lets go by itself. */
+    private const val HOLD_MARGIN_MS = 1250L
+
+    /** 5 with the debug option on, else 1. */
+    private fun slowFactor(context: Context): Long = try {
+        if (PreferenceManager.getInstance(context).foldSlowUnfold.get()) SLOW_FACTOR else 1L
+    } catch (t: Throwable) {
+        1L
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val trigger = UnfoldTrigger(UNFOLD_WINDOW_MS)
@@ -481,6 +505,10 @@ object FoldMotion {
     private class Saved(val view: View) {
         private val pivotX = view.pivotX
         private val pivotY = view.pivotY
+
+        /** The pivot it rests with (what a moved pivot's scale shift is measured from). */
+        val startPivotX: Float get() = pivotX
+        val startPivotY: Float get() = pivotY
         private val camera = view.cameraDistance
         private val translationX = view.translationX
         private val translationY = view.translationY
@@ -668,14 +696,33 @@ object FoldMotion {
         val row: Int,
         /** +1 moves right toward the hinge, -1 left. */
         val towardHinge: Float,
+        /** The view's parent's top-left in root coordinates at rest (for the seam log). */
+        val parentX: Float = 0f,
+        val parentY: Float = 0f,
     ) {
         /**
-         * The pivot's offset from the view's centre: the pivot sits on the hinge line so the page
-         * folds as one sheet, but the cascade's scale must be about the icon's own centre, so the
-         * shift the scale would cause about that pivot is taken back out.
+         * How far the unfold moved the pivot from the one the view rests with: the pivot sits on
+         * the shared hinge point so home folds as one sheet, but a scale about that far pivot
+         * would also move the view, so apply() takes that shift, (1 - total scale) × this, back
+         * out. With the item's own scale (a fitted widget, a DIY folder) not 1 the shift is not
+         * 0 even at rest, so it is taken out at rest too, and restoring the pivot at the end moves
+         * nothing.
          */
-        val pivotDx = saved.view.pivotX - saved.view.width / 2f
-        val pivotDy = saved.view.pivotY - saved.view.height / 2f
+        val pivotDx = saved.view.pivotX - saved.startPivotX
+        val pivotDy = saved.view.pivotY - saved.startPivotY
+
+        /**
+         * A page's inner edge (its local x: the right edge of the left page, 0 on the right), held
+         * where it rests while the page turns about the shared hinge point (see [holdInnerEdge]).
+         */
+        var innerLocalX = Float.NaN
+
+        /** The x offset the unfold has added to a page's own translationX (taken off again at the end). */
+        var edgeOffsetX = 0f
+
+        /** Distance from the shared pivot to the view's farthest point (px), for the landing log. */
+        val reach: Float = maxOf(kotlin.math.abs(saved.view.pivotX), kotlin.math.abs(saved.view.pivotX - saved.view.width))
+        val reachY: Float = maxOf(kotlin.math.abs(saved.view.pivotY), kotlin.math.abs(saved.view.pivotY - saved.view.height))
 
         init {
             // What apply() writes, so finish() resets exactly those (pivots: see start())
@@ -690,6 +737,7 @@ object FoldMotion {
                     saved.writesScale = true
                 }
                 Kind.DOCK -> {
+                    if (foldSign != 0f) saved.writesRotation = true
                     saved.writesTranslation = true
                     saved.writesScale = true
                 }
@@ -740,6 +788,12 @@ object FoldMotion {
          * (watched for a relayout mid-run, laid out again at the end, and rest-checked).
          */
         private val structure: List<Pair<View, String>>,
+        /** The run's length: [FoldMotionTimeline.UNFOLD_DURATION_MS], × 5 with the slow debug option. */
+        private val durationMs: Long,
+        /** The camera's focal distance as the RenderNode sees it (px). */
+        private val focal: Float,
+        /** Measures the halves' inner edges at the hinge at a few frames (null: nothing to pair). */
+        private val seam: SeamProbe?,
     ) : Running(launcher) {
         private var animator: ValueAnimator? = null
         private var done = false
@@ -775,37 +829,45 @@ object FoldMotion {
                 val p = pieces[i]
                 val v = p.saved.view
                 when (p.kind) {
-                    Piece.Kind.PAGE -> v.rotationY = p.foldSign * angle
+                    Piece.Kind.PAGE -> {
+                        v.rotationY = p.foldSign * angle
+                        holdInnerEdge(p)
+                    }
                     Piece.Kind.ICON -> {
                         val c = FoldMotionTimeline.iconCascade(t, p.ring, p.row)
                         if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
                         val s = FoldMotionTimeline.scaleFor(c, FoldMotionTimeline.ICON_START_SCALE)
-                        val sx = p.saved.baseScaleX
-                        val sy = p.saved.baseScaleY
+                        val sx = s * p.saved.baseScaleX
+                        val sy = s * p.saved.baseScaleY
                         v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.iconPullDp(p.ring) * density * c -
-                            (1f - s) * sx * p.pivotDx
-                        v.translationY = p.saved.baseTranslationY - (1f - s) * sy * p.pivotDy
-                        v.scaleX = s * sx
-                        v.scaleY = s * sy
+                            (1f - sx) * p.pivotDx
+                        v.translationY = p.saved.baseTranslationY - (1f - sy) * p.pivotDy
+                        v.scaleX = sx
+                        v.scaleY = sy
                     }
                     Piece.Kind.GLANCE -> {
                         val g = FoldMotionTimeline.glance(t)
                         if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
                         val s = FoldMotionTimeline.scaleFor(g, FoldMotionTimeline.GLANCE_START_SCALE)
-                        val sx = p.saved.baseScaleX
-                        val sy = p.saved.baseScaleY
+                        val sx = s * p.saved.baseScaleX
+                        val sy = s * p.saved.baseScaleY
                         v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.GLANCE_PULL_DP * density * g -
-                            (1f - s) * sx * p.pivotDx
-                        v.translationY = p.saved.baseTranslationY - (1f - s) * sy * p.pivotDy
-                        v.scaleX = s * sx
-                        v.scaleY = s * sy
+                            (1f - sx) * p.pivotDx
+                        v.translationY = p.saved.baseTranslationY - (1f - sy) * p.pivotDy
+                        v.scaleX = sx
+                        v.scaleY = sy
                     }
                     Piece.Kind.DOCK -> {
                         val d = FoldMotionTimeline.dock(t, p.ring)
-                        v.translationY = p.saved.baseTranslationY + FoldMotionTimeline.DOCK_DROP_DP * density * d
+                        if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
                         val s = FoldMotionTimeline.scaleFor(d, FoldMotionTimeline.DOCK_START_SCALE)
-                        v.scaleX = s * p.saved.baseScaleX
-                        v.scaleY = s * p.saved.baseScaleY
+                        val sx = s * p.saved.baseScaleX
+                        val sy = s * p.saved.baseScaleY
+                        // Only a folding dock icon moved its pivot; a flat one keeps Launcher's translationX
+                        if (p.pivotDx != 0f) v.translationX = p.saved.baseTranslationX - (1f - sx) * p.pivotDx
+                        v.translationY = p.saved.baseTranslationY + FoldMotionTimeline.DOCK_DROP_DP * density * d - (1f - sy) * p.pivotDy
+                        v.scaleX = sx
+                        v.scaleY = sy
                     }
                     Piece.Kind.STILL -> Unit
                 }
@@ -813,6 +875,95 @@ object FoldMotion {
             // Only the overlay redraws (a few gradient rects); the views above only move.
             drawable.progress = t
             drawable.invalidateSelf()
+            if (t < 1f) {
+                lastT = t
+                while (glassRefreshes < GLASS_REFRESH_AT.size && t >= GLASS_REFRESH_AT[glassRefreshes]) {
+                    glassRefreshes++
+                    runCatching { backdrop?.refreshHeld() }
+                }
+                if (seamNext < SEAM_SAMPLES.size && t >= SEAM_SAMPLES[seamNext]) {
+                    while (seamNext < SEAM_SAMPLES.size && t >= SEAM_SAMPLES[seamNext]) seamNext++
+                    runCatching { seam?.sample(t, angle, (t * durationMs).toLong()) }
+                }
+            }
+        }
+
+        private val edgePts = FloatArray(2)
+
+        /**
+         * Keeps a page's inner edge exactly where it rests while it turns. Both pages turn about
+         * one point on the hinge line with one camera (so they project as one sheet), but their
+         * inner edges sit a few px either side of the hinge, and turning moves a point that far
+         * from the pivot (foreshortening and perspective) a little toward the hinge: the seam
+         * would close by a few px at the start. The page's own RenderNode matrix says by how much
+         * this frame, and an x offset on top of the page's own translation takes it back out
+         * (translation is applied after the 3D turn, so this is exact). At flat it is 0.
+         */
+        private fun holdInnerEdge(p: Piece) {
+            val x = p.innerLocalX
+            if (x.isNaN()) return
+            val v = p.saved.view
+            val own = v.translationX - p.edgeOffsetX
+            if (p.edgeOffsetX != 0f) v.translationX = own
+            edgePts[0] = x
+            edgePts[1] = v.height / 2f
+            v.matrix.mapPoints(edgePts)
+            val drift = edgePts[0] - (x + own)
+            val offset = if (kotlin.math.abs(drift) < 0.01f) 0f else -drift
+            p.edgeOffsetX = offset
+            if (offset != 0f) v.translationX = own + offset
+        }
+
+        /** The last progress drawn before the end (the frame the end's reset follows). */
+        private var lastT = 0f
+        private var glassRefreshes = 0
+        private var seamNext = 0
+
+        /**
+         * How far the last frame before the end was from rest, worked out from the curves for
+         * every piece (fold of its farthest point, its pull and its scale gap), and logged with
+         * the bounds: under [UnfoldSeam.LANDING_MAX_PX] px and [UnfoldSeam.LANDING_MAX_DEG]°
+         * the end's reset can't be seen.
+         */
+        private fun landingLine(reason: String): String {
+            val t = lastT
+            val angle = FoldMotionTimeline.foldAngle(t)
+            var worstPx = 0f
+            var worstLabel = "-"
+            for (i in pieces.indices) {
+                val p = pieces[i]
+                val v = p.saved.view
+                val size = maxOf(v.width, v.height).toFloat()
+                val folds = p.foldSign != 0f
+                val px = when (p.kind) {
+                    Piece.Kind.PAGE -> UnfoldSeam.foldOffsetPx(p.reach, p.reachY, angle, focal)
+                    Piece.Kind.ICON -> UnfoldSeam.itemOffsetPx(
+                        if (folds) angle else 0f, p.reach, p.reachY, focal,
+                        FoldMotionTimeline.iconCascade(t, p.ring, p.row), FoldMotionTimeline.iconPullDp(p.ring) * density,
+                        FoldMotionTimeline.ICON_START_SCALE, size,
+                    )
+                    Piece.Kind.GLANCE -> UnfoldSeam.itemOffsetPx(
+                        if (folds) angle else 0f, p.reach, p.reachY, focal,
+                        FoldMotionTimeline.glance(t), FoldMotionTimeline.GLANCE_PULL_DP * density,
+                        FoldMotionTimeline.GLANCE_START_SCALE, size,
+                    )
+                    Piece.Kind.DOCK -> UnfoldSeam.itemOffsetPx(
+                        if (folds) angle else 0f, p.reach, p.reachY, focal,
+                        FoldMotionTimeline.dock(t, p.ring), FoldMotionTimeline.DOCK_DROP_DP * density,
+                        FoldMotionTimeline.DOCK_START_SCALE, size,
+                    )
+                    Piece.Kind.STILL -> 0f
+                }
+                if (px > worstPx) {
+                    worstPx = px
+                    worstLabel = "${p.label}[$i]"
+                }
+            }
+            val ok = UnfoldSeam.landsClean(worstPx, angle)
+            return "unfold landing ($reason): last frame t=${"%.4f".format(java.util.Locale.US, t)} " +
+                "(${(t * durationMs).toLong()} of $durationMs ms): max ${"%.3f".format(java.util.Locale.US, worstPx)} px ($worstLabel), " +
+                "${"%.4f".format(java.util.Locale.US, angle)}° from rest; " +
+                (if (ok) "ok" else "OVER") + " (< ${UnfoldSeam.LANDING_MAX_PX} px / ${UnfoldSeam.LANDING_MAX_DEG}°)"
         }
 
         override fun finish(reason: String) {
@@ -827,6 +978,13 @@ object FoldMotion {
             }
             for (v in watched) runCatching { v.removeOnLayoutChangeListener(layoutListener) }
             watched.clear()
+            // A page's inner-edge offset comes off its own translation (never a start copy)
+            for (p in pieces) {
+                if (p.edgeOffsetX != 0f) {
+                    runCatching { p.saved.view.translationX -= p.edgeOffsetX }
+                    p.edgeOffsetX = 0f
+                }
+            }
             // Every property it wrote goes to Launcher's own rest value now, not a start value
             for (p in pieces) p.saved.restore()
             runCatching { root.overlay.remove(drawable) }
@@ -843,6 +1001,8 @@ object FoldMotion {
             runCatching { probe?.stop(reason) }
             if (running === this) running = null
             if (reason != "end") Log.d(TAG, "unfold snapped to rest ($reason)")
+            runCatching { seam?.log() }
+            runCatching { Log.d(TAG, landingLine(reason)) }
             // Proof for the next log: anything not at rest now, and again once layout and the
             // held glass have landed (something of Launcher's moving it after the end shows there)
             logRestCheck("end", rated)
@@ -929,7 +1089,7 @@ object FoldMotion {
                     watched += v
                 }
             }
-            handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS)
+            handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS + (durationMs - FoldMotionTimeline.UNFOLD_DURATION_MS).coerceAtLeast(0L))
             runCatching { requestHighFrameRate(containers) }
             root.overlay.add(drawable)
             apply(0f)
@@ -941,7 +1101,7 @@ object FoldMotion {
         private fun startClock() {
             if (done) return
             val a = ValueAnimator.ofFloat(0f, 1f)
-            a.duration = FoldMotionTimeline.UNFOLD_DURATION_MS
+            a.duration = durationMs
             a.interpolator = LinearInterpolator() // the curves are in FoldMotionTimeline
             a.addUpdateListener { anim ->
                 if (done) return@addUpdateListener
@@ -957,7 +1117,7 @@ object FoldMotion {
                 override fun onAnimationCancel(animation: Animator) = finish("cancel")
             })
             animator = a
-            runCatching { probe?.startClock() }
+            runCatching { probe?.startClock(durationMs) }
             a.start()
         }
 
@@ -985,34 +1145,84 @@ object FoldMotion {
                         layers++
                     }
                 }
+                val dpi = dm.densityDpi
+                val focal = UnfoldSeam.focalPx(camera, dpi)
+                // Valley signs for the two sides of the shared hinge (outer edges come nearer)
+                val leftSign = valleySign(-hinge, root.height / 2f, camera, dpi)
+                val rightSign = valleySign(root.width - hinge, root.height / 2f, camera, dpi)
+                var seamLeft: Piece? = null
+                var seamRight: Piece? = null
+                var dockLeft: Piece? = null
+                var dockRight: Piece? = null
+                var dockFolds = false
                 try {
                     val pageIndices = if (twoPanel) listOf(ws.currentPage, ws.currentPage + 1) else listOf(ws.currentPage)
-                    for (i in pageIndices) {
-                        val cl = ws.getPageAt(i) as? CellLayout ?: continue
-                        val container = cl.shortcutsAndWidgets ?: continue
-                        if (cl.width <= 0 || container.width <= 0) continue
+                    val pages = pageIndices.mapNotNull { i ->
+                        val cl = ws.getPageAt(i) as? CellLayout ?: return@mapNotNull null
+                        val container = cl.shortcutsAndWidgets ?: return@mapNotNull null
+                        if (cl.width <= 0 || container.width <= 0) null else Triple(i, cl, container)
+                    }
+                    val hotseat = launcher.hotseat
+                    val dockItems = hotseat?.shortcutsAndWidgets
+                    // The dock folds with the sheet unless it has a background bar of its own,
+                    // which stays flat (the icons would slide off it); then it is the spine.
+                    dockFolds = hotseat != null && dockItems != null && hotseat.background == null
+                    // One pivot for everything that folds: a point on the hinge line, level with
+                    // the middle of what folds (pages, and the dock when it folds), in root
+                    // coordinates. Same point and same camera distance for every view, so the
+                    // halves project as one sheet and meet at the hinge for the whole run.
+                    var top = Float.MAX_VALUE
+                    var bottom = -Float.MAX_VALUE
+                    for ((_, cl, _) in pages) {
+                        val l = IntArray(2).also { cl.getLocationInWindow(it) }
+                        top = minOf(top, (l[1] - rootLoc[1]).toFloat())
+                        bottom = maxOf(bottom, (l[1] - rootLoc[1] + cl.height).toFloat())
+                    }
+                    if (dockFolds && dockItems != null && dockItems.height > 0) {
+                        val l = IntArray(2).also { dockItems.getLocationInWindow(it) }
+                        top = minOf(top, (l[1] - rootLoc[1]).toFloat())
+                        bottom = maxOf(bottom, (l[1] - rootLoc[1] + dockItems.height).toFloat())
+                    }
+                    val pivotRootY = if (top <= bottom) (top + bottom) / 2f else root.height / 2f
+                    // The pages' parent's origin in root coordinates (for the seam log)
+                    val wsLoc = IntArray(2).also { ws.getLocationInWindow(it) }
+                    val wsX = (wsLoc[0] - rootLoc[0] - ws.scrollX).toFloat()
+                    val wsY = (wsLoc[1] - rootLoc[1] - ws.scrollY).toFloat()
+                    for ((i, cl, container) in pages) {
                         structure += cl to "page$i"
                         structure += container to "page$i items"
                         val loc = IntArray(2).also { container.getLocationInWindow(it) }
+                        val cx0 = (loc[0] - rootLoc[0]).toFloat()
+                        val cy0 = (loc[1] - rootLoc[1]).toFloat()
                         // The hinge in the container's own coordinates
-                        val hingeX = hinge - (loc[0] - rootLoc[0])
+                        val hingeX = hinge - cx0
                         val cellW = container.width / cl.countX.coerceAtLeast(1).toFloat()
                         val cellH = container.height / cl.countY.coerceAtLeast(1).toFloat()
                         if (twoPanel) {
                             val clLoc = IntArray(2).also { cl.getLocationInWindow(it) }
-                            val left = (clLoc[0] - rootLoc[0]) + cl.width / 2f < hinge
+                            val clX = (clLoc[0] - rootLoc[0]).toFloat()
+                            val clY = (clLoc[1] - rootLoc[1]).toFloat()
+                            val left = clX + cl.width / 2f < hinge
                             val saved = Saved(cl)
                             saved.writesPivot = true
-                            cl.pivotX = if (left) cl.width.toFloat() else 0f
-                            cl.pivotY = cl.height / 2f
+                            // On the shared hinge point, not the page's own inner edge: the two
+                            // pages' inner edges sit either side of a gap, and pivoting each on
+                            // its own edge gave the halves two cameras and two hinge lines
+                            cl.pivotX = hinge - clX
+                            cl.pivotY = pivotRootY - clY
                             cl.cameraDistance = camera
-                            val outer = if (left) -cl.width.toFloat() else cl.width.toFloat()
                             // The page itself keeps no layer: its items have their own, and a page
                             // layer would be redrawn every frame as they cascade inside it
-                            pieces += Piece(saved, valleySign(outer, cl.height / 2f, camera, dm.densityDpi), Piece.Kind.PAGE, 0f, 0, 0f)
+                            val piece = Piece(
+                                saved, if (left) leftSign else rightSign, Piece.Kind.PAGE, 0f, 0, 0f,
+                                parentX = wsX, parentY = wsY,
+                            )
+                            piece.innerLocalX = if (left) cl.width.toFloat() else 0f
+                            pieces += piece
+                            if (left) seamLeft = piece else seamRight = piece
                         }
-                        val leftSign = if (twoPanel) 0f else valleySign(-container.width / 2f, container.height / 2f, camera, dm.densityDpi)
-                        val rightSign = if (twoPanel) 0f else valleySign(container.width / 2f, container.height / 2f, camera, dm.densityDpi)
+                        var nearestLeft = Float.MAX_VALUE
+                        var nearestRight = Float.MAX_VALUE
                         for (c in 0 until container.childCount) {
                             val child = container.getChildAt(c) ?: continue
                             if (child.visibility != View.VISIBLE || child.width <= 0) continue
@@ -1029,7 +1239,7 @@ object FoldMotion {
                             if (!twoPanel) {
                                 saved.writesPivot = true
                                 child.pivotX = hingeX - child.left
-                                child.pivotY = container.height / 2f - child.top
+                                child.pivotY = pivotRootY - cy0 - child.top
                                 child.cameraDistance = camera
                             }
                             val ring = (kotlin.math.abs(cx - hingeX) / cellW - 0.5f).coerceAtLeast(0f)
@@ -1037,22 +1247,66 @@ object FoldMotion {
                             val toward = if (onLeft) 1f else -1f
                             val glance = child.javaClass.name.let { it.contains("Smartspace", true) || it.contains("Glance", true) }
                             layer(saved)
-                            pieces += Piece(saved, sign, if (glance) Piece.Kind.GLANCE else Piece.Kind.ICON, ring, row, toward)
+                            val piece = Piece(
+                                saved, sign, if (glance) Piece.Kind.GLANCE else Piece.Kind.ICON, ring, row, toward,
+                                parentX = cx0, parentY = cy0,
+                            )
+                            pieces += piece
+                            if (!twoPanel) {
+                                // One page: the seam is between the items nearest the hinge
+                                val gap = if (onLeft) hingeX - child.right else child.left - hingeX
+                                if (onLeft && gap < nearestLeft) {
+                                    nearestLeft = gap
+                                    seamLeft = piece
+                                } else if (!onLeft && gap < nearestRight) {
+                                    nearestRight = gap
+                                    seamRight = piece
+                                }
+                            }
                         }
                     }
-                    // The dock is the spine: it doesn't fold, its icons settle last
-                    launcher.hotseat?.shortcutsAndWidgets?.let { dock ->
+                    // The dock: folds with the sheet about the same pivot (see dockFolds), and its
+                    // icons settle last
+                    dockItems?.let { dock ->
                         structure += dock to "dock items"
                         val loc = IntArray(2).also { dock.getLocationInWindow(it) }
-                        val hingeX = hinge - (loc[0] - rootLoc[0])
+                        val dx0 = (loc[0] - rootLoc[0]).toFloat()
+                        val dy0 = (loc[1] - rootLoc[1]).toFloat()
+                        val hingeX = hinge - dx0
                         val half = (dock.width / 2f).coerceAtLeast(1f)
+                        var nearestLeft = Float.MAX_VALUE
+                        var nearestRight = Float.MAX_VALUE
                         for (c in 0 until dock.childCount) {
                             val child = dock.getChildAt(c) ?: continue
                             if (child.visibility != View.VISIBLE) continue
                             val cx = child.left + child.width / 2f
                             val saved = Saved(child)
+                            val spansHinge = child.left < hingeX && child.right > hingeX
+                            val onLeft = cx < hingeX
+                            var sign = 0f
+                            if (dockFolds && !spansHinge) {
+                                sign = if (onLeft) leftSign else rightSign
+                                saved.writesPivot = true
+                                child.pivotX = hingeX - child.left
+                                child.pivotY = pivotRootY - dy0 - child.top
+                                child.cameraDistance = camera
+                            }
                             layer(saved)
-                            pieces += Piece(saved, 0f, Piece.Kind.DOCK, (kotlin.math.abs(cx - hingeX) / half).coerceIn(0f, 1f), 0, 0f)
+                            val piece = Piece(
+                                saved, sign, Piece.Kind.DOCK, (kotlin.math.abs(cx - hingeX) / half).coerceIn(0f, 1f), 0, 0f,
+                                parentX = dx0, parentY = dy0,
+                            )
+                            pieces += piece
+                            if (sign != 0f) {
+                                val gap = if (onLeft) hingeX - child.right else child.left - hingeX
+                                if (onLeft && gap < nearestLeft) {
+                                    nearestLeft = gap
+                                    dockLeft = piece
+                                } else if (!onLeft && gap < nearestRight) {
+                                    nearestRight = gap
+                                    dockRight = piece
+                                }
+                            }
                         }
                     }
                 } catch (t: Throwable) {
@@ -1080,12 +1334,22 @@ object FoldMotion {
                 drawable.setBounds(0, 0, root.width, root.height)
                 val stateManager = runCatching { launcher.stateManager }.getOrNull()
                 // Glass surfaces stop following the moving views until the last frame
-                val backdrop = runCatching { HomeBackdrop.current()?.takeIf { it.holdForAnimation() } }.getOrNull()
+                val durationMs = FoldMotionTimeline.UNFOLD_DURATION_MS * slowFactor(launcher)
+                val backdrop = runCatching {
+                    HomeBackdrop.current()?.takeIf { it.holdForAnimation(durationMs + HOLD_MARGIN_MS) }
+                }.getOrNull()
                 val label = "paper, ${if (twoPanel) "two panels" else "one page"}, ${pieces.size} pieces, " +
                     "$layers layers" + (if (unlayered > 0) ", $unlayered without (compositor blur)" else "") +
-                    (if (backdrop != null) ", glass held" else "")
+                    (if (backdrop != null) ", glass held" else "") +
+                    ", shared hinge pivot" +
+                    (if (dockFolds) ", dock folds" else ", dock flat") +
+                    (if (durationMs != FoldMotionTimeline.UNFOLD_DURATION_MS) ", slow ${durationMs / FoldMotionTimeline.UNFOLD_DURATION_MS}×" else "")
                 val probe = runCatching { FrameProbe.start(launcher, root, label) }.getOrNull()
-                val r = PaperUnfold(WeakReference(launcher), root, pieces, density, drawable, stateManager, backdrop, probe, structure)
+                val seam = SeamProbe.of(seamLeft, seamRight, dockLeft, dockRight, if (twoPanel) "pages" else "items")
+                val r = PaperUnfold(
+                    WeakReference(launcher), root, pieces, density, drawable, stateManager, backdrop, probe, structure,
+                    durationMs, focal, seam,
+                )
                 try {
                     r.prepare(listOf(ws, launcher.hotseat, launcher.dragLayer))
                     Log.d(TAG, "unfold: $label (setup ${SystemClock.uptimeMillis() - setupStart} ms)")
@@ -1116,6 +1380,108 @@ object FoldMotion {
                 Log.w(TAG, "fold sign fallback", t)
                 1f
             }
+        }
+    }
+
+    /**
+     * The seam: where the two halves' inner edges are at the hinge at a few frames of the run, on
+     * screen (each view's own RenderNode matrix, perspective included), against where they rest.
+     * "gap" is how far the seam opened (+) or closed / overlapped (-) beyond its gap at rest, "dy"
+     * how far the two edges are apart vertically (a step at the hinge). Pairs: the two pages (two
+     * panels) or the items nearest the hinge each side (one page), and the dock icons nearest it
+     * when the dock folds. Logged once, at the end.
+     */
+    private class SeamProbe private constructor(
+        private val label: String,
+        private val left: Piece,
+        private val right: Piece,
+        private val dockLeft: Piece?,
+        private val dockRight: Piece?,
+    ) {
+        private val samples = StringBuilder()
+        private var worstGap = 0f
+        private var worstDy = 0f
+        private val pts = FloatArray(6)
+        private val restGap = restX(right, false) - restX(left, true)
+        private val dockRestGap = if (dockLeft != null && dockRight != null) restX(dockRight, false) - restX(dockLeft, true) else Float.NaN
+        private val lxs = FloatArray(3)
+        private val lys = FloatArray(3)
+
+        /** The inner edge's x at rest in root coordinates (the right edge of a left piece). */
+        private fun restX(p: Piece, isLeft: Boolean): Float {
+            val v = p.saved.view
+            val x = if (isLeft) v.width.toFloat() else 0f
+            return p.parentX + v.left + p.saved.baseTranslationX + p.saved.startPivotX + p.saved.baseScaleX * (x - p.saved.startPivotX)
+        }
+
+        /** Maps the inner edge (top, middle, bottom) of [p] to root coordinates into [pts]. */
+        private fun edge(p: Piece, isLeft: Boolean) {
+            val v = p.saved.view
+            val x = if (isLeft) v.width.toFloat() else 0f
+            val h = v.height.toFloat()
+            for (k in 0 until 3) {
+                pts[2 * k] = x
+                pts[2 * k + 1] = h * k / 2f
+            }
+            v.matrix.mapPoints(pts)
+            for (k in 0 until 3) {
+                pts[2 * k] += p.parentX + v.left
+                pts[2 * k + 1] += p.parentY + v.top
+            }
+        }
+
+        private fun pair(l: Piece, r: Piece, rest: Float, name: String) {
+            edge(l, true)
+            for (k in 0 until 3) {
+                lxs[k] = pts[2 * k]
+                lys[k] = pts[2 * k + 1]
+            }
+            edge(r, false)
+            // The same heights on both edges only for the pages; items differ, so take the middles
+            val sameRows = l.kind == Piece.Kind.PAGE
+            var gap = 0f
+            var dy = 0f
+            for (k in 0 until 3) {
+                val g = (pts[2 * k] - lxs[k]) - rest
+                if (kotlin.math.abs(g) > kotlin.math.abs(gap)) gap = g
+                if (sameRows || k == 1) {
+                    val d = pts[2 * k + 1] - lys[k]
+                    // Items at different heights: compare their middles' offsets from rest instead
+                    val restDy = if (sameRows) 0f else (r.parentY + r.saved.view.top + r.saved.view.height / 2f) - (l.parentY + l.saved.view.top + l.saved.view.height / 2f)
+                    if (kotlin.math.abs(d - restDy) > kotlin.math.abs(dy)) dy = d - restDy
+                }
+            }
+            worstGap = maxOf(worstGap, kotlin.math.abs(gap))
+            worstDy = maxOf(worstDy, kotlin.math.abs(dy))
+            samples.append(" $name gap ").append(fmt(gap, true)).append(" dy ").append(fmt(dy, false))
+        }
+
+        fun sample(t: Float, angle: Float, ms: Long) {
+            if (samples.isNotEmpty()) samples.append(" |")
+            samples.append(" t=").append("%.2f".format(java.util.Locale.US, t)).append(" (").append(ms).append(" ms) ")
+                .append("%.1f".format(java.util.Locale.US, angle)).append("°:")
+            pair(left, right, restGap, label)
+            val dl = dockLeft
+            val dr = dockRight
+            if (dl != null && dr != null) pair(dl, dr, dockRestGap, "dock")
+        }
+
+        fun log() {
+            if (samples.isEmpty()) return
+            Log.d(
+                TAG,
+                "unfold seam ($label${if (dockLeft != null) " + dock" else ""}, rest gap ${"%.1f".format(java.util.Locale.US, restGap)} px" +
+                    (if (!dockRestGap.isNaN()) ", dock ${"%.1f".format(java.util.Locale.US, dockRestGap)} px" else "") +
+                    "):$samples; worst gap ${"%.2f".format(java.util.Locale.US, worstGap)} px, dy ${"%.2f".format(java.util.Locale.US, worstDy)} px",
+            )
+        }
+
+        private fun fmt(v: Float, signed: Boolean): String =
+            (if (signed && v >= 0f) "+" else "") + "%.2f".format(java.util.Locale.US, v)
+
+        companion object {
+            fun of(left: Piece?, right: Piece?, dockLeft: Piece?, dockRight: Piece?, label: String): SeamProbe? =
+                if (left == null || right == null) null else SeamProbe(label, left, right, dockLeft, dockRight)
         }
     }
 
@@ -1200,11 +1566,12 @@ object FoldMotion {
         }
 
         /** The animator's clock starts: frame intervals count from its first frame. */
-        fun startClock() {
+        fun startClock(durationMs: Long) {
             if (stopped || active) return
             active = true
             startUptime = SystemClock.uptimeMillis()
-            Log.d(TAG, "unfold clock start at uptime $startUptime (display ${"%.0f".format(java.util.Locale.US, refreshHz)} Hz, ${FoldMotionTimeline.UNFOLD_DURATION_MS} ms)")
+            val slow = if (durationMs != FoldMotionTimeline.UNFOLD_DURATION_MS) ", slow ${durationMs / FoldMotionTimeline.UNFOLD_DURATION_MS}× (debug)" else ""
+            Log.d(TAG, "unfold clock start at uptime $startUptime (display ${"%.0f".format(java.util.Locale.US, refreshHz)} Hz, $durationMs ms$slow)")
             Choreographer.getInstance().postFrameCallback(frameCallback)
         }
 
@@ -1327,7 +1694,8 @@ object FoldMotion {
     ) : Drawable() {
         var progress = 0f
         private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = gaussian(NAVY) }
-        private val ramp = Paint(Paint.ANTI_ALIAS_FLAG)
+        /** A broad gaussian hump, not the old linear tent: the tent's peak was a ridge right on the hinge. */
+        private val ramp = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = gaussian(NAVY) }
         private val bloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             additive()
             shader = gaussian(PERSIMMON)
@@ -1335,19 +1703,6 @@ object FoldMotion {
         private val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             additive()
             shader = gaussian(PAPER)
-        }
-
-        override fun onBoundsChange(bounds: Rect) {
-            super.onBoundsChange(bounds)
-            val w = bounds.width().toFloat()
-            if (w <= 0f) return
-            val c = NAVY and 0x00FFFFFF
-            ramp.shader = LinearGradient(
-                0f, 0f, w, 0f,
-                intArrayOf(c, c or 0xFF000000.toInt(), c),
-                floatArrayOf(0f, (creaseX / w).coerceIn(0f, 1f), 1f),
-                Shader.TileMode.CLAMP,
-            )
         }
 
         override fun draw(canvas: Canvas) {
@@ -1362,16 +1717,13 @@ object FoldMotion {
             }
             // Broad ramp darkening toward the crease (both halves)
             val r = FoldMotionTimeline.creaseRamp(t)
-            if (r > 0.004f && ramp.shader != null) {
-                ramp.alpha = (r * 255).toInt()
-                canvas.drawRect(0f, 0f, w, h, ramp)
-            }
+            if (r > 0.004f) drawBand(canvas, ramp, creaseX, FoldMotionTimeline.RAMP_WIDTH * half, r, h)
             // The valley shadow, widening as it fades
             val s = FoldMotionTimeline.creaseShade(t)
             if (s > 0.004f) drawBand(canvas, shade, creaseX, FoldMotionTimeline.creaseWidth(t) * half, s, h)
             // Warm bloom in the crease core
             val bl = FoldMotionTimeline.bloom(t)
-            if (bl > 0.004f) drawBand(canvas, bloom, creaseX, 0.05f * half, bl, h)
+            if (bl > 0.004f) drawBand(canvas, bloom, creaseX, FoldMotionTimeline.BLOOM_WIDTH * half, bl, h)
             drawSheen(canvas, h, half, FoldMotionTimeline.sheenPosition(t), FoldMotionTimeline.sheenStrength(t))
         }
 

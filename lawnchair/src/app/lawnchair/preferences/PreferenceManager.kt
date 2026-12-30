@@ -141,6 +141,9 @@ class PreferenceManager @Inject constructor(
 
     // Origami: which unfold animation plays (app.lawnchair.foldmotion.UnfoldStyle id); more styles can be added
     val foldUnfoldAnimation = StringPref("pref_foldUnfoldAnimation", "paper")
+
+    // Origami (debug): plays the unfold animation 5x slower, to screenshot it mid-way (System > Advanced)
+    val foldSlowUnfold = BoolPref("pref_foldSlowUnfold", false)
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)

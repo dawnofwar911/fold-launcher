@@ -171,15 +171,27 @@ private constructor(
      * Holds the glass still while home animates (the unfold): surfaces that move aren't redrawn
      * every frame to follow the wallpaper behind them, a live-wallpaper stream pauses, captures
      * don't start, and a copy that finishes meanwhile is applied when [releaseHold] is called.
-     * Released by itself after [MAX_HOLD_MS] whatever happens. Main thread. False if not held.
+     * Released by itself after [maxMs] (at least [MAX_HOLD_MS]) whatever happens. Main thread.
+     * False if not held.
      */
-    fun holdForAnimation(): Boolean {
+    fun holdForAnimation(maxMs: Long = 0L): Boolean {
         if (destroyed || held) return false
         held = true
         if (resumed) stream?.pause()
         handler.removeCallbacks(autoRelease)
-        handler.postDelayed(autoRelease, MAX_HOLD_MS)
+        handler.postDelayed(autoRelease, maxOf(maxMs, MAX_HOLD_MS))
         return true
+    }
+
+    /**
+     * While held, redraws the glass surfaces that moved once, so their slices are recorded at
+     * where the views are now (a slice is recorded with its view's window matrix when drawn, and
+     * the hold otherwise keeps the one from the start of the animation until [releaseHold]). The
+     * unfold calls it as the motion nears rest, so the end has nothing left to correct.
+     */
+    fun refreshHeld() {
+        if (!held || destroyed) return
+        invalidateMovedHosts()
     }
 
     /** Ends [holdForAnimation]: applies what came meanwhile and redraws surfaces that moved. */

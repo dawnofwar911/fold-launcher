@@ -276,6 +276,7 @@ object OrigamiSettingsIndex {
         OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.SYSTEM_ADVANCED, "gnc", "gesture nav contract, experimental"),
         e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM_ADVANCED, "debug_menu", "debug, developer, logs"),
+        e(R.string.origami_slow_unfold, OrigamiPageId.SYSTEM_ADVANCED, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion"),
     )
 
     /** The page titles themselves (a search for "Dock" opens the Dock page). */

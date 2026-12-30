@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.RoundedCorner
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SwipeDown
 import androidx.compose.material.icons.outlined.SwipeDownAlt
@@ -600,6 +601,13 @@ internal fun OrigamiSystemAdvancedPage() {
                 label = stringResource(R.string.origami_debug_menu),
                 description = stringResource(R.string.origami_debug_menu_summary),
                 onClick = { navController.navigate(DebugMenu) },
+            )
+        }
+        OrigamiAnchor("slow_unfold", icon = Icons.Outlined.SlowMotionVideo) {
+            SwitchPreference(
+                adapter = prefs.foldSlowUnfold.getAdapter(),
+                label = stringResource(R.string.origami_slow_unfold),
+                description = stringResource(R.string.origami_slow_unfold_summary),
             )
         }
     }

@@ -31,11 +31,48 @@ object FoldMotionTimeline {
     /** The halves' starting angle (degrees from flat). Kept at or under 32 so the edges barely clip. */
     const val FOLD_START_DEG = 32f
 
-    /** The darkest the crease shadow gets (at the start, in the crease). Home is always readable. */
-    const val CREASE_SHADE_MAX = 0.42f
-    const val CREASE_RAMP_MAX = 0.16f
-    const val BLOOM_MAX = 0.10f
+    /**
+     * The darkest the crease shadow gets (at the start, in the crease). Home is always readable.
+     * Softer than the concept's 0.42: on the Fold8 a dark core right on the hinge, between two
+     * panels that already have a gap there, read as the screen "cut in the middle".
+     */
+    const val CREASE_SHADE_MAX = 0.30f
+    const val CREASE_RAMP_MAX = 0.12f
+    const val BLOOM_MAX = 0.06f
     const val SHEEN_MAX = 0.16f
+
+    /** The crease shadow's narrowest 1/e half-width, as a fraction of a half (it only widens). */
+    const val CREASE_MIN_WIDTH = 0.24f
+
+    /** The bloom's 1/e half-width, as a fraction of a half (a glow, never a stroke). */
+    const val BLOOM_WIDTH = 0.14f
+
+    /** The broad darkening's 1/e half-width, as a fraction of a half (a smooth hump, no ridge). */
+    const val RAMP_WIDTH = 0.70f
+
+    /**
+     * Landing: from [LAND_START] every moving value is eased into exactly rest by the curve
+     * itself (a smoothstep taper times the spring), so the last frame before t = 1 is within a
+     * hair of rest and lands with no velocity; nothing is left for the end-of-run reset to jump.
+     */
+    const val LAND_START = 0.80f
+
+    /** The overlay (crease shadow, ramp, bloom) fades out fully between these, well before the end. */
+    const val OVERLAY_FADE_START = 0.60f
+    const val OVERLAY_FADE_END = 0.85f
+
+    /** Smoothstep 0..1 over [a]..[b] (zero slope at both ends). */
+    fun smoothstep(a: Float, b: Float, x: Float): Float {
+        if (x.isNaN()) return 1f
+        val u = ((x - a) / (b - a)).coerceIn(0f, 1f)
+        return u * u * (3f - 2f * u)
+    }
+
+    /** 1 until [LAND_START], easing to 0 at t = 1 with zero slope (see [LAND_START]). */
+    fun landing(t: Float): Float = 1f - smoothstep(LAND_START, 1f, t)
+
+    /** 1 until [OVERLAY_FADE_START], 0 from [OVERLAY_FADE_END]: the overlay is gone before the end. */
+    fun overlayFade(t: Float): Float = 1f - smoothstep(OVERLAY_FADE_START, OVERLAY_FADE_END, t)
 
     fun clamp01(v: Float): Float = if (v.isNaN()) 1f else v.coerceIn(0f, 1f)
 
@@ -62,25 +99,25 @@ object FoldMotionTimeline {
         if (t.isNaN() || t >= 1f) 0f else value()
 
     /** The halves' fold angle in degrees: [FOLD_START_DEG] at t = 0, springing flat (k 220, ζ 0.86). */
-    fun foldAngle(t: Float): Float = atRest(t) { FOLD_START_DEG * spring(seconds(t) - FOLD_HOLD_S, 220f, 0.86f) }
+    fun foldAngle(t: Float): Float = atRest(t) { FOLD_START_DEG * spring(seconds(t) - FOLD_HOLD_S, 220f, 0.86f) * landing(t) }
 
     /** How folded it still is, 1 at the start to 0 flat (drives the crease shadow and bloom). */
     fun foldAmount(t: Float): Float = atRest(t) { (foldAngle(t) / FOLD_START_DEG).coerceIn(0f, 1f) }
 
     /** Peak alpha of the crease shadow (gaussian at the hinge). */
-    fun creaseShade(t: Float): Float = CREASE_SHADE_MAX * foldAmount(t)
+    fun creaseShade(t: Float): Float = CREASE_SHADE_MAX * foldAmount(t) * overlayFade(t)
 
     /**
-     * Width of the crease shadow as a fraction of a half: 10% while folded, growing to 65% as it
-     * fades, so the shadow sweeps off instead of shrinking to a line.
+     * Width of the crease shadow as a fraction of a half: [CREASE_MIN_WIDTH] while folded, growing
+     * to 80% as it fades, so the shadow sweeps off instead of shrinking to a line.
      */
-    fun creaseWidth(t: Float): Float = 0.10f + 0.55f * (1f - foldAmount(t))
+    fun creaseWidth(t: Float): Float = CREASE_MIN_WIDTH + (0.80f - CREASE_MIN_WIDTH) * (1f - foldAmount(t))
 
     /** The broad darkening toward the crease. */
-    fun creaseRamp(t: Float): Float = CREASE_RAMP_MAX * foldAmount(t)
+    fun creaseRamp(t: Float): Float = CREASE_RAMP_MAX * foldAmount(t) * overlayFade(t)
 
     /** The warm persimmon glow in the crease core. */
-    fun bloom(t: Float): Float = BLOOM_MAX * foldAmount(t)
+    fun bloom(t: Float): Float = BLOOM_MAX * foldAmount(t) * overlayFade(t)
 
     /** The sheen's own progress (120 to 560 ms after the hold), or -1 while it isn't showing. */
     private fun sheenProgress(t: Float): Float {
@@ -98,7 +135,7 @@ object FoldMotionTimeline {
     /** The sheen band's strength (a sine envelope over its run). */
     fun sheenStrength(t: Float): Float {
         val p = sheenProgress(t)
-        return if (p < 0f) 0f else SHEEN_MAX * kotlin.math.sin(Math.PI.toFloat() * p)
+        return if (p < 0f) 0f else SHEEN_MAX * kotlin.math.sin(Math.PI.toFloat() * p) * overlayFade(t)
     }
 
     /** The reduced-motion variant: the sheen alone over its own 0..1. */
@@ -112,7 +149,7 @@ object FoldMotionTimeline {
      * row from the top.
      */
     fun iconCascade(t: Float, ring: Float, row: Int): Float = atRest(t) {
-        spring(seconds(t) - (0.035f * ring.coerceAtLeast(0f) + 0.015f * row.coerceAtLeast(0)), 300f, 0.62f)
+        spring(seconds(t) - (0.035f * ring.coerceAtLeast(0f) + 0.015f * row.coerceAtLeast(0)), 300f, 0.62f) * landing(t)
     }
 
     /** An icon's starting pull toward the hinge in px (dp × density): 14 + 10 per ring. */
@@ -121,13 +158,13 @@ object FoldMotionTimeline {
     const val ICON_START_SCALE = 0.92f
 
     /** The Glance's settle (60 ms on, k 260, ζ 0.75): 18 dp toward the hinge, scale 0.96. */
-    fun glance(t: Float): Float = atRest(t) { spring(seconds(t) - 0.06f, 260f, 0.75f) }
+    fun glance(t: Float): Float = atRest(t) { spring(seconds(t) - 0.06f, 260f, 0.75f) * landing(t) }
     const val GLANCE_PULL_DP = 18f
     const val GLANCE_START_SCALE = 0.96f
 
     /** A dock icon's settle (160 ms on, + 50 ms toward the edges; k 320, ζ 0.7). */
     fun dock(t: Float, distance: Float): Float = atRest(t) {
-        spring(seconds(t) - (0.16f + 0.05f * distance.coerceIn(0f, 1f)), 320f, 0.7f)
+        spring(seconds(t) - (0.16f + 0.05f * distance.coerceIn(0f, 1f)), 320f, 0.7f) * landing(t)
     }
     const val DOCK_DROP_DP = 10f
     const val DOCK_START_SCALE = 0.95f

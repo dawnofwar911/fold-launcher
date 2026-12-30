@@ -29,6 +29,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   saved when the run started; the end-of-run check names each view and property not at rest
   (rotation, scale, translation, a hardware layer or a high frame-rate vote left on), and a
   relayout mid-run (bounds moved or resized) is detected so the run snaps to rest.
+- `UnfoldSeamTest`: Paper Unfold lands and meets (`UnfoldSeam`, `FoldMotionTimeline`): the last
+  frame before the end is within 0.5 px / 0.1° of rest and arrives with no velocity (120 and
+  60 Hz, normal and the 5× slow debug speed), the crease shadow, ramp, bloom and sheen are gone
+  before the end and fade with no step, the crease is soft (no narrow core), and two halves
+  turning about one shared hinge point are mirror images with no vertical step at the hinge.
 - `RestoreLogicTest`: restoring a backup or importing a layout without losing widgets, folders or
   per-screen settings (`RestoreLogic`): widget minimum sizes in whole cells during a grid
   migration with the DIY fine grid (and never deleted for being too big), the backup's own grid
