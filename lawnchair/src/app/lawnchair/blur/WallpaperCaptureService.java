@@ -21,6 +21,8 @@ import android.graphics.Rect;
 import android.hardware.HardwareBuffer;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Parcel;
+import android.os.RemoteException;
 import android.view.Display;
 import android.view.SurfaceControl;
 import android.util.Log;
@@ -46,7 +48,10 @@ public class WallpaperCaptureService extends IWallpaperCapture.Stub {
 
     private Method mCaptureLayers;
     private SurfaceControl mMirror;
-    private HardwareBuffer mLastFrame;
+    /** Each frame stays open until its own reply is written, then closes (see [onTransact]). */
+    private final ReplyCloser<HardwareBuffer> mSentFrames = new ReplyCloser<>();
+    /** Guards the mirror and its counters: callers on several binder threads can overlap. */
+    private final Object mLock = new Object();
     private boolean mFramesUnsupported;
     private int mEmptyFrames;
     private final Rect mCrop = new Rect();
@@ -66,6 +71,22 @@ public class WallpaperCaptureService extends IWallpaperCapture.Stub {
         } catch (NoSuchMethodException e) {
             // Only the slow path needs it; frames use the mirror.
             Log.w(TAG, "screenshotWallpaper unavailable", e);
+        }
+    }
+
+    /**
+     * The generated stub writes a returned frame into the reply after [captureFrame] returns, so
+     * the frame is closed here, on the same binder thread, once that is done. Closing it from
+     * the next call instead raced with this write when two calls overlapped (an old and a new
+     * glass stream across a fold or unfold) and crashed the launcher with "This HardwareBuffer
+     * has been closed and cannot be written to a parcel".
+     */
+    @Override
+    public boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
+        try {
+            return super.onTransact(code, data, reply, flags);
+        } finally {
+            mSentFrames.closeHeld();
         }
     }
 
@@ -100,6 +121,13 @@ public class WallpaperCaptureService extends IWallpaperCapture.Stub {
     @Override
     public HardwareBuffer captureFrame(int width, int height, float scale) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || mFramesUnsupported) return null;
+        synchronized (mLock) {
+            return captureFrameLocked(width, height, scale);
+        }
+    }
+
+    private HardwareBuffer captureFrameLocked(int width, int height, float scale) {
+        if (mFramesUnsupported) return null;
         try {
             ensureWindowManager();
             if (mCaptureLayers == null) mCaptureLayers = findCaptureLayers();
@@ -121,10 +149,9 @@ public class WallpaperCaptureService extends IWallpaperCapture.Stub {
             }
             mEmptyFrames = 0;
             HardwareBuffer buffer = (HardwareBuffer) shot.getClass().getMethod("getHardwareBuffer").invoke(shot);
-            // The previous frame was sent by now; the caller holds its own reference.
-            if (mLastFrame != null) mLastFrame.close();
-            mLastFrame = buffer;
-            return buffer;
+            if (buffer == null || buffer.isClosed()) return null;
+            // Closed by onTransact on this thread once the reply holds it; the caller gets its own.
+            return mSentFrames.hold(buffer);
         } catch (ReflectiveOperationException e) {
             Log.w(TAG, "Wallpaper frames unavailable", e);
             mFramesUnsupported = true;
@@ -163,7 +190,9 @@ public class WallpaperCaptureService extends IWallpaperCapture.Stub {
 
     @Override
     public void destroy() {
-        releaseMirror();
+        synchronized (mLock) {
+            releaseMirror();
+        }
         System.exit(0);
     }
 }
