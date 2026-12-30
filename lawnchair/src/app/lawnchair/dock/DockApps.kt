@@ -24,6 +24,8 @@ import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.util.Log
+import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.util.firstBlocking
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.model.data.AppInfo
@@ -38,10 +40,15 @@ class DockApp(
     val icon: Drawable?,
 )
 
-/** The pinned apps (Origami's Home dock, in its order) and the launchable apps by package. */
+/**
+ * The pinned apps (Origami's Home dock, in its order), the launchable apps by package, and the
+ * dock drawer's list: every launcher activity in every profile Origami's drawer shows, Hidden
+ * apps left out, A–Z ([DockDrawerLogic.sortedIndices]).
+ */
 class DockAppsSnapshot(
     val pinned: List<DockApp>,
     val apps: Map<String, DockApp>,
+    val drawer: List<DockApp> = emptyList(),
 ) {
     val pinnedPackages: Set<String> = pinned.map { it.pkg }.toSet()
 
@@ -93,7 +100,20 @@ object DockApps {
                                 byPkg[cn.packageName] = DockApp(cn.packageName, cn, info.user, info.title ?: cn.packageName, runCatching { info.newIcon(app) }.getOrNull())
                             }
                         }
-                        DockAppsSnapshot(pinned, byPkg)
+                        // The drawer: Origami's all-apps list (its icon pack, themed icons and
+                        // shapes), less Settings › Hidden apps, sorted A–Z
+                        val hidden = runCatching {
+                            PreferenceManager2.getInstance(app).hiddenApps.get().firstBlocking()
+                        }.getOrDefault(emptySet())
+                        val drawerApps = apps.data
+                            .filter { it.componentName != null && it.toComponentKey().toString() !in hidden }
+                            .map { info ->
+                                val cn = info.componentName!!
+                                DockApp(cn.packageName, cn, info.user, info.title ?: cn.packageName, runCatching { info.newIcon(app) }.getOrNull())
+                            }
+                            .distinctBy { it.component to it.user }
+                        val order = DockDrawerLogic.sortedIndices(drawerApps.map { it.label.toString() })
+                        DockAppsSnapshot(pinned, byPkg, order.map { drawerApps[it] })
                     } catch (t: Throwable) {
                         Log.w(OrigamiDock.TAG, "dock apps not read", t)
                         DockAppsSnapshot.EMPTY

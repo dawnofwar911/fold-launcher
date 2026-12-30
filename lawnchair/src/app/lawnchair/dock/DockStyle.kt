@@ -50,6 +50,15 @@ class DockStyle(val dark: Boolean, val glass: Boolean, val reducedMotion: Boolea
     val divider: Int = if (dark) Color.argb(72, 236, 228, 214) else Color.argb(72, 40, 32, 26)
     val menuSurface: Int = if (dark) Color.rgb(44, 35, 29) else Color.rgb(250, 245, 238)
 
+    /** Drag targets (board 04, §8): lit target accent and its container fill, unlit target surface. */
+    val accent: Int = if (dark) Color.rgb(183, 198, 250) else Color.rgb(52, 68, 118)
+    val accentContainer: Int = if (dark) Color.rgb(52, 68, 118) else Color.rgb(218, 225, 255)
+    val onAccentContainer: Int = if (dark) Color.rgb(226, 231, 255) else Color.rgb(20, 30, 66)
+    val targetSurface: Int = if (dark) Color.argb(235, 30, 23, 17) else Color.argb(240, 250, 246, 240)
+
+    /** The search field in the dock's drawer. */
+    val field: Int = if (dark) Color.rgb(56, 46, 40) else Color.rgb(234, 226, 216)
+
     /** The handle hint: 28 % of the theme's on-surface colour. */
     val hint: Int = Color.argb(71, Color.red(onSurface), Color.green(onSurface), Color.blue(onSurface))
 

@@ -282,6 +282,14 @@ data class DockSignals(
     /** Settings › Hide in full-screen apps and games. */
     val hideInGames: Boolean = true,
     val foregroundIsGame: Boolean = false,
+    /**
+     * Settings › With the keyboard up: Side handle (default since build 282). The strip moves to a
+     * handle on the side edge above the keyboard instead of hiding (Alex, build 281: "I can't bring
+     * it up everywhere": in chat apps the keyboard is up most of the time).
+     */
+    val keyboardHandle: Boolean = false,
+    /** The dock's own app drawer is open: its search field's keyboard never hides the dock. */
+    val drawerOpen: Boolean = false,
 )
 
 object DockHideRules {
@@ -298,7 +306,7 @@ object DockHideRules {
         s.foreground == DockForeground.ORIGAMI_HOME -> DockHideReason.ORIGAMI_HOME
         s.foreground == DockForeground.SYSTEM_RECENTS -> DockHideReason.RECENTS
         s.shadeOpen -> DockHideReason.SHADE
-        s.useWindowList && s.keyboardUp -> DockHideReason.KEYBOARD
+        s.useWindowList && s.keyboardUp && !s.keyboardHandle && !s.drawerOpen -> DockHideReason.KEYBOARD
         s.useWindowList && s.pipUp -> DockHideReason.PIP
         s.hideInGames && s.foregroundIsGame && s.foreground == DockForeground.APP -> DockHideReason.GAME
         else -> null
@@ -540,4 +548,75 @@ class DockTriggerGesture(
 object DockForegroundRules {
     fun feedOverHome(pkg: String, feedPackage: String?, previous: DockForeground): Boolean =
         feedPackage != null && pkg == feedPackage && previous == DockForeground.ORIGAMI_HOME
+
+    // AccessibilityWindowInfo.TYPE_* (the same ints, so the rule has no Android types)
+    const val WINDOW_APPLICATION = 1
+    const val WINDOW_INPUT_METHOD = 2
+    const val WINDOW_SYSTEM = 3
+    const val WINDOW_ACCESSIBILITY_OVERLAY = 4
+    const val WINDOW_SPLIT_DIVIDER = 5
+
+    /**
+     * Whether a window-state change is an app coming to the front. The event's window type (from
+     * the window list, by the event's window id) decides: an app window is; an overlay another app
+     * draws (Dynamic Island apps such as com.pryshedko.mtisland, Samsung's screen recorder
+     * toolbar com.samsung.android.app.smartcapture, another accessibility service) is not, so it
+     * no longer becomes "the app on screen" (build 281 logs). Unknown type (window list off or not
+     * in the list yet): counted, as before.
+     */
+    fun countsAsFront(windowType: Int?): Boolean = windowType == null || windowType == WINDOW_APPLICATION
+}
+
+/** With the keyboard up (Settings › With the keyboard up). */
+enum class DockKeyboardMode(val id: String) {
+    /** The strip moves to a side handle above the keyboard (default). */
+    HANDLE("handle"),
+
+    /** The strip hides until the keyboard closes (v1 behaviour). */
+    HIDE("hide"),
+    ;
+
+    companion object {
+        fun of(id: String?): DockKeyboardMode = entries.firstOrNull { it.id == id } ?: HANDLE
+    }
+}
+
+/** Where the trigger goes while the keyboard is up, and the inset the dock then sits on. */
+object DockKeyboardPlacement {
+    const val HANDLE_HEIGHT_DP = 96
+
+    /** The keyboard's top edge (px), or a guess when its window bounds look wrong (whole screen, empty). */
+    fun keyboardTop(boundsTop: Int, boundsBottom: Int, screenH: Int): Int {
+        val h = boundsBottom - boundsTop
+        return if (boundsTop <= 0 || h <= 0 || boundsTop < screenH * 0.25f || boundsTop >= screenH) (screenH * 0.55f).toInt() else boundsTop
+    }
+
+    /**
+     * The side handle above the keyboard: 24 × 96 dp on the right edge (left when the trigger is
+     * on the left), centred between the status bar (40 dp) and 16 dp above the keyboard.
+     */
+    fun handleRect(trigger: DockTrigger, screenW: Int, density: Float, keyboardTop: Int): DockRect {
+        val w = (DockGeometry.HANDLE_WIDTH_DP * density).roundToInt()
+        val h = (HANDLE_HEIGHT_DP * density).roundToInt()
+        val top0 = (40 * density).roundToInt()
+        val bottom0 = keyboardTop - (16 * density).roundToInt()
+        val top = ((top0 + bottom0) / 2 - h / 2).coerceIn(0, max(0, bottom0 - h).coerceAtLeast(0))
+        val left = if (trigger == DockTrigger.LEFT) 0 else screenW - w
+        return DockRect(left, top, left + w, top + h)
+    }
+
+    /** The trigger for the handle: an edge, never the bottom. */
+    fun handleTrigger(trigger: DockTrigger): DockTrigger = if (trigger == DockTrigger.LEFT) DockTrigger.LEFT else DockTrigger.RIGHT
+
+    /** The inset the dock sits above while the keyboard is up: the keyboard's height from the bottom. */
+    fun dockInset(screenH: Int, keyboardTop: Int, gestureInsetPx: Int): Int = max(gestureInsetPx, screenH - keyboardTop)
+}
+
+/**
+ * The gesture inset the strip sits on. Read live (C1); when it reads 0 (an immersive app hid the
+ * bars and this window got no gesture inset) the last real reading is kept, so the strip stays
+ * just above One UI's gesture zone, where a swipe up isn't taken by the system's gesture.
+ */
+object DockInsets {
+    fun effective(readPx: Int, rememberedPx: Int): Int = if (readPx > 0) readPx else max(0, rememberedPx)
 }

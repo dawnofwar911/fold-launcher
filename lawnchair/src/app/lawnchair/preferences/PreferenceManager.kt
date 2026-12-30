@@ -178,6 +178,7 @@ class PreferenceManager @Inject constructor(
     val origamiDockDrawerButton = BoolPref("pref_origamiDockDrawerButton", true)
     val origamiDockAutoHide = IntPref("pref_origamiDockAutoHide", 4)
     val origamiDockHideKeyboard = BoolPref("pref_origamiDockHideKeyboard", true)
+    val origamiDockKeyboardMode = StringPref("pref_origamiDockKeyboardMode", "handle")
     val origamiDockHideFullscreen = BoolPref("pref_origamiDockHideFullscreen", true)
     val origamiDockHaptics = BoolPref("pref_origamiDockHaptics", true)
 

@@ -287,6 +287,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dock_recents, OrigamiPageId.DOCK, "dock_recents", "recent apps, recents, taskbar recents", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_drawer_button_pref, OrigamiPageId.DOCK, "dock_drawer_button", "app drawer button, all apps", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_auto_hide, OrigamiPageId.DOCK, "dock_auto_hide", "auto-hide, auto hide, timeout", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_keyboard_mode, OrigamiPageId.DOCK, "dock_keyboard_mode", "keyboard, side handle, chat, typing", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_hide_keyboard, OrigamiPageId.DOCK, "dock_hide_keyboard", "keyboard, window list, picture-in-picture, pip", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_hide_fullscreen, OrigamiPageId.DOCK, "dock_hide_fullscreen", "full screen, fullscreen, games, video", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_haptics, OrigamiPageId.DOCK, "dock_haptics", "haptics, vibration, dock", shownWhen = OrigamiRowCondition.DOCK_ON),

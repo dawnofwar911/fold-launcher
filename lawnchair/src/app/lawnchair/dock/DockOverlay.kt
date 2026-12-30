@@ -70,9 +70,27 @@ class DockOverlay(
 ) {
     interface Callbacks {
         fun onLaunch(app: DockApp)
+
+        /** The old v1 drawer (Origami home with its drawer open): only when the dock has no app list. */
         fun onOpenDrawer()
         fun onSplit(app: DockApp)
+        fun onPopup(app: DockApp)
         fun onAppInfo(app: DockApp)
+
+        /** A drag from the dock or its drawer was dropped on [target] (never CANCEL). */
+        fun onDrop(app: DockApp, target: DockDropTarget)
+
+        /** Every app for the dock's drawer, A–Z, Hidden apps left out. */
+        fun drawerApps(): List<DockApp>
+
+        /** The drawer opened or closed (its search field's keyboard must not hide the dock). */
+        fun onDrawerChanged(open: Boolean)
+
+        /** Pop-up windows can be opened (Shizuku): the menu row and the drag's centre target. */
+        fun popupAvailable(): Boolean
+
+        /** A left drop lands on the left (Shizuku's WMShell command); otherwise it's best effort. */
+        fun leftReliable(): Boolean
         fun currentPackage(): String?
         fun hapticsOn(): Boolean
         fun autoHideMs(): Long?
@@ -97,8 +115,21 @@ class DockOverlay(
     private val springs = mutableListOf<SpringAnimation>()
     private val autoHide = Runnable { hide("auto-hide") }
 
+    // The dock's drawer (a window above the dock) and a drag in progress (the targets window)
+    private var drawer: DockDrawerPanel? = null
+    private var drawerButtonView: ImageView? = null
+    private var drag: DockDragView? = null
+    private var dragApp: DockApp? = null
+    private var dragSource: View? = null
+    private var dragFromDrawer = false
+    private var dragTarget = DockDropTarget.CANCEL
+    private var dragSlotX = 0f
+    private var dragSlotY = 0f
+
     val isShowing: Boolean get() = root != null
     val isOpen: Boolean get() = root != null && (state == State.OPEN || state == State.OPENING)
+    val drawerOpen: Boolean get() = drawer != null
+    val dragging: Boolean get() = drag != null
 
     // ---- reveal ----
 
@@ -197,6 +228,8 @@ class DockOverlay(
         state = State.HIDING
         main.removeCallbacks(autoHide)
         closeMenu()
+        closeDrawer(reason, animate = false)
+        if (drag != null && !reason.startsWith("drop")) removeDrag()
         callbacks.log("hide: $reason")
         val p = panel
         val s = style
@@ -218,6 +251,8 @@ class DockOverlay(
         main.removeCallbacks(autoHide)
         cancelSprings()
         closeMenu()
+        closeDrawer(reason, animate = false)
+        removeDrag()
         if (reason != "replaced") callbacks.log("hide: $reason (at once)")
         removeWindow(r)
     }
@@ -235,6 +270,8 @@ class DockOverlay(
     /** Rotation: lays the open dock out again for the new screen instead of dismissing it (§4.2). */
     fun relayout(content: DockContent, screen: DockScreen, style: DockStyle) {
         if (root == null || state == State.HIDING) return
+        removeDrag()
+        closeDrawer("rotation", animate = false)
         removeNow("replaced")
         begin(content, screen, style)
         panel?.apply {
@@ -253,7 +290,7 @@ class DockOverlay(
 
     private fun scheduleAutoHide() {
         main.removeCallbacks(autoHide)
-        if (state != State.OPEN || menu != null || root?.fingerDown == true) return
+        if (state != State.OPEN || menu != null || drawer != null || drag != null || root?.fingerDown == true) return
         val ms = callbacks.autoHideMs() ?: return
         main.postDelayed(autoHide, ms)
     }
@@ -288,11 +325,18 @@ class DockOverlay(
                 setPadding(style.pxi(10f), style.pxi(10f), style.pxi(10f), style.pxi(10f))
                 contentDescription = context.getString(R.string.origami_dock_drawer_button)
                 setOnClickListener {
-                    callbacks.log("drawer button")
-                    callbacks.onOpenDrawer()
-                    hide("drawer button")
+                    if (state == State.HIDING) return@setOnClickListener
+                    if (drawer != null) {
+                        closeDrawer("drawer button", animate = true)
+                    } else if (!openDrawer()) {
+                        // No app list to show (launcher model not loaded): v1's way, Origami's drawer
+                        callbacks.log("drawer button: no app list, opening Origami's drawer")
+                        callbacks.onOpenDrawer()
+                        hide("drawer button")
+                    }
                 }
             }
+            drawerButtonView = v
             groups += listOf(frame(v, style, inset = 2f))
         }
         if (content.pinned.isNotEmpty()) groups += content.pinned.map { app -> frame(appIcon(app, style), style) }
@@ -331,13 +375,16 @@ class DockOverlay(
         })
         r.listener = object : DockRootView.Listener {
             override fun onOutside() {
-                // A touch on the menu, or the outside touch that just closed it, leaves the dock open
-                if (menu != null || android.os.SystemClock.uptimeMillis() - menuClosedAt < 400) return
+                // A touch on the menu, or the outside touch that just closed it, leaves the dock open;
+                // with the drawer open, the drawer window decides (a touch in it is outside the dock)
+                if (menu != null || drawer != null || drag != null || android.os.SystemClock.uptimeMillis() - menuClosedAt < 400) return
                 hide("tap outside")
             }
             override fun onSwipeDown() = hide("swipe down")
             override fun onTouch(down: Boolean) = onTouchActivity(down)
-            override fun onEmptyTap() = hide("tap outside")
+            override fun onEmptyTap() {
+                if (drawer != null) closeDrawer("tap on the dock's margin", animate = true) else hide("tap outside")
+            }
         }
         panel = p
         icons = list
@@ -366,9 +413,15 @@ class DockOverlay(
                 hide("launch ${app.pkg}")
             }
         }
+        // Long-press opens the menu; moving on from it (or a quick pull up) drags the app (§4.4)
+        val touch = DragTouch(app, this, quickPull = true, fromDrawer = false)
+        setOnTouchListener(touch)
         setOnLongClickListener {
             if (state == State.HIDING) return@setOnLongClickListener false
             openMenu(this, app, style)
+            touch.longPressed = true
+            // From here a move drags the app: the dock's swipe-down dismiss mustn't take it
+            parent?.requestDisallowInterceptTouchEvent(true)
             true
         }
     }
@@ -385,6 +438,304 @@ class DockOverlay(
             y = screen.height - screen.gestureInsetPx - h
             title = "OrigamiDock"
         }
+    }
+
+    /** The dock panel's top edge on screen (px). */
+    private fun dockTop(): Int {
+        val sc = screen ?: return 0
+        val s = style ?: return 0
+        return sc.height - sc.gestureInsetPx - s.pxi(DockGeometry.DOCK_GAP_ABOVE_INSET_DP.toFloat()) - s.pxi(DockGeometry.DOCK_HEIGHT_DP.toFloat())
+    }
+
+    // ---- the dock's drawer (Alex, build 281) ----
+
+    /** Opens the drawer above the dock; false when there is no app list to show. */
+    private fun openDrawer(): Boolean {
+        val sc = screen ?: return false
+        val s = style ?: return false
+        val apps = callbacks.drawerApps()
+        if (apps.isEmpty()) return false
+        closeMenu()
+        main.removeCallbacks(autoHide)
+        val dockWidth = panel?.width?.takeIf { it > 0 } ?: s.pxi(content?.widthDp ?: 400f)
+        val rect = DockDrawerLogic.panelRect(sc.width, sc.height, sc.density, dockTop(), dockWidth)
+        val d = DockDrawerPanel(context, s, apps, rect.width, drawerListener)
+        val params = overlayParams(rect.width, rect.height, touchable = true).apply {
+            // The one focusable dock window: its search field can have the keyboard
+            flags = flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            gravity = Gravity.TOP or Gravity.START
+            x = rect.left
+            y = rect.top
+            title = "OrigamiDockDrawer"
+        }
+        try {
+            wm.addView(d.root, params)
+        } catch (t: Throwable) {
+            Log.w(OrigamiDock.TAG, "drawer window not added", t)
+            callbacks.log("drawer: window not added (${t.javaClass.simpleName})")
+            return false
+        }
+        drawer = d
+        drawerButtonView?.apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = s.px(DockGeometry.ICON_DP * 0.3f)
+                setColor(s.accentContainer)
+            }
+            imageTintList = android.content.res.ColorStateList.valueOf(s.onAccentContainer)
+        }
+        callbacks.onDrawerChanged(true)
+        callbacks.log(
+            "drawer open: ${apps.size} apps, ${DockDrawerLogic.columns(rect.width / sc.density)} columns, " +
+                "[${rect.left},${rect.top}][${rect.right},${rect.bottom}] px",
+        )
+        if (callbacks.hapticsOn()) root?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        // Unfolds upward from the dock like the menu: scaleY 0.9 → 1 from its bottom edge
+        val p = d.panel
+        if (!s.reducedMotion) {
+            p.pivotY = rect.height.toFloat()
+            p.pivotX = rect.width / 2f
+            p.scaleY = 0.9f
+            p.alpha = 0f
+            p.translationY = s.px(12f)
+            p.animate().alpha(1f).setDuration(140).start()
+            spring(p, DynamicAnimation.SCALE_Y, 1f, 380f, 0.85f)
+            spring(p, DynamicAnimation.TRANSLATION_Y, 0f, 380f, 0.85f)
+        } else {
+            p.alpha = 0f
+            p.animate().alpha(1f).setDuration(120).start()
+        }
+        return true
+    }
+
+    /** Closes the drawer (the dock stays open unless the caller hides it too). */
+    fun closeDrawer(why: String, animate: Boolean) {
+        val d = drawer ?: return
+        drawer = null
+        callbacks.log("drawer closed: $why")
+        val s = style
+        drawerButtonView?.apply {
+            if (s != null) {
+                background = s.drawerButton()
+                imageTintList = android.content.res.ColorStateList.valueOf(s.onSurface)
+            }
+        }
+        if (animate && s != null && !s.reducedMotion) {
+            d.panel.animate().alpha(0f).translationY(s.px(12f)).setDuration(120).withEndAction {
+                runCatching { wm.removeViewImmediate(d.root) }
+            }.start()
+        } else {
+            runCatching { wm.removeViewImmediate(d.root) }
+        }
+        callbacks.onDrawerChanged(false)
+        scheduleAutoHide()
+    }
+
+    private val drawerListener = object : DockDrawerPanel.Listener {
+        override fun bindApp(cell: View, icon: View, app: DockApp) {
+            cell.setOnClickListener {
+                if (menu != null) closeMenu()
+                if (state == State.HIDING || drawer == null) return@setOnClickListener
+                launchFromDrawer(app)
+            }
+            val touch = DragTouch(app, icon, quickPull = false, fromDrawer = true)
+            cell.setOnTouchListener(touch)
+            cell.setOnLongClickListener {
+                if (state == State.HIDING) return@setOnLongClickListener false
+                val s = style ?: return@setOnLongClickListener false
+                openMenu(icon, app, s)
+                touch.longPressed = true
+                // From here a move drags the app: the grid mustn't scroll instead
+                cell.parent?.requestDisallowInterceptTouchEvent(true)
+                true
+            }
+        }
+
+        override fun onLaunch(app: DockApp) = launchFromDrawer(app)
+
+        override fun onOutside(rawX: Float, rawY: Float) {
+            // A touch on the dock or the menu isn't outside; anywhere else closes everything
+            if (menu != null || drag != null || android.os.SystemClock.uptimeMillis() - menuClosedAt < 400) return
+            if (inWindow(root, rawX, rawY)) return
+            hide("tap outside the drawer")
+        }
+
+        override fun onBack() {
+            if (menu != null) closeMenu() else closeDrawer("back", animate = true)
+        }
+
+        override fun log(message: String) = callbacks.log(message)
+    }
+
+    private fun launchFromDrawer(app: DockApp) {
+        if (app.pkg == callbacks.currentPackage()) {
+            callbacks.log("drawer: tap on the app on screen (${app.pkg}): hide only")
+            hide("tap current app")
+            return
+        }
+        callbacks.onLaunch(app)
+        hide("launch ${app.pkg} from the drawer")
+    }
+
+    private fun inWindow(v: View?, rawX: Float, rawY: Float): Boolean {
+        v ?: return false
+        if (rawX == 0f && rawY == 0f) return false
+        val loc = IntArray(2)
+        v.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX < loc[0] + v.width && rawY >= loc[1] && rawY < loc[1] + v.height
+    }
+
+    // ---- drag to split (§4.4, v2) ----
+
+    /**
+     * Watches a touch on an app icon (dock) or cell (drawer). A move of 8 dp after the long-press
+     * (the menu is open), or a quick 24 dp pull up on a dock icon, lifts the app and starts the
+     * drag; from then on this window's touch stream drives the targets window, up drops.
+     */
+    private inner class DragTouch(
+        private val app: DockApp,
+        private val icon: View,
+        private val quickPull: Boolean,
+        private val fromDrawer: Boolean,
+    ) : View.OnTouchListener {
+        var longPressed = false
+        private var dragging = false
+        private var downX = 0f
+        private var downY = 0f
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            val density = v.resources.displayMetrics.density
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    longPressed = false
+                    dragging = false
+                    return false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (dragging) {
+                        moveDrag(e.rawX, e.rawY)
+                        return true
+                    }
+                    val dx = (e.rawX - downX) / density
+                    val dy = (e.rawY - downY) / density
+                    val start = (longPressed && DockDragRules.startsAfterLongPress(dx, dy)) ||
+                        (quickPull && !longPressed && DockDragRules.startsByQuickPull(dx, dy))
+                    if (start && canDrag(app)) {
+                        dragging = true
+                        v.cancelLongPress()
+                        v.isPressed = false
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        startDrag(app, icon, fromDrawer, e.rawX, e.rawY, if (longPressed) "long-press" else "quick pull")
+                        return true
+                    }
+                    return false
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        dragging = false
+                        endDrag(e.rawX, e.rawY, cancelled = false)
+                        return true
+                    }
+                    return false
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        dragging = false
+                        endDrag(e.rawX, e.rawY, cancelled = true)
+                        return true
+                    }
+                    return false
+                }
+            }
+            return dragging
+        }
+    }
+
+    private fun canDrag(app: DockApp): Boolean =
+        state != State.HIDING && drag == null && app.pkg != callbacks.currentPackage()
+
+    private fun startDrag(app: DockApp, icon: View, fromDrawer: Boolean, x: Float, y: Float, how: String) {
+        val sc = screen ?: return
+        val s = style ?: return
+        closeMenu()
+        main.removeCallbacks(autoHide)
+        val zones = DockDropZones.of(sc.width, sc.height, sc.density, dockTop(), callbacks.popupAvailable())
+        val loc = IntArray(2)
+        icon.getLocationOnScreen(loc)
+        dragSlotX = loc[0] + icon.width / 2f
+        dragSlotY = loc[1] + icon.height / 2f
+        val v = DockDragView(context, s, zones, app.icon, app.label, leftBestEffort = !callbacks.leftReliable(), startX = x, startY = y)
+        val params = overlayParams(sc.width, sc.height, touchable = false).apply {
+            gravity = Gravity.TOP or Gravity.START
+            this.x = 0
+            this.y = 0
+            title = "OrigamiDockTargets"
+        }
+        try {
+            wm.addView(v, params)
+        } catch (t: Throwable) {
+            Log.w(OrigamiDock.TAG, "targets window not added", t)
+            callbacks.log("drag: targets window not added (${t.javaClass.simpleName})")
+            return
+        }
+        drag = v
+        dragApp = app
+        dragSource = icon
+        dragFromDrawer = fromDrawer
+        icon.alpha = 0.25f
+        // The drawer folds away while the app is carried (its window stays: it owns the touch)
+        drawer?.panel?.animate()?.alpha(0f)?.setDuration(if (s.reducedMotion) 0L else 120L)?.start()
+        v.appear()
+        dragTarget = v.moveTo(x, y)
+        haptic(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS)
+        callbacks.log("drag start: ${app.pkg} from the ${if (fromDrawer) "drawer" else "dock"} ($how), popup target ${zones.popup != null}, left ${if (callbacks.leftReliable()) "reliable" else "best effort"}")
+    }
+
+    private fun moveDrag(x: Float, y: Float) {
+        val v = drag ?: return
+        val t = v.moveTo(x, y)
+        if (t != dragTarget) {
+            dragTarget = t
+            if (t != DockDropTarget.CANCEL) {
+                haptic(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
+    }
+
+    private fun endDrag(x: Float, y: Float, cancelled: Boolean) {
+        val v = drag ?: return
+        val app = dragApp ?: return
+        val target = if (cancelled) DockDropTarget.CANCEL else v.moveTo(x, y)
+        callbacks.log("drag end: ${app.pkg} -> ${target.name.lowercase()}${if (cancelled) " (cancelled by the system)" else ""}")
+        if (target == DockDropTarget.CANCEL) {
+            haptic(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+            val source = dragSource
+            v.cancelTo(dragSlotX, dragSlotY) {
+                removeDrag()
+                source?.alpha = 1f
+                drawer?.panel?.animate()?.alpha(1f)?.setDuration(120L)?.start()
+                scheduleAutoHide()
+            }
+            return
+        }
+        haptic(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+        // The launch fires as the drop starts (§7)
+        callbacks.onDrop(app, target)
+        v.drop(target) { removeDrag() }
+        hide("drop ${app.pkg} on ${target.name.lowercase()}")
+    }
+
+    private fun removeDrag() {
+        val v = drag ?: return
+        drag = null
+        dragApp = null
+        dragSource?.alpha = 1f
+        dragSource = null
+        v.cancelAnimations()
+        runCatching { wm.removeViewImmediate(v) }
     }
 
     // ---- long-press menu (§4.3, §5.3) ----
@@ -428,6 +779,12 @@ class DockOverlay(
                 hide("split ${app.pkg}")
             }
         }
+        if (!onScreen && callbacks.popupAvailable()) {
+            rows += menuRow(style, context.getString(R.string.origami_dock_menu_popup), context.getString(R.string.origami_dock_menu_popup_summary)) {
+                callbacks.onPopup(app)
+                hide("pop-up ${app.pkg}")
+            }
+        }
         rows += menuRow(style, context.getString(R.string.origami_dock_menu_app_info), null) {
             callbacks.onAppInfo(app)
             hide("app info ${app.pkg}")
@@ -442,7 +799,9 @@ class DockOverlay(
         icon.getLocationOnScreen(loc)
         val iconCentre = loc[0] + icon.width / 2f
         val left = DockGeometry.menuLeft(iconCentre, menuW, sc.width, sc.density, sc.portrait)
-        val top = (loc[1] - style.px(DockGeometry.MENU_ABOVE_ICON_DP.toFloat()) - menuH).toInt().coerceAtLeast(style.pxi(16f))
+        val above = (loc[1] - style.px(DockGeometry.MENU_ABOVE_ICON_DP.toFloat()) - menuH).toInt()
+        // An icon near the top (in the drawer) gets its menu below it
+        val top = if (above >= style.pxi(40f)) above else (loc[1] + icon.height + style.pxi(DockGeometry.MENU_ABOVE_ICON_DP.toFloat())).coerceAtMost(sc.height - menuH - style.pxi(16f))
         val params = overlayParams(menuW, menuH, touchable = true).apply {
             gravity = Gravity.TOP or Gravity.START
             x = left
