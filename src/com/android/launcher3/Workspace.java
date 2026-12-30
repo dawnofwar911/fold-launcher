@@ -976,6 +976,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return slot;
     }
 
+    /** Fold: whether {@code v} is a Glance slot (an empty view the floating Glance is drawn over). */
+    public boolean isFoldGlanceSlot(@Nullable View v) {
+        return v != null && v.getId() == GLANCE_SLOT_ID;
+    }
+
+    /** Fold: the floating Glance drawn over the slots, or null unless the Glance is on every page. */
+    @Nullable
+    public View getFoldGlanceView() {
+        return mGlanceOverlay == null ? null : mGlanceOverlay.getGlanceView();
+    }
+
     /** Fold: the Glance slot of the page in view, or null unless the Glance is on every page. */
     @Nullable
     public View getCurrentGlanceSlot() {

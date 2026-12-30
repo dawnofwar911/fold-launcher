@@ -184,6 +184,11 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     // Fold: run once the widget shows content from its provider (not its loading layout)
     private Runnable mFoldOnFirstContent;
 
+    /** Fold: whether an update arrived while updates were deferred (applied by endDeferringUpdates). */
+    public boolean foldHasDeferredUpdate() {
+        return mReapplyOnResumeUpdates;
+    }
+
     /** Fold: whether the provider has sent this view its content yet. */
     public boolean foldHasContent() {
         return mLastRemoteViews != null;

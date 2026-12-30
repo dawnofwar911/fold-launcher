@@ -2438,7 +2438,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     /** Called when a new LauncherModel data binding is starting */
-    public void startBinding() { }
+    public void startBinding() {
+        // Fold: during an unfold no half-bound home is drawn (frames held until bindComplete)
+        app.lawnchair.foldmotion.FoldMotion.onBindStarted(this);
+    }
 
     /**
      * Call back when ModelCallbacks finish binding the Launcher data.
