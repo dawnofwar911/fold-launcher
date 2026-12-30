@@ -33,11 +33,16 @@ object EnhancedAppPins {
     const val ENHANCED_FEED_PACKAGE = Packages.ENHANCED_FEED
     const val ENHANCED_GLANCE_PACKAGE = Packages.ENHANCED_GLANCE
 
-    /** Enhanced Feed's release key (feed-release.p12, CN=Enhanced Feed). */
-    const val ENHANCED_FEED_CERT_SHA256 = SigningPins.ENHANCED_FEED_CERT_SHA256
+    /**
+     * Enhanced Feed's release key (feed-release.p12, CN=Enhanced Feed). origami-core v0.2.1 moved
+     * SigningPins' current pin to feed-release-2 and kept this one as RELEASE1; Origami keeps trusting
+     * RELEASE1 for now (unchanged behaviour): its lineage is part of every feed-release-2 build, so
+     * hasSigningCertificate matches old and new installs. Moving the pin is a separate change.
+     */
+    const val ENHANCED_FEED_CERT_SHA256 = SigningPins.ENHANCED_FEED_RELEASE1_CERT_SHA256
 
-    /** Enhanced Glance's release key. */
-    const val ENHANCED_GLANCE_CERT_SHA256 = SigningPins.ENHANCED_GLANCE_CERT_SHA256
+    /** Enhanced Glance's release key (glance-release.p12); as above, SigningPins' RELEASE1 since core v0.2.1. */
+    const val ENHANCED_GLANCE_CERT_SHA256 = SigningPins.ENHANCED_GLANCE_RELEASE1_CERT_SHA256
 
     data class Pin(
         val name: String,
