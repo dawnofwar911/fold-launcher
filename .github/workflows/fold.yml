@@ -92,7 +92,13 @@ jobs:
           set -euo pipefail
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           APK=$(ls build/outputs/apk/lawnWithQuickstepFold/release/*.apk | head -1)
-          SDK=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^sdkVersion:'\([0-9]*\)'.*/\1/p")
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt" || true
+          grep -iE "sdkVersion" "$RUNNER_TEMP/badging.txt" || true
+          SDK=$(grep -ioE "^(min)?sdkVersion:'[0-9]+'" "$RUNNER_TEMP/badging.txt" | head -1 | grep -oE "[0-9]+" || true)
+          if [ -z "$SDK" ]; then
+            SDK=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -A0 -i "minSdkVersion" | grep -oE "=[0-9]+|\(type 0x10\)0x[0-9a-f]+" | head -1 | sed -E 's/^=//; s/^\(type 0x10\)//' || true)
+            case "$SDK" in 0x*) SDK=$((SDK));; esac
+          fi
           echo "APK minSdkVersion: $SDK"
           [ "$SDK" = "28" ] || { echo "::error title=Wrong minSdk::expected minSdkVersion 28 for the fold flavor, got '$SDK'"; exit 1; }
 
