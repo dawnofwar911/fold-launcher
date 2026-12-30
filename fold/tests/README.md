@@ -24,6 +24,10 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   reverses it, an unfold plays once, only after a cover-to-inner move, within its window, and
   (`UnfoldHome`) it plays on the launcher showing home even when per-screen settings are applied
   live with no recreate (still resumed, no onResume) and a second launcher Activity sits stopped.
+- `UnfoldSpreadTest`: Paper Unfold's start pose (`UnfoldSpread`): the pull toward the hinge keeps
+  Concept A's proportions of the screen width (14 + 10 × ring px at 540 px, 2.6% to 6.3%), the
+  hinge cap lowers a whole half as one so neighbours keep their spacing, and no two neighbours
+  overlap at the start or anywhere in the run on roomy, tight, fine-DIY or touching grids.
 - `UnfoldRestTest`: Paper Unfold ends with home exactly where Launcher puts it (`UnfoldRest`): an
   item's rest translation is the sum of Launcher's own translate-delegate parts, not a value
   saved when the run started; the end-of-run check names each view and property not at rest

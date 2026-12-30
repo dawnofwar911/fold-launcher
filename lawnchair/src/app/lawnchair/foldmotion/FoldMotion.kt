@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.BlendMode
 import android.graphics.Camera
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -15,6 +16,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
@@ -41,6 +43,7 @@ import app.lawnchair.theme.blur.GlassDrawable
 import app.lawnchair.theme.blur.HomeBackdrop
 import app.lawnchair.util.getFolderAnimDuration
 import com.android.launcher3.AbstractFloatingView
+import com.android.launcher3.BubbleTextView
 import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
@@ -119,6 +122,23 @@ object FoldMotion {
     /** Restores everything even if the animator never ends (e.g. the window went away). */
     private const val HARD_TIMEOUT_MS = 1800L
 
+    /**
+     * The longest home is held in the start pose waiting for the run to start (display on, the
+     * glass copy for the inner screen, one drawn frame + [DISPLAY_SETTLE_MS]) before it goes to
+     * rest without running.
+     */
+    private const val POSE_HOLD_MAX_MS = 2500L
+
+    /**
+     * When home can't be posed yet on a frame about to draw on the inner screen (its first bind
+     * still to come), the workspace and dock are hidden instead of drawn flat, for at most this
+     * long; after that they are shown at rest.
+     */
+    private const val HIDE_MAX_MS = 300L
+
+    /** A pose made again more often than this (home relaying out every frame) stops being made. */
+    private const val MAX_POSES = 12
+
     /** The folder sheet's camera distance (dp). */
     private const val CAMERA_DISTANCE_DP = 10000f
 
@@ -173,6 +193,22 @@ object FoldMotion {
 
     private val retry: Runnable = Runnable { tryPlay() }
 
+    /** When this unfold was first seen (uptime ms, 0 = none), and what was drawn before its pose. */
+    private var unfoldSeenAt = 0L
+    private var unfoldSeenBy = ""
+    private var restFrames = 0
+    private var restFramesLit = 0
+    private var hiddenFrames = 0
+    private var firstPosedAt = 0L
+    private var poses = 0
+
+    /** Launcher roots with the pre-draw gate on them ([onHomePreDraw]). */
+    private val gated = java.util.WeakHashMap<View, Boolean>()
+
+    /** Workspace and dock hidden (alpha 0) while home can't be posed yet; see [HIDE_MAX_MS]. */
+    private var hide: HomeHide? = null
+    private var hideSpent = false
+
     /** The switch, and the system's animation setting (scale 0 / remove animations). */
     @JvmStatic
     fun isEnabled(context: Context): Boolean = try {
@@ -195,7 +231,15 @@ object FoldMotion {
     /** A touch went down on home: a running unfold snaps to rest at once. */
     @JvmStatic
     fun onTouchDown() {
-        running?.let { r -> runCatching { r.finish("touch") } }
+        running?.let { r ->
+            // A touch while only posed: no run, home goes to rest and this unfold is over
+            if (!r.started) {
+                trigger.cancel()
+                disarm()
+            }
+            runCatching { r.finish("touch") }
+        }
+        unhide("touch")
     }
 
     /** The launcher's device profile changed (Launcher.updateDeviceProfile). */
@@ -205,6 +249,7 @@ object FoldMotion {
             // A new device profile relays home out: a running reveal snaps to rest first
             running?.let { if (it.launcher.get() === launcher) it.finish("profile") }
             init(launcher)
+            gate(launcher)
             noteScreen(launcher, launcher.deviceProfile?.deviceProperties?.isTablet)
             schedule(launcher)
         }
@@ -215,7 +260,9 @@ object FoldMotion {
     fun onLauncherBound(launcher: Launcher) {
         safely("bound") {
             boundLauncher = WeakReference(launcher)
-            // A bind can replace the views being moved: put them back first
+            gate(launcher)
+            // A bind can replace the views being moved: put them back first (a pose is made
+            // again from the new views before the next frame draws, see onHomePreDraw)
             running?.let { if (it.launcher.get() === launcher) it.finish("bind") }
             schedule(launcher)
         }
@@ -225,6 +272,7 @@ object FoldMotion {
     fun onLauncherResumed(launcher: Launcher) {
         safely("resumed") {
             init(launcher)
+            gate(launcher)
             noteScreen(launcher, null)
             schedule(launcher)
         }
@@ -236,6 +284,7 @@ object FoldMotion {
         safely("paused") {
             running?.let { if (it.launcher.get() === launcher) it.finish("paused") }
             armed?.let { if (it.launcher.get() === launcher) disarm() }
+            unhide("paused")
         }
     }
 
@@ -271,11 +320,181 @@ object FoldMotion {
         if (screen == UnfoldTrigger.Screen.COVER) {
             running?.finish("folded")
             disarm()
+            unhide("folded")
         }
-        if (trigger.onScreen(screen, SystemClock.uptimeMillis())) {
-            lastWait = null
-            glassWaitSince = 0L
-            Log.d(TAG, "unfold seen")
+        val now = SystemClock.uptimeMillis()
+        if (trigger.onScreen(screen, now)) onUnfoldSeen(now, "display")
+    }
+
+    private fun onUnfoldSeen(now: Long, by: String) {
+        lastWait = null
+        glassWaitSince = 0L
+        unfoldSeenAt = now
+        unfoldSeenBy = by
+        restFrames = 0
+        restFramesLit = 0
+        hiddenFrames = 0
+        firstPosedAt = 0L
+        poses = 0
+        hideSpent = false
+        Log.d(TAG, "unfold seen ($by)")
+    }
+
+    /** Puts the pre-draw gate on [launcher]'s root (once per root). */
+    private fun gate(launcher: Launcher) {
+        val root = launcher.rootView ?: return
+        if (gated.containsKey(root)) return
+        val ref = WeakReference(launcher)
+        runCatching {
+            root.viewTreeObserver.addOnPreDrawListener {
+                ref.get()?.let { onHomePreDraw(it, root) }
+                true
+            }
+            gated[root] = true
+        }
+    }
+
+    /**
+     * Runs before every frame of home draws (after layout). An unfold is never drawn flat first:
+     * - The first frame laid out for the inner screen counts as the unfold being seen, even if the
+     *   display or profile signal hasn't arrived yet.
+     * - As soon as home is laid out for the inner screen and bound, it is put in the start pose
+     *   here, before this frame draws, and held there until the run starts ([tryPlay]: display
+     *   on, glass copy ready, one drawn frame + [DISPLAY_SETTLE_MS]).
+     * - A pose that went stale (home laid out again) is put back and made again in the same frame.
+     * - If home can't be posed yet (first bind to come), the workspace and dock are hidden for at
+     *   most [HIDE_MAX_MS] instead of drawn at rest.
+     * Each frame drawn at rest before the pose is counted for the log.
+     */
+    private fun onHomePreDraw(launcher: Launcher, root: View) {
+        safely("predraw") {
+            val r = running
+            if (r != null && r.started) return@safely
+            val w = root.width
+            val h = root.height
+            if (w <= 0 || h <= 0) return@safely
+            val density = root.resources.displayMetrics.density
+            val inner = minOf(w, h) / density >= 600f
+            val now = SystemClock.uptimeMillis()
+            if (inner && trigger.last == UnfoldTrigger.Screen.COVER) {
+                // Laid out for the inner screen before any other signal said so
+                if (trigger.onScreen(UnfoldTrigger.Screen.INNER, now)) {
+                    onUnfoldSeen(now, "first inner layout")
+                    schedule(launcher)
+                }
+            }
+            if (!trigger.isDue(now)) {
+                unhide("no unfold due")
+                return@safely
+            }
+            if (!inner) return@safely
+            if (r is PaperUnfold && r.launcher.get() === launcher) {
+                if (!r.stale) {
+                    unhide("posed")
+                    return@safely
+                }
+                r.finish("laid out again; posed again before the next frame")
+            } else if (r != null) {
+                return@safely
+            }
+            val block = if (poses >= MAX_POSES) PoseBlock("posed $MAX_POSES times, home keeps relaying out", false) else poseBlock(launcher, now)
+            if (block == null) {
+                val p = PaperUnfold.pose(launcher)
+                if (p != null) {
+                    running = p
+                    poses++
+                    if (firstPosedAt == 0L) {
+                        firstPosedAt = now
+                        Log.d(
+                            TAG,
+                            "unfold posed ${now - unfoldSeenAt} ms after unfold seen (${unfoldSeenBy}), before this frame draws; " +
+                                "frames drawn at rest before it: $restFrames ($restFramesLit with the display on), hidden: $hiddenFrames",
+                        )
+                    }
+                    unhide("posed")
+                    return@safely
+                }
+            }
+            // This frame draws home unposed: hidden for a moment if a pose is coming, else at rest
+            if (block?.hide == true && !hideSpent) {
+                val hd = hide ?: HomeHide(launcher).also {
+                    hide = it
+                    Log.d(TAG, "unfold: home hidden until it can be posed (${block.reason}), at most $HIDE_MAX_MS ms")
+                }
+                if (now - hd.since <= HIDE_MAX_MS) {
+                    hd.hide()
+                    hiddenFrames++
+                    return@safely
+                }
+                hideSpent = true
+                unhide("not posed within $HIDE_MAX_MS ms (${block.reason}); shown at rest")
+            } else {
+                unhide(block?.reason ?: "pose failed")
+            }
+            restFrames++
+            val lit = runCatching { root.display?.state == Display.STATE_ON }.getOrDefault(false)
+            if (lit) restFramesLit++
+            if (restFrames == 1) Log.d(TAG, "unfold: frame drawn at rest before the pose (${block?.reason ?: "pose failed"}${if (lit) ", display on" else ""})")
+        }
+    }
+
+    /** Why home can't be posed on this frame, and whether to hide it meanwhile (null: it can). */
+    private class PoseBlock(val reason: String, val hide: Boolean)
+
+    private fun poseBlock(launcher: Launcher, now: Long): PoseBlock? {
+        if (!ValueAnimator.areAnimatorsEnabled()) return PoseBlock("reduced motion", false)
+        if (!isEnabled(launcher) || unfoldStyle(launcher) != UnfoldStyle.PAPER) return PoseBlock("off", false)
+        if (launcher.isDestroyed || launcher.isFinishing) return PoseBlock("launcher going away", false)
+        if (launcher.isChangingConfigurations) return PoseBlock("launcher is being recreated", true)
+        if (ScreenScope.isHiddenForRebuild()) return PoseBlock("home hidden for a per-screen rebuild", false)
+        if (bindPending(launcher, now)) return PoseBlock("first bind to come", true)
+        if (!launcher.isInState(LauncherState.NORMAL)) return PoseBlock("not on the home state", false)
+        if (AbstractFloatingView.getTopOpenView(launcher) != null) return PoseBlock("a folder or popup is open", false)
+        val ws = launcher.workspace ?: return PoseBlock("no workspace", true)
+        if (ws.childCount <= 0 || ws.width <= 0) return PoseBlock("workspace empty", true)
+        return null
+    }
+
+    /** Whether [launcher] (a new Activity) still waits for its first bind (see [BIND_WAIT_MS]). */
+    private fun bindPending(launcher: Launcher, now: Long): Boolean {
+        if (boundLauncher?.get() === launcher) return false
+        if (seenLauncher?.get() !== launcher) {
+            seenLauncher = WeakReference(launcher)
+            seenAt = now
+        }
+        return now - seenAt < BIND_WAIT_MS
+    }
+
+    private fun unhide(why: String) {
+        val hd = hide ?: return
+        hide = null
+        hd.restore()
+        Log.d(TAG, "unfold: home shown again after ${SystemClock.uptimeMillis() - hd.since} ms ($why)")
+    }
+
+    /**
+     * The workspace and dock hidden (alpha 0) for a moment, never the rest of home (wallpaper,
+     * status bar, drag layer). Only a view at full alpha is touched, and only that view's alpha
+     * is put back.
+     */
+    private class HomeHide(launcher: Launcher) {
+        val since = SystemClock.uptimeMillis()
+        private val views: List<View> = listOfNotNull(launcher.workspace, launcher.hotseat)
+        private val touched = ArrayList<View>()
+
+        fun hide() {
+            for (v in views) {
+                if (v in touched) continue
+                if (v.alpha == 1f) {
+                    v.alpha = 0f
+                    touched += v
+                }
+            }
+        }
+
+        fun restore() {
+            for (v in touched) runCatching { if (v.alpha == 0f) v.alpha = 1f }
+            touched.clear()
         }
     }
 
@@ -299,6 +518,8 @@ object FoldMotion {
                     lastWait = null
                 }
                 disarm()
+                running?.let { if (!it.started) it.finish("unfold window passed") }
+                unhide("unfold window passed")
                 return@safely
             }
             // Re-picked on every retry: the launcher showing home now, not a stale or stopped one
@@ -323,6 +544,9 @@ object FoldMotion {
             }
             val notReady = notReadyReason(launcher)
             if (notReady != null) {
+                // Held posed through the display turning on, the glass copy and the bind; a reason
+                // that means no run is coming (a folder opened, another state) puts home at rest
+                running?.let { if (!it.started && !holdsPose(notReady)) it.finish("not ready: $notReady") }
                 // The frame that starts it must come after everything settled: arm again later
                 disarm()
                 waitFor(notReady)
@@ -359,9 +583,29 @@ object FoldMotion {
             if (!trigger.consume(now)) return@safely
             lastWait = null
             glassWaitSince = 0L
-            running?.finish("restart")
+            unhide("starting")
+            val posed = (running as? PaperUnfold)?.takeIf { !it.started && !it.stale && it.launcher.get() === launcher }
+            if (posed == null) running?.finish("restart")
             // Reduced motion (animator scale 0 / remove animations): the sheen only, no movement
-            running = if (reduced) ReducedSheen.start(launcher) else PaperUnfold.start(launcher)
+            running = when {
+                reduced -> ReducedSheen.start(launcher)
+                posed != null -> {
+                    Log.d(
+                        TAG,
+                        "unfold start: from the pose held ${now - posed.posedAt} ms (first posed ${firstPosedAt - unfoldSeenAt} ms after unfold seen, " +
+                            "$poses poses); frames drawn at rest before it: $restFrames ($restFramesLit with the display on), hidden: $hiddenFrames",
+                    )
+                    posed.run()
+                }
+                else -> {
+                    Log.d(
+                        TAG,
+                        "unfold start: not posed early, posing now; frames drawn at rest before it: $restFrames " +
+                            "($restFramesLit with the display on), hidden: $hiddenFrames",
+                    )
+                    PaperUnfold.pose(launcher)?.run()
+                }
+            }
         }
     }
 
@@ -379,6 +623,8 @@ object FoldMotion {
         lastWait = null
         trigger.cancel()
         disarm()
+        running?.let { if (!it.started) it.finish("skipped: $reason") }
+        unhide("skipped")
     }
 
     private fun disarm() {
@@ -452,17 +698,10 @@ object FoldMotion {
     private fun notReadyReason(launcher: Launcher): String? {
         if (launcher.isChangingConfigurations) return "launcher is being recreated"
         if (ScreenScope.isHiddenForRebuild()) return "home hidden for a per-screen rebuild"
-        if (boundLauncher?.get() !== launcher) {
-            val now = SystemClock.uptimeMillis()
-            if (seenLauncher?.get() !== launcher) {
-                seenLauncher = WeakReference(launcher)
-                seenAt = now
-            }
-            if (now - seenAt < BIND_WAIT_MS) return "waiting for this launcher's first bind"
-        }
+        if (bindPending(launcher, SystemClock.uptimeMillis())) return WAIT_BIND
         // Resumed, or started with its window focused / visible: with per-screen settings applied
         // live the launcher stays resumed across the unfold and no onResume comes
-        if (!UnfoldHome.isShowingHome(homeState(launcher))) return "launcher not showing home (not started / no window)"
+        if (!UnfoldHome.isShowingHome(homeState(launcher))) return WAIT_HOME
         if (!launcher.isInState(LauncherState.NORMAL)) return "not on the home state"
         if (AbstractFloatingView.getTopOpenView(launcher) != null) return "a folder or popup is open"
         val root = launcher.rootView ?: return "no root view"
@@ -470,7 +709,7 @@ object FoldMotion {
         val density = root.resources.displayMetrics.density
         if (minOf(root.width, root.height) / density < 600f) return "not laid out for the inner screen yet"
         val displayState = runCatching { root.display?.state }.getOrNull()
-        if (displayState != null && displayState != Display.STATE_ON) return "inner display not fully on (state $displayState)"
+        if (displayState != null && displayState != Display.STATE_ON) return "$WAIT_DISPLAY (state $displayState)"
         val ws = launcher.workspace ?: return "no workspace"
         if (ws.childCount <= 0 || ws.width <= 0) return "workspace empty"
         // Last: the glass blur rendering its copy for the new screen (its redraw of every glass
@@ -479,7 +718,7 @@ object FoldMotion {
         if (settling) {
             val now = SystemClock.uptimeMillis()
             if (glassWaitSince == 0L) glassWaitSince = now
-            if (now - glassWaitSince < GLASS_SETTLE_MAX_MS) return "glass blur still rendering for this screen"
+            if (now - glassWaitSince < GLASS_SETTLE_MAX_MS) return WAIT_GLASS
             if (lastWait != GLASS_LATE) {
                 Log.d(TAG, "unfold going ahead: glass blur still rendering after $GLASS_SETTLE_MAX_MS ms (held until the end)")
                 lastWait = GLASS_LATE
@@ -489,10 +728,94 @@ object FoldMotion {
     }
 
     private const val GLASS_LATE = "glass late"
+    private const val WAIT_BIND = "waiting for this launcher's first bind"
+    private const val WAIT_DISPLAY = "inner display not fully on"
+    private const val WAIT_GLASS = "glass blur still rendering for this screen"
+    private const val WAIT_HOME = "launcher not showing home (not started / no window)"
+
+    /** Waits a pose is held through (the run starts from it once they pass); any other drops it. */
+    private fun holdsPose(reason: String): Boolean =
+        reason == WAIT_BIND || reason.startsWith(WAIT_DISPLAY) || reason == WAIT_GLASS || reason == WAIT_HOME
+
+    private val boundsRect = Rect()
+
+    /**
+     * What can be seen of [v] in its own coordinates, into [out] (left, top, right, bottom): an
+     * app icon's icon plus its label's text width (centred, as drawn), a folder's preview plus its
+     * label, else the whole view (a widget, the Glance). Falls back to the whole view.
+     */
+    private fun contentBounds(v: View, out: FloatArray) {
+        out[0] = 0f
+        out[1] = 0f
+        out[2] = v.width.toFloat()
+        out[3] = v.height.toFloat()
+        runCatching {
+            when (v) {
+                is FolderIcon -> {
+                    v.getPreviewBounds(boundsRect)
+                    if (boundsRect.width() <= 0 || boundsRect.height() <= 0) return
+                    var l = boundsRect.left.toFloat()
+                    var t = boundsRect.top.toFloat()
+                    var r = boundsRect.right.toFloat()
+                    var b = boundsRect.bottom.toFloat()
+                    v.folderName?.let { name ->
+                        labelSpan(name)?.let { (ll, lt, lr, lb) ->
+                            l = minOf(l, name.left + ll)
+                            t = minOf(t, name.top + lt)
+                            r = maxOf(r, name.left + lr)
+                            b = maxOf(b, name.top + lb)
+                        }
+                    }
+                    set(out, l, t, r, b, v)
+                }
+                is BubbleTextView -> {
+                    v.getIconBounds(boundsRect)
+                    if (boundsRect.width() <= 0 || boundsRect.height() <= 0) return
+                    var l = boundsRect.left.toFloat()
+                    var t = boundsRect.top.toFloat()
+                    var r = boundsRect.right.toFloat()
+                    var b = boundsRect.bottom.toFloat()
+                    labelSpan(v)?.let { (ll, lt, lr, lb) ->
+                        l = minOf(l, ll)
+                        t = minOf(t, lt)
+                        r = maxOf(r, lr)
+                        b = maxOf(b, lb)
+                    }
+                    set(out, l, t, r, b, v)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    /** Within the view, never larger than it. */
+    private fun set(out: FloatArray, l: Float, t: Float, r: Float, b: Float, v: View) {
+        out[0] = l.coerceIn(0f, v.width.toFloat())
+        out[1] = t.coerceIn(0f, v.height.toFloat())
+        out[2] = r.coerceIn(out[0], v.width.toFloat())
+        out[3] = b.coerceIn(out[1], v.height.toFloat())
+    }
+
+    /** A visible label's drawn text (centred in the padded width, below the icon) in [b]'s coordinates. */
+    private fun labelSpan(b: BubbleTextView): FloatArray? {
+        val text = b.text
+        if (text.isNullOrEmpty() || b.visibility != View.VISIBLE || Color.alpha(b.currentTextColor) == 0) return null
+        val inner = (b.width - b.paddingLeft - b.paddingRight).toFloat()
+        if (inner <= 0f) return null
+        val w = minOf(b.paint.measureText(text, 0, text.length), inner)
+        val cx = b.paddingLeft + inner / 2f
+        val fm = b.paint.fontMetrics
+        val bottom = (b.height - b.paddingBottom).toFloat()
+        val top = (bottom - (fm.descent - fm.ascent) * b.lineCount.coerceAtLeast(1)).coerceAtLeast(0f)
+        return floatArrayOf(cx - w / 2f, top, cx + w / 2f, bottom)
+    }
 
     /** A running unfold; [finish] puts every view back exactly as it found it (idempotent). */
     private abstract class Running(val launcher: WeakReference<Launcher>) {
         abstract fun finish(reason: String)
+
+        /** False while home is only held at the start pose, waiting to run (see [PaperUnfold.pose]). */
+        open val started: Boolean get() = true
     }
 
     /**
@@ -729,6 +1052,17 @@ object FoldMotion {
         /** The half it belongs to (an item, a dock icon); null: not checked against the hinge (a page). */
         var side: UnfoldHinge.Side? = null
 
+        /**
+         * What can be seen of it in its own coordinates (left, top, right, bottom): an app icon's
+         * icon and label, a folder's preview and label, else the whole view. An icon view fills
+         * its cell, so its bounds touch its neighbours' at rest; the hinge and overlap checks use
+         * what is drawn ([contentBounds]).
+         */
+        val content = FloatArray(4)
+
+        /** [content] at rest in root coordinates (minX, minY, maxX, maxY), for the overlap count. */
+        val restBox = FloatArray(4)
+
         /** How far its animated bounds went over the hinge (px) and at what progress (logged). */
         var worstOverPx = 0f
         var worstOverT = 0f
@@ -850,8 +1184,6 @@ object FoldMotion {
         private val density: Float,
         private val drawable: UnfoldShadeDrawable,
         private val stateManager: StateManager<LauncherState, Launcher>?,
-        private val backdrop: HomeBackdrop?,
-        private val probe: FrameProbe?,
         /**
          * Home's frame: root, drag layer, workspace, hotseat, the pages and their item containers
          * (watched for a relayout mid-run, laid out again at the end, and rest-checked).
@@ -865,21 +1197,48 @@ object FoldMotion {
         private val seam: SeamProbe?,
         /** The hinge line, what sat across it, which pulls were capped, which clips were lifted. */
         private val hinge: HingeSetup,
+        /** Each half's spread (pull range, hinge shift, share kept), for the overlap log. */
+        private val spreadSummary: String,
+        /** Two panels / one page, pieces, layers, dock: the frame log's label (glass added at [run]). */
+        private val baseLabel: String,
     ) : Running(launcher) {
         private var animator: ValueAnimator? = null
         private var done = false
         private var layoutSnapPosted = false
+        private var backdrop: HomeBackdrop? = null
+        private var probe: FrameProbe? = null
+
+        /** The clock was started ([run]); before that home is only held at the start pose. */
+        private var clockStarted = false
+        override val started: Boolean get() = clockStarted
+
+        /** When the start pose was applied (uptime ms). */
+        val posedAt = SystemClock.uptimeMillis()
+
+        /**
+         * Posed but not started, and home was laid out again since (a bind, the Glance landing,
+         * the inner screen's final size): the pose is put back and made again from the new layout
+         * before the next frame draws ([onHomePreDraw]), never drawn at rest in between.
+         */
+        var stale = false
+            private set
 
         /**
          * A layout pass that moves or resizes home's frame or a moving item mid-run (inner-screen
          * relayout, a bind or the Glance landing) would leave the start-of-run pivots and bases
-         * wrong: everything snaps to its rest at once instead.
+         * wrong: everything snaps to its rest at once instead. While only posed it is marked
+         * [stale] and posed again from the new layout in the same frame.
          */
         private val layoutListener = View.OnLayoutChangeListener { v, l, t, r, b, ol, ot, or_, ob ->
-            if (!done && !layoutSnapPosted && UnfoldRest.boundsChanged(l, t, r, b, ol, ot, or_, ob)) {
-                layoutSnapPosted = true
-                val why = "layout: ${LauncherRest.name(v, "relaid out")} ${or_ - ol}x${ob - ot}@$ol,$ot -> ${r - l}x${b - t}@$l,$t"
-                handler.post { finish(why) }
+            if (!done && UnfoldRest.boundsChanged(l, t, r, b, ol, ot, or_, ob)) {
+                if (!started) {
+                    if (!stale) Log.d(TAG, "unfold pose stale (layout: ${LauncherRest.name(v, "relaid out")} ${or_ - ol}x${ob - ot} -> ${r - l}x${b - t})")
+                    stale = true
+                } else if (!layoutSnapPosted) {
+                    layoutSnapPosted = true
+                    val why = "layout: ${LauncherRest.name(v, "relaid out")} ${or_ - ol}x${ob - ot}@$ol,$ot -> ${r - l}x${b - t}@$l,$t"
+                    handler.post { finish(why) }
+                }
             }
         }
         private val watched = ArrayList<View>()
@@ -887,6 +1246,7 @@ object FoldMotion {
         private val rateViews = ArrayList<View>()
         private var savedRates = FloatArray(0)
         private val hardTimeout = Runnable { finish("timeout") }
+        private val poseTimeout = Runnable { if (!started) finish("held posed too long ($POSE_HOLD_MAX_MS ms)") }
         private val startFrame = Runnable { startClock() }
         private val stateListener = object : StateManager.StateListener<LauncherState> {
             override fun onStateTransitionStart(toState: LauncherState) {
@@ -907,7 +1267,7 @@ object FoldMotion {
                     Piece.Kind.ICON -> {
                         val c = FoldMotionTimeline.iconCascade(t, p.ring, p.row)
                         if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
-                        val s = FoldMotionTimeline.scaleFor(c, FoldMotionTimeline.ICON_START_SCALE)
+                        val s = UnfoldSpread.startScaleAt(c, FoldMotionTimeline.ICON_START_SCALE)
                         val sx = s * p.saved.baseScaleX
                         val sy = s * p.saved.baseScaleY
                         v.translationX = p.saved.baseTranslationX + p.towardHinge * p.pullPx * c -
@@ -919,7 +1279,7 @@ object FoldMotion {
                     Piece.Kind.GLANCE -> {
                         val g = FoldMotionTimeline.glance(t)
                         if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
-                        val s = FoldMotionTimeline.scaleFor(g, FoldMotionTimeline.GLANCE_START_SCALE)
+                        val s = UnfoldSpread.startScaleAt(g, FoldMotionTimeline.GLANCE_START_SCALE)
                         val sx = s * p.saved.baseScaleX
                         val sy = s * p.saved.baseScaleY
                         v.translationX = p.saved.baseTranslationX + p.towardHinge * p.pullPx * g -
@@ -972,27 +1332,98 @@ object FoldMotion {
         private fun checkHinge(t: Float) {
             for (i in pieces.indices) {
                 val p = pieces[i]
-                val side = p.side ?: continue
-                if (side == UnfoldHinge.Side.ACROSS) continue
+                val side = p.side
+                if (side == null) {
+                    frameBoxes[i * 4] = Float.NaN
+                    continue
+                }
                 val v = p.saved.view
-                val w = v.width.toFloat()
-                val h = v.height.toFloat()
+                val c = p.content
                 val pts = cornerPts
-                pts.fill(0f)
-                pts[2] = w
-                pts[5] = h
-                pts[6] = w
-                pts[7] = h
-                if (!mapToRoot(v, pts)) continue
+                pts[0] = c[0]
+                pts[1] = c[1]
+                pts[2] = c[2]
+                pts[3] = c[1]
+                pts[4] = c[0]
+                pts[5] = c[3]
+                pts[6] = c[2]
+                pts[7] = c[3]
+                if (!mapToRoot(v, pts)) {
+                    frameBoxes[i * 4] = Float.NaN
+                    continue
+                }
                 val minX = minOf(minOf(pts[0], pts[2]), minOf(pts[4], pts[6]))
                 val maxX = maxOf(maxOf(pts[0], pts[2]), maxOf(pts[4], pts[6]))
+                frameBoxes[i * 4] = minX
+                frameBoxes[i * 4 + 1] = minOf(minOf(pts[1], pts[3]), minOf(pts[5], pts[7]))
+                frameBoxes[i * 4 + 2] = maxX
+                frameBoxes[i * 4 + 3] = maxOf(maxOf(pts[1], pts[3]), maxOf(pts[5], pts[7]))
+                if (side == UnfoldHinge.Side.ACROSS) continue
                 val over = UnfoldHinge.overHingePx(side, minX, maxX, hinge.hingeX)
                 if (over > p.worstOverPx) {
                     p.worstOverPx = over
                     p.worstOverT = t
                 }
             }
+            // Pairs of items whose drawn bounds overlap now but don't at rest
+            val n = UnfoldSpread.overlaps(frameBoxes, restBoxes, pieces.size)
+            if (t == 0f && !posedCounted) {
+                posedCounted = true
+                overlapAtStart = n
+                if (n > 0) overlapAtStartNames = overlapNames()
+            }
+            if (n > worstOverlaps) {
+                worstOverlaps = n
+                worstOverlapT = t
+                worstOverlapNames = overlapNames()
+            }
         }
+
+        /** The item boxes this frame and at rest (root px, 4 per piece; NaN: not checked). */
+        private val frameBoxes = FloatArray(pieces.size * 4)
+        private val restBoxes = FloatArray(pieces.size * 4).also { out ->
+            for (i in pieces.indices) {
+                val p = pieces[i]
+                if (p.side == null) {
+                    out[i * 4] = Float.NaN
+                } else {
+                    System.arraycopy(p.restBox, 0, out, i * 4, 4)
+                }
+            }
+        }
+        private var posedCounted = false
+        private var overlapAtStart = 0
+        private var overlapAtStartNames = ""
+        private var worstOverlaps = 0
+        private var worstOverlapT = 0f
+        private var worstOverlapNames = ""
+
+        /** The first few overlapping pairs this frame, by name (for the log; only when there are some). */
+        private fun overlapNames(): String {
+            val out = ArrayList<String>()
+            for (a in pieces.indices) {
+                for (b in a + 1 until pieces.size) {
+                    if (out.size >= 6) return out.joinToString(", ")
+                    val o = UnfoldSpread.overlapPx(frameBoxes, a, b)
+                    if (o > 0.5f && UnfoldSpread.overlapPx(restBoxes, a, b) <= 0.5f) {
+                        out += "${pieces[a].label}[$a]/${pieces[b].label}[$b] ${"%.1f".format(java.util.Locale.US, o)} px"
+                    }
+                }
+            }
+            return out.joinToString(", ")
+        }
+
+        /** Pairs overlapping in the start pose (for the pose log), with names when there are any. */
+        fun overlapsAtStart(): String =
+            if (!posedCounted) "not measured" else if (overlapAtStart == 0) "none" else "$overlapAtStart pairs ($overlapAtStartNames)"
+
+        /** "unfold overlap: ..." for the end of the run. */
+        private fun overlapLine(): String =
+            "unfold overlap: at t=0 ${if (posedCounted) "$overlapAtStart pairs" else "not measured"}" +
+                (if (overlapAtStart > 0) " ($overlapAtStartNames)" else "") +
+                "; during the run worst $worstOverlaps pairs" +
+                (if (worstOverlaps > 0) " at t=${"%.2f".format(java.util.Locale.US, worstOverlapT)} ($worstOverlapNames)" else "") +
+                "; spread: ${spreadSummary.ifEmpty { "no items pulled" }}"
 
         /** Maps [pts] from [v]'s own coordinates to [root]'s (false: not under the root). */
         private fun mapToRoot(v: View, pts: FloatArray): Boolean {
@@ -1078,12 +1509,12 @@ object FoldMotion {
                     Piece.Kind.PAGE -> UnfoldSeam.foldOffsetPx(p.reach, p.reachY, angle, focal)
                     Piece.Kind.ICON -> UnfoldSeam.itemOffsetPx(
                         if (folds) angle else 0f, p.reach, p.reachY, focal,
-                        FoldMotionTimeline.iconCascade(t, p.ring, p.row), FoldMotionTimeline.iconPullDp(p.ring) * density,
+                        FoldMotionTimeline.iconCascade(t, p.ring, p.row), p.pullPx,
                         FoldMotionTimeline.ICON_START_SCALE, size,
                     )
                     Piece.Kind.GLANCE -> UnfoldSeam.itemOffsetPx(
                         if (folds) angle else 0f, p.reach, p.reachY, focal,
-                        FoldMotionTimeline.glance(t), FoldMotionTimeline.GLANCE_PULL_DP * density,
+                        FoldMotionTimeline.glance(t), p.pullPx,
                         FoldMotionTimeline.GLANCE_START_SCALE, size,
                     )
                     Piece.Kind.DOCK -> UnfoldSeam.itemOffsetPx(
@@ -1109,6 +1540,7 @@ object FoldMotion {
             if (done) return
             done = true
             handler.removeCallbacks(hardTimeout)
+            handler.removeCallbacks(poseTimeout)
             runCatching { root.removeCallbacks(startFrame) }
             animator?.let {
                 it.removeAllListeners()
@@ -1141,7 +1573,13 @@ object FoldMotion {
             runCatching { backdrop?.releaseHold() }
             runCatching { probe?.stop(reason) }
             if (running === this) running = null
+            if (!started) {
+                // Only posed: nothing ran, so there is no run to report
+                Log.d(TAG, "unfold pose dropped after ${SystemClock.uptimeMillis() - posedAt} ms ($reason)")
+                return
+            }
             if (reason != "end") Log.d(TAG, "unfold snapped to rest ($reason)")
+            runCatching { Log.d(TAG, overlapLine()) }
             runCatching { seam?.log() }
             runCatching { Log.d(TAG, hingeLine()) }
             runCatching { Log.d(TAG, landingLine(reason)) }
@@ -1224,8 +1662,12 @@ object FoldMotion {
             rateViews.clear()
         }
 
-        /** Sets everything up at the start pose; the clock starts on the next frame. */
-        fun prepare(containers: List<View?>) {
+        /**
+         * Puts home in the start pose (folded, items pulled in, shading on) and holds it there:
+         * nothing moves until [run]. Called before the first frame on the inner screen draws, so
+         * home is never seen flat first.
+         */
+        fun pose(containers: List<View?>) {
             runCatching { stateManager?.addStateListener(stateListener) }
             val watch = LinkedHashSet<View>()
             structure.forEach { watch += it.first }
@@ -1236,14 +1678,31 @@ object FoldMotion {
                     watched += v
                 }
             }
-            handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS + (durationMs - FoldMotionTimeline.UNFOLD_DURATION_MS).coerceAtLeast(0L))
+            handler.postDelayed(poseTimeout, POSE_HOLD_MAX_MS)
             runCatching { requestHighFrameRate(containers) }
             for (c in hinge.clips) c.lift()
             root.overlay.add(drawable)
             apply(0f)
-            // This frame builds the layers (a static pose, so a slow one isn't seen as a stutter);
-            // the animator's own first frame is the one after it.
+        }
+
+        /**
+         * Starts the run from the pose: the glass is held from here (not while posed, so a copy
+         * still rendering for the inner screen lands first), and the clock starts on the next
+         * frame (the posed frames already built the layers).
+         */
+        fun run(): PaperUnfold {
+            if (done || clockStarted) return this
+            clockStarted = true
+            handler.removeCallbacks(poseTimeout)
+            backdrop = runCatching {
+                HomeBackdrop.current()?.takeIf { it.holdForAnimation(durationMs + HOLD_MARGIN_MS) }
+            }.getOrNull()
+            val label = baseLabel + (if (backdrop != null) ", glass held" else "")
+            probe = runCatching { launcher.get()?.let { FrameProbe.start(it, root, label) } }.getOrNull()
+            handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS + (durationMs - FoldMotionTimeline.UNFOLD_DURATION_MS).coerceAtLeast(0L))
+            Log.d(TAG, "unfold: $label")
             root.postOnAnimation(startFrame)
+            return this
         }
 
         private fun startClock() {
@@ -1270,7 +1729,8 @@ object FoldMotion {
         }
 
         companion object {
-            fun start(launcher: Launcher): Running? {
+            /** Builds the run and puts home in its start pose, held there until [run] (null: can't). */
+            fun pose(launcher: Launcher): PaperUnfold? {
                 val setupStart = SystemClock.uptimeMillis()
                 val root = launcher.rootView ?: return null
                 val res = root.resources
@@ -1309,35 +1769,81 @@ object FoldMotion {
                 val clips = ArrayList<ClipLift>()
                 val marginPx = UnfoldHinge.MARGIN_DP * density
                 /**
-                 * Which half [saved]'s item belongs to (root x of its rest bounds, its parent at
-                 * [parentX]) and the pull it may have toward the hinge: [wantedPx] capped so its
-                 * near edge stays on its own side the whole run.
+                 * Which half [piece]'s item belongs to, from what can be seen of it at rest
+                 * ([contentBounds], root x; its parent at [parentX], [parentY]), and its rest box
+                 * for the overlap count. Its pull toward the hinge is decided per half afterwards
+                 * ([UnfoldSpread]: the concept's spread, lowered as one for the hinge, scaled down
+                 * as one if neighbours would touch).
                  */
-                fun hingeFit(piece: Piece, parentX: Float, wantedPx: Float, startScale: Float) {
+                fun fitSide(piece: Piece, parentX: Float, parentY: Float) {
                     val saved = piece.saved
                     val v = saved.view
-                    val w = v.width.toFloat()
+                    contentBounds(v, piece.content)
                     val px = saved.startPivotX
-                    val base = saved.baseScaleX
-                    val x0 = parentX + v.left + saved.baseTranslationX
-                    val restLeft = x0 + px * (1f - base)
-                    val restRight = x0 + px + (w - px) * base
-                    val side = UnfoldHinge.side(minOf(restLeft, restRight), maxOf(restLeft, restRight), hinge)
+                    val py = saved.startPivotY
+                    val bx = saved.baseScaleX
+                    val by = saved.baseScaleY
+                    val ox = parentX + v.left + saved.baseTranslationX + px
+                    val oy = parentY + v.top + saved.baseTranslationY + py
+                    val l = ox + (piece.content[0] - px) * bx
+                    val r = ox + (piece.content[2] - px) * bx
+                    val t = oy + (piece.content[1] - py) * by
+                    val b = oy + (piece.content[3] - py) * by
+                    piece.restBox[0] = minOf(l, r)
+                    piece.restBox[1] = minOf(t, b)
+                    piece.restBox[2] = maxOf(l, r)
+                    piece.restBox[3] = maxOf(t, b)
+                    val side = UnfoldHinge.side(piece.restBox[0], piece.restBox[2], hinge)
                     piece.side = side
-                    val name = LauncherRest.name(v, "${piece.label}[${pieces.size}]")
-                    if (restLeft < hinge && restRight > hinge && side != UnfoldHinge.Side.ACROSS) byCentre += "$name ${side.name.lowercase()}"
-                    if (side == UnfoldHinge.Side.ACROSS || wantedPx <= 0f) {
-                        piece.pullPx = 0f
-                        return
+                    if (piece.restBox[0] < hinge && piece.restBox[2] > hinge && side != UnfoldHinge.Side.ACROSS) {
+                        byCentre += "${LauncherRest.name(v, "${piece.label}[${pieces.size}]")} ${side.name.lowercase()}"
                     }
-                    val left = side == UnfoldHinge.Side.LEFT
-                    val gap = if (left) hinge - restRight else restLeft - hinge
-                    val arm = if (left) w - px else px
-                    val max = UnfoldHinge.maxPullPx(gap, arm, base, startScale, FoldMotionTimeline.FOLD_START_DEG, marginPx)
-                    piece.pullPx = UnfoldHinge.cappedPull(wantedPx, max)
-                    if (piece.pullPx < wantedPx - 0.05f) {
-                        capped += "$name gap ${"%.0f".format(java.util.Locale.US, gap)} px: " +
-                            "${"%.0f".format(java.util.Locale.US, wantedPx)}->${"%.0f".format(java.util.Locale.US, piece.pullPx)} px"
+                }
+                /** Items that move toward the hinge, with their concept pull, for [UnfoldSpread]. */
+                class Spreading(val piece: Piece, val index: Int, val wantedPx: Float, val startScale: Float, val curve: (Float) -> Float)
+                val spreading = ArrayList<Spreading>()
+                val spreadLines = ArrayList<String>()
+                /**
+                 * Each half's pulls: the concept's spread (screen-width scaled), all lowered by one
+                 * amount so the item nearest the hinge stays clear of it, then all scaled by one
+                 * share so no two neighbours come closer than min(rest gap / 2, [UnfoldSpread.MIN_GAP_DP]).
+                 */
+                fun spread() {
+                    for (side in listOf(UnfoldHinge.Side.LEFT, UnfoldHinge.Side.RIGHT)) {
+                        val list = spreading.filter { it.piece.side == side }
+                        if (list.isEmpty()) continue
+                        val left = side == UnfoldHinge.Side.LEFT
+                        val wanted = FloatArray(list.size) { list[it].wantedPx }
+                        val caps = FloatArray(list.size)
+                        val items = ArrayList<UnfoldSpread.Item>(list.size)
+                        for ((i, sp) in list.withIndex()) {
+                            val p = sp.piece
+                            val box = p.restBox
+                            val gap = if (left) hinge - box[2] else box[0] - hinge
+                            val pivotRootX = box[0] + (p.saved.startPivotX - p.content[0]) * p.saved.baseScaleX
+                            val arm = (if (left) box[2] - pivotRootX else pivotRootX - box[0]) / p.saved.baseScaleX.coerceAtLeast(0.01f)
+                            caps[i] = UnfoldHinge.maxPullPx(gap, arm, p.saved.baseScaleX, sp.startScale, FoldMotionTimeline.FOLD_START_DEG, marginPx)
+                            items += UnfoldSpread.Item(box[0], box[1], box[2], box[3], pivotRootX, if (left) 1f else -1f, sp.startScale, sp.curve)
+                        }
+                        val shift = UnfoldSpread.hingeShift(wanted, caps)
+                        val shifted = FloatArray(list.size) { UnfoldSpread.shifted(wanted[it], shift) }
+                        val result = UnfoldSpread.solve(items, shifted, hinge, UnfoldSpread.MIN_GAP_DP * density) { FoldMotionTimeline.foldAngle(it) }
+                        var lo = Float.MAX_VALUE
+                        var hi = 0f
+                        for ((i, sp) in list.withIndex()) {
+                            sp.piece.pullPx = result.pullPx[i]
+                            lo = minOf(lo, result.pullPx[i])
+                            hi = maxOf(hi, result.pullPx[i])
+                            if (result.pullPx[i] < wanted[i] - 0.05f) {
+                                capped += "${LauncherRest.name(sp.piece.saved.view, "${sp.piece.label}[${sp.index}]")} " +
+                                    "${"%.0f".format(java.util.Locale.US, wanted[i])}->${"%.0f".format(java.util.Locale.US, result.pullPx[i])} px"
+                            }
+                        }
+                        spreadLines += "${side.name.lowercase()} ${list.size} items: pull ${"%.0f".format(java.util.Locale.US, lo)}..${"%.0f".format(java.util.Locale.US, hi)} px " +
+                            "(concept ${"%.0f".format(java.util.Locale.US, (wanted.minOrNull() ?: 0f))}..${"%.0f".format(java.util.Locale.US, (wanted.maxOrNull() ?: 0f))}), " +
+                            "hinge shift ${"%.0f".format(java.util.Locale.US, shift)} px, spread kept ${"%.0f".format(java.util.Locale.US, result.factor * 100f)}% " +
+                            "(${result.pairs} neighbour pairs, closest ${"%.1f".format(java.util.Locale.US, result.worstMarginPx)} px over min" +
+                            (if (result.tooClose > 0) ", ${result.tooClose} still too close" else "") + ")"
                     }
                 }
                 try {
@@ -1384,7 +1890,6 @@ object FoldMotion {
                         val cy0 = (loc[1] - rootLoc[1]).toFloat()
                         // The hinge in the container's own coordinates
                         val hingeX = hinge - cx0
-                        val cellW = container.width / cl.countX.coerceAtLeast(1).toFloat()
                         val cellH = container.height / cl.countY.coerceAtLeast(1).toFloat()
                         if (twoPanel) {
                             val clLoc = IntArray(2).also { cl.getLocationInWindow(it) }
@@ -1431,7 +1936,9 @@ object FoldMotion {
                                 child.pivotY = pivotRootY - cy0 - child.top
                                 child.cameraDistance = camera
                             }
-                            val ring = (kotlin.math.abs(cx - hingeX) / cellW - 0.5f).coerceAtLeast(0f)
+                            // The concept's ring (0 next to the hinge, 2 at its outer column) from the
+                            // distance in screen widths, so it spreads like the mockup on any grid
+                            val ring = UnfoldSpread.ring(cx - hingeX, root.width.toFloat())
                             val row = ((child.top + child.height / 2f) / cellH).toInt()
                             val toward = if (onLeft) 1f else -1f
                             val glance = child.javaClass.name.let { it.contains("Smartspace", true) || it.contains("Glance", true) }
@@ -1440,10 +1947,16 @@ object FoldMotion {
                                 saved, sign, if (glance) Piece.Kind.GLANCE else Piece.Kind.ICON, ring, row, toward,
                                 parentX = cx0, parentY = cy0,
                             )
-                            if (glance) {
-                                hingeFit(piece, cx0, FoldMotionTimeline.GLANCE_PULL_DP * density, FoldMotionTimeline.GLANCE_START_SCALE)
-                            } else {
-                                hingeFit(piece, cx0, FoldMotionTimeline.iconPullDp(ring) * density, FoldMotionTimeline.ICON_START_SCALE)
+                            fitSide(piece, cx0, cy0)
+                            if (piece.side != UnfoldHinge.Side.ACROSS) {
+                                val row0 = row
+                                spreading += if (glance) {
+                                    Spreading(piece, pieces.size, UnfoldSpread.glancePullPx(root.width.toFloat()), FoldMotionTimeline.GLANCE_START_SCALE) { FoldMotionTimeline.glance(it) }
+                                } else {
+                                    Spreading(piece, pieces.size, UnfoldSpread.conceptPullPx(ring, root.width.toFloat()), FoldMotionTimeline.ICON_START_SCALE) {
+                                        FoldMotionTimeline.iconCascade(it, ring, row0)
+                                    }
+                                }
                             }
                             pieces += piece
                             if (!twoPanel) {
@@ -1493,7 +2006,7 @@ object FoldMotion {
                                 parentX = dx0, parentY = dy0,
                             )
                             // No sideways pull on the dock; the side is for the crossing check
-                            hingeFit(piece, dx0, 0f, FoldMotionTimeline.DOCK_START_SCALE)
+                            fitSide(piece, dx0, dy0)
                             if (spansHinge) {
                                 piece.side = UnfoldHinge.Side.ACROSS
                                 acrossAtRest += LauncherRest.name(child, "dock[${pieces.size}] flat")
@@ -1511,6 +2024,7 @@ object FoldMotion {
                             }
                         }
                     }
+                    spread()
                 } catch (t: Throwable) {
                     Log.e(TAG, "unfold setup failed", t)
                     for (p in pieces) p.saved.restore()
@@ -1535,27 +2049,24 @@ object FoldMotion {
                 val drawable = UnfoldShadeDrawable(creaseX = hinge, reduced = false)
                 drawable.setBounds(0, 0, root.width, root.height)
                 val stateManager = runCatching { launcher.stateManager }.getOrNull()
-                // Glass surfaces stop following the moving views until the last frame
                 val durationMs = FoldMotionTimeline.UNFOLD_DURATION_MS * slowFactor(launcher)
-                val backdrop = runCatching {
-                    HomeBackdrop.current()?.takeIf { it.holdForAnimation(durationMs + HOLD_MARGIN_MS) }
-                }.getOrNull()
                 val label = "paper, ${if (twoPanel) "two panels" else "one page"}, ${pieces.size} pieces, " +
                     "$layers layers" + (if (unlayered > 0) ", $unlayered without (compositor blur)" else "") +
-                    (if (backdrop != null) ", glass held" else "") +
                     ", shared hinge pivot" +
                     (if (dockFolds) ", dock folds" else ", dock flat") +
                     (if (durationMs != FoldMotionTimeline.UNFOLD_DURATION_MS) ", slow ${durationMs / FoldMotionTimeline.UNFOLD_DURATION_MS}×" else "")
-                val probe = runCatching { FrameProbe.start(launcher, root, label) }.getOrNull()
                 val seam = SeamProbe.of(seamLeft, seamRight, dockLeft, dockRight, if (twoPanel) "pages" else "items")
                 val r = PaperUnfold(
-                    WeakReference(launcher), root, pieces, density, drawable, stateManager, backdrop, probe, structure,
+                    WeakReference(launcher), root, pieces, density, drawable, stateManager, structure,
                     durationMs, focal, seam,
                     HingeSetup(hinge, acrossAtRest, byCentre, capped, clips),
+                    spreadLines.joinToString("; "), label,
                 )
                 try {
-                    r.prepare(listOf(ws, launcher.hotseat, launcher.dragLayer))
-                    Log.d(TAG, "unfold: $label (setup ${SystemClock.uptimeMillis() - setupStart} ms)")
+                    r.pose(listOf(ws, launcher.hotseat, launcher.dragLayer))
+                    Log.d(TAG, "unfold pose: $label (setup ${SystemClock.uptimeMillis() - setupStart} ms); " +
+                        "spread: ${spreadLines.joinToString("; ").ifEmpty { "no items pulled" }}; " +
+                        "overlapping at t=0: ${r.overlapsAtStart()}")
                     return r
                 } catch (t: Throwable) {
                     Log.e(TAG, "unfold failed", t)

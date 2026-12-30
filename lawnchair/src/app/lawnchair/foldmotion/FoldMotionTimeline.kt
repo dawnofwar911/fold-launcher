@@ -152,7 +152,11 @@ object FoldMotionTimeline {
         spring(seconds(t) - (0.035f * ring.coerceAtLeast(0f) + 0.015f * row.coerceAtLeast(0)), 300f, 0.62f) * landing(t)
     }
 
-    /** An icon's starting pull toward the hinge in px (dp × density): 14 + 10 per ring. */
+    /**
+     * The old per-device-column pull (dp): 14 + 10 per column, up to 44 dp. No longer used on
+     * device (it pushed neighbours into each other once the column next to the hinge was capped);
+     * the pull is [UnfoldSpread.conceptPullPx], the concept's proportions of the screen width.
+     */
     fun iconPullDp(ring: Float): Float = 14f + 10f * ring.coerceIn(0f, 3f)
 
     const val ICON_START_SCALE = 0.92f
