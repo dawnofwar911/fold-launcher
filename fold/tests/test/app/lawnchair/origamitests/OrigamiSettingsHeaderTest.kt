@@ -62,9 +62,11 @@ class OrigamiSettingsHeaderTest {
         val craneDp = 52
         // headlineMedium 36 sp line + bodyLarge 24 sp line
         for (scale in listOf(0.85f, 1f, 1.3f, 2f)) {
-            val row = OrigamiHeaderArrangement.rowHeight(craneDp, (36 * scale).toInt(), (24 * scale).toInt())
+            val title = (36 * scale).toInt()
+            val subtitle = (24 * scale).toInt()
+            val row = OrigamiHeaderArrangement.rowHeight(craneDp, title, subtitle)
             assertTrue(row >= craneDp)
-            assertTrue(row >= ((36 + 24) * scale).toInt())
+            assertTrue(row >= title + subtitle)
             val pillTop = OrigamiHeaderArrangement.centredTop(row, 48)
             val craneTop = OrigamiHeaderArrangement.centredTop(row, craneDp)
             // Same centre line (within a dp of rounding)
