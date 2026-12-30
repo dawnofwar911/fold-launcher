@@ -548,6 +548,8 @@ class LawnchairLauncher : QuickstepLauncher() {
         recheckGlassBlur()
         // Origami: at most one update check a day (returns at once otherwise; never throws)
         app.lawnchair.ui.preferences.about.OrigamiUpdater.maybeAutoCheck(this)
+        // Origami: first-run setup, once, for a fresh install only (never throws)
+        app.lawnchair.ui.preferences.destinations.OrigamiSetupGate.maybeStart(this)
 
         dragLayer.viewTreeObserver.addOnDrawListener(
             object : ViewTreeObserver.OnDrawListener {

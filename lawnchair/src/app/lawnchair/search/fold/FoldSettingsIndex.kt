@@ -7,12 +7,15 @@ import android.provider.Settings
 import app.lawnchair.search.algorithms.data.SettingInfo
 import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.AppDrawer
+import app.lawnchair.ui.preferences.navigation.BackupAndRestore
 import app.lawnchair.ui.preferences.navigation.Dock
+import app.lawnchair.ui.preferences.navigation.General
 import app.lawnchair.ui.preferences.navigation.Gestures
 import app.lawnchair.ui.preferences.navigation.GeneralIconPack
 import app.lawnchair.ui.preferences.navigation.GlassBlur
 import app.lawnchair.ui.preferences.navigation.HomeScreen
 import app.lawnchair.ui.preferences.navigation.HomeScreenGrid
+import app.lawnchair.ui.preferences.navigation.OrigamiSetup
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
 import app.lawnchair.ui.preferences.navigation.Root
 import app.lawnchair.ui.preferences.navigation.Search
@@ -106,6 +109,9 @@ object FoldSettingsIndex {
         LauncherPage("glance", "At a Glance", "enhanced glance, at a glance, glance, smartspace, glance height, glance provider", Smartspace),
         LauncherPage("feed", "Feed provider", "enhanced feed, feed, discover, news, minus one, feed provider", HomeScreen),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
+        LauncherPage("look", "Look", "look, theme, colours, colors, accent, font, dark mode", General),
+        LauncherPage("backup", "Backup & restore", "backup, restore, import layout, one ui layout", BackupAndRestore),
+        LauncherPage("setup", "Origami setup", "setup, set up, welcome, onboarding, first run", OrigamiSetup),
     )
 
     /** Lower is better; null means no match. */
