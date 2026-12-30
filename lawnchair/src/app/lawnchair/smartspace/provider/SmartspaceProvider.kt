@@ -141,7 +141,7 @@ class SmartspaceProvider @Inject constructor(
             EnhancedGlanceAppClient.Status.FAILED, EnhancedGlanceAppClient.Status.EMPTY -> Triple(
                 R.string.origami_glance_fallback_failed_title,
                 R.string.origami_glance_fallback_failed_subtitle,
-                appClient.appLaunchIntent() ?: PreferenceActivity.createIntent(context, Smartspace),
+                appClient.appSettingsIntent() ?: PreferenceActivity.createIntent(context, Smartspace),
             )
             else -> return null
         }

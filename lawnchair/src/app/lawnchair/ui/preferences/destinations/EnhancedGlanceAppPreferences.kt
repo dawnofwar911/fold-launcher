@@ -21,6 +21,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,10 +95,13 @@ fun EnhancedGlanceAppOffer(
 
     PreferenceGroup(
         heading = stringResource(id = R.string.enhanced_glance_app_offer_title),
-        description = stringResource(id = R.string.enhanced_glance_app_offer_description),
         modifier = modifier.padding(top = 8.dp),
     ) {
-        ClickablePreference(label = stringResource(id = R.string.enhanced_glance_app_offer_use)) {
+        // The explanation sits in the card under "Use", not as loose text below the group
+        ClickablePreference(
+            label = stringResource(id = R.string.enhanced_glance_app_offer_use),
+            subtitle = stringResource(id = R.string.enhanced_glance_app_offer_description),
+        ) {
             client.offerDismissed = true
             dismissed = true
             chooseEnhancedGlanceApp(context, adapter, permissionLauncher)
@@ -129,13 +133,19 @@ fun EnhancedGlanceAppPreferences(
 
     PreferenceGroup(
         heading = stringResource(id = R.string.enhanced_glance_app_heading),
-        description = stringResource(id = R.string.enhanced_glance_app_fallback_note),
         modifier = modifier.padding(top = 8.dp),
     ) {
         val statusText = stringResource(id = statusRes(status, installed, permitted))
+        val fallbackNote = stringResource(id = R.string.enhanced_glance_app_fallback_note)
+        // The fallback note sits in the Status card, not as loose text below the group
         PreferenceTemplate(
             title = { Text(text = stringResource(id = R.string.enhanced_glance_app_status)) },
-            description = { Text(text = statusText) },
+            description = {
+                Column {
+                    Text(text = statusText)
+                    Text(text = fallbackNote, modifier = Modifier.padding(top = 4.dp))
+                }
+            },
         )
         if (installed) {
             if (!permitted || status == EnhancedGlanceAppClient.Status.NO_PERMISSION) {
@@ -150,7 +160,7 @@ fun EnhancedGlanceAppPreferences(
                 label = stringResource(id = R.string.enhanced_glance_app_open),
                 subtitle = stringResource(id = R.string.enhanced_glance_app_open_description),
             ) {
-                client.appLaunchIntent()?.let { intent -> runCatching { context.startActivity(intent) } }
+                app.lawnchair.util.EnhancedAppLinks.openSettings(context, client.appPackage())
             }
         } else {
             EnhancedGlanceGetLink()
@@ -188,6 +198,6 @@ fun EnhancedGlanceAppOrderLink(
         subtitle = stringResource(id = R.string.enhanced_glance_app_order_description),
         modifier = modifier,
     ) {
-        client.appLaunchIntent()?.let { intent -> runCatching { context.startActivity(intent) } }
+        app.lawnchair.util.EnhancedAppLinks.openSettings(context, client.appPackage())
     }
 }

@@ -61,8 +61,40 @@ object EnhancedAppLinks {
         }.onFailure { Log.w(TAG, "couldn't open $url", it) }
     }
 
+    /**
+     * The app's own settings screen: its ACTION_APPLICATION_PREFERENCES activity when it exports
+     * one, else its launch activity; null when it isn't installed.
+     */
+    fun settingsIntent(context: Context, pkg: String): Intent? {
+        val prefs = Intent(Intent.ACTION_APPLICATION_PREFERENCES).setPackage(pkg)
+        val resolves = runCatching { context.packageManager.resolveActivity(prefs, 0) != null }.getOrDefault(false)
+        val intent = if (resolves) prefs else runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+        return intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /**
+     * Opens the app's own settings screen (its ACTION_APPLICATION_PREFERENCES activity) when it
+     * exports one, else the app itself; false when it isn't installed.
+     */
+    fun openSettings(context: Context, pkg: String): Boolean {
+        val prefs = Intent(Intent.ACTION_APPLICATION_PREFERENCES).setPackage(pkg)
+        val resolves = runCatching { context.packageManager.resolveActivity(prefs, 0) != null }.getOrDefault(false)
+        if (resolves) {
+            val ok = runCatching { context.startActivity(prefs.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }
+                .onFailure { Log.w(TAG, "couldn't open $pkg settings", it) }
+                .getOrDefault(false)
+            if (ok) return true
+        }
+        return open(context, pkg)
+    }
+
     /** Open the app if installed, else its download page. */
     fun openOrDownload(context: Context, pkg: String, url: String) {
         if (!open(context, pkg)) download(context, url)
+    }
+
+    /** Open the app's settings if installed, else its download page. */
+    fun openSettingsOrDownload(context: Context, pkg: String, url: String) {
+        if (!openSettings(context, pkg)) download(context, url)
     }
 }
