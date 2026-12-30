@@ -20,6 +20,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
@@ -57,8 +58,22 @@ object FoldMotion {
 
     private const val TAG = "FoldMotion"
 
-    /** How long after the screens swap an unfold may still be shown (bind / rebuild included). */
-    private const val UNFOLD_WINDOW_MS = 2000L
+    /**
+     * How long after the screens swap an unfold may still be shown. On the Fold the glass blur
+     * recreates the launcher on unfold, and the new Activity's first bind can take well over a
+     * second, so the window covers recreate + bind + first drawn frame.
+     */
+    private const val UNFOLD_WINDOW_MS = 4000L
+
+    /** If the armed frame never draws, check again after this long. */
+    private const val DRAW_WAIT_MS = 400L
+
+    /**
+     * How long a new launcher Activity is given to finish its first bind (which replaces the
+     * workspace pages) before the reveal goes ahead on a real drawn frame alone. A recreate can
+     * reuse the bound model without a fresh bind.
+     */
+    private const val BIND_WAIT_MS = 1500L
     private const val RETRY_MS = 32L
 
     /** Restores everything even if the animator never ends (e.g. the window went away). */
@@ -73,6 +88,17 @@ object FoldMotion {
     private var displayListenerRegistered = false
     private var pendingLauncher: WeakReference<Launcher>? = null
     private var running: Running? = null
+
+    /** The launcher Activity whose bind last completed (a recreated Activity is not bound yet). */
+    private var boundLauncher: WeakReference<Launcher>? = null
+    private var seenLauncher: WeakReference<Launcher>? = null
+    private var seenAt = 0L
+
+    /** Ready and waiting for one real drawn frame before the reveal starts. */
+    private var armed: Armed? = null
+
+    /** The last reason the reveal was held back (logged once per change, per unfold). */
+    private var lastWait: String? = null
 
     private val retry: Runnable = Runnable { tryPlay() }
 
@@ -100,7 +126,10 @@ object FoldMotion {
     /** The launcher finished binding (a fold can rebind the workspace). */
     @JvmStatic
     fun onLauncherBound(launcher: Launcher) {
-        safely("bound") { schedule(launcher) }
+        safely("bound") {
+            boundLauncher = WeakReference(launcher)
+            schedule(launcher)
+        }
     }
 
     @JvmStatic
@@ -117,6 +146,7 @@ object FoldMotion {
     fun onLauncherPaused(launcher: Launcher) {
         safely("paused") {
             running?.let { if (it.launcher.get() === launcher) it.finish("paused") }
+            armed?.let { if (it.launcher.get() === launcher) disarm() }
         }
     }
 
@@ -149,8 +179,14 @@ object FoldMotion {
             profileIsTablet != null -> if (profileIsTablet) UnfoldTrigger.Screen.INNER else UnfoldTrigger.Screen.COVER
             else -> return
         }
-        if (screen == UnfoldTrigger.Screen.COVER) running?.finish("folded")
-        if (trigger.onScreen(screen, SystemClock.uptimeMillis())) Log.d(TAG, "unfold seen")
+        if (screen == UnfoldTrigger.Screen.COVER) {
+            running?.finish("folded")
+            disarm()
+        }
+        if (trigger.onScreen(screen, SystemClock.uptimeMillis())) {
+            lastWait = null
+            Log.d(TAG, "unfold seen")
+        }
     }
 
     private fun schedule(launcher: Launcher) {
@@ -160,44 +196,141 @@ object FoldMotion {
         handler.post(retry)
     }
 
-    /** Plays the reveal once home is really there on the inner screen; retries until then. */
+    /**
+     * Plays the reveal once home is really there on the inner screen and drawing; retries until
+     * then. Each reason it waits (or gives up) is logged once.
+     */
     private fun tryPlay() {
         safely("play") {
             val now = SystemClock.uptimeMillis()
             if (!trigger.isDue(now)) {
-                trigger.consume(now) // drops an expired one
+                if (trigger.consume(now).not() && lastWait != null) {
+                    Log.d(TAG, "unfold skipped: window passed (${UNFOLD_WINDOW_MS} ms) while waiting: $lastWait")
+                    lastWait = null
+                }
+                disarm()
                 return@safely
             }
             val launcher = (LawnchairLauncher.instance as? Launcher) ?: pendingLauncher?.get()
             if (launcher == null || launcher.isDestroyed || launcher.isFinishing) {
-                handler.postDelayed(retry, RETRY_MS)
+                waitFor("no live launcher (recreating)")
+                return@safely
+            }
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                skip("system animations are off (animator duration scale 0 / remove animations)")
                 return@safely
             }
             if (!isEnabled(launcher)) {
-                trigger.cancel()
+                skip("Fold animations switch is off")
                 return@safely
             }
-            if (!isReady(launcher)) {
-                handler.postDelayed(retry, RETRY_MS)
+            val notReady = notReadyReason(launcher)
+            if (notReady != null) {
+                waitFor(notReady)
                 return@safely
             }
+            // Ready: start on the frame after the next one that really draws, so the reveal is
+            // never spent on frames held back (initial-bind pre-draw hold, recreate, jank).
+            val a = armed
+            if (a == null || a.launcher.get() !== launcher) {
+                disarm()
+                Log.d(TAG, "unfold ready; starts on the next drawn frame")
+                armed = Armed(launcher)
+                return@safely
+            }
+            if (!a.drawn) {
+                if (now - a.since > DRAW_WAIT_MS) {
+                    waitFor("no frame drawn yet")
+                    disarm()
+                    armed = Armed(launcher)
+                } else {
+                    handler.removeCallbacks(retry)
+                    handler.postDelayed(retry, DRAW_WAIT_MS)
+                }
+                return@safely
+            }
+            disarm()
             if (!trigger.consume(now)) return@safely
+            lastWait = null
             running?.finish("restart")
             running = Running.start(launcher)
         }
     }
 
-    private fun isReady(launcher: Launcher): Boolean {
-        if (ScreenScope.isHiddenForRebuild()) return false
-        if (!launcher.hasBeenResumed()) return false
-        if (!launcher.isInState(LauncherState.NORMAL)) return false
-        if (AbstractFloatingView.getTopOpenView(launcher) != null) return false
-        val root = launcher.rootView ?: return false
-        if (!root.isAttachedToWindow || root.width <= 0 || root.height <= 0) return false
+    private fun waitFor(reason: String) {
+        if (reason != lastWait) {
+            Log.d(TAG, "unfold waiting: $reason")
+            lastWait = reason
+        }
+        handler.removeCallbacks(retry)
+        handler.postDelayed(retry, RETRY_MS)
+    }
+
+    private fun skip(reason: String) {
+        Log.d(TAG, "unfold skipped: $reason")
+        lastWait = null
+        trigger.cancel()
+        disarm()
+    }
+
+    private fun disarm() {
+        armed?.release()
+        armed = null
+    }
+
+    /** Waits for one real draw of the launcher's root, then asks [tryPlay] again. */
+    private class Armed(launcher: Launcher) {
+        val launcher = WeakReference(launcher)
+        val since = SystemClock.uptimeMillis()
+        var drawn = false
+            private set
+        private val root: View? = launcher.rootView
+        private val listener = ViewTreeObserver.OnDrawListener {
+            if (!drawn) {
+                drawn = true
+                // Listeners can't be removed inside onDraw; the next frame starts the reveal.
+                handler.post { release() }
+                handler.removeCallbacks(retry)
+                handler.post(retry)
+            }
+        }
+
+        init {
+            runCatching {
+                root?.viewTreeObserver?.addOnDrawListener(listener)
+                root?.invalidate()
+            }
+            handler.removeCallbacks(retry)
+            handler.postDelayed(retry, DRAW_WAIT_MS)
+        }
+
+        fun release() {
+            runCatching { root?.viewTreeObserver?.removeOnDrawListener(listener) }
+        }
+    }
+
+    /** Why the launcher can't show the reveal yet, or null when it can. */
+    private fun notReadyReason(launcher: Launcher): String? {
+        if (launcher.isChangingConfigurations) return "launcher is being recreated"
+        if (ScreenScope.isHiddenForRebuild()) return "home hidden for a per-screen rebuild"
+        if (boundLauncher?.get() !== launcher) {
+            val now = SystemClock.uptimeMillis()
+            if (seenLauncher?.get() !== launcher) {
+                seenLauncher = WeakReference(launcher)
+                seenAt = now
+            }
+            if (now - seenAt < BIND_WAIT_MS) return "waiting for this launcher's first bind"
+        }
+        if (!launcher.hasBeenResumed()) return "launcher not resumed"
+        if (!launcher.isInState(LauncherState.NORMAL)) return "not on the home state"
+        if (AbstractFloatingView.getTopOpenView(launcher) != null) return "a folder or popup is open"
+        val root = launcher.rootView ?: return "no root view"
+        if (!root.isAttachedToWindow || root.width <= 0 || root.height <= 0) return "overlay not attached / root not laid out"
         val density = root.resources.displayMetrics.density
-        if (minOf(root.width, root.height) / density < 600f) return false // not laid out for the inner screen yet
-        val ws = launcher.workspace ?: return false
-        return ws.childCount > 0 && ws.width > 0
+        if (minOf(root.width, root.height) / density < 600f) return "not laid out for the inner screen yet"
+        val ws = launcher.workspace ?: return "no workspace"
+        if (ws.childCount <= 0 || ws.width <= 0) return "workspace empty"
+        return null
     }
 
     /** One running reveal; [finish] puts every view back exactly as it found it (idempotent). */
