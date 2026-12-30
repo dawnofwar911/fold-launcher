@@ -197,6 +197,15 @@
             android:authorities="${applicationId}.colors"
             android:exported="true" />
 
+        <!-- Origami: glance-wide v1 "hosted by Origami" for Enhanced Glance (origami-core GlanceHost;
+             for Origami dev.dawnofwar911.foldlauncher.glancehost). Whether Origami draws Enhanced
+             Glance's cards and the size it draws them at; no personal data, so no permission. Only
+             ContentResolver.call(getHost) is answered. -->
+        <provider
+            android:name="app.lawnchair.smartspace.glance.wide.GlanceHostProvider"
+            android:authorities="${applicationId}.glancehost"
+            android:exported="true" />
+
         <provider
             android:name="app.lawnchair.search.LawnchairRecentSuggestionProvider"
             android:authorities="${applicationId}.search.LawnchairRecentSuggestionProvider"

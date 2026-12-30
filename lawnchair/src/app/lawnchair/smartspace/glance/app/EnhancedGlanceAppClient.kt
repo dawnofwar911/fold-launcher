@@ -35,6 +35,8 @@ import androidx.core.os.BundleCompat
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
+import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
+import app.lawnchair.smartspace.glance.wide.GlanceWideModel
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.SmartspaceMode
@@ -57,6 +59,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,6 +77,7 @@ import kotlinx.coroutines.withContext
  * Bound only while home is in view ([LauncherVisibility]), as the API asks; the last cards stay up
  * while it is away. Every binder call runs on one background thread.
  */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class EnhancedGlanceAppClient private constructor(context: Context) {
 
     enum class Status {
@@ -104,6 +108,19 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
 
     /** Whether an Enhanced Glance app that speaks this API is installed (the provider is offered). */
     val installed: StateFlow<Boolean> = _installed.asStateFlow()
+
+    private val _wide = MutableStateFlow<GlanceWideModel.Feed?>(null)
+
+    /** glance-wide v1: the app's feed-level wide payload (layouts per surface), or null for none. */
+    val wide: StateFlow<GlanceWideModel.Feed?> = _wide.asStateFlow()
+
+    private val _providerVersionFlow = MutableStateFlow(0)
+
+    /** The connected app's launcher API version (0 while not connected; kept across a short unbind). */
+    val providerVersionFlow: StateFlow<Int> = _providerVersionFlow.asStateFlow()
+
+    // glance-wide v1: the last space generation sent with setHostSpace, so a repeat isn't sent again
+    private var sentSpaceGeneration = -1L
 
     private val _targets = MutableStateFlow<List<SmartspaceTarget>?>(null)
 
@@ -231,6 +248,20 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
                 _targets.value = cached
                 Log.i(TAG, "enhanced-app: drawing ${cached.size} cached cards until the app answers")
             }
+        }
+        // glance-wide v1: whether Origami hosts the app's cards (for GlanceHostProvider) and the space
+        // it draws them in, sent to the app on every change (debounced: a fold resizes in steps).
+        scope.launch {
+            combine(prefs2.smartspaceMode.get(), prefs2.enableSmartspace.get(), prefs2.glanceWideInner.get()) { mode, on, wideOn ->
+                Pair(on && mode == EnhancedGlanceAppSmartspace, wideOn)
+            }
+                .distinctUntilChanged()
+                .collect { (hosting, wideOn) -> GlanceHostSpace.setHostState(appContext, hosting, wideOn) }
+        }
+        scope.launch {
+            GlanceHostSpace.snapshot
+                .debounce(SPACE_DEBOUNCE_MS)
+                .collect { sendHostSpace("space changed") }
         }
         scope.launch {
             combine(prefs2.smartspaceMode.get(), LauncherVisibility.visible) { mode, isVisible -> mode to isVisible }
@@ -515,6 +546,9 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             return
         }
         call("registerListener") { p.registerListener(listener) }
+        _providerVersionFlow.value = providerVersion
+        sentSpaceGeneration = -1L
+        sendHostSpace("connected")
         load("connected")
         requestUpdate()
     }
@@ -551,6 +585,15 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         fallbackJob?.cancel()
         fallbackJob = null
         lastCards = parsed.targets
+        if (_wide.value != parsed.wide) {
+            val w = parsed.wide
+            Log.d(
+                TAG,
+                if (w == null) "wide: no wide payload" else "wide: payload v${w.version} for space gen ${w.spaceGeneration}: " +
+                    w.layouts.joinToString { "${it.surface}=${it.layout}" },
+            )
+        }
+        _wide.value = parsed.wide
         setStatus(Status.CONNECTED)
         showingCachedCards = false
         _targets.value = parsed.targets
@@ -558,6 +601,26 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
             lastCachedGeneration = parsed.generation
             cardCache.save(parsed.targets)
         }
+    }
+
+    /**
+     * glance-wide v1: tells the app the space Origami draws its cards in (setHostSpace, launcher API
+     * v2), once per change of GlanceHostSpace. An app older than v2 isn't asked (its binder doesn't
+     * know the call), so it never sends a wide payload and Origami draws today's card.
+     */
+    private fun sendHostSpace(reason: String) {
+        val p = provider ?: return
+        if (providerVersion < LauncherApi.VERSION_HOST_SPACE) return
+        val snapshot = GlanceHostSpace.snapshot.value
+        if (snapshot.generation == sentSpaceGeneration) return
+        sentSpaceGeneration = snapshot.generation
+        val ok = call("setHostSpace") { p.setHostSpace(GlanceHostSpace.spaceBundle(appContext.packageName, snapshot)); true }
+        Log.d(
+            TAG,
+            "wide: setHostSpace ($reason) gen ${snapshot.generation}, hosting=${snapshot.hosting}, " +
+                snapshot.surfaces.joinToString { "${it.surface}${if (it.active) "*" else ""} ${Math.round(it.widthDp)}x${Math.round(it.heightDp)}" } +
+                if (ok == true) "" else " (failed)",
+        )
     }
 
     private fun requestUpdate() {
@@ -653,6 +716,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         }
         showingCachedCards = false
         _targets.value = null
+        _wide.value = null
     }
 
     private fun setStatus(status: Status) {
@@ -720,7 +784,11 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         const val META_PACKAGE = LauncherApi.META_PACKAGE
         private const val KEY_PENDING_INTENT = "pendingIntent"
 
-        const val API_VERSION = LauncherApi.VERSION
+        /**
+         * The oldest launcher API version Origami works with (v1 final; later versions only add).
+         * Not LauncherApi.VERSION, which is the newest the AIDL describes (2: setHostSpace).
+         */
+        const val API_VERSION = 1
 
         private const val PREFS_NAME = "origami_enhanced_glance_app"
         private const val KEY_AUTO_SELECTED = "auto_selected"
@@ -737,6 +805,7 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         private const val MAX_REBIND_ATTEMPTS = 5
         private const val PERMISSION_ASK_DELAY_MS = 1_500L
         private const val PREWARM_MS = 10_000L
+        private const val SPACE_DEBOUNCE_MS = 250L
 
         @Volatile private var instance: EnhancedGlanceAppClient? = null
 

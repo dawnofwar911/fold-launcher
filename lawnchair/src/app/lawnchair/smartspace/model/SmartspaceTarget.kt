@@ -16,6 +16,9 @@ data class SmartspaceTarget(
     // Origami: the card's place in an authoritative external order (the Enhanced Glance app's
     // "rank", 0 = front). When every target has one the pager keeps that order and ignores score.
     val rank: Int? = null,
+    // Origami: glance-wide v1, the card's detail panel and tile from the Enhanced Glance app, drawn
+    // on the unfolded inner screen (smartspace/glance/wide). Null everywhere else.
+    val wide: app.lawnchair.smartspace.glance.wide.GlanceWideModel.CardWide? = null,
 ) {
 
     enum class FeatureType {

@@ -49,6 +49,8 @@ object EgGlanceGating {
         "glance_placement",
         "glance_height_rows",
         "pref_foldGlanceBoldPlate",
+        // glance-wide v1: "Full width when unfolded" (docs/contracts/glance-wide-v1.md)
+        "glance_wide_inner",
     )
 
     /** The Settings anchors (OrigamiAnchor keys) of those rows. */
@@ -56,6 +58,7 @@ object EgGlanceGating {
         "glance_placement",
         "glance_height",
         "glance_plate",
+        "glance_wide",
     )
 
     /**
