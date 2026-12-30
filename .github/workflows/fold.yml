@@ -27,6 +27,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      release_signed: ${{ steps.sign.outputs.RELEASE_SIGNED }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,6 +86,22 @@ jobs:
       - name: Build APK
         run: ./gradlew assembleLawnWithQuickstepFoldRelease
 
+      # The fold flavor's floor is API 28 (v3-only signing can't install on Android 8.x).
+      - name: Check APK minSdk
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK=$(ls build/outputs/apk/lawnWithQuickstepFold/release/*.apk | head -1)
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt" || true
+          grep -iE "sdkVersion" "$RUNNER_TEMP/badging.txt" || true
+          SDK=$(grep -ioE "^(min)?sdkVersion:'[0-9]+'" "$RUNNER_TEMP/badging.txt" | head -1 | grep -oE "[0-9]+" || true)
+          if [ -z "$SDK" ]; then
+            SDK=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -A0 -i "minSdkVersion" | grep -oE "=[0-9]+|\(type 0x10\)0x[0-9a-f]+" | head -1 | sed -E 's/^=//; s/^\(type 0x10\)//' || true)
+            case "$SDK" in 0x*) SDK=$((SDK));; esac
+          fi
+          echo "APK minSdkVersion: $SDK"
+          [ "$SDK" = "28" ] || { echo "::error title=Wrong minSdk::expected minSdkVersion 28 for the fold flavor, got '$SDK'"; exit 1; }
+
       - name: Name APK
         run: |
           APK_NAME="Origami-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
@@ -99,7 +117,9 @@ jobs:
       #   fold-ci -> origami-release -> origami-release-2 (rollback disabled on both retired keys),
       # so the APK installs in place over every rotated build already on the phone (Android 9+).
       # Pull requests from forks get no secrets: their APK stays debug-signed and won't update Origami.
+      # On a push to main missing secrets fail the build, and publish only runs on a release-signed APK.
       - name: Sign APK (release key from secrets, v3 lineage)
+        id: sign
         env:
           KEYSTORE_B64: ${{ secrets.ORIGAMI_SIGNING_KEYSTORE_B64 }}
           LINEAGE_B64: ${{ secrets.ORIGAMI_SIGNING_LINEAGE_B64 }}
@@ -113,7 +133,13 @@ jobs:
           set -euo pipefail
           APK="out/$APK_NAME"
           if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${ORIGAMI_SIGNING_KEY_PASSWORD:-}" ]; then
+            # A push to main publishes fold-nightly, so it must never go out debug-signed.
+            if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              echo "::error title=Signing secrets missing::ORIGAMI_SIGNING_KEYSTORE_B64 / ORIGAMI_SIGNING_KEY_PASSWORD are not set on a push to main. Refusing to publish a debug-signed APK."
+              exit 1
+            fi
             echo "::warning title=Not release-signed::The Origami signing secrets are not available (fork PR?). This APK is signed with a debug key and will NOT install over Origami."
+            echo "RELEASE_SIGNED=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
@@ -159,6 +185,7 @@ jobs:
           awk '/Signer #2 in lineage/{f=1} /Signer #3 in lineage/{f=0} f' "$RUNNER_TEMP/lineage.txt" | grep -q "Has rollback capability *: false" || fail "origami-release still has rollback capability"
           "$BT/zipalign" -c -P 16 4 "$APK" >/dev/null || echo "::warning::Signed APK is not 16 KB page aligned"
           echo "Signing verified: v3 = origami-release-2, lineage fold-ci -> origami-release -> origami-release-2"
+          echo "RELEASE_SIGNED=true" >> "$GITHUB_OUTPUT"
 
       - name: Remove signing material
         if: always()
@@ -171,7 +198,8 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Only a release-signed APK is published (the build job fails on main without the secrets).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.release_signed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

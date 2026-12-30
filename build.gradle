@@ -267,7 +267,8 @@ android {
 
         withQuickstep {
             dimension = "recents"
-            minSdk = 26
+            // minSdk comes from defaultConfig (26). It is not set here: "recents" outranks
+            // "channel", so a minSdk on this flavor would override the fold flavor's floor below.
         }
 
         github {
@@ -286,6 +287,9 @@ android {
             // installed one in place (and lose its home screen layout and settings).
             applicationId = "dev.dawnofwar911.foldlauncher"
             dimension = "channel"
+            // Origami is signed v3-only (key rotation lineage, see .github/workflows/fold.yml),
+            // which Android 8.x can't install, so the fold channel's floor is Android 9 (API 28).
+            minSdk = 28
         }
 
         play {
