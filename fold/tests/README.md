@@ -16,6 +16,12 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
   alone when nothing changed (`FineGridPlan`: no whole-cell rounding without a real grid
   migration, no conversion or backup at the same precision).
+- `RestoreLogicTest`: restoring a backup or importing a layout without losing widgets, folders or
+  per-screen settings (`RestoreLogic`): widget minimum sizes in whole cells during a grid
+  migration with the DIY fine grid (and never deleted for being too big), the backup's own grid
+  preferences winning over its grid state (no database rename on the Fold), widgets still bound to
+  the launcher keeping their id (and their settings), a work profile still on the phone keeping its
+  apps, the inner screen's settings kept when the backup has none, and the safety backups kept.
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 

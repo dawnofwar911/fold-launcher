@@ -419,10 +419,10 @@ public class GridSizeMigrationDBController {
         Iterator<DbEntry> iterator = sortedItemsToPlace.iterator();
         while (iterator.hasNext()) {
             final DbEntry entry = iterator.next();
-            if (entry.minSpanX > trgX || entry.minSpanY > trgY) {
-                iterator.remove();
-                continue;
-            }
+            // Fold: never delete a widget for being larger than the grid; place it at the
+            // largest size the grid allows (RestoreLogic.minSpanThatFits)
+            entry.minSpanX = app.lawnchair.backup.RestoreLogic.minSpanThatFits(entry.minSpanX, trgX);
+            entry.minSpanY = app.lawnchair.backup.RestoreLogic.minSpanThatFits(entry.minSpanY, trgY);
             if (findPlacementForEntry(entry, next, trg, occupied, screenId)) {
                 insertEntryInDb(
                         helper, entry, srcReader.mTableName, destReader.mTableName, idsInUse);
@@ -605,6 +605,8 @@ public class GridSizeMigrationDBController {
 
             IntArray entriesToRemove = new IntArray();
             WidgetManagerHelper widgetManagerHelper = new WidgetManagerHelper(mContext);
+            // Fold: widget minimum sizes come in sub-cells of the DIY fine grid in use
+            final int foldMultiplier = app.lawnchair.diy.FineGrid.multiplier(mContext);
             while (c.moveToNext()) {
                 DbEntry entry = new DbEntry();
                 entry.id = c.getInt(indexId);
@@ -636,8 +638,18 @@ public class GridSizeMigrationDBController {
                                 spans = pInfo.getMinSpans();
                             }
                             if (spans != null) {
-                                entry.minSpanX = spans.x > 0 ? spans.x : entry.spanX;
-                                entry.minSpanY = spans.y > 0 ? spans.y : entry.spanY;
+                                // Fold: DIY fine grid. The widget's minimum is measured in
+                                // sub-cells, the migration works in whole cells (the source was
+                                // brought to whole cells first): 16 x 24 sub-cells on a 5 x 7
+                                // grid made the migration delete the widget.
+                                entry.minSpanX = spans.x > 0
+                                        ? Math.min(entry.spanX > 0 ? entry.spanX : Integer.MAX_VALUE,
+                                                app.lawnchair.backup.RestoreLogic.minSpanInCells(spans.x, foldMultiplier))
+                                        : entry.spanX;
+                                entry.minSpanY = spans.y > 0
+                                        ? Math.min(entry.spanY > 0 ? entry.spanY : Integer.MAX_VALUE,
+                                                app.lawnchair.backup.RestoreLogic.minSpanInCells(spans.y, foldMultiplier))
+                                        : entry.spanY;
                             } else {
                                 // Assume that the widget be resized down to 2x2
                                 entry.minSpanX = entry.minSpanY = 2;
@@ -728,8 +740,10 @@ public class GridSizeMigrationDBController {
                     }
                     if (spans != null) {
                         anyKnown = true;
-                        minX = Math.max(minX, spans.x);
-                        minY = Math.max(minY, spans.y);
+                        // Fold: sub-cells of the DIY fine grid -> whole cells
+                        int m = app.lawnchair.diy.FineGrid.multiplier(mContext);
+                        minX = Math.max(minX, app.lawnchair.backup.RestoreLogic.minSpanInCells(spans.x, m));
+                        minY = Math.max(minY, app.lawnchair.backup.RestoreLogic.minSpanInCells(spans.y, m));
                     }
                 }
             } finally {
