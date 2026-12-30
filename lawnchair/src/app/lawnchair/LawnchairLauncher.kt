@@ -634,6 +634,8 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun onDestroy() {
+        // Origami: nothing held on this Activity (frames, home hidden, widget updates) outlives it
+        app.lawnchair.foldmotion.FoldMotion.onLauncherDestroyed(this)
         super.onDestroy()
         LiveWallpaperCapture.removeListener(liveCaptureListener)
         // Only actually closes if required, safe to call if not enabled
@@ -688,7 +690,20 @@ class LawnchairLauncher : QuickstepLauncher() {
         if (
             preferenceManager2.alwaysReloadIcons.firstCached()
         ) {
-            LauncherAppState.getInstance(this).model.reloadIfActive()
+            val model = LauncherAppState.getInstance(this).model
+            // Fold: a home load already running is reading every icon now; a reload would stop it
+            // and read home again (22:01 log: the recreated launcher waited 2.4 s for that)
+            val startedAt = model.runningLoadStartedAt()
+            if (model.isLoadRunning()) {
+                android.util.Log.d(
+                    "FoldHome",
+                    "always reload icons: not reloaded, a home load is running" +
+                        (if (startedAt > 0L) " (${android.os.SystemClock.uptimeMillis() - startedAt} ms in)" else "") +
+                        " and reads every icon",
+                )
+                return
+            }
+            model.reloadIfActive()
         }
     }
 

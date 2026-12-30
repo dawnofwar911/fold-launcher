@@ -73,6 +73,70 @@ object FoldHomeReload {
         else -> Decision(Action.LOAD, "home not loaded yet")
     }
 
+    /** What happens to a running load when the launcher Activity's callbacks change. */
+    enum class CallbacksAction {
+        /** Launcher3 as before: the running load (if any) is stopped and home read again. */
+        RELOAD,
+
+        /** The load keeps running; its binds go to the callbacks now registered. */
+        KEEP_LOAD,
+
+        /** As [KEEP_LOAD], and the new callbacks are bound from memory now (home, then what the load has bound). */
+        KEEP_LOAD_BIND_FROM_MEMORY,
+    }
+
+    data class CallbacksDecision(val action: CallbacksAction, val reason: String) {
+        /** Whether the new launcher Activity gets home synchronously (from memory). */
+        val bindsNow: Boolean get() = action == CallbacksAction.KEEP_LOAD_BIND_FROM_MEMORY
+
+        /** "launcher recreated: (...)" for the FoldHome log. */
+        fun logLine(event: String): String = "$event: ${
+            when (action) {
+                CallbacksAction.RELOAD -> "home read again"
+                CallbacksAction.KEEP_LOAD -> "the running load kept"
+                CallbacksAction.KEEP_LOAD_BIND_FROM_MEMORY -> "home bound from memory, the running load kept"
+            }
+        } ($reason)"
+    }
+
+    /**
+     * What a change of the launcher Activity's callbacks does to a running load (pure).
+     *
+     * Build 285 (Alex, 22:01 log, "closed an app, then widgets and notifications hadn't loaded"):
+     * closing Settings after a change resumed home, and the restart Lawnchair keeps pending for
+     * that change recreated the Activity 0.4 s later, while a load was 3 s into its 5.4 s all-apps
+     * icon pass. Launcher3 stopped that load when the old Activity went (removeCallbacks) and
+     * started a new one for the new Activity (addCallbacksAndLoad); the old load only sees its
+     * stop flag between steps, so the new one waited 2.4 s on the model thread, and the new
+     * Activity, which can't draw before its first bind, showed the old Activity's last frame
+     * (widgets just recreated, no dots) all that time.
+     *
+     * Now: a home load that is running and not stopped is kept ([hasLoader], [isHomeLoad],
+     * [stopped]); its binds go to the callbacks registered now. If it has bound home
+     * ([loaderBoundHome]) a newly added Activity ([newCallbacks] > 0) is bound from memory at once
+     * (home, then all apps / shortcuts / widgets as far as the load has bound them); otherwise its
+     * own bind is still to come and goes to the new Activity. With no load running, Launcher3 as
+     * before ([CallbacksAction.RELOAD]: from memory when loaded, else a load).
+     */
+    @JvmStatic
+    fun decideCallbacksChange(
+        hasLoader: Boolean,
+        isHomeLoad: Boolean,
+        stopped: Boolean,
+        loaderBoundHome: Boolean,
+        newCallbacks: Int,
+    ): CallbacksDecision = when {
+        !hasLoader -> CallbacksDecision(CallbacksAction.RELOAD, "no load running")
+        !isHomeLoad -> CallbacksDecision(CallbacksAction.RELOAD, "not the home load")
+        stopped -> CallbacksDecision(CallbacksAction.RELOAD, "the running load was already stopped")
+        loaderBoundHome && newCallbacks > 0 -> CallbacksDecision(
+            CallbacksAction.KEEP_LOAD_BIND_FROM_MEMORY,
+            "the running load has bound home; apps, shortcuts and widgets follow from it",
+        )
+        loaderBoundHome -> CallbacksDecision(CallbacksAction.KEEP_LOAD, "the running load has bound home")
+        else -> CallbacksDecision(CallbacksAction.KEEP_LOAD, "the running load hasn't bound home yet; its bind goes to this launcher")
+    }
+
     /**
      * The model values that differ between two device profiles, as "name old -> new, ..." (the
      * ones that make Launcher3 reload home from the database), or "" when none differ.

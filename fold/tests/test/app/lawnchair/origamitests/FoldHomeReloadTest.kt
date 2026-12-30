@@ -73,4 +73,56 @@ class FoldHomeReloadTest {
         // A field without a name, and a different field count
         assertEquals("#1 2 -> 3, fields 2 -> 3", FoldHomeReload.modelStateChange(arrayOf("a"), arrayOf(1, 2), arrayOf(1, 3, 4)))
     }
+
+    // ---- Build 285 (Alex, 22:01): the launcher recreated while home loads ----
+
+    @Test fun aLauncherRecreatedWhileALoadThatHasBoundHomeRunsIsBoundFromMemoryAndTheLoadKept() {
+        // 22:01:04.15: the new Activity's addCallbacksAndLoad, the load 3 s into its all-apps pass
+        val d = FoldHomeReload.decideCallbacksChange(
+            hasLoader = true, isHomeLoad = true, stopped = false, loaderBoundHome = true, newCallbacks = 1,
+        )
+        assertEquals(FoldHomeReload.CallbacksAction.KEEP_LOAD_BIND_FROM_MEMORY, d.action)
+        assertTrue(d.bindsNow)
+    }
+
+    @Test fun theOldLauncherGoingAwayKeepsTheLoad() {
+        // 22:01:04.144: Launcher.onDestroy -> removeCallbacks stopped the load ("Loader stopping")
+        val d = FoldHomeReload.decideCallbacksChange(
+            hasLoader = true, isHomeLoad = true, stopped = false, loaderBoundHome = true, newCallbacks = 0,
+        )
+        assertEquals(FoldHomeReload.CallbacksAction.KEEP_LOAD, d.action)
+        assertFalse(d.bindsNow)
+    }
+
+    @Test fun aLauncherAddedBeforeTheLoadBoundHomeGetsTheLoadsOwnBind() {
+        val d = FoldHomeReload.decideCallbacksChange(
+            hasLoader = true, isHomeLoad = true, stopped = false, loaderBoundHome = false, newCallbacks = 1,
+        )
+        assertEquals(FoldHomeReload.CallbacksAction.KEEP_LOAD, d.action)
+        assertFalse(d.bindsNow)
+    }
+
+    @Test fun withNoLoadAStoppedLoadOrAPreviewLoadLauncher3DecidesAsBefore() {
+        assertEquals(
+            FoldHomeReload.CallbacksAction.RELOAD,
+            FoldHomeReload.decideCallbacksChange(false, false, false, false, 1).action,
+        )
+        assertEquals(
+            FoldHomeReload.CallbacksAction.RELOAD,
+            FoldHomeReload.decideCallbacksChange(true, true, true, true, 1).action,
+        )
+        assertEquals(
+            FoldHomeReload.CallbacksAction.RELOAD,
+            FoldHomeReload.decideCallbacksChange(true, false, false, true, 1).action,
+        )
+    }
+
+    @Test fun theCallbacksLogLineSaysTheLoadWasKept() {
+        val d = FoldHomeReload.decideCallbacksChange(true, true, false, true, 1)
+        assertEquals(
+            "launcher added while home loads: home bound from memory, the running load kept " +
+                "(the running load has bound home; apps, shortcuts and widgets follow from it)",
+            d.logLine("launcher added while home loads"),
+        )
+    }
 }

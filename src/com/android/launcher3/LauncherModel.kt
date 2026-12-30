@@ -275,6 +275,9 @@ constructor(
     fun removeCallbacks(callbacks: BgDataModel.Callbacks) {
         synchronized(mCallbacksList) {
             if (mCallbacksList.remove(callbacks)) {
+                // Fold: a running home load is kept (its binds go to the callbacks left); stopping
+                // it made a recreated launcher wait seconds for a new load (FoldHomeReload)
+                if (keepRunningLoad(emptyArray(), "launcher callbacks removed") != null) return
                 if (stopLoader()) {
                     // Rebind existing callbacks
                     startLoader()
@@ -282,6 +285,50 @@ constructor(
             }
         }
     }
+
+    /**
+     * Fold: when a home load is running, keeps it for a change of the launcher's callbacks instead
+     * of stopping it (see [app.lawnchair.foldmotion.FoldHomeReload.decideCallbacksChange]): its
+     * binds go to the callbacks registered now, and [newCallbacks] are bound from memory at once
+     * if it has bound home. Null when Launcher3's own path applies; else whether [newCallbacks]
+     * were bound synchronously.
+     */
+    private fun keepRunningLoad(newCallbacks: Array<BgDataModel.Callbacks>, event: String): Boolean? {
+        synchronized(mLock) {
+            if (mModelDestroyed) return null
+            val task = mLoaderTask
+            val decision = app.lawnchair.foldmotion.FoldHomeReload.decideCallbacksChange(
+                hasLoader = task != null,
+                isHomeLoad = task?.isHomeLoad == true,
+                stopped = task?.isStopped == true,
+                loaderBoundHome = task?.hasStartedWorkspaceBind() == true,
+                newCallbacks = newCallbacks.size,
+            )
+            if (task == null || decision.action == app.lawnchair.foldmotion.FoldHomeReload.CallbacksAction.RELOAD) {
+                return null
+            }
+            // Its binds from now on (and those posted, when they run) go to the current callbacks
+            task.retargetCallbacks(callbacks)
+            val age = if (task.startedAt() > 0L) android.os.SystemClock.uptimeMillis() - task.startedAt() else 0L
+            android.util.Log.d("FoldHome", decision.logLine(event) + ", load ${age} ms in")
+            if (!decision.bindsNow) return false
+            // As Launcher3's own bind from memory (bindDirectly), with the bind id kept so the
+            // load's later binds aren't dropped as obsolete; what the load has already bound
+            // (to the callbacks before) is bound again for the new ones
+            val binder = binderFactory.createBinder(newCallbacks)
+            binder.bindWorkspace(/* incrementBindId= */ false, /* isBindSync= */ true)
+            if (task.hasBoundAllApps()) binder.bindAllApps()
+            if (task.hasBoundDeepShortcuts()) binder.bindDeepShortcuts()
+            if (task.hasBoundWidgets()) binder.bindWidgets()
+            return true
+        }
+    }
+
+    /** Fold: whether a home load is queued or running (its icons are being read now). */
+    fun isLoadRunning(): Boolean = synchronized(mLock) { mLoaderTask != null || mIsLoaderTaskRunning }
+
+    /** Fold: uptime the running home load started at, or 0 (none, or not started yet). */
+    fun runningLoadStartedAt(): Long = synchronized(mLock) { mLoaderTask?.startedAt() ?: 0L }
 
     /**
      * Adds a callbacks to receive model updates
@@ -311,6 +358,11 @@ constructor(
         // Enable queue before starting loader. It will get disabled in Launcher#finishBindingItems
         installQueue.pauseModelPush(ItemInstallQueue.FLAG_LOADER_RUNNING)
         synchronized(mLock) {
+            // Fold: a launcher Activity added while a home load runs (a recreate) keeps that load
+            // and is bound from memory, instead of waiting for a new load from the database
+            if (newCallbacks.isNotEmpty()) {
+                keepRunningLoad(newCallbacks, "launcher added while home loads")?.let { return it }
+            }
             // If there is already one running, tell it to stop.
             val wasRunning = stopLoader()
             val bindDirectly = mModelLoaded && !mIsLoaderTaskRunning

@@ -177,6 +177,15 @@ public class LoaderTask implements Runnable {
     /** Fold: when this load started (uptime), for the FoldHome log. */
     private volatile long mStartedAt;
 
+    /**
+     * Fold: which of this load's later binds have gone out (all apps, deep shortcuts, the widget
+     * list). A launcher Activity created while this load runs is bound those from memory and the
+     * load is kept (see FoldHomeReload.decideCallbacksChange, LauncherModel.startLoader).
+     */
+    private volatile boolean mAllAppsBound;
+    private volatile boolean mDeepShortcutsBound;
+    private volatile boolean mWidgetsBound;
+
     private final Set<PackageUserKey> mPendingPackages = new HashSet<>();
     private String mDbName;
     private final Provider<FolderNameProvider> mFolderNameProviderFactory;
@@ -333,6 +342,7 @@ public class LoaderTask implements Runnable {
 
         verifyNotStopped();
         mLauncherBinder.bindAllApps();
+        mAllAppsBound = true;
         logASplit("bindAllApps finished");
 
         verifyNotStopped();
@@ -359,6 +369,7 @@ public class LoaderTask implements Runnable {
 
         verifyNotStopped();
         mLauncherBinder.bindDeepShortcuts();
+        mDeepShortcutsBound = true;
         logASplit("bindDeepShortcuts finished");
 
         verifyNotStopped();
@@ -380,6 +391,7 @@ public class LoaderTask implements Runnable {
 
         verifyNotStopped();
         mLauncherBinder.bindWidgets();
+        mWidgetsBound = true;
         logASplit("bindWidgets finished");
         verifyNotStopped();
 
@@ -452,6 +464,44 @@ public class LoaderTask implements Runnable {
     /** Fold: whether this load has bound home (see {@link #mWorkspaceBindStarted}). */
     public boolean hasStartedWorkspaceBind() {
         return mWorkspaceBindStarted;
+    }
+
+    /** Fold: whether this load has bound all apps (see {@link #mAllAppsBound}). */
+    public boolean hasBoundAllApps() {
+        return mAllAppsBound;
+    }
+
+    /** Fold: whether this load has bound the deep shortcuts (see {@link #mAllAppsBound}). */
+    public boolean hasBoundDeepShortcuts() {
+        return mDeepShortcutsBound;
+    }
+
+    /** Fold: whether this load has bound the widget list (see {@link #mAllAppsBound}). */
+    public boolean hasBoundWidgets() {
+        return mWidgetsBound;
+    }
+
+    /** Fold: whether this is the main home load (not a grid preview's), see FoldHomeReload. */
+    public boolean isHomeLoad() {
+        return mParams.getSanitizeData();
+    }
+
+    /** Fold: uptime this load started at (0: not started yet). */
+    public long startedAt() {
+        return mStartedAt;
+    }
+
+    /**
+     * Fold: this load's binds from now on go to {@code callbacks} (the launcher Activity was
+     * recreated while it ran). Writes nothing; see FoldHomeReload.decideCallbacksChange.
+     */
+    public void retargetCallbacks(BgDataModel.Callbacks[] callbacks) {
+        mLauncherBinder.setCallbacks(callbacks);
+    }
+
+    /** Fold: whether stopLocked was called. */
+    public synchronized boolean isStopped() {
+        return mStopped;
     }
 
     public synchronized void stopLocked() {

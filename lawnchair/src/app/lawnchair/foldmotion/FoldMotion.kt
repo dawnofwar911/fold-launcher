@@ -84,6 +84,9 @@ object FoldMotion {
 
     private const val TAG = "FoldMotion"
 
+    /** Holds and the home check log with the home load (FoldHome). */
+    private const val HOME_TAG = "FoldHome"
+
     /**
      * How long after the screens swap an unfold may still be shown. On the Fold the glass blur
      * recreates the launcher on unfold, and the new Activity's first bind can take well over a
@@ -240,6 +243,30 @@ object FoldMotion {
     /** Home's frames held through a rebind during an unfold (see [onBindStarted]). */
     private var bindHold: BindHold? = null
 
+    /**
+     * Every hold on home (frames, home hidden, widget updates), each with a time limit and let go
+     * on every way out ([HomeHolds]). Build 285: no hold may outlive its reason.
+     */
+    private val holds = HomeHolds { SystemClock.uptimeMillis() }
+
+    private fun ownerOf(launcher: Launcher?): Int = if (launcher == null) 0 else System.identityHashCode(launcher)
+
+    /** Registers a hold ([HomeHolds.begin]) and lets it go by its limit even if nothing else does. */
+    private fun beginHold(kind: HomeHolds.Kind, launcher: Launcher?, maxMs: Long, release: () -> Unit): Long {
+        val id = holds.begin(kind, ownerOf(launcher), maxMs, release)
+        handler.postDelayed({ sweepHolds() }, maxMs + 50L)
+        return id
+    }
+
+    private fun sweepHolds() {
+        for (r in holds.sweep()) Log.w(HOME_TAG, "hold: ${r.describe()}")
+    }
+
+    /** The home check after home is shown ([HomeWatchdog]). */
+    private var homeCheckLauncher: WeakReference<Launcher>? = null
+    private var homeShownAt = 0L
+    private val homeCheck = Runnable { runHomeCheck() }
+
     /** The switch, and the system's animation setting (scale 0 / remove animations). */
     @JvmStatic
     fun isEnabled(context: Context): Boolean = try {
@@ -310,7 +337,14 @@ object FoldMotion {
             }
             if (bindHold == null) {
                 val root = launcher.rootView
-                if (root != null) bindHold = BindHold(root).also { it.start() }
+                if (root != null) {
+                    bindHold = BindHold(root).also {
+                        it.start()
+                        it.holdId = beginHold(HomeHolds.Kind.FRAMES, launcher, BIND_HOLD_MAX_MS + 100L) {
+                            releaseBindHold("hold limit")
+                        }
+                    }
+                }
             }
             Log.d(TAG, "unfold: home rebinding ($where); frames held until the bind completes (at most $BIND_HOLD_MAX_MS ms)")
         }
@@ -320,13 +354,15 @@ object FoldMotion {
     private fun releaseBindHold(why: String) {
         val h = bindHold ?: return
         bindHold = null
+        holds.end(h.holdId, HomeHolds.Exit.DONE)
         h.release()
         Log.d(TAG, "unfold: frames held ${SystemClock.uptimeMillis() - h.since} ms for the rebind ($why): ${h.skipped} frames not drawn")
     }
 
     /** Keeps home from drawing (a pre-draw listener that cancels the frame) for at most [BIND_HOLD_MAX_MS]. */
-    private class BindHold(private val root: View) {
+    private class BindHold(val root: View) {
         val since = SystemClock.uptimeMillis()
+        var holdId = 0L
         var skipped = 0
             private set
         private val listener = ViewTreeObserver.OnPreDrawListener {
@@ -367,6 +403,8 @@ object FoldMotion {
             }
             boundLauncher = WeakReference(launcher)
             gate(launcher)
+            // A bind recreates home's widgets: the home check looks again after it
+            scheduleHomeCheck(launcher, shown = false)
             // A bind replaces the views being moved. Only posed: put back, and posed again from
             // the new views before the next frame draws (onHomePreDraw). Running: handed over and
             // continued from the new views at the same progress, never snapped to rest.
@@ -445,6 +483,7 @@ object FoldMotion {
             noteScreen(launcher, null)
             schedule(launcher)
         }
+        safely("home check") { scheduleHomeCheck(launcher, shown = true) }
     }
 
     /** Leaving home stops a running reveal and puts everything back at once. */
@@ -453,9 +492,70 @@ object FoldMotion {
         safely("paused") {
             releaseBindHold("paused")
             carry?.let { dropCarry(it, "paused") }
-            running?.let { if (it.launcher.get() === launcher) it.finish("paused") }
+            running?.let { if (it.launcher.get().let { l -> l == null || l === launcher }) it.finish("paused") }
             armed?.let { if (it.launcher.get() === launcher) disarm() }
             unhide("paused")
+            for (r in holds.endOwner(ownerOf(launcher), HomeHolds.Exit.PAUSE)) Log.d(HOME_TAG, "hold: ${r.describe()}")
+            if (homeCheckLauncher?.get() === launcher) handler.removeCallbacks(homeCheck)
+        }
+    }
+
+    /**
+     * The launcher Activity is going away (a recreate, a settings change): everything Origami
+     * holds on it is let go now (its frames, home hidden, widget updates; a run or pose on it is
+     * put back), never left for a timeout or for a new Activity to inherit.
+     */
+    @JvmStatic
+    fun onLauncherDestroyed(launcher: Launcher) {
+        safely("destroyed") {
+            carry?.let { if (it.launcher.get().let { l -> l == null || l === launcher }) dropCarry(it, "launcher destroyed") }
+            running?.let { if (it.launcher.get().let { l -> l == null || l === launcher }) it.finish("launcher destroyed") }
+            armed?.let { if (it.launcher.get().let { l -> l == null || l === launcher }) disarm() }
+            if (bindHold?.root === launcher.rootView) releaseBindHold("launcher destroyed")
+            unhide("launcher destroyed")
+            for (r in holds.endOwner(ownerOf(launcher), HomeHolds.Exit.DESTROY)) Log.d(HOME_TAG, "hold: ${r.describe()}")
+            if (homeCheckLauncher?.get().let { it == null || it === launcher }) {
+                handler.removeCallbacks(homeCheck)
+                homeCheckLauncher = null
+            }
+        }
+    }
+
+    // ---- Home check: widgets and dots there 2 s after home is shown ([HomeWatchdog]) ----
+
+    /**
+     * Checks home [HomeWatchdog.CHECK_AFTER_MS] after it was shown ([shown]: resumed now) or
+     * after the last bind / run end since, at most 6 s after it was shown.
+     */
+    private fun scheduleHomeCheck(launcher: Launcher, shown: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        if (shown || homeCheckLauncher?.get() !== launcher) {
+            if (!shown && homeCheckLauncher == null) return
+            homeCheckLauncher = WeakReference(launcher)
+            if (shown) homeShownAt = now
+        }
+        if (homeShownAt <= 0L) return
+        val latest = homeShownAt + 3 * HomeWatchdog.CHECK_AFTER_MS
+        val at = minOf(now + HomeWatchdog.CHECK_AFTER_MS, latest).coerceAtLeast(now)
+        handler.removeCallbacks(homeCheck)
+        handler.postAtTime(homeCheck, at)
+    }
+
+    private fun runHomeCheck() {
+        safely("home check") {
+            val launcher = homeCheckLauncher?.get() ?: return@safely
+            homeCheckLauncher = null
+            if (launcher.isDestroyed || launcher.isFinishing || !launcher.hasBeenResumed()) return@safely
+            HomeCheck.run(launcher, homeShownAt, holds.active().filter { it.owner == 0 || it.owner == ownerOf(launcher) }
+                .map { "${it.kind.label} ${SystemClock.uptimeMillis() - it.since} ms" }) {
+                // Heal: every hold on this launcher let go, a run put back
+                running?.let { r -> if (r.launcher.get().let { l -> l == null || l === launcher }) r.finish("home check") }
+                carry?.let { c -> dropCarry(c, "home check") }
+                releaseBindHold("home check")
+                unhide("home check")
+                holds.endOwner(ownerOf(launcher), HomeHolds.Exit.WATCHDOG).map { it.describe() } +
+                    holds.endOwner(0, HomeHolds.Exit.WATCHDOG).map { it.describe() }
+            }
         }
     }
 
@@ -629,6 +729,7 @@ object FoldMotion {
             if (block?.hide == true && !hideSpent) {
                 val hd = hide ?: HomeHide(launcher).also {
                     hide = it
+                    it.holdId = beginHold(HomeHolds.Kind.HIDDEN, launcher, HIDE_MAX_MS + 200L) { unhide("hold limit") }
                     Log.d(TAG, "unfold: home hidden until it can be posed (${block.reason}), at most $HIDE_MAX_MS ms")
                 }
                 if (now - hd.since <= HIDE_MAX_MS) {
@@ -781,6 +882,7 @@ object FoldMotion {
             UnfoldStart.Action.HIDE -> {
                 val h = hd ?: HomeHide(launcher).also {
                     hide = it
+                    it.holdId = beginHold(HomeHolds.Kind.HIDDEN, launcher, HIDE_MAX_MS + 200L) { unhide("hold limit") }
                     Log.d(TAG, "unfold: home hidden while posed ($wait), at most $HIDE_MAX_MS ms, not shown still")
                 }
                 h.hide()
@@ -846,6 +948,7 @@ object FoldMotion {
     private fun unhide(why: String) {
         val hd = hide ?: return
         hide = null
+        holds.end(hd.holdId, HomeHolds.Exit.DONE)
         hd.restore()
         Log.d(TAG, "unfold: home shown again after ${SystemClock.uptimeMillis() - hd.since} ms ($why)")
     }
@@ -857,6 +960,7 @@ object FoldMotion {
      */
     private class HomeHide(launcher: Launcher) {
         val since = SystemClock.uptimeMillis()
+        var holdId = 0L
         private val views: List<View> = listOfNotNull(launcher.workspace, launcher.hotseat)
         private val touched = ArrayList<View>()
 
@@ -1691,6 +1795,9 @@ object FoldMotion {
         /** Widgets whose provider updates are held while it runs (applied at the end). */
         private val heldWidgets = ArrayList<LauncherAppWidgetHostView>()
 
+        /** The [HomeHolds] entry for [heldWidgets] (0: none). */
+        private var widgetHoldId = 0L
+
         /**
          * Posed but not started, and home was laid out again since (a bind, the Glance landing,
          * the inner screen's final size): the pose is put back and made again from the new layout
@@ -2060,6 +2167,22 @@ object FoldMotion {
 
         override fun finish(reason: String) {
             if (done) return
+            try {
+                finishRun(reason)
+            } catch (t: Throwable) {
+                // Whatever failed, nothing it holds outlives the run: widgets, glass, overlay
+                Log.e(TAG, "unfold finish failed ($reason); its holds let go", t)
+                done = true
+                runCatching { releaseWidgets() }
+                runCatching { backdrop?.releaseHold() }
+                runCatching { root.overlay.remove(drawable) }
+                runCatching { for (c in hinge.clips) c.restore() }
+                if (running === this) running = null
+            }
+        }
+
+        private fun finishRun(reason: String) {
+            if (done) return
             done = true
             handler.removeCallbacks(hardTimeout)
             handler.removeCallbacks(poseTimeout)
@@ -2079,9 +2202,10 @@ object FoldMotion {
                 }
             }
             // Every property it wrote goes to Launcher's own rest value now, not a start value
-            for (p in pieces) p.saved.restore()
+            // (one view failing never leaves the rest moved or the widgets held)
+            for (p in pieces) runCatching { p.saved.restore() }.onFailure { Log.w(TAG, "unfold: a view's rest failed", it) }
             // The halves' clips go back on (lifted so nothing could be sliced at the hinge)
-            for (c in hinge.clips) c.restore()
+            for (c in hinge.clips) runCatching { c.restore() }
             runCatching { root.overlay.remove(drawable) }
             runCatching { stateManager?.removeStateListener(stateListener) }
             val rated = rateViews.zip(savedRates.asList())
@@ -2333,6 +2457,12 @@ object FoldMotion {
                     heldWidgets += v
                 }
             }
+            if (heldWidgets.isNotEmpty() && widgetHoldId == 0L) {
+                // Let go with the run's end, or by this limit whatever happens to the run
+                widgetHoldId = beginHold(HomeHolds.Kind.WIDGET_UPDATES, launcher.get(), durationMs + HOLD_MARGIN_MS) {
+                    releaseWidgets()?.let { Log.d(TAG, "$it (hold let go)") }
+                }
+            }
         }
 
         /** Applies the updates held for the run; a line for the log (null: no widgets moved). */
@@ -2347,6 +2477,11 @@ object FoldMotion {
             }
             val n = heldWidgets.size
             heldWidgets.clear()
+            if (widgetHoldId != 0L) {
+                val id = widgetHoldId
+                widgetHoldId = 0L
+                holds.end(id, HomeHolds.Exit.DONE)
+            }
             return "unfold widgets: provider updates held for the run on $n widgets; " +
                 (if (updated == 0) "none came" else "$updated applied at the end")
         }

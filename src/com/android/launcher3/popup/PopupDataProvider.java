@@ -119,8 +119,12 @@ public class PopupDataProvider implements NotificationListener.NotificationsChan
         }
     }
 
+    /** Fold: when the last full notification refresh reached this provider (uptime ms, 0: never). */
+    public long foldLastFullRefreshAt = 0L;
+
     @Override
     public void onNotificationFullRefresh(List<StatusBarNotification> activeNotifications) {
+        foldLastFullRefreshAt = android.os.SystemClock.uptimeMillis();
         if (activeNotifications == null) return;
         // This will contain the PackageUserKeys which have updated dots.
         HashMap<PackageUserKey, DotInfo> updatedDots = new HashMap<>(mPackageUserToDotInfos);

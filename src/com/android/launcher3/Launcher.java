@@ -2451,6 +2451,11 @@ public class Launcher extends StatefulActivity<LauncherState>
         return info;
     }
 
+    /** Fold: Launcher3 still holds this launcher's drawing until its first bind (home check). */
+    public boolean foldIsWaitingForFirstBind() {
+        return mOnInitialBindListener != null;
+    }
+
     /** Called when a new LauncherModel data binding is starting */
     public void startBinding() {
         // Fold: during an unfold no half-bound home is drawn (frames held until bindComplete)
