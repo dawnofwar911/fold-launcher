@@ -169,6 +169,14 @@ object FoldDebugReport {
             val c = context.resources.configuration
             "${FoldScreenWallpapers.screenOf(context)} (smallestWidthDp=${c.smallestScreenWidthDp}, ${c.screenWidthDp}x${c.screenHeightDp}dp, dpi=${context.resources.displayMetrics.densityDpi})"
         }
+        // Origami: accent / colour style, and the system palette as this screen reads it
+        line("accent color") { prefs2.accentColor.firstCached() }
+        line("color style") { "${prefs2.colorStyle.firstCached()} (applies to Wallpaper/Custom accents only)" }
+        line("system palette") { app.lawnchair.theme.color.SystemColorScheme.readOrNull(context) ?: "unavailable" }
+        line("theme scheme") {
+            val scheme = app.lawnchair.theme.ThemeProvider.INSTANCE.get(context).colorSchemeFor(context)
+            scheme as? app.lawnchair.theme.color.SystemColorScheme ?: scheme.javaClass.simpleName
+        }
         line("feed provider") { prefs.feedProvider.get().ifEmpty { "(blank)" } }
         line("feed enabled") { prefs2.enableFeed.firstCached() }
         // Origami: the Enhanced apps that replaced the built-in Glance and feed

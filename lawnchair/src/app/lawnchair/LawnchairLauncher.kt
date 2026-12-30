@@ -20,6 +20,7 @@ import android.animation.AnimatorSet
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -299,6 +300,8 @@ class LawnchairLauncher : QuickstepLauncher() {
             prefs.themedIcons.set(newValue = false)
         }
 
+        // Origami: accent System reads this window's palette, not the application context's
+        themeProvider.refreshSystemColors(this)
         colorScheme = themeProvider.colorScheme
 
         showQuickstepWarningIfNecessary()
@@ -351,6 +354,13 @@ class LawnchairLauncher : QuickstepLauncher() {
             ),
         ),
     )
+
+    // Origami: fold/unfold, a display move or night mode keep this activity; read the palette of
+    // the screen it is on now (accent System), so ColorTokens and icons follow it.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        themeProvider.refreshSystemColors(this)
+    }
 
     fun updateTheme() {
         if (themeProvider.colorScheme != colorScheme) {
@@ -537,6 +547,8 @@ class LawnchairLauncher : QuickstepLauncher() {
     override fun onResume() {
         super.onResume()
         LauncherVisibility.setVisible(true)
+        // Origami: the system palette may have changed while away (wallpaper, palette, other screen)
+        themeProvider.refreshSystemColors(this)
         // Fold: a rebuild for the other screen (separate settings) is done; touches go through,
         // and a launcher hidden for it is shown after this first frame (or by its timeout)
         app.lawnchair.preferences.ScreenScope.onLauncherReady()
