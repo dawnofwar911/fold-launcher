@@ -105,12 +105,12 @@ object FoldSettingsIndex {
         LauncherPage("drawer", "App drawer", "app drawer, drawer, hidden apps", AppDrawer),
         LauncherPage("search", "Search", "search, keyboard, search bar", Search()),
         LauncherPage("glass", "Glass & blur", "glass, blur, liquid glass, transparency", GlassBlur),
-        LauncherPage("gestures", "Gestures", "gestures, swipe, double tap", Gestures),
-        LauncherPage("glance", "At a Glance", "enhanced glance, at a glance, glance, smartspace, glance height, glance provider", Smartspace),
+        LauncherPage("gestures", "Gestures", "gestures, swipe, double tap, pinch, recents, recents screen", Gestures),
+        LauncherPage("glance", "Glance & Feed", "enhanced glance, at a glance, glance, smartspace, glance height, glance provider", Smartspace),
         LauncherPage("feed", "Feed provider", "enhanced feed, feed, discover, news, minus one, feed provider", HomeScreen),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
-        LauncherPage("look", "Look", "look, theme, colours, colors, accent, font, dark mode", General),
-        LauncherPage("backup", "Backup & restore", "backup, restore, import layout, one ui layout", BackupAndRestore),
+        LauncherPage("look", "Look", "look, theme, colours, colors, accent, font, fonts, origami sans, dark mode, icon shape, notification dots, motion, fold animations, unfold animation", General),
+        LauncherPage("backup", "Backup & about", "backup, restore, import layout, one ui layout, updates, update, about, version, experimental, advanced", BackupAndRestore),
         LauncherPage("setup", "Origami setup", "setup, set up, welcome, onboarding, first run", OrigamiSetup),
     )
 

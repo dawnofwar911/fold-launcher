@@ -84,7 +84,7 @@
             android:exported="true"
             android:label="@string/settings_button_text"
             android:icon="@mipmap/ic_settings"
-            android:theme="@style/Theme.Lawnchair"
+            android:theme="@style/Theme.Origami.Settings"
             android:windowSoftInputMode="adjustResize"
             android:enableOnBackInvokedCallback="true">
             <intent-filter android:priority="1">

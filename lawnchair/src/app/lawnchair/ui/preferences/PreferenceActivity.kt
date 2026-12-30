@@ -51,7 +51,7 @@ class PreferenceActivity : ComponentActivity() {
         }
 
         setContent {
-            LawnchairTheme {
+            LawnchairTheme(origami = true) {
                 EdgeToEdge()
                 Preferences(
                     windowSizeClass = calculateWindowSizeClass(this),

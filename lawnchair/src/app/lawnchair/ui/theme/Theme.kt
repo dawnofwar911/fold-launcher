@@ -50,9 +50,10 @@ import com.android.launcher3.Utilities
 @Composable
 fun LawnchairTheme(
     darkTheme: Boolean = isSelectedThemeDark,
+    origami: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = getColorScheme(darkTheme = darkTheme)
+    val colorScheme = if (origami) getOrigamiColorScheme(darkTheme) else getColorScheme(darkTheme = darkTheme)
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         typography = Typography,
@@ -102,6 +103,17 @@ fun getColorScheme(darkTheme: Boolean): ColorScheme {
     }
 
     return colorScheme.toComposeColorScheme(isDark = darkTheme)
+}
+
+/**
+ * Origami: Settings always wears the crane's navy / paper palette (whatever accent the launcher
+ * uses), so every settings page matches the Origami home.
+ */
+@Composable
+fun getOrigamiColorScheme(darkTheme: Boolean): ColorScheme {
+    if (LocalInspectionMode.current) return getPreviewColorScheme(darkTheme)
+    val scheme = remember { app.lawnchair.theme.color.OrigamiColorScheme() }
+    return scheme.toComposeColorScheme(isDark = darkTheme)
 }
 
 private fun getPreviewColorScheme(darkTheme: Boolean) = if (darkTheme) {

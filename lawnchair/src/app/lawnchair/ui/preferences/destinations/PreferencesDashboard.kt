@@ -111,9 +111,9 @@ fun PreferencesDashboard(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Origami: the crane header and the home of cards (every page keeps its route)
+        // Origami: the crane header and one card per Origami page
         OrigamiSettingsHeader()
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         val deckLayout = prefs2.deckLayout.getAdapter()
         val navController = LocalNavController.current
         OrigamiSettingsCards(

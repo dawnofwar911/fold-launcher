@@ -3,7 +3,7 @@
 <resources>
     <!-- Settings home: cards -->
     <string name="origami_card_home" translatable="false">Home</string>
-    <string name="origami_card_home_summary" translatable="false">Home screen, dock, folders, app drawer and search</string>
+    <string name="origami_card_home_summary" translatable="false">Grid, dock, page dots, folders and widgets</string>
     <string name="origami_card_glance_feed" translatable="false">Glance &amp; Feed</string>
     <string name="origami_card_glance_feed_summary" translatable="false">At a Glance, Enhanced Glance and Enhanced Feed</string>
     <string name="origami_card_cover" translatable="false">Cover screen</string>
@@ -30,6 +30,17 @@
     <string name="origami_card_app_get" translatable="false">Not installed · get the nightly build</string>
     <string name="origami_setup_again" translatable="false">Run Origami setup again</string>
     <string name="origami_setup_again_summary" translatable="false">Layout import, Enhanced apps and permissions</string>
+
+    <!-- Origami pages (each card opens one; every setting lives on one of them) -->
+    <string name="origami_card_app_drawer" translatable="false">App drawer</string>
+    <string name="origami_card_app_drawer_page_summary" translatable="false">Columns, fold-aware panes, hidden apps and drawer folders</string>
+    <string name="origami_card_search" translatable="false">Search</string>
+    <string name="origami_card_search_summary" translatable="false">Swipe-up keyboard, dock bar, results and provider</string>
+    <string name="origami_section_enhanced_apps" translatable="false">Enhanced apps</string>
+    <string name="origami_section_glance" translatable="false">At a Glance</string>
+    <string name="origami_section_advanced" translatable="false">Advanced</string>
+    <string name="origami_section_origami" translatable="false">Origami</string>
+    <string name="origami_about_summary" translatable="false">Version, sister apps and credits</string>
 
     <!-- First-run setup -->
     <string name="origami_setup_welcome_title" translatable="false">Welcome to Origami</string>

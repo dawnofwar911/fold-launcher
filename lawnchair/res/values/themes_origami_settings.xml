@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: Settings opens on plain paper (navy at night) with no Lawnchair logo. -->
+<resources>
+    <color name="origami_settings_window">#FBF8F2</color>
+    <style name="Theme.Origami.Settings" parent="Theme.Lawnchair">
+        <item name="android:windowBackground">@color/origami_settings_window</item>
+        <item name="android:colorBackground">@color/origami_settings_window</item>
+    </style>
+</resources>

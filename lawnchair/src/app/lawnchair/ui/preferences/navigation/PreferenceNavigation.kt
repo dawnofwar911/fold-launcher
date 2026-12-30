@@ -27,30 +27,22 @@ import app.lawnchair.ui.preferences.components.colorpreference.ColorSelection
 import app.lawnchair.ui.preferences.components.search.SearchProviderId
 import app.lawnchair.ui.preferences.components.search.SearchProviderPreferenceScreen
 import app.lawnchair.ui.preferences.destinations.AppDrawerFoldersPreference
-import app.lawnchair.ui.preferences.destinations.AppDrawerPreferences
-import app.lawnchair.ui.preferences.destinations.BackupAndRestorePreference
 import app.lawnchair.ui.preferences.destinations.CustomIconShapePreference
 import app.lawnchair.ui.preferences.destinations.DebugMenuPreferences
 import app.lawnchair.ui.preferences.destinations.DismissedPredictionAppsPreferences
-import app.lawnchair.ui.preferences.destinations.DockPreferences
 import app.lawnchair.ui.preferences.destinations.DummyPreference
-import app.lawnchair.ui.preferences.destinations.ExperimentalFeaturesPreferences
 import app.lawnchair.ui.preferences.destinations.FeatureFlagsPreference
-import app.lawnchair.ui.preferences.destinations.FolderPreferences
 import app.lawnchair.ui.preferences.destinations.FontSelection
-import app.lawnchair.ui.preferences.destinations.GeneralPreferences
-import app.lawnchair.ui.preferences.destinations.GesturePreferences
-import app.lawnchair.ui.preferences.destinations.GlassBlurPreferences
 import app.lawnchair.ui.preferences.destinations.HiddenAppsPreferences
 import app.lawnchair.ui.preferences.destinations.HomeScreenGridPreferences
-import app.lawnchair.ui.preferences.destinations.HomeScreenPreferences
 import app.lawnchair.ui.preferences.destinations.IconPickerPreference
 import app.lawnchair.ui.preferences.destinations.LauncherPopupPreference
+import app.lawnchair.ui.preferences.destinations.OrigamiArea
+import app.lawnchair.ui.preferences.destinations.OrigamiAreaPage
+import app.lawnchair.ui.preferences.destinations.OrigamiSection
 import app.lawnchair.ui.preferences.destinations.PickAppForGesture
 import app.lawnchair.ui.preferences.destinations.PredictionsPreferences
 import app.lawnchair.ui.preferences.destinations.PreferencesDashboard
-import app.lawnchair.ui.preferences.destinations.QuickstepPreferences
-import app.lawnchair.ui.preferences.destinations.SearchPreferences
 import app.lawnchair.ui.preferences.destinations.SearchProviderPreferences
 import app.lawnchair.ui.preferences.destinations.SelectAppsForDrawerFolder
 import app.lawnchair.ui.preferences.destinations.SelectIconPreference
@@ -79,6 +71,8 @@ fun PreferenceNavigation(
         intent?.let { navController.handleDeepLink(it) }
     }
 
+    // Origami: every top-level route opens the Origami page that holds its settings
+    // (OrigamiSettingsPages.kt); Lawnchair's own top-level pages are only drawn inside them.
     // TODO: navigate to nav3: https://developer.android.com/guide/navigation/navigation-3
     NavHost(
         navController = navController,
@@ -115,7 +109,7 @@ fun PreferenceNavigation(
 
         composable<General>(
             deepLinks = getDeepLink(General),
-        ) { GeneralPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.LOOK) }
         composable<GeneralFontSelection> { backStackEntry ->
             val route: GeneralFontSelection = backStackEntry.toRoute()
             val pref = preferenceManager().prefsMap[route.prefKey]
@@ -144,7 +138,7 @@ fun PreferenceNavigation(
 
         composable<HomeScreen>(
             deepLinks = getDeepLink(HomeScreen),
-        ) { HomeScreenPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.HOME) }
         composable<HomeScreenGrid>(
             deepLinks = getDeepLink(HomeScreenGrid),
         ) { HomeScreenGridPreferences() }
@@ -154,19 +148,19 @@ fun PreferenceNavigation(
 
         composable<Dock>(
             deepLinks = getDeepLink(Dock),
-        ) { DockPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.HOME, OrigamiSection.DOCK) }
         composable<DockSearchProvider>(
             deepLinks = getDeepLink(DockSearchProvider),
         ) { SearchProviderPreferences() }
 
         composable<Smartspace>(
             deepLinks = getDeepLink(Smartspace),
-        ) { SmartspacePreferences(fromWidget = false) }
+        ) { OrigamiAreaPage(OrigamiArea.GLANCE_FEED) }
         composable<SmartspaceWidget> { SmartspacePreferences(fromWidget = true) }
 
         composable<AppDrawer>(
             deepLinks = getDeepLink(AppDrawer),
-        ) { AppDrawerPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.APP_DRAWER) }
         composable<AppDrawerHiddenApps>(
             deepLinks = getDeepLink(AppDrawerHiddenApps),
         ) { HiddenAppsPreferences() }
@@ -181,10 +175,7 @@ fun PreferenceNavigation(
 
         composable<Search>(
             deepLinks = getDeepLink(Search()),
-        ) { backStackEntry ->
-            val route: Search = backStackEntry.toRoute()
-            SearchPreferences(currentTab = route.selectedId)
-        }
+        ) { OrigamiAreaPage(OrigamiArea.SEARCH) }
         composable<SearchProviderPreference>(
             deepLinks = getDeepLink(SearchProviderPreference(SearchProviderId.entries.first())),
         ) { backStackEntry ->
@@ -194,23 +185,23 @@ fun PreferenceNavigation(
 
         composable<Folders>(
             deepLinks = getDeepLink(Folders),
-        ) { FolderPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.HOME, OrigamiSection.FOLDERS) }
 
         composable<GlassBlur>(
             deepLinks = getDeepLink(GlassBlur),
-        ) { GlassBlurPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.LOOK, OrigamiSection.GLASS) }
 
         composable<Gestures>(
             deepLinks = getDeepLink(Gestures),
-        ) { GesturePreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.GESTURES) }
         composable<GesturesPickApp> { PickAppForGesture() }
 
         composable<Quickstep>(
             deepLinks = getDeepLink(Quickstep),
-        ) { QuickstepPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.GESTURES, OrigamiSection.RECENTS) }
         composable<BackupAndRestore>(
             deepLinks = getDeepLink(BackupAndRestore),
-        ) { BackupAndRestorePreference() }
+        ) { OrigamiAreaPage(OrigamiArea.BACKUP_ABOUT) }
 
         composable<About>(
             deepLinks = getDeepLink(About),
@@ -235,7 +226,7 @@ fun PreferenceNavigation(
 
         composable<ExperimentalFeatures>(
             deepLinks = getDeepLink(ExperimentalFeatures),
-        ) { ExperimentalFeaturesPreferences() }
+        ) { OrigamiAreaPage(OrigamiArea.BACKUP_ABOUT, OrigamiSection.ADVANCED) }
         composable<Predictions>(
             deepLinks = getDeepLink(Predictions),
         ) { PredictionsPreferences() }

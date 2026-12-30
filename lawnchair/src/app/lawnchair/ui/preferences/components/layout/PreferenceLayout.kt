@@ -62,6 +62,17 @@ fun PreferenceLayout(
     perScreen: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Origami: inside an Origami page, only the content (the page has the bar and the scrolling)
+    if (LocalPreferenceEmbed.current != null) {
+        androidx.compose.foundation.layout.Column(
+            modifier = modifier,
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+        ) {
+            content()
+        }
+        return
+    }
     PreferenceScaffold(
         modifier = modifier,
         backArrowVisible = backArrowVisible,
