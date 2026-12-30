@@ -11,6 +11,7 @@ import android.os.Looper
 import app.lawnchair.FeedBridge
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.feed.FeedGlassExtras
+import app.lawnchair.feed.OverlayScrollFrames
 import app.lawnchair.preferences.PreferenceChangeListener
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
@@ -43,6 +44,9 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     private var mLauncherOverlayCallbacks: LauncherOverlayCallbacks? = null
     private var mWasOverlayAttached = false
     private var mFlags = 0
+
+    // Origami: home at the full refresh rate while the feed slides, and a log line per slide.
+    private val scrollFrames = OverlayScrollFrames(mLauncher)
 
     // Origami: Glass & blur settings for an overlay feed (FeedGlassExtras), re-sent on change.
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -163,10 +167,12 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
         glassPrefs.forEach { it.removeListener(glassChanged) }
         ScreenScope.removeListener(screenChanged)
         mLauncher.unregisterComponentCallbacks(configChanged)
+        scrollFrames.release()
         mClient.onDestroy()
     }
 
     override fun onOverlayScrollChanged(progress: Float) {
+        scrollFrames.onProgress(progress)
         mLauncherOverlayCallbacks?.onOverlayScrollChanged(progress)
     }
 
