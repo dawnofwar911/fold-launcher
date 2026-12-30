@@ -110,7 +110,16 @@ internal class LiveWallpaperStream(
         callbackPosted = false
         if (!running) return@FrameCallback
         // Half a millisecond of slack keeps a capture on the vsync it is due on.
-        if (frameTimeNanos >= nextCaptureNanos - SLACK_NANOS && !capture(frameTimeNanos)) return@FrameCallback
+        val due = frameTimeNanos >= nextCaptureNanos - SLACK_NANOS
+        val keepGoing = !due || try {
+            capture(frameTimeNanos)
+        } catch (t: Exception) {
+            // A bad frame must never take the launcher down from this thread; try again shortly.
+            Log.w(FOLD_TAG, "Live wallpaper frame failed", t)
+            nextCaptureNanos = frameTimeNanos + RETRY_NANOS
+            true
+        }
+        if (!keepGoing) return@FrameCallback
         postFrameCallback()
     }
 
@@ -244,6 +253,7 @@ internal class LiveWallpaperStream(
 
     companion object {
         private const val TAG = "LiveWallpaperStream"
+        private const val FOLD_TAG = "FoldGlass"
         private const val STAT_FRAMES = 300
 
         private val SLACK_NANOS = TimeUnit.MICROSECONDS.toNanos(500)
