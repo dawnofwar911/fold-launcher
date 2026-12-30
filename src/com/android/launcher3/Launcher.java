@@ -799,10 +799,20 @@ public class Launcher extends StatefulActivity<LauncherState>
                     // Since the view was just bound, also launch the configure activity if needed
                     LauncherAppWidgetProviderInfo provider = mAppWidgetManager
                             .getLauncherAppWidgetInfo(widgetId, info.getTargetComponent());
-                    if (provider != null) {
-                        new WidgetAddFlowHandler(provider)
-                                .startConfigActivity(this, widgetInfo,
-                                        REQUEST_RECONFIGURE_APPWIDGET);
+                    // Origami: a restored widget opens its set-up even when the set-up is
+                    // optional (its settings went with the old id), and one with no set-up is
+                    // finished here; upstream left it on "Tap to finish setup", where a tap
+                    // then did nothing.
+                    boolean configStarted = provider != null
+                            && new WidgetAddFlowHandler(provider)
+                                    .startConfigActivityForRestore(this, widgetInfo,
+                                            REQUEST_RECONFIGURE_APPWIDGET);
+                    Log.i("FoldWidget", "pending widget bound: id=" + widgetId
+                            + " provider=" + (provider == null ? null : provider.provider)
+                            + (configStarted ? " -> opened the widget's set-up"
+                                    : " -> no set-up activity, restore finished"));
+                    if (!configStarted) {
+                        completeRestoreAppWidget(widgetId, LauncherAppWidgetInfo.RESTORE_COMPLETED);
                     }
                 }
                 break;
@@ -926,6 +936,17 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (resultCode == RESULT_OK) {
                 // Update the widget view.
                 completeAdd(requestCode, data, pendingAddWidgetId, requestArgs);
+            } else if (requestCode == REQUEST_RECONFIGURE_APPWIDGET
+                    && requestArgs.getWidgetHandler() != null
+                    && !requestArgs.getWidgetHandler().needsConfigure()) {
+                // Origami: the set-up is optional, so backing out of it still leaves a working
+                // widget; finish the restore instead of leaving it on "Tap to finish setup".
+                Log.i("FoldWidget", "pending widget set-up closed (optional): id="
+                        + pendingAddWidgetId + " result=" + resultCode + " -> restore finished");
+                completeRestoreAppWidget(pendingAddWidgetId, LauncherAppWidgetInfo.RESTORE_COMPLETED);
+            } else {
+                Log.i("FoldWidget", "pending widget request " + requestCode + " closed: id="
+                        + pendingAddWidgetId + " result=" + resultCode + " -> left pending");
             }
             // Leave the widget in the pending state if the user canceled the configure.
             return;
@@ -2386,6 +2407,14 @@ public class Launcher extends StatefulActivity<LauncherState>
      *
      * @param appWidgetId The app widget id
      */
+    /**
+     * Origami: finishes the restore of a pending ("Tap to finish setup") widget whose id is bound
+     * and that has no set-up activity to open, so it shows the real widget.
+     */
+    public void finishPendingWidgetRestore(int appWidgetId) {
+        completeRestoreAppWidget(appWidgetId, LauncherAppWidgetInfo.RESTORE_COMPLETED);
+    }
+
     private LauncherAppWidgetInfo completeRestoreAppWidget(int appWidgetId, int finalRestoreFlag) {
         LauncherAppWidgetHostView view = mWorkspace.getWidgetForAppWidgetId(appWidgetId);
         if (!(view instanceof PendingAppWidgetHostView)) {

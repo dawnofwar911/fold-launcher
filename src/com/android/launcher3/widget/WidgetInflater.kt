@@ -193,6 +193,13 @@ constructor(
             item.minSpanY = appWidgetInfo.minSpanY
             return InflationResult(TYPE_REAL, isUpdate = update, widgetInfo = appWidgetInfo)
         } else {
+            // Origami: why a widget is shown as "Tap to finish setup" (debug report)
+            android.util.Log.i(
+                "FoldWidget",
+                "pending widget: id=${item.appWidgetId} provider=${item.providerName} " +
+                    "flags=${LauncherAppWidgetInfo.restoreFlagsToString(item.restoreStatus)} " +
+                    "configure=${appWidgetInfo?.configure} found=${appWidgetInfo != null}",
+            )
             return InflationResult(TYPE_PENDING, isUpdate = update, widgetInfo = appWidgetInfo)
         }
     }
