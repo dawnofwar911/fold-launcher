@@ -150,6 +150,8 @@ object ScreenScope {
         "smartspace_house_", "smartspace_football_", "smartspace_octopus_",
         "smartspace_weather_warning", "smartspace_leave_by", "smartspace_alarm_app",
         "feed_", "fold_feed",
+        // Origami Dock: inner screen only, one set of settings
+        "pref_origamidock",
     )
 
     private val GLOBAL_PARTS = listOf(

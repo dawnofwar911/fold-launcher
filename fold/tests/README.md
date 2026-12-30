@@ -82,3 +82,11 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   (`WidgetPreviewContainerSize.forSpans`): the preview container is matched on the whole cells
   the user sees and handed back in sub-cells, so it is the same at every precision (x2-x4, Free
   x24) as with the fine grid off; before, a 4x3 *sub-cell* container drew every preview as a dot.
+- `OrigamiDockTest`: Origami Dock's pure rules (`app.lawnchair.dock`, work/dock-design/DESIGN.md):
+  the recents list (newest first, max 20, never the app on screen, pinned apps, Origami or
+  unlaunchable packages; Usage access seeding; stored form), every hide rule and its order
+  (folded first; keyboard and picture-in-picture only while the window list is used; the
+  keyboard's 300 ms return), the strip just above the gesture inset and the 24 × 120 dp edge
+  handle, the slot rule (10 slots portrait = drawer + 6 + 3 at 599 dp, 12 landscape at 711 dp,
+  recents shrink first), the reveal gesture (slop, abandon, rubber band, commit and fling) and the
+  long-press menu kept off the crease and the edges.

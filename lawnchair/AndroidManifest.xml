@@ -178,6 +178,21 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!-- Origami Dock (work/dock-design/DESIGN.md): the dock over apps on the inner screen. Its own
+             service and consent, separate from Lawnchair's sleep / recents one above. -->
+        <service
+            android:name="app.lawnchair.dock.OrigamiDockService"
+            android:exported="false"
+            android:label="@string/origami_dock_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/origami_dock_service" />
+        </service>
+
         <provider
             android:name="app.lawnchair.bugreport.FileProvider"
             android:authorities="${applicationId}.fileprovider"

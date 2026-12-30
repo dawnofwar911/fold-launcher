@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 dawnofwar911
+  Licensed under the Apache License, Version 2.0
+-->
+<resources>
+    <!-- Origami Dock (work/dock-design/DESIGN.md): Settings › Origami Dock, the disclosure (board 07), the dock -->
+    <string name="origami_dock_title" translatable="false">Origami Dock</string>
+    <string name="origami_dock_entry_summary" translatable="false">Taskbar over apps</string>
+    <string name="origami_dock_new" translatable="false">New</string>
+    <string name="origami_dock_main_switch" translatable="false">Use Origami Dock</string>
+    <string name="origami_dock_inner_only" translatable="false">Inner screen only. The cover screen never shows the strip.</string>
+    <string name="origami_dock_paused" translatable="false">Paused: the accessibility service is off</string>
+    <string name="origami_dock_paused_summary" translatable="false">Turn it on in Android\'s accessibility settings to show the strip again.</string>
+    <string name="origami_dock_turn_on" translatable="false">Turn on</string>
+    <string name="origami_dock_talkback" translatable="false">Off while TalkBack is on</string>
+    <string name="origami_dock_talkback_summary" translatable="false">Touch exploration would turn the swipe into exploring, so the strip steps aside until TalkBack is off.</string>
+
+    <string name="origami_dock_section_show" translatable="false">Show the dock</string>
+    <string name="origami_dock_trigger" translatable="false">Trigger</string>
+    <string name="origami_dock_trigger_bottom" translatable="false">Bottom</string>
+    <string name="origami_dock_trigger_left" translatable="false">Left edge</string>
+    <string name="origami_dock_trigger_right" translatable="false">Right edge</string>
+    <string name="origami_dock_trigger_edge_note" translatable="false">Swipe in from the handle; the dock still opens at the bottom.</string>
+    <string name="origami_dock_strip_height" translatable="false">Strip height</string>
+    <string name="origami_dock_strip_width" translatable="false">Strip width</string>
+    <string name="origami_dock_handle_hint" translatable="false">Handle hint</string>
+    <string name="origami_dock_handle_hint_summary" translatable="false">Shows a faint pill for 1.2 s after you switch apps</string>
+
+    <string name="origami_dock_section_apps" translatable="false">Apps</string>
+    <string name="origami_dock_pinned" translatable="false">Pinned apps</string>
+    <string name="origami_dock_pinned_home" translatable="false">Origami dock</string>
+    <string name="origami_dock_pinned_custom" translatable="false">Custom</string>
+    <string name="origami_dock_pinned_note" translatable="false">Uses your Home dock\'s apps, in its order. A custom list comes in a later version.</string>
+    <string name="origami_dock_recents" translatable="false">Recent apps</string>
+    <string name="origami_dock_recents_summary" translatable="false">Portrait fits 3 next to 6 pinned apps, landscape up to 5</string>
+    <string name="origami_dock_drawer_button_pref" translatable="false">App drawer button</string>
+    <string name="origami_dock_drawer_button_summary" translatable="false">Goes Home and opens the drawer</string>
+
+    <string name="origami_dock_section_behaviour" translatable="false">Behaviour</string>
+    <string name="origami_dock_auto_hide" translatable="false">Auto-hide after</string>
+    <string name="origami_dock_auto_hide_never" translatable="false">Never</string>
+    <string name="origami_dock_seconds" translatable="false">%1$d s</string>
+    <string name="origami_dock_hide_keyboard" translatable="false">Hide over the keyboard</string>
+    <string name="origami_dock_hide_keyboard_summary" translatable="false">Reads Android\'s window list: only which kinds of windows are open (keyboard, picture-in-picture, the shade) and where, never what is in them. Off: the list isn\'t read and the strip stays over the keyboard.</string>
+    <string name="origami_dock_hide_fullscreen" translatable="false">Hide in full-screen apps and games</string>
+    <string name="origami_dock_hide_fullscreen_summary" translatable="false">Games for now (apps that say they are one); full-screen video detection comes later</string>
+    <string name="origami_dock_haptics" translatable="false">Haptics</string>
+    <string name="origami_dock_haptics_summary" translatable="false">Ticks on reveal and long-press. Also follows the system setting</string>
+
+    <string name="origami_dock_section_permissions" translatable="false">Permissions</string>
+    <string name="origami_dock_service" translatable="false">Accessibility service</string>
+    <string name="origami_dock_service_summary" translatable="false">Draws the dock and sees which app is open. Never reads content</string>
+    <string name="origami_dock_allowed" translatable="false">Allowed</string>
+    <string name="origami_dock_allow" translatable="false">Allow</string>
+    <string name="origami_dock_usage" translatable="false">Usage access</string>
+    <string name="origami_dock_usage_summary" translatable="false">Optional. Fills Recents after a restart</string>
+    <string name="origami_dock_what_it_uses" translatable="false">What Origami Dock uses</string>
+
+    <!-- The disclosure, board 07 (text version OrigamiDock.DISCLOSURE_VERSION) -->
+    <string name="origami_dock_disclosure_title" translatable="false">Turn on Origami Dock</string>
+    <string name="origami_dock_disclosure_subtitle" translatable="false">Read this before Android asks</string>
+    <string name="origami_dock_disclosure_does" translatable="false">What it does</string>
+    <string name="origami_dock_disclosure_does_body" translatable="false">Swipe up from just above the gesture bar inside any app to show your dock and recent apps. Tap to switch. Inner screen only.</string>
+    <string name="origami_dock_disclosure_why" translatable="false">Why it needs an accessibility service</string>
+    <string name="origami_dock_disclosure_why_body" translatable="false">Android only lets a launcher draw over other apps through one. Origami uses it to draw the dock, note the name of each app you open (for Recents), and see when the keyboard or picture-in-picture is up so it can step aside. For that it reads the list of open windows: their kind and position only.</string>
+    <string name="origami_dock_disclosure_never" translatable="false">What it never does</string>
+    <string name="origami_dock_disclosure_never_body" translatable="false">It doesn\'t read text or anything inside apps, take screenshots, type or tap for you. Recents stay on this phone and are never sent anywhere. Turning the dock off clears them.</string>
+    <string name="origami_dock_disclosure_extras" translatable="false">Optional extras</string>
+    <string name="origami_dock_disclosure_extras_body" translatable="false">Usage access fills Recents after a restart. Hide over the keyboard can be turned off, and then the window list isn\'t read at all.</string>
+    <string name="origami_dock_disclosure_warning" translatable="false">Android\'s own warning will say the service can see your screen; that is the generic text for every accessibility service. Because Origami isn\'t from Play, you may first need App info › three-dot menu › Allow restricted settings.</string>
+    <string name="origami_dock_disclosure_not_now" translatable="false">Not now</string>
+    <string name="origami_dock_disclosure_agree" translatable="false">Agree and continue</string>
+    <string name="origami_dock_disclosure_close" translatable="false">Close</string>
+    <string name="origami_dock_disclosure_agreed" translatable="false">You agreed on %1$s</string>
+
+    <!-- Android's accessibility screen -->
+    <string name="origami_dock_service_label" translatable="false">Origami Dock</string>
+    <string name="origami_dock_service_description" translatable="false">Shows Origami\'s dock over apps on the inner screen when you swipe up from just above the gesture bar. It uses app switches (package names, for Recents) and the list of open windows (their kind and position only, to step aside for the keyboard and picture-in-picture). It never reads text or content inside apps, takes screenshots, types or taps, and sends nothing anywhere.</string>
+
+    <!-- The dock -->
+    <string name="origami_dock_drawer_button" translatable="false">App drawer</string>
+    <string name="origami_dock_recents_none" translatable="false">None yet</string>
+    <string name="origami_dock_menu_split" translatable="false">Open in split view</string>
+    <string name="origami_dock_menu_split_summary" translatable="false">Opens on the right</string>
+    <string name="origami_dock_menu_app_info" translatable="false">App info</string>
+</resources>

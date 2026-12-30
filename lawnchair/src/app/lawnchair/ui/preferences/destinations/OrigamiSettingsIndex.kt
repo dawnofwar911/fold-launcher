@@ -72,7 +72,8 @@ class OrigamiSearchEntry(
  * they are hidden while Enhanced Glance supplies the cards (its own settings decide them) or
  * another provider (Google, Smartspacer) draws its own. [FEED_ON] is a feed row that only shows
  * while Show feed is on (and a feed is available). [DEVELOPER] is Developer options' rows, there
- * only while its main switch is on; [DEBUG_BUILD] is a row only debug builds show.
+ * only while its main switch is on; [DEBUG_BUILD] is a row only debug builds show. [DOCK_ON] is
+ * Origami Dock's rows, there only while Use Origami Dock is on.
  */
 enum class OrigamiRowCondition {
     ALWAYS,
@@ -80,12 +81,14 @@ enum class OrigamiRowCondition {
     FEED_ON,
     DEVELOPER,
     DEBUG_BUILD,
+    DOCK_ON,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
         ALWAYS -> true
         DEVELOPER -> runCatching { PreferenceManager.getInstance(context).enableDebugMenu.get() }.getOrDefault(false)
         DEBUG_BUILD -> BuildConfig.DEBUG
+        DOCK_ON -> runCatching { PreferenceManager.getInstance(context).origamiDockEnabled.get() }.getOrDefault(false)
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         FEED_ON -> runCatching {
             OverlayCallbackImpl.minusOneAvailable(context) && PreferenceManager2.getInstance(context).enableFeed.firstBlocking()
@@ -273,6 +276,22 @@ object OrigamiSettingsIndex {
         e(R.string.sleep_mode_label, OrigamiPageId.GESTURES, "sleep", "sleep method, lock screen"),
         e(R.string.vibration_feedback_level_label, OrigamiPageId.GESTURES, "vibration", "vibration, haptics"),
         e(R.string.quickstep_label, OrigamiPageId.GESTURES, "gestures/recents", "recents, overview, taskbar"),
+        // Origami Dock
+        e(R.string.origami_dock_main_switch, OrigamiPageId.DOCK, "", "dock, taskbar, origami dock, over apps, one ui taskbar, swipe up"),
+        e(R.string.origami_dock_trigger, OrigamiPageId.DOCK, "dock_trigger", "dock trigger, strip, edge handle, bottom, left edge, right edge", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_strip_height, OrigamiPageId.DOCK, "dock_strip_height", "strip height, taskbar strip", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_strip_width, OrigamiPageId.DOCK, "dock_strip_width", "strip width, taskbar strip", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_handle_hint, OrigamiPageId.DOCK, "dock_handle_hint", "handle hint, pill", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_pinned, OrigamiPageId.DOCK, "dock_pinned", "pinned apps, taskbar apps", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_recents, OrigamiPageId.DOCK, "dock_recents", "recent apps, recents, taskbar recents", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_drawer_button_pref, OrigamiPageId.DOCK, "dock_drawer_button", "app drawer button, all apps", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_auto_hide, OrigamiPageId.DOCK, "dock_auto_hide", "auto-hide, auto hide, timeout", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_hide_keyboard, OrigamiPageId.DOCK, "dock_hide_keyboard", "keyboard, window list, picture-in-picture, pip", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_hide_fullscreen, OrigamiPageId.DOCK, "dock_hide_fullscreen", "full screen, fullscreen, games, video", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_haptics, OrigamiPageId.DOCK, "dock_haptics", "haptics, vibration, dock", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_service, OrigamiPageId.DOCK, "dock_service", "accessibility, accessibility service, permission, restricted settings", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_usage, OrigamiPageId.DOCK, "dock_usage", "usage access, usage stats, recents", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_what_it_uses, OrigamiPageId.DOCK, "dock_what_it_uses", "privacy, disclosure, what it uses, permissions", shownWhen = OrigamiRowCondition.DOCK_ON),
         // System
         e(R.string.create_backup, OrigamiPageId.SYSTEM, "create_backup", "backup"),
         e(R.string.restore_backup, OrigamiPageId.SYSTEM, "restore_backup", "restore"),

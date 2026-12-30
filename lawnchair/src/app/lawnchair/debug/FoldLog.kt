@@ -36,6 +36,8 @@ object FoldLog {
         "FoldFeed", "FoldGlance", "FoldDiy", "FoldScreenScope", "FoldGlass", "FoldFolder",
         "FoldLog", "FoldHome", "OrigamiCleanup", "FoldTheme", "FoldMotion",
         "FoldWidget", "OrigamiRestore", "OrigamiSafetyBackup",
+        // Origami Dock (app.lawnchair.dock): trigger, reveal, hide reasons, launches, strip bounds
+        "OrigamiDock",
     )
 
     /** Short names for Developer options › Fold log tags ("FoldMotion" is "Motion"). */

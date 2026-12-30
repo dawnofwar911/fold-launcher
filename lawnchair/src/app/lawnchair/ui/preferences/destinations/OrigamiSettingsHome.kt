@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Close
@@ -39,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -153,6 +155,7 @@ fun OrigamiSettingsCards(
                         icon = entry.icon,
                         selected = entry == selected,
                         onClick = { onOpen(entry) },
+                        badge = entry.badge?.let { stringResource(it) },
                     )
                 }
             }
@@ -321,12 +324,33 @@ private fun OrigamiEntryRow(
     icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
+    badge: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val content = if (selected) colors.onPrimaryContainer else colors.onSurface
     val subtle = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
     PreferenceTemplate(
-        title = { Text(text = title, color = content) },
+        title = {
+            if (badge == null) {
+                Text(text = title, color = content)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = title, color = content, modifier = Modifier.weight(1f, fill = false))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) colors.primary.copy(alpha = 0.18f) else colors.secondaryContainer,
+                        modifier = Modifier.padding(start = 10.dp),
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) colors.onPrimaryContainer else colors.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+        },
         description = { Text(text = summary, color = subtle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         startWidget = {
             Icon(imageVector = icon, contentDescription = null, tint = subtle, modifier = Modifier.size(24.dp))
