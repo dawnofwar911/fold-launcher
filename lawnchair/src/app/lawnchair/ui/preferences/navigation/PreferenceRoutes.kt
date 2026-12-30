@@ -230,6 +230,12 @@ data class RestoreBackup(val base64Uri: String) : PreferenceRoute
 @Serializable
 data class RestoreNovaBackup(val base64Uri: String) : PreferenceRoute
 
+// Origami: first-run setup (full screen, also Settings → Backup & about → Run setup again)
+@Serializable
+data object OrigamiSetup : PreferenceRoute, PreferenceDeepLink {
+    override val deepLink = "$URI/origami-setup"
+}
+
 // Fold: import a home screen layout file
 @Serializable
 data class ImportLayout(val base64Uri: String) : PreferenceRoute

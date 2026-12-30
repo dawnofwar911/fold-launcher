@@ -257,6 +257,10 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(CreateBackup),
         ) { CreateBackupScreen(viewModel()) }
 
+        composable<OrigamiSetup>(
+            deepLinks = getDeepLink(OrigamiSetup),
+        ) { app.lawnchair.ui.preferences.destinations.OrigamiSetupScreen() }
+
         restoreBackupGraph()
         restoreNovaBackupGraph()
         importLayoutGraph() // Fold: layout import

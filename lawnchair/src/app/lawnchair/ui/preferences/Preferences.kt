@@ -68,6 +68,8 @@ val LocalIsExpandedScreen = compositionLocalOf { false }
 val twoPaneBlacklist = setOf(
     IconPicker::class,
     SelectIcon::class,
+    // Origami: setup is a full-screen flow, not a page beside the Settings home
+    app.lawnchair.ui.preferences.navigation.OrigamiSetup::class,
 )
 
 @Composable
