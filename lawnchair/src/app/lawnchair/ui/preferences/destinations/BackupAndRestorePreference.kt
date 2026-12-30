@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.backup.layoutimport.LayoutImporter
+import app.lawnchair.backup.ui.SafetyBackupsGroup
 import app.lawnchair.backup.layoutimport.ui.importLayoutOpener
 import app.lawnchair.backup.ui.restoreBackupOpener
 import app.lawnchair.backup.ui.restoreNovaBackupOpener
@@ -45,6 +46,8 @@ fun BackupAndRestorePreference(
                 onClick = restoreBackupOpener(),
             )
         }
+        // Origami: undo a restore or an import from the safety backup taken just before it
+        SafetyBackupsGroup()
         PreferenceGroup {
             ClickablePreference(
                 label = stringResource(R.string.restore_nova_backup),
