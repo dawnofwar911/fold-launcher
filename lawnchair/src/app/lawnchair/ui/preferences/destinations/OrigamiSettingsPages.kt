@@ -81,6 +81,7 @@ import app.lawnchair.ui.preferences.navigation.AppDrawer
 import app.lawnchair.ui.preferences.navigation.AppDrawerFolder
 import app.lawnchair.ui.preferences.navigation.AppDrawerHiddenApps
 import app.lawnchair.ui.preferences.navigation.BackupAndRestore
+import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.Dock
 import app.lawnchair.ui.preferences.navigation.DockSearchProvider
 import app.lawnchair.ui.preferences.navigation.ExperimentalFeatures
@@ -155,6 +156,10 @@ enum class OrigamiPageId(
 
     SYSTEM("system", R.string.origami_entry_system, perScreen = false),
     SYSTEM_ADVANCED("system/advanced", R.string.origami_section_advanced, SYSTEM, perScreen = false),
+
+    /** Developer options (work/settings-design/developer-audit.md, mockups v2/39). */
+    SYSTEM_DEVELOPER("system/advanced/developer", R.string.origami_debug_menu, SYSTEM_ADVANCED, perScreen = false),
+    SYSTEM_DEVELOPER_TOOLS("system/advanced/developer/tools", R.string.origami_dev_page_tools, SYSTEM_DEVELOPER, perScreen = false),
     ;
 
     val top: OrigamiPageId get() = parent?.top ?: this
@@ -202,6 +207,7 @@ fun origamiPageForOldRoute(route: PreferenceRoute): OrigamiPage? = when (route) 
     is Quickstep -> OrigamiPageId.GESTURES_RECENTS.route
     is BackupAndRestore -> OrigamiPageId.SYSTEM.route
     is ExperimentalFeatures -> OrigamiPageId.SYSTEM_ADVANCED.route
+    is DebugMenu -> OrigamiPageId.SYSTEM_DEVELOPER.route
     else -> null
 }
 

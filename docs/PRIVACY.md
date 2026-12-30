@@ -20,9 +20,9 @@ request itself).
 | Search suggestions (optional) | The web search provider you pick (Google by default) | What you type in the search bar, while suggestions are on |
 | Updates | GitHub (api.github.com, github.com) | A check for the latest Origami build, and its download |
 | Fonts (if you pick a downloadable font) | Google Play services font provider | The font name |
-| Crash report upload (only if you tap Upload) | katb.in | The crash report, to make a shareable link |
 
-Origami doesn't use your location. Notification access, if you grant it, is used on the phone to
+Crash reports stay on the phone: the crash notification offers Share and Copy only, and Share
+debug logs makes a zip you choose where to send. Origami doesn't use your location. Notification access, if you grant it, is used on the phone to
 show the media card in At a Glance; it is not sent anywhere.
 
 At a Glance and the -1 screen can come from the separate Enhanced Glance and Enhanced Feed apps

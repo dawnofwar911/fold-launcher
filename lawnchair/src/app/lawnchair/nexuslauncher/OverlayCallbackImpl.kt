@@ -172,6 +172,7 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     }
 
     override fun onOverlayScrollChanged(progress: Float) {
+        lastScrollUptime = android.os.SystemClock.uptimeMillis()
         scrollFrames.onProgress(progress)
         mLauncherOverlayCallbacks?.onOverlayScrollChanged(progress)
     }
@@ -181,6 +182,7 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     }
 
     override fun onServiceStateChanged(overlayAttached: Boolean) {
+        Companion.overlayAttached = overlayAttached
         if (overlayAttached != mWasOverlayAttached) {
             mWasOverlayAttached = overlayAttached
             mLauncher.setLauncherOverlay(if (overlayAttached) this else null)
@@ -215,6 +217,16 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     companion object {
         private const val PREF_PERSIST_FLAGS = "pref_persistent_flags"
         private const val GLASS_RESEND_DELAY_MS = 300L
+
+        /** Origami (Developer options › Feed and overlay): whether the feed overlay is bound now. */
+        @Volatile
+        @JvmStatic
+        var overlayAttached = false
+
+        /** Origami (Developer options › Feed and overlay): uptime of the last overlay progress. */
+        @Volatile
+        @JvmStatic
+        var lastScrollUptime = 0L
 
         fun minusOneAvailable(context: Context): Boolean {
             return FeedBridge.useBridge(context) ||

@@ -153,6 +153,8 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.GESTURES_RECENTS -> OrigamiGesturesRecentsPage()
         OrigamiPageId.SYSTEM -> OrigamiSystemPage()
         OrigamiPageId.SYSTEM_ADVANCED -> OrigamiSystemAdvancedPage()
+        OrigamiPageId.SYSTEM_DEVELOPER -> OrigamiDeveloperPage()
+        OrigamiPageId.SYSTEM_DEVELOPER_TOOLS -> OrigamiDeveloperToolsPage()
     }
 }
 

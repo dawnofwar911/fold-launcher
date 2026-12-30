@@ -129,7 +129,9 @@ class FeedBridge(private val context: Context) {
 
     private inner class CustomBridgeInfo(packageName: String) : BridgeInfo(packageName, 0) {
         override val signatureHash = whitelist[packageName]?.toInt() ?: -1
-        val ignoreWhitelist = prefs.ignoreFeedWhitelist.get()
+        // Origami: "Trust any feed app" is a debug-build setting; release builds never trust an
+        // unpinned feed app, whatever an older build left stored (Developer options)
+        val ignoreWhitelist = BuildConfig.DEBUG && prefs.ignoreFeedWhitelist.get()
         override fun isSigned(): Boolean {
             // Origami: Enhanced Feed is pinned by its release key's SHA-256 (EnhancedAppPins), not
             // by the upstream whitelist's hash.

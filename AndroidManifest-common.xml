@@ -155,16 +155,15 @@
         <!--
         The settings activity. To extend point settings_fragment_name to appropriate fragment class
         -->
+        <!-- Origami: not exported and no APPLICATION_PREFERENCES filter. Launcher3's old settings
+             screen (and its Developer Options flag page) can't be opened from outside; Origami's
+             Settings (PreferenceActivity) answers APPLICATION_PREFERENCES. -->
         <activity
             android:name="com.android.launcher3.settings.SettingsActivity"
             android:label="@string/settings_button_text"
             android:theme="@style/HomeSettings.Theme"
-            android:exported="true"
+            android:exported="false"
             android:autoRemoveFromRecents="true">
-            <intent-filter android:priority="-1">
-                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
         </activity>
 
         <provider

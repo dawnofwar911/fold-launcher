@@ -1205,16 +1205,9 @@ class PreferenceManager2 @Inject constructor(
         scope.cancel()
     }
 
-    private fun getRemoteDefault(key: String): String? = liveInformationManager.liveInformation
-        .firstBlocking()
-        .features[key]
-        .also { value ->
-            if (value == null) {
-                Log.d(TAG, "getRemoteDefault: $key -> no remote default")
-            } else {
-                Log.d(TAG, "getRemoteDefault: $key -> $value")
-            }
-        }
+    // Origami: no remote defaults (Lawnchair's live information is never fetched or read)
+    @Suppress("UNUSED_PARAMETER")
+    private fun getRemoteDefault(key: String): String? = null
 
     companion object {
         private val Context.preferencesDataStore by preferencesDataStore(

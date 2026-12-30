@@ -131,7 +131,7 @@ object ScreenScope {
         // Feed and Glance sources (data, accounts, polling)
         "enable_feed", "pref_feedProvider", "pref_ignoreFeedWhitelist", "smartspace_mode",
         // System-wide or read raw by Launcher3 (rotation, taskbar, two-line toggle, haptics)
-        "pref_foldAnimations", "pref_foldUnfoldAnimation",
+        "pref_foldAnimations", "pref_foldUnfoldAnimation", "pref_foldSlowUnfold",
         "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
         "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
         "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
@@ -340,7 +340,8 @@ object ScreenScope {
 
     private fun computeToken(): Token {
         if (!enabled || suspended) return Token(false, Screen.COVER)
-        val screen = if (editing) editState.editing(displayScreen) else displayScreen
+        // Developer options › Force screen profile: the forced screen's settings, Settings open or not
+        val screen = editState.forced ?: if (editing) editState.editing(displayScreen) else displayScreen
         return Token(true, screen)
     }
 
@@ -675,6 +676,28 @@ object ScreenScope {
     fun setEditScreen(screen: Screen) {
         editState.pick(screen, displayScreen)
         publish()
+    }
+
+    /** Developer options › Force screen profile: the forced screen, or null (Automatic). */
+    @JvmStatic
+    fun forcedProfile(): Screen? = editState.forced
+
+    /**
+     * Developer options › Force screen profile: uses [screen]'s settings whichever way the phone
+     * is (null: Automatic, follows the hinge). In memory only, so Origami starts on Automatic.
+     * The device profiles stay built per screen (grid and sizes follow the real screen); the
+     * launcher is rebuilt with the forced screen's other settings once Settings leaves the front.
+     */
+    @JvmStatic
+    fun setForcedProfile(screen: Screen?) {
+        if (editState.forced == screen) return
+        val was = effective()
+        editState.force(screen)
+        Log.d(TAG, "forced screen profile: ${screen ?: "automatic"}")
+        publish()
+        if (enabled && !suspended && was != effective()) {
+            if (editing) editDiverged = true else scheduleReapply()
+        }
     }
 
     /**

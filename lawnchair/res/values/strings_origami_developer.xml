@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 dawnofwar911
+  Licensed under the Apache License, Version 2.0
+-->
+<resources>
+    <!-- Origami: System > Advanced > Developer options (work/settings-design/developer-audit.md, v2/39) -->
+    <string name="origami_dev_page_tools" translatable="false">Diagnostics and resets</string>
+    <string name="origami_dev_page_tools_summary" translatable="false">Feed, colours, capabilities, setup, backups</string>
+    <string name="origami_dev_main_switch" translatable="false">Use developer options</string>
+    <string name="origami_dev_banner" translatable="false">For testing Origami and reporting problems. Nothing here changes your layout.</string>
+    <string name="origami_dev_on" translatable="false">On</string>
+    <string name="origami_dev_off" translatable="false">Off</string>
+
+    <string name="origami_dev_section_logs" translatable="false">Logs</string>
+    <string name="origami_dev_section_unfold" translatable="false">Unfold motion</string>
+    <string name="origami_dev_section_screens" translatable="false">Screens</string>
+    <string name="origami_dev_section_diagnostics" translatable="false">Diagnostics</string>
+    <string name="origami_dev_section_setup" translatable="false">Setup and layout</string>
+    <string name="origami_dev_section_debug_builds" translatable="false">Debug builds only</string>
+
+    <string name="origami_dev_log_tags" translatable="false">Fold log tags</string>
+    <string name="origami_dev_log_tags_count" translatable="false">%1$d on</string>
+    <string name="origami_dev_log_tags_none" translatable="false">No tags: only crashes are kept</string>
+    <string name="origami_dev_log_tags_more" translatable="false">%1$s and %2$d more</string>
+    <string name="origami_dev_log_verbose" translatable="false">verbose</string>
+    <string name="origami_dev_log_debug" translatable="false">debug and up</string>
+    <string name="origami_dev_log_verbose_label" translatable="false">Verbose lines</string>
+    <string name="origami_dev_log_verbose_summary" translatable="false">Also keep verbose lines (off: debug and up)</string>
+    <string name="origami_dev_log_all" translatable="false">All tags</string>
+    <string name="origami_dev_crash_notification" translatable="false">Crash notification</string>
+    <string name="origami_dev_crash_notification_summary" translatable="false">After a crash, notify with Share and Copy. Nothing is uploaded.</string>
+    <string name="origami_dev_test_crash" translatable="false">Test crash</string>
+    <string name="origami_dev_test_crash_summary" translatable="false">Crashes Origami on purpose, to check the crash log and notification</string>
+    <string name="origami_dev_test_crash_confirm" translatable="false">Origami will close and restart.</string>
+
+    <string name="origami_dev_rest_toast" translatable="false">Rest check toast</string>
+    <string name="origami_dev_rest_toast_summary" translatable="false">After each unfold, says whether every icon and page landed at rest</string>
+    <string name="origami_dev_frames_toast" translatable="false">Frame stats toast</string>
+    <string name="origami_dev_frames_toast_summary" translatable="false">Frames, janky frames and the worst frame after an unfold or a feed swipe</string>
+    <string name="origami_dev_rest_ok" translatable="false">Unfold: all %1$d at rest</string>
+    <string name="origami_dev_rest_off" translatable="false">Unfold: %1$d of %2$d off rest</string>
+    <string name="origami_dev_frames" translatable="false">%1$s: %2$d frames · %3$d janky · worst %4$s ms</string>
+    <string name="origami_dev_frames_unfold" translatable="false">Unfold</string>
+    <string name="origami_dev_frames_feed" translatable="false">Feed swipe</string>
+
+    <string name="origami_dev_force_profile" translatable="false">Force screen profile</string>
+    <string name="origami_dev_force_auto" translatable="false">Automatic</string>
+    <string name="origami_dev_force_cover" translatable="false">Cover</string>
+    <string name="origami_dev_force_inner" translatable="false">Inner</string>
+    <string name="origami_dev_force_profile_note" translatable="false">Settings edits this screen\'s settings whichever way the phone is, and home uses them too (grid and sizes stay with the real screen). Back to Automatic when Origami restarts.</string>
+    <string name="origami_dev_force_profile_off" translatable="false">Separate settings for each screen are off, so both screens use the same settings.</string>
+
+    <string name="origami_dev_feed_status" translatable="false">Feed and overlay</string>
+    <string name="origami_dev_feed_none" translatable="false">No feed app</string>
+    <string name="origami_dev_feed_bound" translatable="false">bound</string>
+    <string name="origami_dev_feed_not_bound" translatable="false">not bound</string>
+    <string name="origami_dev_feed_trusted" translatable="false">trusted key</string>
+    <string name="origami_dev_feed_untrusted" translatable="false">not trusted</string>
+    <string name="origami_dev_feed_off" translatable="false">feed off</string>
+    <string name="origami_dev_feed_scrolled" translatable="false">last swipe %1$s ago</string>
+    <string name="origami_dev_colours" translatable="false">Colours provider</string>
+    <string name="origami_dev_colours_summary" translatable="false">What other apps get from \"Use launcher\'s colours\"</string>
+    <string name="origami_dev_colours_copied" translatable="false">Colours copied</string>
+    <string name="origami_dev_colours_failed" translatable="false">Couldn\'t read the colours</string>
+    <string name="origami_dev_capabilities" translatable="false">Device capabilities</string>
+    <string name="origami_dev_capabilities_summary" translatable="false">Window blurs · app suggestions · recents</string>
+    <string name="origami_dev_cap_blurs" translatable="false">Window blurs</string>
+    <string name="origami_dev_cap_suggestions" translatable="false">App suggestions (usage access)</string>
+    <string name="origami_dev_cap_recents" translatable="false">Origami is the recents provider</string>
+    <string name="origami_dev_cap_live_wallpaper" translatable="false">Live wallpaper capture (Shizuku)</string>
+    <string name="origami_dev_cap_yes" translatable="false">yes</string>
+    <string name="origami_dev_cap_no" translatable="false">no</string>
+    <string name="origami_dev_component_names" translatable="false">Show component names</string>
+    <string name="origami_dev_component_names_summary" translatable="false">Under each app in Customise, for icon packs and bug reports</string>
+
+    <string name="origami_dev_setup_again" translatable="false">Run setup again</string>
+    <string name="origami_dev_reimport" translatable="false">Re-run layout import</string>
+    <string name="origami_dev_reimport_summary" translatable="false">Import Nova, One UI or Lawnchair again. A safety backup is taken first.</string>
+    <string name="origami_dev_safety_backups" translatable="false">Safety backups</string>
+    <string name="origami_dev_safety_backups_summary" translatable="false">Taken before each restore or import</string>
+    <string name="origami_dev_reset_tips" translatable="false">Reset tips</string>
+    <string name="origami_dev_reset_tips_summary" translatable="false">Show the drawer bounce and dock tips again</string>
+    <string name="origami_dev_reset_tips_done" translatable="false">Tips will show again</string>
+
+    <string name="origami_dev_trust_feed" translatable="false">Trust any feed app</string>
+    <string name="origami_dev_trust_feed_summary" translatable="false">Lets an Enhanced Feed signed with another key connect. Leave off.</string>
+    <string name="origami_dev_footer" translatable="false">Restart Origami from the menu at the top of Settings.</string>
+
+    <!-- About Origami: tap the version 7 times -->
+    <string name="origami_dev_taps_left" translatable="false">%1$d taps away from developer options</string>
+    <string name="origami_dev_tap_left" translatable="false">1 tap away from developer options</string>
+    <string name="origami_dev_unlocked" translatable="false">Developer options are on</string>
+    <string name="origami_dev_already_on" translatable="false">Developer options are already on</string>
+</resources>
