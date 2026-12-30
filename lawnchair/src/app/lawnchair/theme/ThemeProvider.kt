@@ -5,10 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PatternMatcher
+import android.view.Display
 import androidx.core.graphics.ColorUtils
+import app.lawnchair.preferences.PreferenceChangeListener
+import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.theme.color.AndroidColor
@@ -90,6 +94,27 @@ class ThemeProvider @Inject constructor(
 
     private val systemSchemeByConfig = ConcurrentHashMap<Configuration, ColorScheme>()
 
+    /**
+     * Origami: a Context of the default display, for reading the system palette when nothing has
+     * drawn yet (the colours provider runs without an Activity); never the application context's
+     * own resources when a display context can be had.
+     */
+    private val defaultDisplayContext: Context? by lazy {
+        try {
+            val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            display?.let { context.createDisplayContext(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun paletteContext(): Context = lastDisplayContext?.get() ?: defaultDisplayContext ?: context
+
+    /** Origami: the "Use launcher's colours" payload and its change broadcast (origami-core LauncherColors). */
+    val launcherColors = LauncherColorsPublisher(context, { accentColor }, { colorScheme })
+
+    private val themeModeListener = PreferenceChangeListener { launcherColors.schedule() }
+
     init {
         if (Utilities.ATLEAST_S) {
             registerOverlayChangedListener()
@@ -104,6 +129,16 @@ class ThemeProvider @Inject constructor(
             notifyColorSchemeChanged()
         }
         tracker.addCloseable(this)
+        // Theme mode (light / dark / system); registered after start-up to keep the singletons apart.
+        Handler(Looper.getMainLooper()).post {
+            if (!isClosed) {
+                try {
+                    PreferenceManager.getInstance(context).launcherTheme.addListener(themeModeListener)
+                } catch (_: Exception) {
+                }
+            }
+        }
+        launcherColors.schedule()
     }
 
     private fun registerOverlayChangedListener() {
@@ -128,7 +163,7 @@ class ThemeProvider @Inject constructor(
     fun refreshSystemColors(displayContext: Context?) {
         if (!Utilities.ATLEAST_S) return
         if (displayContext != null) lastDisplayContext = WeakReference(displayContext)
-        val source = displayContext ?: lastDisplayContext?.get() ?: context
+        val source = displayContext ?: paletteContext()
         systemSchemeByConfig.clear()
         val fresh = SystemColorScheme.readOrNull(source) ?: return
         val old = systemScheme
@@ -181,7 +216,7 @@ class ThemeProvider @Inject constructor(
             }
         }
         systemScheme?.let { return it }
-        val source = lastDisplayContext?.get() ?: context
+        val source = paletteContext()
         val scheme = SystemColorScheme.readOrNull(source)
             ?: return getColorScheme(context.getSystemAccent(darkTheme = false), Style.TONAL_SPOT)
         systemScheme = scheme
@@ -209,6 +244,7 @@ class ThemeProvider @Inject constructor(
     private fun notifyColorSchemeChanged() {
         if (isClosed) return
         listeners.forEach(ColorSchemeChangeListener::onColorSchemeChanged)
+        launcherColors.schedule()
     }
 
     override fun close() {
@@ -220,6 +256,10 @@ class ThemeProvider @Inject constructor(
             overlayChangedReceiver = null
         }
         listeners.clear()
+        try {
+            PreferenceManager.getInstance(context).launcherTheme.removeListener(themeModeListener)
+        } catch (_: Exception) {
+        }
     }
 
     companion object {

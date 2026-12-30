@@ -188,6 +188,15 @@
                 android:resource="@xml/provider_paths" />
         </provider>
 
+        <!-- Origami: read-only "Use launcher's colours" scheme for Enhanced Glance / Enhanced Feed
+             (origami-core LauncherColors; for Origami this authority is
+             dev.dawnofwar911.foldlauncher.colors). Theme colours only, no personal data, so no
+             permission; only ContentResolver.call(getScheme) is answered. -->
+        <provider
+            android:name="app.lawnchair.theme.LauncherColorsProvider"
+            android:authorities="${applicationId}.colors"
+            android:exported="true" />
+
         <provider
             android:name="app.lawnchair.search.LawnchairRecentSuggestionProvider"
             android:authorities="${applicationId}.search.LawnchairRecentSuggestionProvider"
