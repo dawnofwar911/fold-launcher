@@ -44,8 +44,10 @@ import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.SmartspaceViewContainer
 import app.lawnchair.smartspace.glance.GlancePlacement
+import app.lawnchair.smartspace.glance.app.EgGlanceGating
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
+import app.lawnchair.smartspace.glance.app.rememberEgGlanceActive
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.SmartspaceCalendar
@@ -103,9 +105,12 @@ fun SmartspacePreferences(
                     SmartspaceProviderPreference(
                         adapter = smartspaceModeAdapter,
                     )
-                    GlancePlacementPreference()
-                    GlanceHeightPreference() // Fold
-                    GlanceBoldPlatePreference() // Fold
+                    // Origami: where and how big the Glance is are Enhanced Glance hosting settings;
+                    // with another source the Glance is laid out as upstream Lawnchair (EgGlanceState)
+                    val egGlance = rememberEgGlanceActive()
+                    if (egGlance) GlancePlacementPreference()
+                    if (egGlance) GlanceHeightPreference() // Fold
+                    if (egGlance) GlanceBoldPlatePreference() // Fold
                 }
                 EnhancedGlanceAppOffer(adapter = smartspaceModeAdapter) // Origami: once, while the app is installed
 
@@ -228,7 +233,7 @@ fun SmartspaceProviderPreference(
     )
 }
 
-/** Origami: top of the first page, a movable widget, or fixed on every page. */
+/** Origami: top of the first page, a movable widget, or fixed on every page (Enhanced Glance only). */
 @Composable
 fun GlancePlacementPreference(
     modifier: Modifier = Modifier,
@@ -280,7 +285,7 @@ fun GlanceHeightPreference(
 fun GlanceBoldPlatePreference(
     modifier: Modifier = Modifier,
 ) {
-    val twoRows = preferenceManager2().glanceHeight.getAdapter().state.value >= 2
+    val twoRows = EgGlanceGating.rows(rememberEgGlanceActive(), preferenceManager2().glanceHeight.getAdapter().state.value) >= 2
     ExpandAndShrink(visible = twoRows) {
         SwitchPreference(
             adapter = preferenceManager().glanceBoldPlate.getAdapter(),

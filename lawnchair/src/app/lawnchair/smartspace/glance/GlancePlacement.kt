@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.annotation.StringRes
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.smartspace.glance.app.EgGlanceGating
+import app.lawnchair.smartspace.glance.app.EgGlanceState
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.WorkspaceLayoutManager
@@ -18,6 +20,10 @@ import com.android.launcher3.WorkspaceLayoutManager
  *
  * With "Glance height: 2 rows" ([rows]), the pinned Glance takes rows 0-1 instead of row 0, and
  * the "Move anywhere" widget starts 2 rows tall.
+ *
+ * Placement and height are Enhanced Glance hosting settings: they apply only while Enhanced Glance
+ * is the Glance source ([EgGlanceState]). Otherwise the Glance is laid out as upstream Lawnchair:
+ * [PINNED], 1 row ([EgGlanceGating]); the stored values are kept for when Enhanced Glance is back.
  */
 enum class GlancePlacement(
     private val key: String,
@@ -40,7 +46,8 @@ enum class GlancePlacement(
         fun current(context: Context): GlancePlacement? {
             val prefs = PreferenceManager2.INSTANCE.get(context)
             if (!prefs.enableSmartspace.firstCached(prefs)) return null
-            return prefs.glancePlacement.firstCached(prefs)
+            val stored = prefs.glancePlacement.firstCached(prefs)
+            return fromString(EgGlanceGating.placement(EgGlanceState.isActive(context), stored.toString()))
         }
 
         /** Whether the pinned Glance lives in the workspace grid (first page or every page). */
@@ -65,8 +72,9 @@ enum class GlancePlacement(
         private const val MIN_ROWS_FOR_TALL = 4
 
         /**
-         * How many grid rows the Glance takes: the "Glance height" setting (1 or 2), dropped to 1
-         * on a grid too short to spare a second row. Independent of the placement.
+         * How many grid rows the Glance takes: the "Glance height" setting (1 or 2; 1 unless
+         * Enhanced Glance is the source), dropped to 1 on a grid too short to spare a second row.
+         * Independent of the placement.
          */
         @JvmStatic
         fun rows(context: Context): Int {
@@ -82,7 +90,7 @@ enum class GlancePlacement(
 
         private fun wantedRows(context: Context): Int {
             val prefs = PreferenceManager2.INSTANCE.get(context)
-            return prefs.glanceHeight.firstCached(prefs).coerceIn(1, 2)
+            return EgGlanceGating.rows(EgGlanceState.isActive(context), prefs.glanceHeight.firstCached(prefs))
         }
 
         /** How many top rows of the desktop page [screenId] are kept free for the Glance (0-2). */
