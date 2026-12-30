@@ -53,6 +53,23 @@ provider and the feed picker. Each decision is logged once under `FoldGlance` / 
   `ILauncherOverlay.windowAttached2` bundle, re-sent when they change. No opacity: the feed's own
   backdrop setting wins.
 
+## Launcher colours (opt-in in the Enhanced apps)
+
+Both apps default to the system palettes. For their "Use launcher's colours" option Origami
+publishes its own settings scheme (origami-core `LauncherColors`, v1, from core v0.2.0):
+
+- `LauncherColorsProvider`, exported and read-only at `dev.dawnofwar911.foldlauncher.colors`
+  (`${applicationId}.colors`), no permission: theme colours only. `ContentResolver.call(uri,
+  "getScheme")` returns `version` = 1, `updatedAt` (ms the scheme last changed, kept across
+  restarts), `source` (`system`, `wallpaper`, or `custom` for a custom colour and Origami's own
+  default blue) and an ARGB Int at `light.<role>` / `dark.<role>` for each role
+  `toComposeColorScheme` sets (dark tertiaryContainer / onTertiaryContainer are left out).
+  System is read through the last display context ThemeProvider saw, else the default display.
+- On a change of accent, colour style, wallpaper / system palette or theme mode (debounced
+  500 ms, sent only when a colour or the source really changed) Origami sends
+  `dev.dawnofwar911.origami.action.COLORS_CHANGED` with `updatedAt`, by `setPackage`, to
+  `dev.dawnofwar911.enhancedglance` and `dev.dawnofwar911.enhancedfeed`.
+
 ## Settings import (finished)
 
 The one-time hand-over of the removed built-in Glance and feed's settings and sign-ins to the
