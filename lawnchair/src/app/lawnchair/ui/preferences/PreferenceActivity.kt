@@ -38,7 +38,7 @@ class PreferenceActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Fold: a fresh Settings starts on the screen the phone is using (not one picked before)
+        // Fold: a fresh Settings edits the screen the phone is using (no peek from before)
         if (savedInstanceState == null) app.lawnchair.preferences.ScreenScope.resetEditScreen()
         enableEdgeToEdge()
 
@@ -94,8 +94,8 @@ class PreferenceActivity : ComponentActivity() {
     private var stoppedAt = 0L
 
     // Fold: with separate settings for the cover and the inner screen, Settings edits the screen
-    // picked with the Cover / Inner chip (the one it opened on until the chip is tapped) while
-    // it's in front.
+    // the phone is using while it's in front, following the hinge, or the other one while the
+    // Cover / Inner pill peeks at it (until the next fold or unfold).
     override fun onResume() {
         super.onResume()
         app.lawnchair.preferences.ScreenScope.init(this)

@@ -84,7 +84,7 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
     PreferenceLayout(
         backArrowVisible = !LocalIsExpandedScreen.current,
         label = stringResource(id = R.string.general_label),
-        // Fold: no Cover / Inner chip here. Its only per-screen rows are the notification dot's:
+        // Fold: no Cover / Inner toggle here. Its only per-screen rows are the notification dot's:
         // the colours open their colour pages (which have the chip), and the count row says which
         // screen it changes.
         modifier = modifier,

@@ -41,7 +41,7 @@ import app.lawnchair.ui.preferences.LocalIsExpandedScreen
  * @param scrollState the [ScrollState] to use to allow vertical overflow
  * @param actions what content to show at the top-right of the layout
  * @param bottomBar what content to show at the bottom of the layout
- * @param perScreen whether the screen holds per-screen settings: shows the small Cover / Inner chip
+ * @param perScreen whether the screen holds per-screen settings: shows the Cover / Inner toggle
  * in the top bar while Separate settings for cover and inner screen is on
  * @param content the actual content
  * @see [PreferenceLayoutLazyColumn]
@@ -93,7 +93,7 @@ fun PreferenceLayout(
  * @param backArrowVisible whether to show the back arrow or not
  * @param state the state object to be used to control or observe the list's state
  * @param actions what content to show at the top-right of the layout
- * @param perScreen whether the screen holds per-screen settings: shows the small Cover / Inner chip
+ * @param perScreen whether the screen holds per-screen settings: shows the Cover / Inner toggle
  * in the top bar while Separate settings for cover and inner screen is on
  * @param content the actual content
  * @see [PreferenceLayout]

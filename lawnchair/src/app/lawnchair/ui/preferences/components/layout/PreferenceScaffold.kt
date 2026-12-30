@@ -25,12 +25,17 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import app.lawnchair.ui.preferences.components.PerScreenChip
+import app.lawnchair.preferences.PerScreenPageKeys
+import app.lawnchair.preferences.currentPerScreenPageKeys
+import app.lawnchair.ui.preferences.components.PerScreenPill
+import app.lawnchair.ui.preferences.components.perScreenSubtitle
 
 /**
  * @param perScreen whether this screen holds settings that can differ between the cover and the
- * inner screen; it then shows the small Cover / Inner chip in the top bar's actions while Separate
- * settings is on.
+ * inner screen; it then shows the Cover / Inner pill in the top bar's actions while Separate
+ * settings is on, and "Editing Cover screen" / "Editing Inner screen" under the title while the
+ * page peeks at the screen that isn't in use. The settings composed on the page are collected
+ * ([PerScreenPageKeys]) for the pill's dot.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,9 +57,10 @@ fun PreferenceScaffold(
                 backArrowVisible = backArrowVisible,
                 label = label,
                 isExpandedScreen = isExpandedScreen,
+                subtitle = if (perScreen) perScreenSubtitle() else null,
                 actions = {
-                    // Fold: Cover / Inner chip (draws nothing unless separate settings are on)
-                    if (perScreen) PerScreenChip()
+                    // Fold: Cover / Inner pill (draws nothing unless separate settings are on)
+                    if (perScreen) PerScreenPill(pageKeys = currentPerScreenPageKeys())
                     actions()
                 },
                 scrollBehavior = scrollBehavior,
