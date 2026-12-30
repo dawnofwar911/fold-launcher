@@ -92,13 +92,17 @@ fun PreferencesDashboard(
     onNavigateTo: (PreferenceRoute) -> Unit = { route ->
         if (route is PreferenceRootRoute) onNavigate(route)
     },
+    // Origami: the inner screen's list pane; the Cover | Inner pill and the ⋮ are at the screen's
+    // top right ([OrigamiScreenCorner]), the header holds the crane and the title only
+    pillInCorner: Boolean = false,
 ) {
     val context = LocalContext.current
     // Origami: clears any live information an older build stored (never fetched now)
     SyncLiveInformation()
 
     // Origami: what differs between the screens, for the pill's dot and the caption
-    val differing = rememberOrigamiDiffering()
+    // (the two panes' one, shared with the pill in the screen's corner, when there is one)
+    val differing = LocalOrigamiDiffering.current ?: rememberOrigamiDiffering()
     androidx.compose.runtime.CompositionLocalProvider(LocalOrigamiDiffering provides differing) {
         PreferenceLayout(
             label = stringResource(id = R.string.settings),
@@ -107,7 +111,7 @@ fun PreferencesDashboard(
             backArrowVisible = false,
             // Origami: the crane header (crane, Settings · Origami, the Cover | Inner pill)
             header = {
-                OrigamiSettingsHeader {
+                OrigamiSettingsHeader(pillInCorner = pillInCorner) {
                     PreferencesOverflowMenu(currentRoute = currentRoute, onNavigate = onNavigate)
                 }
             },
