@@ -7,6 +7,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   fall back to the built-in cards while Enhanced Glance can't supply them), a feed provider still
   saved as the removed built-in feed, what the one-time cleanup of the old Glance/feed data leaves
   alone, and the Enhanced Feed / Enhanced Glance release-key pins.
+- `FoldStabilityTest`: the launcher hidden for a per-screen rebuild on a fold is always shown
+  again (`RevealGate`: first signal or the 1.5 s timeout, once), the Glass & blur maximum
+  opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
+  alone when nothing changed (`FineGridPlan`: no whole-cell rounding without a real grid
+  migration, no conversion or backup at the same precision).
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'

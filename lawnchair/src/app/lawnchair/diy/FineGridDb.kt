@@ -13,7 +13,6 @@ import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.util.GridOccupancy
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Origami: keeps the favorites table in step with the DIY fine grid ([FineGrid]).
@@ -128,10 +127,20 @@ object FineGridDb {
      */
     @JvmStatic
     @WorkerThread
-    fun prepareForGridMigration(context: Context, source: SQLiteDatabase, srcColumns: Int, srcRows: Int) {
+    fun prepareForGridMigration(
+        context: Context,
+        source: SQLiteDatabase,
+        srcColumns: Int,
+        srcRows: Int,
+        migrationNeeded: Boolean,
+    ) {
         if (srcColumns <= 0 || srcRows <= 0) return
-        val stored = readMultiplier(source) ?: return
-        if (stored == 1) return
+        val stored = readMultiplier(source)
+        // Fold: only before a migration that really runs. Launcher3 calls the migration on every
+        // load and it returns at once when nothing changed; rounding the layout to whole cells
+        // then (and converting it back up) lost sub-cell positions and overlaps on every
+        // launcher recreate or fold rebuild.
+        if (!FineGridPlan.shouldPrepareForMigration(migrationNeeded, stored)) return
         Log.i(TAG, "Grid migration: converting the source grid ${srcColumns}x$srcRows from x$stored to whole cells")
         convertTo(context, source, 1, srcColumns, srcRows)
     }
@@ -157,7 +166,7 @@ object FineGridDb {
                 val stored = readMultiplier(db)
                 val items = readDesktop(db)
                 val from = sourceMultiplier(items, stored, columns, rows)
-                if (from != target && items.isNotEmpty()) {
+                if (FineGridPlan.needsConversion(from, target, items.size)) {
                     // Fold: a copy of the layout before every precision change (DIY safety net)
                     if (backup) {
                         FoldLayoutBackup.save(context, db, from, columns, rows, "precision x$from -> x$target")
@@ -165,7 +174,7 @@ object FineGridDb {
                     Log.i(TAG, "Converting ${items.size} desktop items from x$from to x$target (grid ${columns}x$rows)")
                     convert(context, db, items, from, target, columns, rows)
                 }
-                if (stored != target) writeMultiplier(db, target)
+                if (FineGridPlan.needsMultiplierWrite(stored, target)) writeMultiplier(db, target)
                 repairStacksOnce(db, target, columns, rows)
                 db.setTransactionSuccessful()
             } finally {
@@ -223,8 +232,7 @@ object FineGridDb {
         return rows
     }
 
-    private fun scale(v: Int, from: Int, to: Int): Int =
-        if (to % from == 0) v * (to / from) else (v.toFloat() * to / from).roundToInt()
+    private fun scale(v: Int, from: Int, to: Int): Int = FineGridPlan.scale(v, from, to)
 
     private fun convert(
         context: Context,

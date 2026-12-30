@@ -820,7 +820,12 @@ public class GlassDrawable extends GradientDrawable {
 
         // Without blur (bitmap canvas, window blurs off) the surface looks exactly like its default.
         float tint = Color.alpha(mTintColor) / 255f * (mAlpha / 255f);
-        if (blurring) tint = Math.min(tint, mConfig.getMaxOpacity());
+        if (blurring) {
+            // Origami: the maximum opacity setting applies live (GlassLive), no launcher restart
+            float max = mConfig.getFollowLiveOpacity()
+                    ? GlassLive.maxOpacity(mConfig.getMaxOpacity()) : mConfig.getMaxOpacity();
+            tint = Math.min(tint, max);
+        }
         mTintPaint.setColor(mTintColor);
         // View alpha is applied by the view's RenderNode; it must not be baked in here, because
         // alpha animations don't redraw this drawable.

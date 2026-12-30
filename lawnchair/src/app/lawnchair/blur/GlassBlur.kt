@@ -80,6 +80,11 @@ data class GlassBlurConfig(
     val maxOpacity: Float,
     val liquidGlass: Boolean,
     val textureIntensity: Float,
+    /**
+     * Origami: whether [maxOpacity] follows the setting live ([GlassLive]) rather than the value
+     * read when the surface was made. Off for surfaces with their own fixed cap (solid plates).
+     */
+    val followLiveOpacity: Boolean = true,
 )
 
 fun PreferenceManager.isGlassSurfaceEnabled(surface: GlassSurface): Boolean = when (surface) {

@@ -78,6 +78,9 @@ object ScreenScope {
     private const val BLOCK_TOUCHES_MAX_MS = 2500L
     private const val MIN_RECREATE_INTERVAL_MS = 2000L
 
+    /** The launcher hidden for a rebuild is always shown again after this, whatever happens. */
+    private const val REVEAL_TIMEOUT_MS = 1500L
+
     /** What readers see: whether per-screen settings are on, and which screen's values. */
     data class Token(val enabled: Boolean, val screen: Screen)
 
@@ -454,6 +457,116 @@ object ScreenScope {
     @JvmStatic
     fun shouldBlockTouches(): Boolean = SystemClock.uptimeMillis() < blockTouchesUntil
 
+    // ---- Hidden rebuild: showing the launcher again ----
+
+    private val revealGate = RevealGate(REVEAL_TIMEOUT_MS)
+
+    /**
+     * The window content hidden for the rebuild. Weak: the system may hand this same DecorView to
+     * the recreated launcher (a relaunch with preserveWindow=true keeps the window) or drop it.
+     */
+    private var hiddenDecor: java.lang.ref.WeakReference<android.view.View>? = null
+
+    /** The launcher that was hidden: its own (old) binds and resumes don't show it again. */
+    private var hiddenLauncher: java.lang.ref.WeakReference<Any>? = null
+
+    private val revealTimeout = Runnable { reveal("timeout") }
+
+    /** Whether [launcher] is the one being rebuilt (its signals are about the old layout). */
+    private fun isHiddenLauncher(launcher: Any?): Boolean =
+        launcher != null && hiddenLauncher?.get() === launcher
+
+    /** Hides [launcher]'s window content (the wallpaper shows) until [reveal]; the hard timeout always shows it. */
+    private fun hideForRebuild(launcher: LawnchairLauncher) {
+        val decor = launcher.window?.decorView ?: return
+        decor.alpha = 0f
+        hiddenDecor = java.lang.ref.WeakReference(decor)
+        hiddenLauncher = java.lang.ref.WeakReference(launcher)
+        revealGate.hide(SystemClock.uptimeMillis())
+        handler.removeCallbacks(revealTimeout)
+        handler.postDelayed(revealTimeout, REVEAL_TIMEOUT_MS)
+    }
+
+    /**
+     * Shows the launcher hidden for a rebuild again, on the main thread: the window content that
+     * was hidden and the current launcher's (they're the same view when the system kept the
+     * window across the recreate, which is why showing it only from the old launcher, already
+     * destroyed by then, left the home screen invisible). Does nothing when nothing is hidden.
+     * Logs "revealed after Xms (reason)".
+     */
+    @JvmStatic
+    fun reveal(reason: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler.post { reveal(reason) }
+            return
+        }
+        val elapsed = revealGate.reveal(SystemClock.uptimeMillis()) ?: return
+        handler.removeCallbacks(revealTimeout)
+        runCatching { hiddenDecor?.get()?.alpha = 1f }
+        hiddenDecor = null
+        hiddenLauncher = null
+        runCatching { LawnchairLauncher.instance?.window?.peekDecorView()?.alpha = 1f }
+        // Nothing to wait for any more: touches go through (after a frame for the first layout)
+        if (blockTouchesUntil != 0L) {
+            blockTouchesUntil = minOf(blockTouchesUntil, SystemClock.uptimeMillis() + 100)
+        }
+        Log.d(TAG, "revealed after ${elapsed}ms ($reason)")
+    }
+
+    /** Whether the launcher's window content is hidden for a rebuild right now. */
+    @JvmStatic
+    fun isHiddenForRebuild(): Boolean = revealGate.isHidden
+
+    /**
+     * The (recreated) launcher bound its workspace: show it once that's drawn (next frame), or at
+     * the latest by the timeout.
+     */
+    @JvmStatic
+    fun onLauncherBound(launcher: Any?, root: android.view.View?) {
+        if (!revealGate.isHidden || isHiddenLauncher(launcher)) return
+        if (root == null) {
+            reveal("workspace bound")
+        } else {
+            root.post { reveal("workspace bound") }
+        }
+    }
+
+    /**
+     * The (recreated) launcher resumed: show it after its first frame, in case binding reports
+     * nothing (a sync bind before the window was hidden, or no workspace change).
+     */
+    @JvmStatic
+    fun onLauncherResumed(launcher: LawnchairLauncher) {
+        if (!revealGate.isHidden || isHiddenLauncher(launcher)) return
+        // The recreated launcher's window starts visible unless the system kept the hidden one
+        runCatching {
+            val decor = launcher.window?.peekDecorView()
+            if (decor != null && decor !== hiddenDecor?.get() && decor.alpha == 1f) {
+                reveal("new window")
+                return
+            }
+        }
+        val root = launcher.window?.peekDecorView()
+        if (root == null) {
+            reveal("resumed")
+            return
+        }
+        root.viewTreeObserver.addOnDrawListener(
+            object : android.view.ViewTreeObserver.OnDrawListener {
+                private var done = false
+                override fun onDraw() {
+                    if (done) return
+                    done = true
+                    // Listeners can't be removed while the tree is drawing
+                    root.post {
+                        runCatching { root.viewTreeObserver.removeOnDrawListener(this) }
+                        reveal("first frame after resume")
+                    }
+                }
+            },
+        )
+    }
+
     /** The rebuilt launcher is showing: touches go through again, and the rebuild didn't crash. */
     @JvmStatic
     fun onLauncherReady() {
@@ -500,6 +613,7 @@ object ScreenScope {
         handler.removeCallbacks(reapplyRunnable)
         reapplyPending = false
         blockTouchesUntil = 0L
+        runCatching { reveal("fell back to shared settings") }
         if (suspended) return
         suspended = true
         runCatching { rawSp?.edit()?.putBoolean(KEY_SUSPENDED, true)?.apply() }
@@ -680,8 +794,9 @@ object ScreenScope {
      * The last resort on a fold: a setting the launcher only reads when created differs between
      * the screens. Runs straight after the fold's configuration change, before the launcher draws
      * on the new screen: its window content is hidden (the wallpaper shows) and touches are
-     * dropped until the recreated launcher resumes. The profiles are already built per screen, so
-     * there's no grid reload.
+     * dropped until the recreated launcher has bound and drawn ([onLauncherBound],
+     * [onLauncherResumed]), and never longer than [REVEAL_TIMEOUT_MS] ([reveal]). The profiles
+     * are already built per screen, so there's no grid reload.
      */
     private fun recreateHidden() {
         val now = SystemClock.uptimeMillis()
@@ -696,21 +811,24 @@ object ScreenScope {
         val launcher = LawnchairLauncher.instance ?: return
         runCatching { rawSp?.edit()?.putLong(KEY_REAPPLY_AT, System.currentTimeMillis())?.commit() }
         try {
-            launcher.window?.decorView?.alpha = 0f
-            // Shown again if this launcher wasn't recreated after all (a restart already pending)
-            handler.postDelayed({
-                if (!launcher.isDestroyed) runCatching { launcher.window?.decorView?.alpha = 1f }
-            }, 1500)
+            // Shown again by the recreated launcher (bound / first frame), or by the timeout
+            // whatever happens: not recreated after all, the window kept across the recreate,
+            // a bind that never reports. Never depends on this (soon destroyed) launcher.
+            hideForRebuild(launcher)
             handler.postAtFrontOfQueue {
                 try {
-                    if (!launcher.isDestroyed && !launcher.isFinishing) launcher.recreateIfNotScheduled()
+                    if (!launcher.isDestroyed && !launcher.isFinishing) {
+                        launcher.recreateIfNotScheduled()
+                    } else {
+                        reveal("launcher gone before recreate")
+                    }
                 } catch (t: Throwable) {
-                    runCatching { launcher.window?.decorView?.alpha = 1f }
+                    reveal("recreate failed")
                     fallBackToShared("hidden recreate failed", t)
                 }
             }
         } catch (t: Throwable) {
-            runCatching { launcher.window?.decorView?.alpha = 1f }
+            reveal("hide failed")
             fallBackToShared("hidden recreate failed", t)
         }
     }
