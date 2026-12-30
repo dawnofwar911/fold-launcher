@@ -46,6 +46,10 @@ object OrigamiDock {
     const val KEY_STRIP_HEIGHT = "pref_origamiDockStripHeight"
     const val KEY_STRIP_WIDTH = "pref_origamiDockStripWidth"
     const val KEY_HANDLE_HINT = "pref_origamiDockHandleHint"
+    const val KEY_HOLD_TO_OPEN = "pref_origamiDockHoldToOpen"
+
+    /** Developer options › Show trigger strip: tints the trigger and counts touches outside it. */
+    const val KEY_DEBUG_STRIP = "pref_origamiDockDebugStrip"
     const val KEY_PINNED = "pref_origamiDockPinned"
     const val KEY_RECENTS = "pref_origamiDockRecents"
     const val KEY_DRAWER_BUTTON = "pref_origamiDockDrawerButton"
@@ -75,6 +79,8 @@ object OrigamiDock {
         val stripHeightDp: Int,
         val stripWidthPercent: Int,
         val handleHint: Boolean,
+        val holdToOpen: Boolean,
+        val debugStrip: Boolean,
         val recents: Int,
         val drawerButton: Boolean,
         val autoHideSeconds: Int,
@@ -91,6 +97,8 @@ object OrigamiDock {
             stripHeightDp = DockGeometry.clampHeightDp(intOf(sp, KEY_STRIP_HEIGHT, DockGeometry.STRIP_HEIGHT_DEFAULT_DP)),
             stripWidthPercent = DockGeometry.clampWidthPercent(intOf(sp, KEY_STRIP_WIDTH, DockGeometry.STRIP_WIDTH_DEFAULT_PERCENT)),
             handleHint = sp.getBoolean(KEY_HANDLE_HINT, false),
+            holdToOpen = sp.getBoolean(KEY_HOLD_TO_OPEN, true),
+            debugStrip = sp.getBoolean(KEY_DEBUG_STRIP, false),
             recents = intOf(sp, KEY_RECENTS, 3).coerceIn(0, 5),
             drawerButton = sp.getBoolean(KEY_DRAWER_BUTTON, true),
             autoHideSeconds = intOf(sp, KEY_AUTO_HIDE, DockAutoHide.DEFAULT_SECONDS),

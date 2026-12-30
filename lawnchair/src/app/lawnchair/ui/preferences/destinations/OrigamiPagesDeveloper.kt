@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -89,8 +90,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Developer options: its main switch (pref_enableDebugMenu: System › Advanced shows On / Off, and
- * tapping the version 7 times in About Origami turns it on), then Logs, Unfold motion, Screens and
- * Diagnostics and resets. Nothing on it changes the layout.
+ * tapping the version 7 times in About Origami turns it on), then Logs, Unfold motion, Screens,
+ * Origami Dock (Show trigger strip) and Diagnostics and resets. Nothing on it changes the layout.
  */
 @Composable
 internal fun OrigamiDeveloperPage() {
@@ -128,6 +129,15 @@ internal fun OrigamiDeveloperPage() {
         }
         PreferenceGroup(heading = stringResource(R.string.origami_dev_section_screens)) {
             OrigamiAnchor("force_profile") { OrigamiDevForceProfileRow() }
+        }
+        PreferenceGroup(heading = stringResource(R.string.origami_dev_section_dock)) {
+            OrigamiAnchor("dock_debug_strip", icon = Icons.Outlined.Visibility) {
+                SwitchPreference(
+                    adapter = prefs.origamiDockDebugStrip.getAdapter(),
+                    label = stringResource(R.string.origami_dev_dock_strip),
+                    description = stringResource(R.string.origami_dev_dock_strip_summary),
+                )
+            }
         }
         PreferenceGroup {
             OrigamiNavRow(

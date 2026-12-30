@@ -101,6 +101,7 @@ class OrigamiDockService :
     private var pipUp = false
     private var lastReason: DockHideReason? = DockHideReason.DISABLED
     private var imePackages: Set<String> = emptySet()
+    private var feedPackage: String? = null
     private val gameCache = HashMap<String, Boolean>()
     private val launchableCache = HashMap<String, Boolean>()
 
@@ -153,6 +154,7 @@ class OrigamiDockService :
         imePackages = runCatching {
             getSystemService(InputMethodManager::class.java)?.inputMethodList?.map { it.packageName }?.toSet()
         }.getOrNull().orEmpty()
+        feedPackage = resolveFeedPackage()
         val am = getSystemService(AccessibilityManager::class.java)
         touchExploration = am?.isTouchExplorationEnabled == true
         am?.addTouchExplorationStateChangeListener(touchExplorationListener)
@@ -171,7 +173,8 @@ class OrigamiDockService :
         val s = settings
         log(
             "service connected: inner=$innerScreen sw=${resources.configuration.smallestScreenWidthDp}dp enabled=${s?.enabled} " +
-                "trigger=${s?.trigger?.id} strip=${s?.stripHeightDp}dp/${s?.stripWidthPercent}% windowList=${s?.useWindowList} " +
+                "trigger=${s?.trigger?.id} strip=${s?.stripHeightDp}dp/${s?.stripWidthPercent}% hold=${s?.holdToOpen} debugStrip=${s?.debugStrip} " +
+                "windowList=${s?.useWindowList} feed=$feedPackage " +
                 "recents=${s?.recents} autoHide=${s?.autoHideSeconds}s mru=${mru.size}",
         )
         if (s?.enabled == true) {
@@ -246,9 +249,13 @@ class OrigamiDockService :
             DockApps.load(this) { apps = it }
             seedFromUsage()
         }
-        if (old == null || old.trigger != s.trigger || old.stripHeightDp != s.stripHeightDp || old.stripWidthPercent != s.stripWidthPercent) {
+        if (old == null || old.trigger != s.trigger || old.stripHeightDp != s.stripHeightDp || old.stripWidthPercent != s.stripWidthPercent ||
+            old.debugStrip != s.debugStrip
+        ) {
+            // A new place or size, or the debug strip (its window watches outside touches): add it again
             removeTrigger()
         }
+        trigger?.holdToOpen = s.holdToOpen
         log("setting changed: ${key.removePrefix("pref_origamiDock")}")
         refresh("settings")
     }
@@ -276,6 +283,8 @@ class OrigamiDockService :
                 if (isLauncherClass(cls)) DockForeground.ORIGAMI_HOME else DockForeground.ORIGAMI_OTHER
             }
             pkg in OrigamiDock.ONE_UI_HOME -> DockForeground.SYSTEM_RECENTS
+            // The feed (Enhanced Feed, Discover) is a window over Origami home: still home
+            DockForegroundRules.feedOverHome(pkg, feedPackage, foreground) -> DockForeground.ORIGAMI_HOME
             pkg == OrigamiDock.SYSTEM_UI -> {
                 // The shade, the lock screen, volume…: with the window list the scan decides
                 if (settings?.useWindowList == true) scanWindows() else shadeOpen = true
@@ -301,6 +310,7 @@ class OrigamiDockService :
             saveMru()
         }
         if (changed) {
+            if (kind == DockForeground.ORIGAMI_HOME) feedPackage = resolveFeedPackage()
             log("front: $pkg (${kind.name.lowercase()})")
             if (overlay.isShowing) overlay.hide("app switch to $pkg")
         }
@@ -426,9 +436,13 @@ class OrigamiDockService :
         val view = existing ?: DockTriggerView(this, this)
         view.trigger = s.trigger
         view.hintColor = DockStyle.from(this).hint
+        view.holdToOpen = s.holdToOpen
+        view.debugTint = s.debugStrip
         val params = DockOverlay.overlayParams(rect.width, rect.height, touchable = true).apply {
-            // The trigger takes no outside touches: only the dock watches them
-            flags = flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
+            // The trigger takes no outside touches (only the dock watches them), except with
+            // Developer options › Show trigger strip: then it counts them, to tell a finger that
+            // missed the strip from a strip that gets nothing
+            if (!s.debugStrip) flags = flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
             x = rect.left
             y = rect.top
@@ -442,12 +456,17 @@ class OrigamiDockService :
             val insetDp = sc.gestureInsetPx / sc.density
             log(
                 "strip ${s.trigger.id}: [${rect.left},${rect.top}][${rect.right},${rect.bottom}] px (${rect.width}×${rect.height}), " +
-                    "gesture inset ${sc.gestureInsetPx} px = ${"%.1f".format(insetDp)} dp, screen ${sc.width}×${sc.height} px @${sc.density}",
+                    "gesture inset ${sc.gestureInsetPx} px = ${"%.1f".format(insetDp)} dp, screen ${sc.width}×${sc.height} px @${sc.density}, " +
+                    "flags=0x${Integer.toHexString(params.flags)} hold=${s.holdToOpen} debug=${s.debugStrip}",
             )
             view.post {
                 val loc = IntArray(2)
                 view.getLocationOnScreen(loc)
-                if (loc[0] != rect.left || loc[1] != rect.top) log("strip placed at ${loc[0]},${loc[1]} (asked ${rect.left},${rect.top})")
+                val placed = loc[0] == rect.left && loc[1] == rect.top && view.width == rect.width && view.height == rect.height
+                log(
+                    "strip laid out ${view.width}×${view.height} at ${loc[0]},${loc[1]}" +
+                        (if (placed) "" else " (asked ${rect.width}×${rect.height} at ${rect.left},${rect.top})"),
+                )
             }
         } catch (t: Throwable) {
             Log.w(OrigamiDock.TAG, "trigger window not added", t)
@@ -471,6 +490,7 @@ class OrigamiDockService :
         trigger = null
         triggerRect = null
         triggerType = null
+        log("strip removed: touches ${t.touchSummary()}${if (settings?.debugStrip == true) "" else " (outside touches counted only with Show trigger strip)"}")
         runCatching { wm.removeViewImmediate(t) }
     }
 
@@ -494,9 +514,16 @@ class OrigamiDockService :
         overlay.release(commit, velocityDpPerS)
     }
 
-    override fun onTriggerTap(durationMs: Long) = log("trigger: tap swallowed (${durationMs} ms)")
+    override fun onTriggerHold(heldMs: Long) {
+        log("trigger: hold ${heldMs} ms -> open (${settings?.trigger?.id})")
+        overlay.begin(content(), screen(), DockStyle.from(this))
+        overlay.release(true, 0f)
+    }
 
-    override fun onTriggerAbandon() = log("trigger: horizontal move, ignored")
+    override fun onTriggerTap(durationMs: Long) =
+        log("trigger: tap swallowed (${durationMs} ms${if (settings?.holdToOpen == true) "; hold ${DockGesture.HOLD_MS} ms to open" else ""})")
+
+    override fun onTriggerAbandon(why: String) = log("trigger: not the reveal: $why")
 
     private fun excluded(): Set<String> = buildSet {
         add(packageName)
@@ -593,6 +620,10 @@ class OrigamiDockService :
 
     private fun isLauncherClass(cls: String): Boolean =
         cls == LawnchairLauncher::class.java.name || cls.endsWith(".LauncherEntryActivity") || cls.endsWith("Launcher")
+
+    private fun resolveFeedPackage(): String? = runCatching {
+        app.lawnchair.FeedBridge.getInstance(this).resolveBridge()?.packageName
+    }.getOrNull()
 
     private fun isKeyguardLocked(): Boolean = runCatching { getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true }.getOrDefault(false)
 

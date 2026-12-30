@@ -26,12 +26,18 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import kotlin.math.roundToInt
 
 /**
  * The trigger window's view (§4.1, §5.1): the bottom strip or an edge handle. It draws nothing
  * (never invalidates) unless the handle hint is on, and then only a faint pill for 1.2 s after an
- * app switch. A touch that starts on it is tracked; once it is recognised as the reveal it drives
- * the dock (the window that got ACTION_DOWN keeps the whole gesture); a tap is swallowed (v1).
+ * app switch, or unless Developer options › Show trigger strip tints it. A touch that starts on it
+ * is fed to [DockTriggerGesture] (the window that got ACTION_DOWN keeps the whole gesture, also
+ * once the finger leaves the strip); a swipe or a hold opens the dock; a tap is swallowed (v1).
+ * Every event on it is logged with its position, travel and velocity, and why a gesture was turned
+ * down. With the debug tint on, the window also watches outside touches (Android zeroes their
+ * coordinates for other apps' windows), which tells a finger that missed the strip from a strip
+ * that gets no touches at all.
  */
 @SuppressLint("ViewConstructor")
 class DockTriggerView(
@@ -52,38 +58,73 @@ class DockTriggerView(
         /** The finger lifted: open (commit) or spring back. */
         fun onRevealEnd(commit: Boolean, velocityDpPerS: Float, travelDp: Float)
 
-        /** A tap (or a hold) on the strip, swallowed in v1 (tap pass-through is v3). */
+        /** A finger held still on the trigger: open the dock without a swipe. */
+        fun onTriggerHold(heldMs: Long)
+
+        /** A tap on the strip, swallowed in v1 (tap pass-through is v3). */
         fun onTriggerTap(durationMs: Long)
 
-        /** A horizontal move on the strip: nothing happens. */
-        fun onTriggerAbandon()
+        /** A move that isn't the reveal (sideways, away from the screen, cancelled): nothing happens. */
+        fun onTriggerAbandon(why: String)
+
+        fun hapticsOn(): Boolean
+
+        fun log(message: String)
     }
 
     var trigger: DockTrigger = DockTrigger.BOTTOM
+        set(value) {
+            field = value
+            gesture.trigger = value
+        }
+    var holdToOpen: Boolean
+        get() = gesture.holdToOpen
+        set(value) {
+            gesture.holdToOpen = value
+        }
     var hintColor: Int = 0
         set(value) {
             field = value
             hintPaint.color = value
         }
 
+    /** Developer options › Show trigger strip: tints the whole window (green while a finger is on it). */
+    var debugTint: Boolean = false
+        set(value) {
+            field = value
+            updateWillDraw()
+            invalidate()
+        }
+
     private val density = resources.displayMetrics.density
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val debugPaint = Paint().apply { style = Paint.Style.FILL }
+    private val debugEdge = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+    }
     private val hintRect = RectF()
     private var hintAlpha = 0f
     private var hintAnimator: android.animation.ValueAnimator? = null
 
-    private var downX = 0f
-    private var downY = 0f
-    private var downTime = 0L
-    private var decision = DockGesture.Decision.PENDING
-    private var maxTravel = 0f
-    private var lastTravel = 0f
+    private val gesture = DockTriggerGesture()
     private var tracker: VelocityTracker? = null
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var fingerOn = false
+    private var outsideCount = 0
+    private var touchCount = 0
+    private val holdCheck = Runnable { dispatch(gesture.holdCheck(SystemClock.uptimeMillis())) }
 
     init {
         setWillNotDraw(true)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+
+    /** Touches seen since the window was added: on it, and outside it (debug tint only). */
+    fun touchSummary(): String = "$touchCount on the strip, $outsideCount outside it"
+
+    private fun updateWillDraw() = setWillNotDraw(!debugTint && hintAlpha <= 0f)
 
     /** Shows the hint pill for 1.2 s (fade in 120 ms, out 300 ms). */
     fun flashHint(reducedMotion: Boolean) {
@@ -105,7 +146,7 @@ class DockTriggerView(
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     hintAlpha = 0f
                     invalidate()
-                    setWillNotDraw(true)
+                    updateWillDraw()
                 }
             })
         }
@@ -114,6 +155,13 @@ class DockTriggerView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (debugTint) {
+            debugPaint.color = if (fingerOn) DEBUG_TOUCH else DEBUG_FILL
+            debugEdge.color = if (fingerOn) DEBUG_TOUCH_EDGE else DEBUG_EDGE
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), debugPaint)
+            val e = debugEdge.strokeWidth / 2f
+            canvas.drawRect(e, e, width - e, height - e, debugEdge)
+        }
         if (hintAlpha <= 0f) return
         hintPaint.alpha = (android.graphics.Color.alpha(hintColor) * hintAlpha).toInt()
         val r = 2f * density
@@ -140,79 +188,120 @@ class DockTriggerView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val now = event.eventTime
+        val xDp = event.rawX / density
+        val yDp = event.rawY / density
         when (event.actionMasked) {
+            MotionEvent.ACTION_OUTSIDE -> {
+                outsideCount++
+                if (outsideCount <= 30 || outsideCount % 25 == 0) {
+                    val where = if (event.rawX == 0f && event.rawY == 0f) "in another app's window (Android hides where)" else "at ${event.rawX.roundToInt()},${event.rawY.roundToInt()} px"
+                    callbacks.log("strip: touch outside #$outsideCount $where")
+                }
+                return false
+            }
             MotionEvent.ACTION_DOWN -> {
-                downX = event.rawX
-                downY = event.rawY
-                downTime = SystemClock.uptimeMillis()
-                decision = DockGesture.Decision.PENDING
-                maxTravel = 0f
-                lastTravel = 0f
+                touchCount++
+                fingerOn = true
+                downRawX = event.rawX
+                downRawY = event.rawY
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain().also { it.addMovement(event) }
-                callbacks.onTriggerDown()
+                logEvent("down", event, 0f)
+                removeCallbacks(holdCheck)
+                if (gesture.holdToOpen) postDelayed(holdCheck, DockGesture.HOLD_MS)
+                dispatch(gesture.down(xDp, yDp, now))
+                if (debugTint) invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
                 tracker?.addMovement(event)
-                val dx = (event.rawX - downX) / density
-                val dy = (event.rawY - downY) / density
-                val travel = DockGesture.travel(trigger, dx, dy)
-                when (decision) {
-                    DockGesture.Decision.PENDING -> {
-                        decision = DockGesture.recognise(trigger, dx, dy)
-                        if (decision == DockGesture.Decision.REVEAL) {
-                            callbacks.onRevealStart()
-                            callbacks.onRevealFollow(travel)
-                        } else if (decision == DockGesture.Decision.ABANDON) {
-                            callbacks.onTriggerAbandon()
-                        }
-                    }
-                    DockGesture.Decision.REVEAL -> {
-                        if (DockGesture.cancelsByMovingBack(maxTravel, travel)) {
-                            decision = DockGesture.Decision.ABANDON
-                            callbacks.onRevealEnd(false, 0f, travel)
-                        } else {
-                            callbacks.onRevealFollow(travel)
-                        }
-                    }
-                    DockGesture.Decision.ABANDON -> Unit
-                }
-                maxTravel = maxOf(maxTravel, travel)
-                lastTravel = travel
+                val v = velocityToward()
+                logEvent("move", event, v)
+                dispatch(gesture.move(xDp, yDp, now))
             }
             MotionEvent.ACTION_UP -> {
                 tracker?.addMovement(event)
-                val dx = (event.rawX - downX) / density
-                val dy = (event.rawY - downY) / density
-                val travel = DockGesture.travel(trigger, dx, dy)
-                when (decision) {
-                    DockGesture.Decision.REVEAL -> {
-                        val v = velocityToward()
-                        callbacks.onRevealEnd(DockGesture.commits(travel, v), v, travel)
-                    }
-                    DockGesture.Decision.PENDING -> callbacks.onTriggerTap(SystemClock.uptimeMillis() - downTime)
-                    DockGesture.Decision.ABANDON -> Unit
-                }
-                decision = DockGesture.Decision.ABANDON
-                tracker?.recycle()
-                tracker = null
+                val v = velocityToward()
+                logEvent("up", event, v)
+                removeCallbacks(holdCheck)
+                dispatch(gesture.up(xDp, yDp, now, v))
+                endTouch()
             }
             MotionEvent.ACTION_CANCEL -> {
-                if (decision == DockGesture.Decision.REVEAL) callbacks.onRevealEnd(false, 0f, lastTravel)
-                decision = DockGesture.Decision.ABANDON
-                tracker?.recycle()
-                tracker = null
+                logEvent("cancel", event, 0f)
+                removeCallbacks(holdCheck)
+                dispatch(gesture.cancel())
+                endTouch()
             }
+            else -> logEvent("action ${event.actionMasked}", event, 0f)
         }
         return true
     }
 
-    /** Release velocity toward the screen, in dp/s. */
+    private fun endTouch() {
+        fingerOn = false
+        tracker?.recycle()
+        tracker = null
+        if (debugTint) invalidate()
+    }
+
+    private fun dispatch(out: DockTriggerGesture.Out) {
+        when (out) {
+            DockTriggerGesture.Out.None -> Unit
+            DockTriggerGesture.Out.Down -> callbacks.onTriggerDown()
+            is DockTriggerGesture.Out.RevealStart -> {
+                callbacks.onRevealStart()
+                callbacks.onRevealFollow(out.travelDp)
+            }
+            is DockTriggerGesture.Out.Follow -> callbacks.onRevealFollow(out.travelDp)
+            is DockTriggerGesture.Out.End -> {
+                callbacks.log("strip: ${if (out.commit) "open" else "no open"}: ${out.why}")
+                callbacks.onRevealEnd(out.commit, out.velocityDpPerS, out.travelDp)
+            }
+            is DockTriggerGesture.Out.Hold -> {
+                removeCallbacks(holdCheck)
+                if (callbacks.hapticsOn()) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                callbacks.onTriggerHold(out.heldMs)
+            }
+            is DockTriggerGesture.Out.Tap -> callbacks.onTriggerTap(out.durationMs)
+            is DockTriggerGesture.Out.Rejected -> {
+                removeCallbacks(holdCheck)
+                callbacks.onTriggerAbandon(out.why)
+            }
+        }
+    }
+
+    /** One line per event: where, how far from the down, how fast, what the gesture is doing. */
+    private fun logEvent(what: String, e: MotionEvent, velocityDpPerS: Float) {
+        val dx = (e.rawX - downRawX) / density
+        val dy = (e.rawY - downRawY) / density
+        val travel = DockGesture.travel(trigger, dx, dy)
+        val obscured = when {
+            e.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0 -> " obscured"
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+                e.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED != 0 -> " partly-obscured"
+            else -> ""
+        }
+        callbacks.log(
+            "strip touch $what x=${e.rawX.roundToInt()} y=${e.rawY.roundToInt()} px (view y ${e.y.roundToInt()}) " +
+                "dx=${"%.1f".format(dx)} dy=${"%.1f".format(dy)} dp travel=${"%.1f".format(travel)} dp v=${"%.0f".format(velocityDpPerS)} dp/s " +
+                "state=${gesture.state.name.lowercase()}$obscured",
+        )
+    }
+
+    /** Velocity toward the screen, in dp/s. */
     private fun velocityToward(): Float {
         val t = tracker ?: return 0f
         t.computeCurrentVelocity(1000)
         val vx = t.xVelocity / density
         val vy = t.yVelocity / density
         return DockGesture.travel(trigger, vx, vy)
+    }
+
+    private companion object {
+        const val DEBUG_FILL = 0x66FF2D95
+        const val DEBUG_EDGE = 0xFFFF2D95.toInt()
+        const val DEBUG_TOUCH = 0x8800C853.toInt()
+        const val DEBUG_TOUCH_EDGE = 0xFF00C853.toInt()
     }
 }

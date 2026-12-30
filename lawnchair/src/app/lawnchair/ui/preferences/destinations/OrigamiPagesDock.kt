@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Button
@@ -152,7 +153,7 @@ internal fun OrigamiDockPage() {
     }
 }
 
-/** Show the dock: Trigger, Strip height, Strip width, Handle hint. */
+/** Show the dock: Trigger, Strip height, Strip width, Handle hint, Hold to open. */
 @Composable
 private fun OrigamiDockShowGroup() {
     val prefs = preferenceManager()
@@ -198,6 +199,13 @@ private fun OrigamiDockShowGroup() {
                 adapter = prefs.origamiDockHandleHint.getAdapter(),
                 label = stringResource(R.string.origami_dock_handle_hint),
                 description = stringResource(R.string.origami_dock_handle_hint_summary),
+            )
+        }
+        OrigamiAnchor("dock_hold_to_open", icon = Icons.Outlined.TouchApp) {
+            SwitchPreference(
+                adapter = prefs.origamiDockHoldToOpen.getAdapter(),
+                label = stringResource(R.string.origami_dock_hold_to_open),
+                description = stringResource(R.string.origami_dock_hold_to_open_summary),
             )
         }
     }

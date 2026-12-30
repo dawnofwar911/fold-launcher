@@ -2,6 +2,7 @@ package app.lawnchair.origamitests
 
 import app.lawnchair.dock.DockAutoHide
 import app.lawnchair.dock.DockForeground
+import app.lawnchair.dock.DockForegroundRules
 import app.lawnchair.dock.DockGeometry
 import app.lawnchair.dock.DockGesture
 import app.lawnchair.dock.DockHideReason
@@ -10,7 +11,10 @@ import app.lawnchair.dock.DockLayout
 import app.lawnchair.dock.DockRecents
 import app.lawnchair.dock.DockSignals
 import app.lawnchair.dock.DockTrigger
+import app.lawnchair.dock.DockTriggerGesture
+import app.lawnchair.dock.DockTriggerGesture.Out
 import app.lawnchair.dock.MruEntry
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -140,9 +144,11 @@ class OrigamiDockTest {
         assertEquals(32, r.height) // 12 dp
         assertEquals(725, r.width) // 40 % of 1812
         assertEquals(r.left.toFloat(), (w - r.right).toFloat(), 1f) // centred (± 1 px)
-        // Settings are clamped to 8–20 dp and 25–70 %
-        assertEquals(53, DockGeometry.stripRect(w, h, density, inset, 40, 40).height)
+        // Settings are clamped to 8–32 dp and 25–80 %
+        assertEquals(84, DockGeometry.stripRect(w, h, density, inset, 40, 40).height)
+        assertEquals(21, DockGeometry.stripRect(w, h, density, inset, 2, 40).height)
         assertEquals((w * 0.25f).toInt(), DockGeometry.stripRect(w, h, density, inset, 12, 5).width)
+        assertEquals((w * 0.8f).roundToInt(), DockGeometry.stripRect(w, h, density, inset, 12, 100).width)
         // A negative inset never pushes it below the screen
         assertEquals(h, DockGeometry.stripRect(w, h, density, -10, 12, 40).bottom)
     }
@@ -253,11 +259,12 @@ class OrigamiDockTest {
         assertEquals(1f, DockGesture.alpha(0.6f), 1e-4f)
         assertEquals(0.96f, DockGesture.scale(0f), 1e-4f)
         assertEquals(1f, DockGesture.scale(1f), 1e-4f)
-        // p ≥ 0.4 (16 dp of travel) or a 600 dp/s fling with 12 dp
+        // p ≥ 0.4 (16 dp of travel) or a 600 dp/s fling with 8 dp
         assertTrue(DockGesture.commits(16f, 0f))
         assertFalse(DockGesture.commits(15f, 0f))
-        assertTrue(DockGesture.commits(12f, 650f))
-        assertFalse(DockGesture.commits(11f, 2000f))
+        assertTrue(DockGesture.commits(8f, 650f))
+        assertFalse(DockGesture.commits(7f, 2000f))
+        assertFalse(DockGesture.commits(12f, 500f))
         // One haptic: only the move that crosses 0.4
         assertTrue(DockGesture.crossesCommit(15f, 17f))
         assertFalse(DockGesture.crossesCommit(17f, 20f))
@@ -279,5 +286,133 @@ class OrigamiDockTest {
         assertEquals(1, DockAutoHide.index(4))
         assertEquals(3, DockAutoHide.index(0))
         assertEquals(1, DockAutoHide.index(7)) // unknown -> the 4 s default
+    }
+
+    // ---- the trigger's touch (DockTriggerGesture), positions in dp, y down ----
+
+    /** Fold8 inner screen: the strip's default is 20 dp × 60 %, just above a 65 px (24.8 dp) inset. */
+    @Test fun defaultStripIs20dpBy60PercentOnTheFold8() {
+        val r = DockGeometry.stripRect(2256, 2504, density, 65, DockGeometry.STRIP_HEIGHT_DEFAULT_DP, DockGeometry.STRIP_WIDTH_DEFAULT_PERCENT)
+        assertEquals(53, r.height) // 20 dp, was 32 px (12 dp)
+        assertEquals(1354, r.width) // 60 %, was 902 px (40 %)
+        assertEquals(2439, r.bottom) // on the top of the gesture inset, never in it
+        assertEquals(2386, r.top)
+    }
+
+    @Test fun shortSwipeUpFromTheStripOpens() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM)
+        assertEquals(Out.Down, g.down(500f, 920f, 0))
+        assertEquals(Out.None, g.move(500f, 916f, 16)) // 4 dp: under the slop
+        val start = g.move(501f, 910f, 32)
+        assertTrue(start is Out.RevealStart)
+        assertEquals(DockTriggerGesture.State.REVEALING, g.state)
+        // The finger has left the 20 dp strip: the window that took the down still gets the moves
+        assertTrue(g.move(501f, 896f, 64) is Out.Follow)
+        val end = g.up(501f, 896f, 80, 300f) as Out.End
+        assertTrue(end.commit)
+        assertEquals(24f, end.travelDp, 1e-3f)
+        assertEquals(DockTriggerGesture.State.IDLE, g.state)
+    }
+
+    @Test fun quickFlickOpensWithOnly8dp() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM)
+        g.down(500f, 920f, 0)
+        assertTrue(g.move(500f, 911f, 10) is Out.RevealStart)
+        val end = g.up(500f, 911f, 20, 900f) as Out.End
+        assertTrue(end.why, end.commit)
+        // The same 9 dp slowly: not enough
+        g.down(500f, 920f, 100)
+        g.move(500f, 911f, 150)
+        val slow = g.up(500f, 911f, 400, 100f) as Out.End
+        assertFalse(slow.commit)
+        assertTrue(slow.why, slow.why.startsWith("short"))
+    }
+
+    @Test fun sidewaysAndDownwardMovesAreRejectedWithAReason() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM)
+        g.down(500f, 920f, 0)
+        val side = g.move(530f, 915f, 30) as Out.Rejected
+        assertTrue(side.why, side.why.startsWith("sideways"))
+        assertEquals(Out.None, g.move(530f, 880f, 60)) // rejected stays rejected
+        assertEquals(Out.None, g.up(530f, 880f, 70, 2000f))
+        g.down(500f, 920f, 100)
+        val down = g.move(500f, 930f, 120) as Out.Rejected
+        assertTrue(down.why, down.why.contains("away from the screen"))
+    }
+
+    @Test fun movingBackCancelsTheReveal() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM)
+        g.down(500f, 920f, 0)
+        g.move(500f, 900f, 20)
+        val back = g.move(500f, 909f, 40) as Out.End
+        assertFalse(back.commit)
+        assertTrue(back.why, back.why.startsWith("moved back"))
+    }
+
+    @Test fun holdOpensWithoutASwipe() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = true)
+        g.down(500f, 920f, 1000)
+        assertEquals(Out.None, g.holdCheck(1300)) // too soon
+        g.move(502f, 918f, 1350) // a little wobble is still a hold
+        assertEquals(Out.Hold(400), g.holdCheck(1400))
+        assertEquals(DockTriggerGesture.State.HELD, g.state)
+        // Lifting (or moving) after the hold does nothing more
+        assertEquals(Out.None, g.move(500f, 880f, 1500))
+        assertEquals(Out.None, g.up(500f, 880f, 1600, 0f))
+    }
+
+    @Test fun holdIsAlsoSeenOnAMoveAndNotWhenOffOrMoved() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = true)
+        g.down(500f, 920f, 0)
+        assertEquals(Out.Hold(450), g.move(501f, 921f, 450))
+        val off = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = false)
+        off.down(500f, 920f, 0)
+        assertEquals(Out.None, off.holdCheck(1000))
+        assertEquals(Out.Tap(1000), off.up(500f, 920f, 1000, 0f))
+        // Moved 8 dp sideways first (not enough to reject): no longer a hold
+        val moved = DockTriggerGesture(DockTrigger.BOTTOM, holdToOpen = true)
+        moved.down(500f, 920f, 0)
+        moved.move(509f, 920f, 100)
+        assertEquals(Out.None, moved.holdCheck(500))
+    }
+
+    @Test fun tapIsSwallowed() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM)
+        g.down(500f, 920f, 0)
+        assertEquals(Out.Tap(120), g.up(500f, 921f, 120, 0f))
+    }
+
+    @Test fun systemCancelNeverOpens() {
+        val g = DockTriggerGesture(DockTrigger.BOTTOM)
+        g.down(500f, 920f, 0)
+        g.move(500f, 900f, 20)
+        val end = g.cancel() as Out.End
+        assertFalse(end.commit)
+        assertTrue(end.why, end.why.contains("cancelled by the system"))
+        g.down(500f, 920f, 100)
+        assertTrue(g.cancel() is Out.Rejected)
+        assertEquals(Out.None, g.cancel())
+    }
+
+    @Test fun edgeHandlesSwipeInward() {
+        val left = DockTriggerGesture(DockTrigger.LEFT)
+        left.down(5f, 500f, 0)
+        assertTrue(left.move(15f, 502f, 20) is Out.RevealStart)
+        assertTrue((left.up(30f, 502f, 60, 0f) as Out.End).commit)
+        val right = DockTriggerGesture(DockTrigger.RIGHT)
+        right.down(855f, 500f, 0)
+        assertTrue(right.move(845f, 500f, 20) is Out.RevealStart)
+        assertTrue((right.up(835f, 500f, 60, 0f) as Out.End).commit)
+        // Outward (off the screen) is rejected
+        right.down(855f, 500f, 100)
+        assertTrue(right.move(865f, 500f, 120) is Out.Rejected)
+    }
+
+    @Test fun feedOverHomeStaysHome() {
+        val feed = "dev.dawnofwar911.enhancedfeed"
+        assertTrue(DockForegroundRules.feedOverHome(feed, feed, DockForeground.ORIGAMI_HOME))
+        assertFalse(DockForegroundRules.feedOverHome(feed, feed, DockForeground.APP))
+        assertFalse(DockForegroundRules.feedOverHome("com.example", feed, DockForeground.ORIGAMI_HOME))
+        assertFalse(DockForegroundRules.feedOverHome(feed, null, DockForeground.ORIGAMI_HOME))
     }
 }

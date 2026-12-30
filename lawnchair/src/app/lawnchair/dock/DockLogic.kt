@@ -47,12 +47,14 @@ data class DockRect(val left: Int, val top: Int, val right: Int, val bottom: Int
 
 /** The geometry of §5: trigger strip / edge handle, dock slots and width, menu placement. */
 object DockGeometry {
-    const val STRIP_HEIGHT_DEFAULT_DP = 12
+    // 20 dp × 60 % since the Fold8 test (Dec 2026): 12 dp × 40 % (32 px on the inner screen, just
+    // above One UI's 65 px gesture inset) never got a finger down on it
+    const val STRIP_HEIGHT_DEFAULT_DP = 20
     const val STRIP_HEIGHT_MIN_DP = 8
-    const val STRIP_HEIGHT_MAX_DP = 20
-    const val STRIP_WIDTH_DEFAULT_PERCENT = 40
+    const val STRIP_HEIGHT_MAX_DP = 32
+    const val STRIP_WIDTH_DEFAULT_PERCENT = 60
     const val STRIP_WIDTH_MIN_PERCENT = 25
-    const val STRIP_WIDTH_MAX_PERCENT = 70
+    const val STRIP_WIDTH_MAX_PERCENT = 80
 
     const val HANDLE_WIDTH_DP = 24
     const val HANDLE_HEIGHT_DP = 120
@@ -322,11 +324,15 @@ object DockGesture {
     const val FULL_TRAVEL_DP = 40f
     const val COMMIT_PROGRESS = 0.4f
     const val FLING_DP_PER_S = 600f
-    const val FLING_MIN_TRAVEL_DP = 12f
+    const val FLING_MIN_TRAVEL_DP = 8f
     const val RUBBER_BAND = 0.35f
     const val MAX_OVERSHOOT_DP = 24f
     const val CANCEL_BACK_DP = 8f
     const val TAP_MS = 300L
+
+    /** A finger held still (under [HOLD_SLOP_DP]) on the trigger this long opens the dock. */
+    const val HOLD_MS = 400L
+    const val HOLD_SLOP_DP = 8f
 
     /** Dock swipe-down dismiss: 16 dp or 400 dp/s. */
     const val DISMISS_DP = 16f
@@ -368,7 +374,7 @@ object DockGesture {
     fun alpha(p: Float): Float = smoothstep(0f, 0.6f, p)
     fun scale(p: Float): Float = 0.96f + 0.04f * p.coerceIn(0f, 1f)
 
-    /** On release: p ≥ 0.4, or a fling of ≥ 600 dp/s with ≥ 12 dp of travel, opens the dock. */
+    /** On release: p ≥ 0.4 (16 dp), or a fling of ≥ 600 dp/s with ≥ 8 dp of travel, opens the dock. */
     fun commits(travelDp: Float, velocityDpPerS: Float): Boolean =
         progress(travelDp) >= COMMIT_PROGRESS || (velocityDpPerS >= FLING_DP_PER_S && travelDp >= FLING_MIN_TRAVEL_DP)
 
@@ -396,4 +402,142 @@ object DockAutoHide {
     fun delayMs(seconds: Int): Long? = if (seconds <= 0) null else seconds * 1000L
 
     fun index(seconds: Int): Int = CHOICES.indexOf(seconds).let { if (it < 0) CHOICES.indexOf(DEFAULT_SECONDS) else it }
+}
+
+/**
+ * The trigger's touch as a state machine (§4.1), fed by [DockTriggerView] with positions in dp
+ * (raw screen coordinates / density) and times in ms, so the unit tests can play gestures into it.
+ * The window that took ACTION_DOWN keeps every later event of the gesture, also once the finger
+ * has left the strip's 20 dp, so a reveal is followed from wherever the finger goes. Each answer
+ * says what happened and, for a rejection or a cancel, why (the service logs it).
+ *
+ * - down: armed (nothing shows yet).
+ * - move while armed: ≥ 8 dp toward the screen within 0.8 of straight starts the reveal; a
+ *   sideways move (|across| > travel + 16 dp) or 8 dp away from the screen rejects it.
+ * - still for [DockGesture.HOLD_MS] while armed ([holdCheck], when [holdToOpen]): opens the dock.
+ *   A hold needs no swipe, so One UI's home gesture can't take it.
+ * - move while revealing: follows; moving back 8 dp cancels.
+ * - up: revealing → open when [DockGesture.commits]; armed → a tap (swallowed in v1).
+ * - cancel (another window took the gesture, such as One UI's home gesture): never opens.
+ */
+class DockTriggerGesture(
+    var trigger: DockTrigger = DockTrigger.BOTTOM,
+    var holdToOpen: Boolean = true,
+) {
+    enum class State { IDLE, ARMED, REVEALING, HELD, DONE }
+
+    sealed interface Out {
+        data object None : Out
+        data object Down : Out
+        data class RevealStart(val travelDp: Float) : Out
+        data class Follow(val travelDp: Float) : Out
+        data class End(val commit: Boolean, val travelDp: Float, val velocityDpPerS: Float, val why: String) : Out
+        data class Hold(val heldMs: Long) : Out
+        data class Tap(val durationMs: Long) : Out
+        data class Rejected(val why: String) : Out
+    }
+
+    var state: State = State.IDLE
+        private set
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+    private var maxTravel = 0f
+    private var maxMoveDp = 0f
+    var lastTravel = 0f
+        private set
+
+    fun down(xDp: Float, yDp: Float, timeMs: Long): Out {
+        downX = xDp
+        downY = yDp
+        downAt = timeMs
+        maxTravel = 0f
+        maxMoveDp = 0f
+        lastTravel = 0f
+        state = State.ARMED
+        return Out.Down
+    }
+
+    fun move(xDp: Float, yDp: Float, timeMs: Long): Out {
+        val dx = xDp - downX
+        val dy = yDp - downY
+        val travel = DockGesture.travel(trigger, dx, dy)
+        maxMoveDp = max(maxMoveDp, kotlin.math.hypot(dx, dy))
+        val out = when (state) {
+            State.ARMED -> when (DockGesture.recognise(trigger, dx, dy)) {
+                DockGesture.Decision.REVEAL -> {
+                    state = State.REVEALING
+                    Out.RevealStart(travel)
+                }
+                DockGesture.Decision.ABANDON -> {
+                    state = State.DONE
+                    Out.Rejected(rejectReason(dx, dy, travel))
+                }
+                DockGesture.Decision.PENDING -> if (holdToOpen && heldLongEnough(timeMs)) hold(timeMs) else Out.None
+            }
+            State.REVEALING -> if (DockGesture.cancelsByMovingBack(maxTravel, travel)) {
+                state = State.DONE
+                Out.End(false, travel, 0f, "moved back ${"%.0f".format(maxTravel - travel)} dp after ${"%.0f".format(maxTravel)} dp")
+            } else {
+                Out.Follow(travel)
+            }
+            else -> Out.None
+        }
+        maxTravel = max(maxTravel, travel)
+        lastTravel = travel
+        return out
+    }
+
+    /** The view's timer, [DockGesture.HOLD_MS] after the down (a still finger sends no moves). */
+    fun holdCheck(timeMs: Long): Out =
+        if (state == State.ARMED && holdToOpen && heldLongEnough(timeMs)) hold(timeMs) else Out.None
+
+    fun up(xDp: Float, yDp: Float, timeMs: Long, velocityDpPerS: Float): Out {
+        val travel = DockGesture.travel(trigger, xDp - downX, yDp - downY)
+        val out = when (state) {
+            State.REVEALING -> {
+                val commit = DockGesture.commits(travel, velocityDpPerS)
+                val why = when {
+                    DockGesture.progress(travel) >= DockGesture.COMMIT_PROGRESS -> "travel ${"%.0f".format(travel)} dp ≥ 16 dp"
+                    commit -> "fling ${"%.0f".format(velocityDpPerS)} dp/s with ${"%.0f".format(travel)} dp"
+                    else -> "short: ${"%.0f".format(travel)} dp < 16 dp and no fling (${"%.0f".format(velocityDpPerS)} dp/s, needs 600 with 8 dp)"
+                }
+                Out.End(commit, travel, velocityDpPerS, why)
+            }
+            State.ARMED -> Out.Tap(timeMs - downAt)
+            else -> Out.None
+        }
+        state = State.IDLE
+        return out
+    }
+
+    fun cancel(): Out {
+        val out = when (state) {
+            State.REVEALING -> Out.End(false, lastTravel, 0f, "cancelled by the system after ${"%.0f".format(lastTravel)} dp (another window took the gesture, e.g. One UI's home gesture)")
+            State.ARMED -> Out.Rejected("cancelled by the system before it moved 8 dp (another window took the gesture)")
+            else -> Out.None
+        }
+        state = State.IDLE
+        return out
+    }
+
+    private fun heldLongEnough(timeMs: Long) = maxMoveDp < DockGesture.HOLD_SLOP_DP && timeMs - downAt >= DockGesture.HOLD_MS
+
+    private fun hold(timeMs: Long): Out {
+        state = State.HELD
+        return Out.Hold(timeMs - downAt)
+    }
+
+    private fun rejectReason(dx: Float, dy: Float, travel: Float): String =
+        if (travel <= -DockGesture.SLOP_DP) {
+            "moved ${"%.0f".format(-travel)} dp away from the screen"
+        } else {
+            "sideways: ${"%.0f".format(if (trigger == DockTrigger.BOTTOM) abs(dx) else abs(dy))} dp across, ${"%.0f".format(travel)} dp toward the screen"
+        }
+}
+
+/** App switches that are not an app: the feed's window over Origami home is still home. */
+object DockForegroundRules {
+    fun feedOverHome(pkg: String, feedPackage: String?, previous: DockForeground): Boolean =
+        feedPackage != null && pkg == feedPackage && previous == DockForeground.ORIGAMI_HOME
 }

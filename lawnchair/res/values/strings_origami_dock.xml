@@ -26,6 +26,8 @@
     <string name="origami_dock_strip_width" translatable="false">Strip width</string>
     <string name="origami_dock_handle_hint" translatable="false">Handle hint</string>
     <string name="origami_dock_handle_hint_summary" translatable="false">Shows a faint pill for 1.2 s after you switch apps</string>
+    <string name="origami_dock_hold_to_open" translatable="false">Hold to open</string>
+    <string name="origami_dock_hold_to_open_summary" translatable="false">Touch and hold the strip or handle for a moment to open the dock, no swipe needed</string>
 
     <string name="origami_dock_section_apps" translatable="false">Apps</string>
     <string name="origami_dock_pinned" translatable="false">Pinned apps</string>
