@@ -34,7 +34,7 @@ object FoldLog {
     /** Tags copied into the file (plus AndroidRuntime errors and System.err warnings). */
     val TAGS = listOf(
         "FoldFeed", "FoldGlance", "FoldDiy", "FoldScreenScope", "FoldGlass", "FoldFolder",
-        "FoldLog", "FoldHome", "OrigamiCleanup", "FoldMotion",
+        "FoldLog", "FoldHome", "OrigamiCleanup", "FoldTheme", "FoldMotion",
     )
 
     private const val MAX_FILE_BYTES = 1024L * 1024L

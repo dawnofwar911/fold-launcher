@@ -20,6 +20,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Point
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import app.lawnchair.backup.RestoreLogic
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.GlancePlacement
 import com.android.launcher3.BuildConfig
@@ -534,10 +535,10 @@ class GridSizeMigrationLogic {
         val iterator = itemsToPlace.mRemainingItemsToPlace.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
-            if (entry.minSpanX > trgX || entry.minSpanY > trgY) {
-                iterator.remove()
-                continue
-            }
+            // Fold: never delete a widget for being larger than the grid; place it at the
+            // largest size the grid allows (the user can resize it)
+            entry.minSpanX = RestoreLogic.minSpanThatFits(entry.minSpanX, trgX)
+            entry.minSpanY = RestoreLogic.minSpanThatFits(entry.minSpanY, trgY)
             // Lawnchair: keep the user's existing layout when possible. Items are deferred to
             // their original screen and kept at their original cell and size if it still fits and
             // the spot is free; only items that no longer fit fall back to automatic placement.

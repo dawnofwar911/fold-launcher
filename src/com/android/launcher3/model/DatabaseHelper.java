@@ -336,6 +336,14 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
             boolean isAnyWidgetRemoved = false;
             for (int widgetId : allWidgets) {
                 if (!validWidgets.contains(widgetId)) {
+                    // Fold: the newest safety backup (taken before a restore or a layout
+                    // import) still uses it; keeping it lets undoing give the widget back with
+                    // its settings
+                    if (app.lawnchair.backup.SafetyBackups.isReserved(mContext, widgetId)) {
+                        FileLog.d(TAG, "Keeping widget kept for the safety backup: appWidgetId="
+                                + widgetId);
+                        continue;
+                    }
                     try {
                         FileLog.d(TAG, "Deleting widget not found in db: appWidgetId=" + widgetId);
                         holder.deleteAppWidgetId(widgetId);

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.PatternMatcher
@@ -31,6 +32,7 @@ import dev.kdrag0n.colorkt.Color
 import dev.kdrag0n.colorkt.conversion.ConversionGraph.convert
 import dev.kdrag0n.colorkt.rgb.Srgb
 import dev.kdrag0n.monet.theme.ColorScheme
+import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -59,8 +61,11 @@ class ThemeProvider @Inject constructor(
     private val wallpaperColorsChangedListener =
         object : WallpaperManagerCompat.OnColorsChangedListener {
             override fun onColorsChanged() {
-                if (accentColor is ColorOption.WallpaperPrimary) {
-                    notifyColorSchemeChanged()
+                when (accentColor) {
+                    is ColorOption.WallpaperPrimary -> notifyColorSchemeChanged()
+                    // Origami: the system palette follows the wallpaper; read it again.
+                    is ColorOption.SystemAccent -> refreshSystemColors(null)
+                    else -> Unit
                 }
             }
         }
@@ -68,9 +73,25 @@ class ThemeProvider @Inject constructor(
     @Volatile
     private var isClosed = false
 
+    /*
+     * Origami: accent "System" is the system's own tonal palettes (SystemColorScheme), read through
+     * the Context the UI is drawn in, never one copy made from the application context at start.
+     * [systemScheme] is the palette of the screen the launcher / settings last drew on; it is read
+     * again on every onResume and Configuration change (fold/unfold, display move, night mode,
+     * palette) by [refreshSystemColors], on OVERLAY_CHANGED and on wallpaper colour changes.
+     * [colorSchemeFor] reads that Context's palette (cached by its Configuration).
+     * The colour style never applies to System; it is for Wallpaper and Custom only.
+     */
+    @Volatile
+    private var systemScheme: ColorScheme? = null
+
+    @Volatile
+    private var lastDisplayContext: WeakReference<Context>? = null
+
+    private val systemSchemeByConfig = ConcurrentHashMap<Configuration, ColorScheme>()
+
     init {
         if (Utilities.ATLEAST_S) {
-            colorSchemeMap[Pair(0, Style.TONAL_SPOT)] = SystemColorScheme(context)
             registerOverlayChangedListener()
         }
         wallpaperManager.addOnChangeListener(wallpaperColorsChangedListener)
@@ -91,18 +112,44 @@ class ThemeProvider @Inject constructor(
         packageFilter.addDataSchemeSpecificPart("android", PatternMatcher.PATTERN_LITERAL)
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                colorSchemeMap[Pair(0, Style.TONAL_SPOT)] = SystemColorScheme(context)
-                if (accentColor is ColorOption.SystemAccent) {
-                    notifyColorSchemeChanged()
-                }
+                refreshSystemColors(null)
             }
         }
         context.registerReceiver(receiver, packageFilter, null, Handler(Looper.getMainLooper()))
         overlayChangedReceiver = receiver
     }
 
-    val colorScheme get() = when (val accentColor = this.accentColor) {
-        is ColorOption.SystemAccent -> systemColorScheme
+    /**
+     * Origami: read the system palette again through [displayContext] (an Activity or window
+     * context; null for the last one seen, else the application context). Drops every cached
+     * system palette, and tells the listeners when accent is System and the colours changed.
+     * Call from onResume and onConfigurationChanged of whatever draws with these colours.
+     */
+    fun refreshSystemColors(displayContext: Context?) {
+        if (!Utilities.ATLEAST_S) return
+        if (displayContext != null) lastDisplayContext = WeakReference(displayContext)
+        val source = displayContext ?: lastDisplayContext?.get() ?: context
+        systemSchemeByConfig.clear()
+        val fresh = SystemColorScheme.readOrNull(source) ?: return
+        val old = systemScheme
+        if (fresh == old) return
+        systemScheme = fresh
+        if (old != null) {
+            android.util.Log.i("FoldTheme", "system palette changed from ${source.javaClass.simpleName}: $fresh")
+        }
+        if (accentColor is ColorOption.SystemAccent) {
+            notifyColorSchemeChanged()
+        }
+    }
+
+    /** The scheme now: for System, the palette of the screen last drawn on. */
+    val colorScheme: ColorScheme get() = schemeFor(null)
+
+    /** The scheme for UI drawn in [context]: for System, [context]'s own palette. */
+    fun colorSchemeFor(context: Context): ColorScheme = schemeFor(context)
+
+    private fun schemeFor(drawContext: Context?): ColorScheme = when (val accentColor = this.accentColor) {
+        is ColorOption.SystemAccent -> systemColorScheme(drawContext)
 
         is ColorOption.WallpaperPrimary -> {
             val wallpaperPrimary = wallpaperManager.wallpaperColors?.primaryColor
@@ -118,9 +165,27 @@ class ThemeProvider @Inject constructor(
 
     private val origamiColorScheme by lazy { OrigamiColorScheme() }
 
-    private val systemColorScheme get() = when {
-        Utilities.ATLEAST_S -> getColorScheme(0, colorStyle.style)
-        else -> getColorScheme(context.getSystemAccent(darkTheme = false), colorStyle.style)
+    private fun systemColorScheme(drawContext: Context?): ColorScheme {
+        if (!Utilities.ATLEAST_S) {
+            // No system palettes before S: the system accent as a Tonal spot seed (style ignored).
+            return getColorScheme(context.getSystemAccent(darkTheme = false), Style.TONAL_SPOT)
+        }
+        if (drawContext != null) {
+            val config = drawContext.resources.configuration
+            systemSchemeByConfig[config]?.let { return it }
+            val scheme = SystemColorScheme.readOrNull(drawContext)
+            if (scheme != null) {
+                if (systemSchemeByConfig.size > 8) systemSchemeByConfig.clear()
+                systemSchemeByConfig[Configuration(config)] = scheme
+                return scheme
+            }
+        }
+        systemScheme?.let { return it }
+        val source = lastDisplayContext?.get() ?: context
+        val scheme = SystemColorScheme.readOrNull(source)
+            ?: return getColorScheme(context.getSystemAccent(darkTheme = false), Style.TONAL_SPOT)
+        systemScheme = scheme
+        return scheme
     }
 
     private fun getColorScheme(
