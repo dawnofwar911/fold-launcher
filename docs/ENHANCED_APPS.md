@@ -10,13 +10,18 @@ pins) is in [origami-core](https://github.com/dawnofwar911/origami-core), the `c
 
 ## Trust
 
-Origami talks to an Enhanced app only when it is signed by that app's **release key**
-(`SigningPins.ENHANCED_GLANCE_CERT_SHA256` / `ENHANCED_FEED_CERT_SHA256`; `util/EnhancedAppPins.kt`,
-`util/EnhancedAppIdentity.kt`). On Android 9+ this is `PackageManager.hasSigningCertificate(…,
-CERT_INPUT_SHA256)`, which matches an APK v3 rotated build through its lineage; one signer only.
-A build signed only with an app's retired public CI key is rejected (the legacy pins are no longer
-accepted). On Android 8 the v1/v2 signer is hashed, which on a rotated build is still the retired
-key, so the apps aren't trusted there. Debug builds of Origami skip the check for the Glance
+Origami talks to an Enhanced app only when it is signed by one of that app's **release keys**: the
+current release-2 key (`SigningPins.ENHANCED_GLANCE_CERT_SHA256` / `ENHANCED_FEED_CERT_SHA256`) or the
+retired release-1 key (`*_RELEASE1_CERT_SHA256`), core v0.2.1+. Both apps rotated on 30 Dec 2026 to
+v3-only builds with lineage ci -> X-release -> X-release-2. The one helper for every check is
+`util/EnhancedAppPins.kt` (`Pin.accepted`, `firstMatch`) + `util/EnhancedAppIdentity.kt`; it backs the
+Glance provider trust (`EnhancedGlanceAppClient`), the feed picker and overlay bridge (`FeedBridge`
+`CustomBridgeInfo`) and the debug report. On Android 9+ each pin is asked in turn with
+`PackageManager.hasSigningCertificate(…, CERT_INPUT_SHA256)`, which matches through the v3 lineage,
+so a new release-2 build and an old release-1 install (not updated yet) are both trusted; one signer
+only. A build signed only with an app's retired public CI key is rejected (the CI pins were not
+accepted before and still aren't). On Android 8 the v1/v2 signer is hashed, which on a rotated build
+is still the retired key, so the apps aren't trusted there. Debug builds of Origami skip the check for the Glance
 provider and the feed picker. Each decision is logged once under `FoldGlance` / `FoldFeed`.
 
 ## Enhanced Glance (At a Glance provider)
