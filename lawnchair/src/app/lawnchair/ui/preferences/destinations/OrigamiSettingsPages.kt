@@ -18,6 +18,8 @@ package app.lawnchair.ui.preferences.destinations
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -113,17 +116,38 @@ private class Section(
     val content: @Composable ColumnScope.() -> Unit,
 )
 
+/**
+ * @param enter the page's enter transition (the NavHost's slide-in). While it runs only the first
+ * [EAGER_SECTIONS] sections are composed: composing a whole area at once (Home takes five of
+ * Lawnchair's pages, the Dock one with a live launcher preview) stalled the first frames, so the
+ * slide-in froze part-way and the page then jumped the last few pixels into place. The rest,
+ * below the fold, are composed once the page has settled.
+ */
 @Composable
-fun OrigamiAreaPage(area: OrigamiArea, focus: OrigamiSection = OrigamiSection.TOP) {
+fun OrigamiAreaPage(
+    area: OrigamiArea,
+    focus: OrigamiSection = OrigamiSection.TOP,
+    enter: Transition<EnterExitState>? = null,
+) {
     val scrollState = rememberScrollState()
     val offsets = remember { mutableStateMapOf<OrigamiSection, Int>() }
+    // A deep link to a section further down needs every section laid out to scroll to it.
+    var settled by remember { mutableStateOf(focus != OrigamiSection.TOP || enter == null) }
+    if (!settled && enter != null) {
+        LaunchedEffect(enter) {
+            snapshotFlow { enter.isRunning || enter.currentState != enter.targetState }.first { !it }
+            withFrameNanos { }
+            settled = true
+        }
+    }
+    val sections = sectionsOf(area)
     PreferenceLayout(
         label = stringResource(area.title),
         backArrowVisible = !LocalIsExpandedScreen.current,
         perScreen = area != OrigamiArea.BACKUP_ABOUT,
         scrollState = scrollState,
     ) {
-        sectionsOf(area).forEach { section ->
+        (if (settled) sections else sections.take(EAGER_SECTIONS)).forEach { section ->
             Column(
                 modifier = section.key?.let { key ->
                     Modifier.onGloballyPositioned { offsets[key] = it.positionInParent().y.toInt() }
@@ -141,6 +165,9 @@ fun OrigamiAreaPage(area: OrigamiArea, focus: OrigamiSection = OrigamiSection.TO
         }
     }
 }
+
+/** Sections composed while a page slides in (enough to fill the first screen). */
+private const val EAGER_SECTIONS = 2
 
 /** Draws [content] (a Lawnchair page) inside the Origami page, taking only the groups [embed] shows. */
 @Composable

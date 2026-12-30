@@ -109,7 +109,7 @@ fun PreferenceNavigation(
 
         composable<General>(
             deepLinks = getDeepLink(General),
-        ) { OrigamiAreaPage(OrigamiArea.LOOK) }
+        ) { OrigamiAreaPage(OrigamiArea.LOOK, enter = transition) }
         composable<GeneralFontSelection> { backStackEntry ->
             val route: GeneralFontSelection = backStackEntry.toRoute()
             val pref = preferenceManager().prefsMap[route.prefKey]
@@ -138,7 +138,7 @@ fun PreferenceNavigation(
 
         composable<HomeScreen>(
             deepLinks = getDeepLink(HomeScreen),
-        ) { OrigamiAreaPage(OrigamiArea.HOME) }
+        ) { OrigamiAreaPage(OrigamiArea.HOME, enter = transition) }
         composable<HomeScreenGrid>(
             deepLinks = getDeepLink(HomeScreenGrid),
         ) { HomeScreenGridPreferences() }
@@ -148,19 +148,19 @@ fun PreferenceNavigation(
 
         composable<Dock>(
             deepLinks = getDeepLink(Dock),
-        ) { OrigamiAreaPage(OrigamiArea.HOME, OrigamiSection.DOCK) }
+        ) { OrigamiAreaPage(OrigamiArea.HOME, OrigamiSection.DOCK, enter = transition) }
         composable<DockSearchProvider>(
             deepLinks = getDeepLink(DockSearchProvider),
         ) { SearchProviderPreferences() }
 
         composable<Smartspace>(
             deepLinks = getDeepLink(Smartspace),
-        ) { OrigamiAreaPage(OrigamiArea.GLANCE_FEED) }
+        ) { OrigamiAreaPage(OrigamiArea.GLANCE_FEED, enter = transition) }
         composable<SmartspaceWidget> { SmartspacePreferences(fromWidget = true) }
 
         composable<AppDrawer>(
             deepLinks = getDeepLink(AppDrawer),
-        ) { OrigamiAreaPage(OrigamiArea.APP_DRAWER) }
+        ) { OrigamiAreaPage(OrigamiArea.APP_DRAWER, enter = transition) }
         composable<AppDrawerHiddenApps>(
             deepLinks = getDeepLink(AppDrawerHiddenApps),
         ) { HiddenAppsPreferences() }
@@ -175,7 +175,7 @@ fun PreferenceNavigation(
 
         composable<Search>(
             deepLinks = getDeepLink(Search()),
-        ) { OrigamiAreaPage(OrigamiArea.SEARCH) }
+        ) { OrigamiAreaPage(OrigamiArea.SEARCH, enter = transition) }
         composable<SearchProviderPreference>(
             deepLinks = getDeepLink(SearchProviderPreference(SearchProviderId.entries.first())),
         ) { backStackEntry ->
@@ -185,23 +185,23 @@ fun PreferenceNavigation(
 
         composable<Folders>(
             deepLinks = getDeepLink(Folders),
-        ) { OrigamiAreaPage(OrigamiArea.HOME, OrigamiSection.FOLDERS) }
+        ) { OrigamiAreaPage(OrigamiArea.HOME, OrigamiSection.FOLDERS, enter = transition) }
 
         composable<GlassBlur>(
             deepLinks = getDeepLink(GlassBlur),
-        ) { OrigamiAreaPage(OrigamiArea.LOOK, OrigamiSection.GLASS) }
+        ) { OrigamiAreaPage(OrigamiArea.LOOK, OrigamiSection.GLASS, enter = transition) }
 
         composable<Gestures>(
             deepLinks = getDeepLink(Gestures),
-        ) { OrigamiAreaPage(OrigamiArea.GESTURES) }
+        ) { OrigamiAreaPage(OrigamiArea.GESTURES, enter = transition) }
         composable<GesturesPickApp> { PickAppForGesture() }
 
         composable<Quickstep>(
             deepLinks = getDeepLink(Quickstep),
-        ) { OrigamiAreaPage(OrigamiArea.GESTURES, OrigamiSection.RECENTS) }
+        ) { OrigamiAreaPage(OrigamiArea.GESTURES, OrigamiSection.RECENTS, enter = transition) }
         composable<BackupAndRestore>(
             deepLinks = getDeepLink(BackupAndRestore),
-        ) { OrigamiAreaPage(OrigamiArea.BACKUP_ABOUT) }
+        ) { OrigamiAreaPage(OrigamiArea.BACKUP_ABOUT, enter = transition) }
 
         composable<About>(
             deepLinks = getDeepLink(About),
@@ -226,7 +226,7 @@ fun PreferenceNavigation(
 
         composable<ExperimentalFeatures>(
             deepLinks = getDeepLink(ExperimentalFeatures),
-        ) { OrigamiAreaPage(OrigamiArea.BACKUP_ABOUT, OrigamiSection.ADVANCED) }
+        ) { OrigamiAreaPage(OrigamiArea.BACKUP_ABOUT, OrigamiSection.ADVANCED, enter = transition) }
         composable<Predictions>(
             deepLinks = getDeepLink(Predictions),
         ) { PredictionsPreferences() }
