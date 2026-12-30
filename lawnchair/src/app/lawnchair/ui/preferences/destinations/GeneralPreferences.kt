@@ -125,7 +125,8 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
             }
             // Origami: Lawnchair's live information (announcements from lawnchair.app) is off and hidden.
         }
-        ExpandAndShrink(visible = prefs2.enableFontSelection.asState().value) {
+        // Origami: fonts are always offered (Origami Sans first); the experimental switch no longer hides them
+        run {
             PreferenceGroup(heading = stringResource(id = R.string.font_label)) {
                 FontPreference(
                     fontPref = prefs.fontWorkspace,

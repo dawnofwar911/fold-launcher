@@ -75,6 +75,15 @@ fun FontSelection(
     val customFonts by remember { FontCache.INSTANCE.get(context).customFonts }.collectAsStateWithLifecycle(initialValue = emptyList())
     val items by produceState(initialValue = emptyList<FontCache.Family>()) {
         val list = mutableListOf<FontCache.Family>()
+        // Origami: Origami Sans first, then the built-in fonts, shown at once; Google Fonts are
+        // added when their listing loads (and the list still shows if it never does).
+        val fontCache = FontCache.INSTANCE.get(context)
+        list.add(
+            FontCache.Family(
+                FontCache.ORIGAMI_SANS,
+                mapOf("regular" to fontCache.origamiText, "500" to fontCache.origamiTextMedium),
+            ),
+        )
         list.add(FontCache.Family(FontCache.SystemFont("sans-serif")))
         list.add(FontCache.Family(FontCache.SystemFont("sans-serif-medium")))
         list.add(FontCache.Family(FontCache.SystemFont("sans-serif-condensed")))
@@ -84,22 +93,22 @@ fun FontSelection(
         googleSansFlexVariants["600"] = FontCache.ResourceFont(context, R.font.googlesansflex_variable, "Google Sans Flex " + context.getString(R.string.font_weight_semi_bold))
         googleSansFlexVariants["700"] = FontCache.ResourceFont(context, R.font.googlesansflex_variable, "Google Sans Flex " + context.getString(R.string.font_weight_bold))
         list.add(FontCache.Family("Google Sans Flex", googleSansFlexVariants))
-        val fontCache = FontCache.INSTANCE.get(context)
-        list.add(
-            FontCache.Family(
-                FontCache.ORIGAMI_SANS,
-                mapOf("regular" to fontCache.origamiText, "500" to fontCache.origamiTextMedium),
-            ),
-        )
-        GoogleFontsListing.INSTANCE.get(context).getFonts().mapTo(list) { font ->
-            val variantsMap = HashMap<String, FontCache.Font>()
-            val variants = font.variants.toTypedArray()
-            font.variants.forEach { variant ->
-                variantsMap[variant] = FontCache.GoogleFont(context, font.family, variant, variants)
+        value = list.toList()
+        val google = runCatching {
+            GoogleFontsListing.INSTANCE.get(context).getFonts().map { font ->
+                val variantsMap = HashMap<String, FontCache.Font>()
+                val variants = font.variants.toTypedArray()
+                font.variants.forEach { variant ->
+                    variantsMap[variant] = FontCache.GoogleFont(context, font.family, variant, variants)
+                }
+                FontCache.Family(font.family, variantsMap)
             }
-            FontCache.Family(font.family, variantsMap)
+        }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            android.util.Log.w("FontSelection", "Google Fonts listing failed", it)
+            emptyList()
         }
-        value = list
+        value = list + google
     }
     val allItems by remember { derivedStateOf { items + customFonts } }
     val adapter = fontPref.getAdapter()
