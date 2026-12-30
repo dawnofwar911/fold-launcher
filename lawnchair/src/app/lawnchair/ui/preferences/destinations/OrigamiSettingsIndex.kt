@@ -321,6 +321,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dev_frames_toast, OrigamiPageId.SYSTEM_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
         e(R.string.origami_dev_force_profile, OrigamiPageId.SYSTEM_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
         e(R.string.origami_dev_dock_strip, OrigamiPageId.SYSTEM_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip"),
+        e(R.string.origami_dev_dock_shell_split, OrigamiPageId.SYSTEM_DEVELOPER, "dock_shell_split", "dock, split, wmshell, shizuku, systemui, experimental"),
         e(R.string.origami_dev_feed_status, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
         e(R.string.fold_debug_copy_feed, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),
         e(R.string.origami_dev_colours, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "colours_provider", "colours, colors, launcher colours, provider"),

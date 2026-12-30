@@ -140,6 +140,7 @@ class OrigamiDockService :
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenOn = false
+                    splitter.cancel("screen off")
                     overlay.removeNow("screen off")
                 }
                 Intent.ACTION_SCREEN_ON -> {
@@ -204,7 +205,10 @@ class OrigamiDockService :
             seedFromUsage()
         }
         // Shizuku (if Origami has it): start the dock's shell service now, so split view is quick
-        log("split/pop-up: ${DockShell.state()}, keyboard: ${s?.keyboardMode?.id}")
+        log(
+            "split/pop-up: ${DockShell.state()}, WMShell way ${if (s?.shellSplit == true) "on (developer option)" else "off"}, " +
+                "toggle split ${if (toggleSplitListed()) "listed" else "not listed"} (system actions: ${systemActionIds()}), keyboard: ${s?.keyboardMode?.id}",
+        )
         if (s?.enabled == true && DockShell.available()) DockShell.connect()
         refresh("connected")
     }
@@ -223,6 +227,7 @@ class OrigamiDockService :
         if (!connected) return
         connected = false
         log(why)
+        runCatching { splitter.cancel(why) }
         main.removeCallbacksAndMessages(null)
         runCatching { overlay.removeNow(why) }
         removeTrigger()
@@ -344,6 +349,7 @@ class OrigamiDockService :
             mru = DockRecents.record(mru, pkg, System.currentTimeMillis())
             saveMru()
         }
+        if (changed) splitter.onFrontChanged(pkg, kind == DockForeground.APP, kind == DockForeground.ORIGAMI_HOME)
         if (changed) {
             if (kind == DockForeground.ORIGAMI_HOME) feedPackage = resolveFeedPackage()
             log("front: $pkg (${kind.name.lowercase()})")
@@ -583,6 +589,7 @@ class OrigamiDockService :
 
     override fun onRevealStart() {
         log("trigger: reveal (${settings?.trigger?.id})")
+        splitter.cancel("dock opened again")
         overlay.begin(content(), dockScreen(), DockStyle.from(this))
     }
 
@@ -761,7 +768,8 @@ class OrigamiDockService :
 
     override fun popupAvailable(): Boolean = DockShell.available()
 
-    override fun leftReliable(): Boolean = DockShell.available()
+    /** The left half is only reliable with the WMShell swap (Developer options); adjacent opens on the right (C7). */
+    override fun leftReliable(): Boolean = shellSplitAllowed()
 
     // ---- DockSplitter.Host ----
 
@@ -788,6 +796,22 @@ class OrigamiDockService :
     }
 
     override fun launchNormally(app: DockApp) = onLaunch(app)
+
+    override fun launchIntentFor(pkg: String): Intent? = runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+
+    override fun shellSplitAllowed(): Boolean = settings?.shellSplit == true && DockShell.available()
+
+    override fun toggleSplitListed(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        runCatching { systemActions.any { it.id == DockSplitPlan.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN } }.getOrDefault(false)
+
+    override fun performToggleSplit(): Boolean = performGlobalAction(DockSplitPlan.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+
+    /** The ids of the system actions the system offers right now, for the log. */
+    private fun systemActionIds(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching { systemActions.map { it.id }.sorted().joinToString(",") }.getOrDefault("?")
+    } else {
+        "n/a"
+    }
 
     override fun toast(message: String) {
         main.post { runCatching { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() } }

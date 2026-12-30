@@ -50,6 +50,12 @@ object OrigamiDock {
 
     /** Developer options › Show trigger strip: tints the trigger and counts touches outside it. */
     const val KEY_DEBUG_STRIP = "pref_origamiDockDebugStrip"
+
+    /**
+     * Developer options › Split through WMShell (Shizuku): the SystemUI shell command
+     * (moveToSideStage). Off by default since build 292 restarted SystemUI with it.
+     */
+    const val KEY_SHELL_SPLIT = "pref_origamiDockShellSplit"
     const val KEY_PINNED = "pref_origamiDockPinned"
     const val KEY_RECENTS = "pref_origamiDockRecents"
     const val KEY_DRAWER_BUTTON = "pref_origamiDockDrawerButton"
@@ -84,6 +90,7 @@ object OrigamiDock {
         val handleHint: Boolean,
         val holdToOpen: Boolean,
         val debugStrip: Boolean,
+        val shellSplit: Boolean,
         val recents: Int,
         val drawerButton: Boolean,
         val autoHideSeconds: Int,
@@ -103,6 +110,7 @@ object OrigamiDock {
             handleHint = sp.getBoolean(KEY_HANDLE_HINT, false),
             holdToOpen = sp.getBoolean(KEY_HOLD_TO_OPEN, false),
             debugStrip = sp.getBoolean(KEY_DEBUG_STRIP, false),
+            shellSplit = sp.getBoolean(KEY_SHELL_SPLIT, false),
             recents = intOf(sp, KEY_RECENTS, 3).coerceIn(0, 5),
             drawerButton = sp.getBoolean(KEY_DRAWER_BUTTON, true),
             autoHideSeconds = intOf(sp, KEY_AUTO_HIDE, DockAutoHide.DEFAULT_SECONDS),

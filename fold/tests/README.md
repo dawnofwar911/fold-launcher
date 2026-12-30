@@ -115,3 +115,9 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   the app in front, the board-04 drag targets and their hit test, the "did it split?" check on the
   window list, the split plan (Shizuku's WMShell command, then launch adjacent, then a pop-up),
   the shell commands and task-list parsing, and the dock drawer's A–Z order, search and panel.
+- `OrigamiDockSplitSequenceTest`: Origami Dock build 293 (Alex on 292, a SystemUI restart): the
+  split detector on build 292's own window lists (top | bottom and left | right splits, a half
+  with the divider, windows mid-animation read as settling rather than full screen, pop-ups),
+  the watch that decides only once the screen settled (full screen only after 1.8 s and held,
+  undecided at 4.5 s), and the one-try-at-a-time sequence (no cascade, WMShell's command and the
+  split toggle never while a split is up, cancel when the user moves on).

@@ -104,32 +104,88 @@ data class DockDropZones(
     }
 }
 
-/** What the window list says happened after a split or pop-up launch (window types and bounds only). */
-enum class DockWindowsResult { SPLIT, POPUP, FULL_SCREEN, UNKNOWN }
+/**
+ * What the window list says the screen is (window types and bounds only, C5).
+ * SETTLING: windows that are neither one full screen, a tiled split nor a pop-up over them: an
+ * animation in flight (build 292: a check 2 s after moveToSideStage saw a half window still
+ * sliding in, [27,61][1093,2443], and called it full screen; the split settled a moment later).
+ */
+enum class DockWindowsResult { SPLIT, POPUP, FULL_SCREEN, SETTLING, UNKNOWN }
 
 /** One window from the window list: its type (DockForegroundRules.WINDOW_*) and bounds. */
 data class DockWindowBox(val type: Int, val rect: DockRect)
 
 object DockSplitCheck {
+    /** A window this close to an edge (fraction of the screen) touches it. */
+    private const val EDGE = 0.03f
+
     /**
-     * SPLIT: One UI's split divider window is there, or two app windows sit side by side (each
-     * under 85 % of the width, overlapping by less than a quarter). POPUP: an app window smaller
-     * than 80 % of the screen in both directions that isn't half of a split. FULL_SCREEN: one app
-     * window covering the screen. UNKNOWN: no app windows (window list off or not read).
+     * SPLIT: two app windows tile the screen, left | right **or** top | bottom (One UI splits the
+     * Fold's inner screen top | bottom when it is taller than wide; build 292 saw
+     * [0,0][2256,1244] + [0,1260][2256,2504] and called it full screen), or the divider window is
+     * listed and every big app window is a half. POPUP: a small app window (under 85 % both ways)
+     * over full-screen or split windows. FULL_SCREEN: the big app windows all cover the screen.
+     * SETTLING: anything else (windows mid-animation). UNKNOWN: no app windows (window list off).
      */
     fun result(windows: List<DockWindowBox>, screenW: Int, screenH: Int): DockWindowsResult {
-        val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION && it.rect.width > 0 && it.rect.height > 0 }
-        if (windows.any { it.type == DockForegroundRules.WINDOW_SPLIT_DIVIDER }) return DockWindowsResult.SPLIT
-        if (apps.isEmpty()) return DockWindowsResult.UNKNOWN
-        val narrow = apps.filter { it.rect.width < screenW * 0.85f && it.rect.height >= screenH * 0.5f }
-        for (i in narrow.indices) for (j in i + 1 until narrow.size) {
-            val a = narrow[i].rect
-            val b = narrow[j].rect
-            val overlap = max(0, min(a.right, b.right) - max(a.left, b.left))
-            if (overlap < min(a.width, b.width) / 4) return DockWindowsResult.SPLIT
+        if (screenW <= 0 || screenH <= 0) return DockWindowsResult.UNKNOWN
+        val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION && it.rect.width > 0 && it.rect.height > 0 }.map { it.rect }
+        val divider = windows.any { it.type == DockForegroundRules.WINDOW_SPLIT_DIVIDER }
+        if (apps.isEmpty()) return if (divider) DockWindowsResult.SETTLING else DockWindowsResult.UNKNOWN
+        val small = apps.filter { isSmall(it, screenW, screenH) }
+        val big = apps - small.toSet()
+        val split = tiledPair(big, screenW, screenH) != null ||
+            (divider && big.isNotEmpty() && big.all { halfOf(it, screenW, screenH) != null })
+        if (split) return if (small.isNotEmpty() && big.size <= 2) DockWindowsResult.POPUP else DockWindowsResult.SPLIT
+        val allFull = big.isNotEmpty() && big.all { isFull(it, screenW, screenH) }
+        return when {
+            allFull && small.isNotEmpty() -> DockWindowsResult.POPUP
+            allFull && !divider -> DockWindowsResult.FULL_SCREEN
+            big.isEmpty() -> DockWindowsResult.POPUP // only pop-ups (the app behind may be home or not listed)
+            else -> DockWindowsResult.SETTLING
         }
-        if (apps.any { it.rect.width < screenW * 0.8f && it.rect.height < screenH * 0.8f }) return DockWindowsResult.POPUP
-        return DockWindowsResult.FULL_SCREEN
+    }
+
+    /** The way the screen is split ("left | right" / "top | bottom"), or null when it isn't tiled. */
+    fun orientation(windows: List<DockWindowBox>, screenW: Int, screenH: Int): String? {
+        val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION && it.rect.width > 0 && it.rect.height > 0 }
+            .map { it.rect }.filterNot { isSmall(it, screenW, screenH) }
+        tiledPair(apps, screenW, screenH)?.let { return it }
+        return apps.firstNotNullOfOrNull { halfOf(it, screenW, screenH) }
+    }
+
+    fun isFull(r: DockRect, w: Int, h: Int): Boolean = r.width >= w * 0.95f && r.height >= h * 0.9f
+
+    fun isSmall(r: DockRect, w: Int, h: Int): Boolean = r.width < w * 0.85f && r.height < h * 0.85f
+
+    /** "left | right" or "top | bottom" when [r] is one half of a split (spans the screen one way, 30–70 % the other, on an edge). */
+    fun halfOf(r: DockRect, w: Int, h: Int): String? {
+        val ex = w * EDGE
+        val ey = h * EDGE
+        if (r.height >= h * 0.9f && r.width in (w * 0.3f).toInt()..(w * 0.7f).toInt() && (r.left <= ex || r.right >= w - ex)) return "left | right"
+        if (r.width >= w * 0.9f && r.height in (h * 0.3f).toInt()..(h * 0.7f).toInt() && (r.top <= ey || r.bottom >= h - ey)) return "top | bottom"
+        return null
+    }
+
+    /** Two halves of the same kind on opposite edges that don't overlap (by more than 1 % of the smaller). */
+    private fun tiledPair(apps: List<DockRect>, w: Int, h: Int): String? {
+        for (i in apps.indices) for (j in i + 1 until apps.size) {
+            val a = apps[i]
+            val b = apps[j]
+            val ka = halfOf(a, w, h) ?: continue
+            if (ka != halfOf(b, w, h)) continue
+            val ix = max(0, min(a.right, b.right) - max(a.left, b.left))
+            val iy = max(0, min(a.bottom, b.bottom) - max(a.top, b.top))
+            val smaller = min(a.width.toLong() * a.height, b.width.toLong() * b.height)
+            if (ix.toLong() * iy > smaller / 100) continue
+            val opposite = if (ka == "left | right") {
+                (a.left <= w * EDGE && b.right >= w - w * EDGE) || (b.left <= w * EDGE && a.right >= w - w * EDGE)
+            } else {
+                (a.top <= h * EDGE && b.bottom >= h - h * EDGE) || (b.top <= h * EDGE && a.bottom >= h - h * EDGE)
+            }
+            if (opposite) return ka
+        }
+        return null
     }
 
     /** The log's short description of the app windows: "2 app windows [0,0][1122,2504] [1134,0][2256,2504], divider". */
@@ -142,13 +198,78 @@ object DockSplitCheck {
     }
 }
 
+/**
+ * Waits for the windows to settle after one try (build 292 checked once at a fixed 0.7–0.8 s and
+ * read animations as "full screen", then fired the next way on top of a split that was working).
+ * Fed a reading every [POLL_MS]; answers when a result held for two readings in a row:
+ * SPLIT / POPUP at once, FULL_SCREEN only once [FULL_SCREEN_AFTER_MS] have passed since the try
+ * (an app takes ~0.5–0.7 s to come up, so the screen reads "full screen" before anything has
+ * happened) and it held [FULL_SCREEN_HOLD_MS]. Still settling at [DEADLINE_MS]: undecided, and
+ * the caller tries nothing more (never stack launches on a screen it can't read).
+ */
+class DockSplitWatch(private val startedAt: Long) {
+    sealed interface Verdict {
+        data object Wait : Verdict
+        data class Done(val result: DockWindowsResult, val ms: Long) : Verdict
+        data class Undecided(val last: DockWindowsResult, val ms: Long) : Verdict
+    }
+
+    private var last: DockWindowsResult? = null
+    private var lastSignature: String? = null
+    private var since = 0L
+
+    fun feed(result: DockWindowsResult, signature: String, now: Long): Verdict {
+        val ms = now - startedAt
+        if (result != last || signature != lastSignature) {
+            last = result
+            lastSignature = signature
+            since = now
+            return if (ms >= DEADLINE_MS) verdictAtDeadline(result, ms) else Verdict.Wait
+        }
+        val held = now - since
+        val done = when (result) {
+            DockWindowsResult.SPLIT, DockWindowsResult.POPUP -> held >= POLL_MS / 2
+            DockWindowsResult.FULL_SCREEN -> ms >= FULL_SCREEN_AFTER_MS && held >= FULL_SCREEN_HOLD_MS
+            DockWindowsResult.UNKNOWN -> true
+            DockWindowsResult.SETTLING -> false
+        }
+        if (done) return Verdict.Done(result, ms)
+        return if (ms >= DEADLINE_MS) verdictAtDeadline(result, ms) else Verdict.Wait
+    }
+
+    private fun verdictAtDeadline(result: DockWindowsResult, ms: Long): Verdict = when (result) {
+        DockWindowsResult.SETTLING -> Verdict.Undecided(result, ms)
+        else -> Verdict.Done(result, ms)
+    }
+
+    companion object {
+        const val FIRST_READ_MS = 400L
+        const val POLL_MS = 200L
+        const val FULL_SCREEN_AFTER_MS = 1800L
+        const val FULL_SCREEN_HOLD_MS = 600L
+        const val DEADLINE_MS = 4500L
+    }
+}
+
 /** The ways the dock can try to open an app beside the one on screen, in the order tried. */
 enum class DockSplitMethod(val log: String) {
-    /** WMShell's own split command through Shizuku (the shell user): moveToSideStage. */
-    SHELL_SPLIT("Shizuku: WMShell splitscreen moveToSideStage"),
+    /**
+     * WMShell's own split command through Shizuku (`dumpsys activity service SystemUIService
+     * WMShell splitscreen moveToSideStage`). Developer options only, off by default: build 292
+     * ran it while two apps were already split and SystemUI restarted (pid 6407 → 11026, lock
+     * screen, gesture bar gone) at 23:07:50 on 30 Dec 2026.
+     */
+    SHELL_SPLIT("Shizuku: WMShell splitscreen moveToSideStage (developer option)"),
 
-    /** startActivity with FLAG_ACTIVITY_LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK from the service. */
+    /** startActivity with FLAG_ACTIVITY_LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK from the service (public API). */
     ADJACENT("launch adjacent (LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK)"),
+
+    /**
+     * The accessibility "toggle split screen" system action (public API, only when the system
+     * lists it in getSystemActions()), then the other app launched adjacent into the free half.
+     * Never while a split is up (it would close it).
+     */
+    A11Y_TOGGLE("accessibility toggle split screen, then launch adjacent"),
 
     /** am start --windowingMode 5 through Shizuku: a pop-up (freeform) window. */
     SHELL_POPUP("Shizuku: am start --windowingMode 5 (pop-up)"),
@@ -159,15 +280,16 @@ enum class DockSplitMethod(val log: String) {
 
 object DockSplitPlan {
     /**
-     * What to try for "open beside": split first (through Shizuku when it is there, since a
-     * service-started LAUNCH_ADJACENT opened full screen on One UI 8 in build 281), then the plain
-     * adjacent launch, and when no split appears, a pop-up window so the two apps are still both
-     * on screen ([popupFallback]).
+     * What to try for "open beside", one at a time with a settled check after each: the
+     * WMShell command only with its developer option on (and Shizuku), then the plain adjacent
+     * launch, then the accessibility split toggle when the system offers it. No pop-up fallback
+     * (build 292: the pop-up fired on top of a split that had worked and One UI threw it away,
+     * "App does not support split screen"); pop-up stays its own menu row and drop target.
      */
-    fun forSplit(shizuku: Boolean, popupFallback: Boolean): List<DockSplitMethod> = buildList {
-        if (shizuku) add(DockSplitMethod.SHELL_SPLIT)
+    fun forSplit(shellSplit: Boolean, toggleListed: Boolean): List<DockSplitMethod> = buildList {
+        if (shellSplit) add(DockSplitMethod.SHELL_SPLIT)
         add(DockSplitMethod.ADJACENT)
-        if (popupFallback) add(if (shizuku) DockSplitMethod.SHELL_POPUP else DockSplitMethod.OPTIONS_POPUP)
+        if (toggleListed) add(DockSplitMethod.A11Y_TOGGLE)
     }
 
     fun forPopup(shizuku: Boolean): List<DockSplitMethod> =
@@ -178,6 +300,9 @@ object DockSplitPlan {
     const val FLAG_MULTIPLE_TASK = 0x08000000
     const val FLAG_LAUNCH_ADJACENT = 0x00001000
     const val ADJACENT_FLAGS = FLAG_NEW_TASK or FLAG_MULTIPLE_TASK or FLAG_LAUNCH_ADJACENT
+
+    /** AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN. */
+    const val GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN = 7
 
     /** A pop-up's bounds: 60 % × 62 % of the screen on the chosen half's side of centre (§6.3). */
     fun popupBounds(screenW: Int, screenH: Int, side: DockSplitSide?): DockRect {
@@ -190,6 +315,64 @@ object DockSplitPlan {
         }
         val top = (screenH - h) / 3
         return DockRect(left, top, left + w, top + h)
+    }
+}
+
+/** How a split or pop-up request ended. */
+enum class DockSplitOutcome { SPLIT, POPUP, NOTHING_WORKED, UNDECIDED, UNCHECKED, CANCELLED }
+
+/**
+ * The try sequence as pure rules: which way runs next after a settled check, and when one is
+ * skipped. One way at a time; the next only after the screen settled on "full screen" (nothing
+ * happened); anything else on screen ends the request.
+ */
+object DockSplitSequence {
+    sealed interface Next {
+        data class Try(val index: Int) : Next
+        data class Stop(val outcome: DockSplitOutcome) : Next
+    }
+
+    /** After the try at [index] settled on [result] (or stayed undecided). */
+    fun afterCheck(methods: List<DockSplitMethod>, index: Int, result: DockWindowsResult, undecided: Boolean): Next = when {
+        undecided -> Next.Stop(DockSplitOutcome.UNDECIDED)
+        result == DockWindowsResult.SPLIT -> Next.Stop(DockSplitOutcome.SPLIT)
+        result == DockWindowsResult.POPUP -> Next.Stop(DockSplitOutcome.POPUP)
+        result == DockWindowsResult.UNKNOWN -> Next.Stop(DockSplitOutcome.UNCHECKED)
+        result == DockWindowsResult.SETTLING -> Next.Stop(DockSplitOutcome.UNDECIDED)
+        index + 1 < methods.size -> Next.Try(index + 1)
+        else -> Next.Stop(DockSplitOutcome.NOTHING_WORKED)
+    }
+
+    /**
+     * Before the try at [index]: [now] is a fresh reading. A later way never runs on top of a
+     * split or pop-up that showed up late; the WMShell command never runs while split is up
+     * (the build 292 SystemUI restart) and the toggle never does either (it would close it).
+     * Returns a Stop, a reason to skip this way (then the caller moves on), or null to go ahead.
+     */
+    fun beforeTry(method: DockSplitMethod, index: Int, now: DockWindowsResult): Pair<Next.Stop?, String?> {
+        if (index > 0) {
+            if (now == DockWindowsResult.SPLIT) return Next.Stop(DockSplitOutcome.SPLIT) to null
+            if (now == DockWindowsResult.POPUP) return Next.Stop(DockSplitOutcome.POPUP) to null
+            if (now == DockWindowsResult.SETTLING) return Next.Stop(DockSplitOutcome.UNDECIDED) to null
+        }
+        val skip = when (method) {
+            DockSplitMethod.SHELL_SPLIT -> if (now == DockWindowsResult.SPLIT || now == DockWindowsResult.SETTLING) "split view is already up or moving (moveToSideStage then restarted SystemUI in build 292)" else null
+            DockSplitMethod.A11Y_TOGGLE -> if (now == DockWindowsResult.SPLIT || now == DockWindowsResult.SETTLING) "split view is already up (the toggle would close it)" else null
+            else -> null
+        }
+        return null to skip
+    }
+
+    /**
+     * Whether the user has moved on from the request: another app came to the front (not the app
+     * being opened or the one it was opened beside), or Origami's home. One UI's recents and app
+     * picker (the toggle's) and SystemUI don't count.
+     */
+    fun movedOn(front: String?, frontIsApp: Boolean, frontIsHome: Boolean, target: String, onScreen: String?): Boolean = when {
+        frontIsHome -> true
+        !frontIsApp -> false
+        front == null -> false
+        else -> front != target && front != onScreen
     }
 }
 

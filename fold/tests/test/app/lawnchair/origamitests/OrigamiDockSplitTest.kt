@@ -151,8 +151,9 @@ class OrigamiDockSplitTest {
         // Build 281: one full-screen window 600 ms after the adjacent launch
         assertEquals(DockWindowsResult.FULL_SCREEN, DockSplitCheck.result(listOf(app(0, 0, w, h)), w, h))
         assertEquals(DockWindowsResult.SPLIT, DockSplitCheck.result(listOf(app(0, 0, 1120, h), app(1136, 0, w, h)), w, h))
+        // Build 292: a divider with an app still full screen is the split animating in, not a split
         assertEquals(
-            DockWindowsResult.SPLIT,
+            DockWindowsResult.SETTLING,
             DockSplitCheck.result(listOf(app(0, 0, w, h), DockWindowBox(DockForegroundRules.WINDOW_SPLIT_DIVIDER, DockRect(1120, 0, 1136, h))), w, h),
         )
         assertEquals(DockWindowsResult.POPUP, DockSplitCheck.result(listOf(app(0, 0, w, h), app(300, 400, 1500, 1800)), w, h))
@@ -162,16 +163,21 @@ class OrigamiDockSplitTest {
 
     // ---- the plan and the shell ----
 
-    @Test fun splitPlanTriesShizukuFirstThenAdjacentThenAPopup() {
+    @Test fun splitPlanIsPublicApisUnlessTheDeveloperOptionIsOn() {
+        // Build 292: WMShell's command restarted SystemUI, so it runs only with its developer option
+        assertEquals(listOf(DockSplitMethod.ADJACENT), DockSplitPlan.forSplit(shellSplit = false, toggleListed = false))
+        assertEquals(listOf(DockSplitMethod.ADJACENT, DockSplitMethod.A11Y_TOGGLE), DockSplitPlan.forSplit(shellSplit = false, toggleListed = true))
         assertEquals(
-            listOf(DockSplitMethod.SHELL_SPLIT, DockSplitMethod.ADJACENT, DockSplitMethod.SHELL_POPUP),
-            DockSplitPlan.forSplit(shizuku = true, popupFallback = true),
+            listOf(DockSplitMethod.SHELL_SPLIT, DockSplitMethod.ADJACENT, DockSplitMethod.A11Y_TOGGLE),
+            DockSplitPlan.forSplit(shellSplit = true, toggleListed = true),
         )
-        assertEquals(listOf(DockSplitMethod.ADJACENT, DockSplitMethod.OPTIONS_POPUP), DockSplitPlan.forSplit(shizuku = false, popupFallback = true))
-        assertEquals(listOf(DockSplitMethod.ADJACENT), DockSplitPlan.forSplit(shizuku = false, popupFallback = false))
+        // No pop-up in the split ladder (it landed on a working split in 292)
+        assertFalse(DockSplitPlan.forSplit(shellSplit = true, toggleListed = true).any { it == DockSplitMethod.SHELL_POPUP || it == DockSplitMethod.OPTIONS_POPUP })
         assertEquals(DockSplitMethod.SHELL_POPUP, DockSplitPlan.forPopup(true).first())
+        assertEquals(listOf(DockSplitMethod.OPTIONS_POPUP), DockSplitPlan.forPopup(false))
         // NEW_TASK | MULTIPLE_TASK | LAUNCH_ADJACENT
         assertEquals(0x18001000, DockSplitPlan.ADJACENT_FLAGS)
+        assertEquals(7, DockSplitPlan.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
     }
 
     @Test fun popupBoundsSitOnTheChosenSide() {
