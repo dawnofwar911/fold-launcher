@@ -74,6 +74,8 @@ import app.lawnchair.ui.preferences.navigation.Dock
 import app.lawnchair.ui.preferences.navigation.ExperimentalFeatures
 import app.lawnchair.ui.preferences.navigation.Folders
 import app.lawnchair.ui.preferences.navigation.General
+import app.lawnchair.ui.preferences.navigation.GeneralFontSelection
+import app.lawnchair.ui.preferences.navigation.GeneralIconShape
 import app.lawnchair.ui.preferences.navigation.Gestures
 import app.lawnchair.ui.preferences.navigation.GlassBlur
 import app.lawnchair.ui.preferences.navigation.HomeScreen
@@ -212,9 +214,9 @@ fun OrigamiSettingsCards(
             onEntry = navigate,
             entries = listOfNotNull(
                 OrigamiEntry(stringResource(R.string.home_screen_label), stringResource(R.string.home_screen_description), R.drawable.ic_home_screen, HomeScreen),
-                OrigamiEntry(stringResource(R.string.dock_label), stringResource(R.string.dock_description), R.drawable.ic_dock, Dock),
+                OrigamiEntry(stringResource(R.string.dock_label), stringResource(R.string.origami_card_dock_summary), R.drawable.ic_dock, Dock),
                 OrigamiEntry(stringResource(R.string.folders_label), stringResource(R.string.folders_description), R.drawable.ic_folder, Folders),
-                if (!deckLayout) OrigamiEntry(stringResource(R.string.app_drawer_label), stringResource(R.string.app_drawer_description), R.drawable.ic_apps, AppDrawer) else null,
+                if (!deckLayout) OrigamiEntry(stringResource(R.string.app_drawer_label), stringResource(R.string.origami_card_app_drawer_summary), R.drawable.ic_apps, AppDrawer) else null,
                 OrigamiEntry(stringResource(R.string.search_bar_label), stringResource(R.string.drawer_search_description), R.drawable.ic_search, Search()),
             ),
         )
@@ -279,8 +281,13 @@ fun OrigamiSettingsCards(
             currentRoute = currentRoute,
             onEntry = navigate,
             entries = listOf(
-                OrigamiEntry(stringResource(R.string.origami_look_theme_icons), stringResource(R.string.general_description), R.drawable.ic_general, General),
-                OrigamiEntry(stringResource(R.string.glass_blur_label), stringResource(R.string.glass_blur_description), R.drawable.ic_glass_blur, GlassBlur),
+                OrigamiEntry(stringResource(R.string.origami_look_theme_icons), stringResource(R.string.origami_look_theme_summary), R.drawable.ic_general, General),
+                // Origami look (#53): icon shape (Origami fold) and font (Origami Sans) pages directly
+                OrigamiEntry(stringResource(R.string.icon_shape_label), stringResource(R.string.origami_look_icon_shape_summary), R.drawable.ic_general, GeneralIconShape()),
+                OrigamiEntry(stringResource(R.string.origami_look_font), stringResource(R.string.origami_look_font_summary), R.drawable.ic_general, GeneralFontSelection("pref_workspaceFont")),
+                OrigamiEntry(stringResource(R.string.glass_blur_label), stringResource(R.string.origami_look_glass_summary), R.drawable.ic_glass_blur, GlassBlur),
+                // Fold animations (#51) live under General > Motion
+                OrigamiEntry(stringResource(R.string.fold_animations_label), stringResource(R.string.origami_look_motion_summary), R.drawable.ic_general, General),
             ),
         )
         OrigamiCardView(

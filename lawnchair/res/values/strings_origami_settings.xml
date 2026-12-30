@@ -12,8 +12,16 @@
     <string name="origami_card_inner_summary" translatable="false">Settings for the unfolded phone</string>
     <string name="origami_card_screens_off_summary" translatable="false">Both screens share settings. Turn on separate settings to change this screen on its own</string>
     <string name="origami_card_look" translatable="false">Look</string>
-    <string name="origami_card_look_summary" translatable="false">Theme, colours, icons, fonts and glass</string>
+    <string name="origami_card_look_summary" translatable="false">Theme, colours, icons, fonts, glass and motion</string>
     <string name="origami_look_theme_icons" translatable="false">Theme &amp; icons</string>
+    <string name="origami_look_theme_summary" translatable="false">Accent colour (including Origami), icon packs, notification dots</string>
+    <string name="origami_look_icon_shape_summary" translatable="false">Including the Origami fold shape</string>
+    <string name="origami_look_font" translatable="false">Font</string>
+    <string name="origami_look_font_summary" translatable="false">Origami Sans and other fonts</string>
+    <string name="origami_look_glass_summary" translatable="false">Liquid glass, blur, film or paper grain</string>
+    <string name="origami_look_motion_summary" translatable="false">Motion: home unfolds like paper, folders open like a sheet</string>
+    <string name="origami_card_dock_summary" translatable="false">Search bar, icon count, folded-paper page dots</string>
+    <string name="origami_card_app_drawer_summary" translatable="false">Hidden apps, columns, fold-aware layout</string>
     <string name="origami_card_gestures" translatable="false">Gestures</string>
     <string name="origami_card_gestures_summary" translatable="false">Swipes, double tap and recents</string>
     <string name="origami_card_backup_about" translatable="false">Backup &amp; about</string>
