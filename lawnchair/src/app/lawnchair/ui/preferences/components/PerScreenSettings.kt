@@ -11,7 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
@@ -74,6 +75,8 @@ import com.google.android.msdl.data.model.MSDLToken
 fun PerScreenPill(
     modifier: Modifier = Modifier,
     pageKeys: PerScreenPageKeys? = null,
+    // Origami: long-press opens "Separate settings for each screen" (the sheet); there is no row for it
+    onLongClick: (() -> Unit)? = rememberPerScreenSheet(),
 ) {
     val ui by ScreenScope.uiState.collectAsState()
     if (!ui.enabled) return
@@ -116,6 +119,7 @@ fun PerScreenPill(
     val actionLabel = stringResource(
         if (cover) R.string.fold_per_screen_pill_action_inner else R.string.fold_per_screen_pill_action_cover,
     )
+    val perScreenLabel = stringResource(R.string.fold_per_screen_label)
     val peekState = stringResource(R.string.fold_per_screen_pill_peeking)
     val differsState = stringResource(R.string.fold_per_screen_pill_differs)
     Box(
@@ -129,6 +133,13 @@ fun PerScreenPill(
                 onClick(label = actionLabel) {
                     pick(other)
                     true
+                }
+                val longClick = onLongClick
+                if (longClick != null) {
+                    this.onLongClick(label = perScreenLabel) {
+                        longClick()
+                        true
+                    }
                 }
             },
     ) {
@@ -154,11 +165,13 @@ fun PerScreenPill(
                     icon = closedPhoneIcon,
                     tint = if (cover) selectedIcon else otherIcon,
                     onClick = { pick(ScreenScope.Screen.COVER) },
+                    onLongClick = onLongClick,
                 )
                 PillSegment(
                     icon = openPhoneIcon,
                     tint = if (cover) otherIcon else selectedIcon,
                     onClick = { pick(ScreenScope.Screen.INNER) },
+                    onLongClick = onLongClick,
                 )
             }
         }
@@ -180,15 +193,16 @@ fun PerScreenPill(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PillSegment(icon: ImageVector, tint: Color, onClick: () -> Unit) {
+private fun PillSegment(icon: ImageVector, tint: Color, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .width(PillSegmentWidth)
             .fillMaxHeight()
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
@@ -307,4 +321,67 @@ fun PerScreenSwitchPreference(modifier: Modifier = Modifier) {
         enabled = !busy.value,
         modifier = modifier,
     )
+}
+
+/**
+ * Origami: the "Separate settings for each screen" sheet (from a long-press on the Cover | Inner
+ * pill, or a tap on the caption under Settings' search): the switch with its explanation, and
+ * copying one screen's settings to the other. Returns the lambda that opens it.
+ */
+@Composable
+fun rememberPerScreenSheet(): () -> Unit {
+    val sheet = app.lawnchair.ui.util.bottomSheetHandler
+    return {
+        sheet.show {
+            app.lawnchair.ui.ModalBottomSheetContent(
+                title = { Text(stringResource(R.string.fold_per_screen_label)) },
+                buttons = {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { sheet.hide() },
+                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                    ) {
+                        Text(text = stringResource(id = android.R.string.ok))
+                    }
+                },
+            ) {
+                PerScreenSheetContent()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PerScreenSheetContent() {
+    val context = LocalContext.current
+    val ui by ScreenScope.uiState.collectAsState()
+    val busy = remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Column(
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+        modifier = Modifier.clip(MaterialTheme.shapes.large),
+    ) {
+        PerScreenSwitchPreference()
+        if (ui.enabled) {
+            val done = stringResource(R.string.origami_per_screen_copied)
+            val failed = stringResource(R.string.origami_per_screen_copy_failed)
+            val copy: (ScreenScope.Screen) -> Unit = { from ->
+                if (!busy.value) {
+                    busy.value = true
+                    ScreenScope.copyScreen(context, from) { ok ->
+                        busy.value = false
+                        android.widget.Toast.makeText(context, if (ok) done else failed, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            app.lawnchair.ui.preferences.components.controls.ClickablePreference(
+                label = stringResource(R.string.origami_per_screen_copy_cover_to_inner),
+                confirmationText = stringResource(R.string.origami_per_screen_copy_cover_to_inner_confirm),
+                onClick = { copy(ScreenScope.Screen.COVER) },
+            )
+            app.lawnchair.ui.preferences.components.controls.ClickablePreference(
+                label = stringResource(R.string.origami_per_screen_copy_inner_to_cover),
+                confirmationText = stringResource(R.string.origami_per_screen_copy_inner_to_cover_confirm),
+                onClick = { copy(ScreenScope.Screen.INNER) },
+            )
+        }
+    }
 }

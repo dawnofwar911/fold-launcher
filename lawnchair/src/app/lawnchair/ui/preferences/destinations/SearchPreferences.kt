@@ -15,8 +15,6 @@ import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.TwoTabPreferenceLayout
-import app.lawnchair.ui.preferences.components.search.DockSearchPreference
-import app.lawnchair.ui.preferences.components.search.DrawerSearchPreference
 import app.lawnchair.ui.preferences.navigation.Search
 import com.android.launcher3.R
 import com.android.launcher3.util.MSDLPlayerWrapper
@@ -28,57 +26,3 @@ enum class SearchRoute {
     DRAWER_SEARCH,
 }
 
-@Composable
-fun SearchBarPreference(
-    id: SearchRoute,
-    modifier: Modifier = Modifier,
-    showLabel: Boolean = true,
-) {
-    val mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
-    val navController = LocalNavController.current
-    val preference = remember {
-        movableContentOf {
-            ClickablePreference(
-                label = stringResource(R.string.search_bar_settings),
-                modifier = modifier,
-                hapticToken = null,
-            ) {
-                mMSDLPlayerWrapper.playToken(MSDLToken.TAP_HIGH_EMPHASIS)
-                navController.navigate(route = Search(id))
-            }
-        }
-    }
-
-    if (showLabel) {
-        PreferenceGroup(
-            heading = stringResource(id = R.string.search_bar_label),
-        ) {
-            preference()
-        }
-    } else {
-        preference()
-    }
-}
-
-@Composable
-fun SearchPreferences(
-    modifier: Modifier = Modifier,
-    currentTab: SearchRoute = SearchRoute.DOCK_SEARCH,
-) {
-    TwoTabPreferenceLayout(
-        label = stringResource(id = R.string.search_bar_label),
-        perScreen = true,
-        backArrowVisible = !LocalIsExpandedScreen.current,
-        defaultPage = currentTab.ordinal,
-        firstPageLabel = stringResource(id = R.string.dock_label),
-        firstPageContent = {
-            DockSearchPreference()
-        },
-        secondPageLabel = stringResource(id = R.string.app_drawer_label),
-        secondPageContent = {
-            Spacer(Modifier.height(8.dp))
-            DrawerSearchPreference()
-        },
-        modifier = modifier,
-    )
-}

@@ -29,7 +29,6 @@ import app.lawnchair.ui.preferences.components.PermissionDialog
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
-import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
@@ -184,13 +183,7 @@ fun GenericSearchProviderPreference(
             )
 
             when (provider) {
-                SearchProviderId.APPS -> {
-                    SwitchPreference(
-                        adapter = prefs2.enableFuzzySearch.getAdapter(),
-                        label = stringResource(id = R.string.fuzzy_search_title),
-                        description = stringResource(id = R.string.fuzzy_search_desc),
-                    )
-                }
+                // Origami: Fuzzy search lives on Search › Results (one home per setting)
 
                 SearchProviderId.WEB -> {
                     SliderPreference(

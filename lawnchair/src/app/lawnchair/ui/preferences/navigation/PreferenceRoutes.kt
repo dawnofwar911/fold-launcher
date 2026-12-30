@@ -230,6 +230,15 @@ data class RestoreBackup(val base64Uri: String) : PreferenceRoute
 @Serializable
 data class RestoreNovaBackup(val base64Uri: String) : PreferenceRoute
 
+// Origami: a Settings page (PLAN.md tree), by id ("home", "home/dock", "look"...), opened at the
+// row [anchor] when a search result asked for one
+@Serializable
+data class OrigamiPage(val id: String = "home", val anchor: String = "") :
+    PreferenceRootRoute,
+    PreferenceDeepLink {
+    override val deepLink = "$URI/origami"
+}
+
 // Origami: first-run setup (full screen, also Settings → Backup & about → Run setup again)
 @Serializable
 data object OrigamiSetup : PreferenceRoute, PreferenceDeepLink {

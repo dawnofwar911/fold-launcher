@@ -18,7 +18,9 @@ package app.lawnchair.ui.preferences
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,7 +44,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.DisplayFeature
 import app.lawnchair.ui.preferences.destinations.PreferencesDashboard
-import app.lawnchair.ui.preferences.navigation.General
 import app.lawnchair.ui.preferences.navigation.IconPicker
 import app.lawnchair.ui.preferences.navigation.PreferenceNavigation
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
@@ -86,7 +87,8 @@ fun Preferences(
         windowSizeClass.heightSizeClass in
         setOf(WindowHeightSizeClass.Expanded, WindowHeightSizeClass.Medium)
 
-    val defaultStartingRoute = if (isExpandedScreen) General else Root
+    // Origami: the inner screen opens with Home screen in the detail pane
+    val defaultStartingRoute = if (isExpandedScreen) app.lawnchair.ui.preferences.destinations.OrigamiPageId.HOME.route else Root
     val startingRoute = startDestination ?: defaultStartingRoute
 
     val blacklistedRoute = startingRoute::class in twoPaneBlacklist
@@ -149,12 +151,29 @@ private fun PreferenceScreen(
                             }
                             onRouteChange(it)
                         },
+                        // Origami: a search result opens in the detail pane
+                        onNavigateTo = { route ->
+                            navController.navigate(route) {
+                                launchSingleTop = true
+                                popUpTo(navController.graph.id)
+                            }
+                            app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
+                        },
                     )
                 },
                 second = {
-                    moveableNavHost()
+                    // Origami: the open page sits in a rounded panel and scrolls on its own
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 12.dp, end = 12.dp, bottom = 12.dp),
+                    ) {
+                        moveableNavHost()
+                    }
                 },
-                strategy = HorizontalTwoPaneStrategy(splitOffset = 420.dp),
+                strategy = HorizontalTwoPaneStrategy(splitOffset = 360.dp),
                 displayFeatures = displayFeatures,
             )
         }

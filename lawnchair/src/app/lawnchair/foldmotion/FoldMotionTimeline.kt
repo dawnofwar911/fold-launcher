@@ -1,68 +1,150 @@
 package app.lawnchair.foldmotion
 
 /**
- * Origami "Fold animations": the curves of the unfold paper-crease reveal and the folder sheet,
- * and when an unfold is due ([UnfoldTrigger]). Pure (no Android calls) so it is unit tested
- * (fold/tests). Every value is a function of the animation's progress t in 0..1 and is clamped,
- * so a stray t (a cancelled or over-run animator) can never leave a half-turned page or a dark
- * screen: at t >= 1 everything is back at rest (angle 0, no scrim, no crease, no offset).
+ * Origami "Fold animations": the curves of the unfold animation ("Paper unfold") and the folder
+ * sheet, and when an unfold is due ([UnfoldTrigger]). Pure (no Android calls) so it is unit tested
+ * (fold/tests). Everything is driven by one animator running 0..1 over [UNFOLD_DURATION_MS]; the
+ * springs are closed-form ([spring]) of the elapsed seconds, so the curves are deterministic and
+ * clamped: at t >= 1 every value is exactly at rest (flat, no shade, no sheen, no offset).
  *
- * Storyboard (about 350 ms): 0 ms home dimmed, crease line; ~120 ms the left half swings in like a
- * turning page with a soft shadow; ~250 ms the halves meet and the crease glows in the accent
- * colour; 350 ms the crease fades and the icons settle in.
+ * Paper unfold (620 ms): the two halves start tipped toward you like an opening book (a valley
+ * fold, [FOLD_START_DEG]) and spring flat; a soft shadow in the crease sweeps outward and fades
+ * with the angle, a faint paper sheen travels from the hinge to the edges, the icons spread out
+ * from the hinge on a spring stagger (35 ms a column, 15 ms a row) and the dock settles last.
  */
 object FoldMotionTimeline {
 
-    const val UNFOLD_DURATION_MS = 350L
+    const val UNFOLD_DURATION_MS = 620L
+    private const val DURATION_S = UNFOLD_DURATION_MS / 1000f
 
-    /** Where the halves meet (the page is flat and the crease brightest), as progress. */
-    const val MEET = 250f / 350f
+    /** The lighter variant for reduced motion: the sheen only, no movement. */
+    const val REDUCED_DURATION_MS = 250L
 
-    /** The left page's starting angle (degrees from flat). */
-    const val PAGE_START_DEG = 60f
+    /** The halves' starting angle (degrees from flat). Kept at or under 32 so the edges barely clip. */
+    const val FOLD_START_DEG = 32f
 
-    /** The darkest the scrim over home gets (at t = 0). Never near 1: home is always visible. */
-    const val SCRIM_MAX = 0.35f
-
-    /** The darkest the shadow on the turning page gets (at t = 0). */
-    const val PAGE_SHADOW_MAX = 0.45f
+    /** The darkest the crease shadow gets (at the start, in the crease). Home is always readable. */
+    const val CREASE_SHADE_MAX = 0.42f
+    const val CREASE_RAMP_MAX = 0.16f
+    const val BLOOM_MAX = 0.10f
+    const val SHEEN_MAX = 0.16f
 
     fun clamp01(v: Float): Float = if (v.isNaN()) 1f else v.coerceIn(0f, 1f)
 
-    /** Cubic ease-out. */
-    fun easeOut(v: Float): Float {
-        val x = 1f - clamp01(v)
-        return 1f - x * x * x
+    /**
+     * A damped spring's displacement going from 1 to 0 (mass 1, stiffness [k], damping ratio
+     * [zeta], as AndroidX SpringForce), [s] seconds after it starts. 1 before it starts.
+     */
+    fun spring(s: Float, k: Float, zeta: Float): Float {
+        if (s.isNaN()) return 0f
+        if (s <= 0f) return 1f
+        val w0 = kotlin.math.sqrt(k)
+        return if (zeta < 1f) {
+            val wd = w0 * kotlin.math.sqrt(1f - zeta * zeta)
+            (kotlin.math.exp(-zeta * w0 * s) * (kotlin.math.cos(wd * s) + (zeta * w0 / wd) * kotlin.math.sin(wd * s))).toFloat()
+        } else {
+            (kotlin.math.exp(-w0 * s) * (1f + w0 * s)).toFloat()
+        }
     }
 
-    /** How far the page has turned, 0 (edge on) to 1 (flat), reaching 1 when the halves meet. */
-    fun pageProgress(t: Float): Float = easeOut(clamp01(t) / MEET)
+    /** Seconds since the start for progress [t]. */
+    private fun seconds(t: Float): Float = clamp01(t) * DURATION_S
 
-    /** The left page's angle in degrees: [PAGE_START_DEG] at t = 0, 0 from [MEET] on. */
-    fun pageAngle(t: Float): Float = PAGE_START_DEG * (1f - pageProgress(t))
+    private inline fun atRest(t: Float, value: () -> Float): Float =
+        if (t.isNaN() || t >= 1f) 0f else value()
 
-    /** The dim over the whole home screen, gone by 60% of the way. */
-    fun scrim(t: Float): Float = SCRIM_MAX * (1f - easeOut(clamp01(t) / 0.6f))
+    /** The halves' fold angle in degrees: [FOLD_START_DEG] at t = 0, springing flat (k 220, ζ 0.86). */
+    fun foldAngle(t: Float): Float = atRest(t) { FOLD_START_DEG * spring(seconds(t), 220f, 0.86f) }
 
-    /** The soft shadow on the turning page, gone once it is flat. */
-    fun pageShadow(t: Float): Float = PAGE_SHADOW_MAX * (1f - pageProgress(t))
+    /** How folded it still is, 1 at the start to 0 flat (drives the crease shadow and bloom). */
+    fun foldAmount(t: Float): Float = atRest(t) { (foldAngle(t) / FOLD_START_DEG).coerceIn(0f, 1f) }
+
+    /** Peak alpha of the crease shadow (gaussian at the hinge). */
+    fun creaseShade(t: Float): Float = CREASE_SHADE_MAX * foldAmount(t)
 
     /**
-     * The crease line's opacity: a faint line from the start, glowing up to 1 when the halves
-     * meet, then fading out by the end.
+     * Width of the crease shadow as a fraction of a half: 10% while folded, growing to 65% as it
+     * fades, so the shadow sweeps off instead of shrinking to a line.
      */
-    fun creaseAlpha(t: Float): Float {
-        val c = clamp01(t)
-        if (c >= 1f) return 0f
-        return if (c <= MEET) {
-            0.25f + 0.75f * easeOut(c / MEET)
-        } else {
-            1f - (c - MEET) / (1f - MEET)
-        }.coerceIn(0f, 1f)
+    fun creaseWidth(t: Float): Float = 0.10f + 0.55f * (1f - foldAmount(t))
+
+    /** The broad darkening toward the crease. */
+    fun creaseRamp(t: Float): Float = CREASE_RAMP_MAX * foldAmount(t)
+
+    /** The warm persimmon glow in the crease core. */
+    fun bloom(t: Float): Float = BLOOM_MAX * foldAmount(t)
+
+    /** The sheen's own progress (120 to 560 ms), or -1 while it isn't showing. */
+    private fun sheenProgress(t: Float): Float {
+        val s = seconds(t)
+        val p = (s - 0.12f) / 0.44f
+        return if (t >= 1f || p <= 0f || p >= 1f) -1f else p
     }
 
-    /** The icons' settle offset, 1 (full offset) at t = 0 to 0 at rest. */
-    fun settle(t: Float): Float = 1f - easeOut(clamp01(t))
+    /** Where the sheen band is, as a fraction of a half from the hinge (0) to 1.15. */
+    fun sheenPosition(t: Float): Float {
+        val p = sheenProgress(t)
+        return if (p < 0f) 0f else 1.15f * emphasizedDecelerate(p)
+    }
+
+    /** The sheen band's strength (a sine envelope over its run). */
+    fun sheenStrength(t: Float): Float {
+        val p = sheenProgress(t)
+        return if (p < 0f) 0f else SHEEN_MAX * kotlin.math.sin(Math.PI.toFloat() * p)
+    }
+
+    /** The reduced-motion variant: the sheen alone over its own 0..1. */
+    fun reducedSheenPosition(t: Float): Float = 1.15f * emphasizedDecelerate(clamp01(t))
+    fun reducedSheenStrength(t: Float): Float =
+        if (t.isNaN() || t >= 1f || t <= 0f) 0f else SHEEN_MAX * kotlin.math.sin(Math.PI.toFloat() * t)
+
+    /**
+     * An icon's cascade from the hinge, 1 (full offset) to 0 at rest, with a light overshoot
+     * (k 300, ζ 0.62). [ring] is how far it is from the hinge in columns (0 next to it), [row] its
+     * row from the top.
+     */
+    fun iconCascade(t: Float, ring: Float, row: Int): Float = atRest(t) {
+        spring(seconds(t) - (0.035f * ring.coerceAtLeast(0f) + 0.015f * row.coerceAtLeast(0)), 300f, 0.62f)
+    }
+
+    /** An icon's starting pull toward the hinge in px (dp × density): 14 + 10 per ring. */
+    fun iconPullDp(ring: Float): Float = 14f + 10f * ring.coerceIn(0f, 3f)
+
+    const val ICON_START_SCALE = 0.92f
+
+    /** The Glance's settle (60 ms on, k 260, ζ 0.75): 18 dp toward the hinge, scale 0.96. */
+    fun glance(t: Float): Float = atRest(t) { spring(seconds(t) - 0.06f, 260f, 0.75f) }
+    const val GLANCE_PULL_DP = 18f
+    const val GLANCE_START_SCALE = 0.96f
+
+    /** A dock icon's settle (160 ms on, + 50 ms toward the edges; k 320, ζ 0.7). */
+    fun dock(t: Float, distance: Float): Float = atRest(t) {
+        spring(seconds(t) - (0.16f + 0.05f * distance.coerceIn(0f, 1f)), 320f, 0.7f)
+    }
+    const val DOCK_DROP_DP = 10f
+    const val DOCK_START_SCALE = 0.95f
+
+    /** Scale for a settle value [v] (1 at the start, 0 at rest) from [start]. */
+    fun scaleFor(v: Float, start: Float): Float = 1f - (1f - start) * v
+
+    /** M3 emphasized-decelerate, cubic-bezier(0.05, 0.7, 0.1, 1.0). */
+    fun emphasizedDecelerate(x: Float): Float = cubicBezier(0.05f, 0.7f, 0.1f, 1f, clamp01(x))
+
+    private fun cubicBezier(x1: Float, y1: Float, x2: Float, y2: Float, x: Float): Float {
+        // Solve for the curve parameter u at x (Newton, then bisection as a fallback)
+        fun bx(u: Float) = 3f * (1 - u) * (1 - u) * u * x1 + 3f * (1 - u) * u * u * x2 + u * u * u
+        fun by(u: Float) = 3f * (1 - u) * (1 - u) * u * y1 + 3f * (1 - u) * u * u * y2 + u * u * u
+        var lo = 0f
+        var hi = 1f
+        var u = x
+        repeat(24) {
+            val v = bx(u)
+            if (kotlin.math.abs(v - x) < 1e-5f) return by(u)
+            if (v < x) lo = u else hi = u
+            u = (lo + hi) / 2f
+        }
+        return by(u)
+    }
 
     // ---- Folder: opens like a sheet unfolding from its crease ----
 

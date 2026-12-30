@@ -159,6 +159,25 @@ class PreferenceManager2 @Inject constructor(
         }
     }
 
+    /** Origami: the inner screen's values become the cover's (Settings' per-screen sheet). */
+    internal suspend fun copyInnerToCover() {
+        rawDataStore.edit { prefs ->
+            val snapshot = prefs.asMap().toMap()
+            for (key in snapshot.keys) {
+                val name = key.name
+                if (!name.endsWith(ScreenScope.INNER_SUFFIX) && ScreenScope.isPerScreen(name)) prefs.remove(key)
+            }
+            with(ScreenScope) {
+                for ((key, value) in snapshot) {
+                    val name = key.name
+                    if (name.endsWith(ScreenScope.INNER_SUFFIX) && ScreenScope.isPerScreen(ScreenScope.baseKeyOf(name))) {
+                        prefs.putRaw(ScreenScope.baseKeyOf(name), value)
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Runs [block] on the main thread once the cache has every value written so far. A preference's
      * onSet runs right after its DataStore write, but the cache is updated by its own collector,

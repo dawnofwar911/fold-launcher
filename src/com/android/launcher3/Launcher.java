@@ -2166,6 +2166,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 mTouchInProgress = true;
+                // Origami: a running unfold animation snaps to rest before the touch lands
+                app.lawnchair.foldmotion.FoldMotion.onTouchDown();
                 break;
             case MotionEvent.ACTION_UP:
                 mLastTouchUpTime = SystemClock.uptimeMillis();

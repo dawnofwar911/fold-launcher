@@ -45,9 +45,6 @@ fun PreferenceGroup(
     itemSpacing: Dp = ListItemDefaults.SegmentedGap,
     content: @Composable () -> Unit,
 ) {
-    // Origami: an Origami page takes only some of a page's groups
-    val embed = LocalPreferenceEmbed.current
-    if (embed != null && !embed.shows(heading)) return
     Column(
         modifier = modifier,
     ) {

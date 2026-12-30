@@ -131,7 +131,7 @@ object ScreenScope {
         // Feed and Glance sources (data, accounts, polling)
         "enable_feed", "pref_feedProvider", "pref_ignoreFeedWhitelist", "smartspace_mode",
         // System-wide or read raw by Launcher3 (rotation, taskbar, two-line toggle, haptics)
-        "pref_foldAnimations",
+        "pref_foldAnimations", "pref_foldUnfoldAnimation",
         "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
         "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
         "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
@@ -738,6 +738,48 @@ object ScreenScope {
             }
             onDone?.invoke()
         }
+    }
+
+    /**
+     * Origami: copies every per-screen setting from [from] to the other screen (Settings' per-screen
+     * sheet: "Copy Cover → Inner" / "Copy Inner → Cover"), then rebuilds the launcher with the
+     * screen it is on. [onDone] runs on the main thread with whether it worked.
+     */
+    fun copyScreen(context: Context, from: Screen, onDone: ((Boolean) -> Unit)? = null) {
+        init(context)
+        val app = context.applicationContext
+        scope.launch {
+            val ok = runCatching {
+                if (from == Screen.COVER) {
+                    copyCurrentToInner(app)
+                } else {
+                    val prefs = PreferenceManager.getInstance(app)
+                    withContext(Dispatchers.IO) {
+                        copyInnerToBase(LauncherPrefs.getPrefs(app), prefs.prefsMap.keys)
+                        copyInnerToBase(FoldFolderStyle.rawPrefs(app), FoldFolderStyle.ALL_KEYS)
+                    }
+                    PreferenceManager2.getInstance(app).copyInnerToCover()
+                    Log.d(TAG, "copied the inner screen's settings to the cover")
+                }
+            }.onFailure { Log.e(TAG, "copyScreen($from) failed", it) }.isSuccess
+            if (ok && enabled) {
+                publish()
+                scheduleReapply()
+            }
+            onDone?.invoke(ok)
+        }
+    }
+
+    /** Copies each per-screen key's inner value in [keys] to the key itself (or removes it when unset). */
+    private fun copyInnerToBase(sp: SharedPreferences, keys: Collection<String>) {
+        val all = sp.all
+        val editor = sp.edit()
+        for (key in keys) {
+            if (!isPerScreen(key)) continue
+            val value = all[key + INNER_SUFFIX]
+            if (value == null) editor.remove(key) else putAny(editor, key, value)
+        }
+        editor.commit()
     }
 
     private suspend fun copyCurrentToInner(app: Context) {

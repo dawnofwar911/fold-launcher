@@ -65,6 +65,7 @@ fun HomeScreenGridPreferences(
         val hotseatColumnsUnfoldedAdapter = prefs.hotseatColumnsUnfolded.getAdapter()
         val increaseMaxGridSize = prefs.workspaceIncreaseMaxGridSize.getAdapter()
         val isFoldable = InvariantDeviceProfile.deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+        // Origami: dock icons have one home (Home screen › Dock); the preview shows the current dock
 
         val originalColumns = remember { columnsAdapter.state.value }
         val originalRows = remember { rowsAdapter.state.value }
@@ -162,23 +163,11 @@ fun HomeScreenGridPreferences(
                                         step = 1,
                                         valueRange = 3..maxGridSize,
                                     )
-                                    SliderPreference(
-                                        label = stringResource(id = R.string.dock_icons),
-                                        adapter = hotseatColumns.asPreferenceAdapter(),
-                                        step = 1,
-                                        valueRange = 3..maxGridSize,
-                                    )
                                 }
 
                                 PreferenceGroup(
                                     heading = stringResource(id = R.string.when_unfolded_label),
                                 ) {
-                                    SliderPreference(
-                                        label = stringResource(id = R.string.dock_icons),
-                                        adapter = hotseatColumnsUnfolded.asPreferenceAdapter(),
-                                        step = 1,
-                                        valueRange = hotseatColumns.intValue..maxGridSize,
-                                    )
                                     FakeExpandedGridPreference(
                                         columns = columns.intValue * 2,
                                         rows = rows.intValue,
@@ -200,12 +189,6 @@ fun HomeScreenGridPreferences(
                                     step = 1,
                                     valueRange = 3..maxGridSize,
                                 )
-                                SliderPreference(
-                                    label = stringResource(id = R.string.dock_icons),
-                                    adapter = hotseatColumns.asPreferenceAdapter(),
-                                    step = 1,
-                                    valueRange = 3..maxGridSize,
-                                )
                             }
                         }
                     }
@@ -216,17 +199,13 @@ fun HomeScreenGridPreferences(
                         prefs.batchEdit {
                             columnsAdapter.onChange(columns.intValue)
                             rowsAdapter.onChange(rows.intValue)
-                            hotseatColumnsAdapter.onChange(hotseatColumns.intValue)
-                            hotseatColumnsUnfoldedAdapter.onChange(hotseatColumnsUnfolded.intValue)
                         }
                         InvariantDeviceProfile.INSTANCE.get(context).onPreferencesChanged(context)
                         navController.popBackStack()
                     }
 
                     val isChanged = columns.intValue != originalColumns ||
-                        rows.intValue != originalRows ||
-                        hotseatColumns.intValue != originalHotseatColumns ||
-                        hotseatColumnsUnfolded.intValue != originalHotseatColumnsUnfolded
+                        rows.intValue != originalRows
 
                     Box(
                         modifier = Modifier

@@ -168,7 +168,7 @@ fun EnhancedGlanceAppPreferences(
     }
 }
 
-private fun statusRes(status: EnhancedGlanceAppClient.Status, installed: Boolean, permitted: Boolean): Int = when {
+internal fun statusRes(status: EnhancedGlanceAppClient.Status, installed: Boolean, permitted: Boolean): Int = when {
     !installed && status != EnhancedGlanceAppClient.Status.UNSUPPORTED -> R.string.enhanced_glance_app_status_not_installed
     else -> when (status) {
         EnhancedGlanceAppClient.Status.IDLE ->

@@ -5,13 +5,18 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BlendMode
+import android.graphics.Camera
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
+import android.os.Build
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
 import android.os.Handler
@@ -32,25 +37,27 @@ import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
-import com.android.launcher3.Utilities
-import com.android.launcher3.util.Themes
+import com.android.launcher3.statemanager.StateManager
 import java.lang.ref.WeakReference
 
 /**
- * Origami "Fold animations" (Settings > General > Motion, on by default).
+ * Origami "Fold animations" (Settings > Look > Motion, on by default).
  *
- * 1. Unfold paper-crease reveal: when the inner screen comes on after the cover, the left half of
- *    home swings in like a turning page with a soft shadow, a thin crease line on the hinge glows
- *    in the accent colour and fades, and the icons settle (about 350 ms, [FoldMotionTimeline]).
+ * 1. Unfold animation ("Unfold animation": [UnfoldStyle]; Paper unfold by default): when the inner
+ *    screen comes on after the cover, home's two halves spring flat from a valley fold with real
+ *    perspective, a soft crease shadow sweeps off, a paper sheen travels outward and the icons
+ *    cascade from the hinge (PaperUnfold, 620 ms, curves in [FoldMotionTimeline]). With
+ *    animations removed (animator scale 0) a lighter variant plays only the sheen, no movement.
  * 2. Folders open like a sheet unfolding from its crease ([decorateFolder]); closing reverses it.
  *
  * Stability rules (Alex uses the launcher daily):
- * - Nothing here hides home. No launcher view's alpha or visibility is touched; the dim and the
- *   crease are drawn in the root view's overlay (no layout, no touches), and the only transforms
- *   are a page's rotationY and the icons' translationY, each saved first and put back.
+ * - Nothing here hides home. No launcher view's alpha or visibility is touched; the shading is
+ *   drawn in the root view's overlay (no layout, no touches), and the only changes are transforms
+ *   (rotationY, pivots, camera distance, translation, scale), each saved first and put back.
+ * - Any touch down or launcher state change snaps everything to rest in the same frame, so a tap
+ *   never lands on a moved target; so does a bind (it can add or replace views mid-animation).
  * - It never runs while a per-screen rebuild has home hidden ([ScreenScope.isHiddenForRebuild]),
- *   nor outside the normal home state, with a folder or popup open, or when animations are off
- *   (animator duration scale 0 / reduced motion) or the switch is off.
+ *   nor outside the normal home state, with a folder or popup open, or when the switch is off.
  * - Everything is restored on end, on cancel, on pause, and by a hard timeout, and every entry
  *   point is wrapped so an error only skips the animation.
  */
@@ -77,10 +84,13 @@ object FoldMotion {
     private const val RETRY_MS = 32L
 
     /** Restores everything even if the animator never ends (e.g. the window went away). */
-    private const val HARD_TIMEOUT_MS = 1200L
+    private const val HARD_TIMEOUT_MS = 1500L
 
-    private const val SETTLE_DP = 10f
+    /** The folder sheet's camera distance (dp). */
     private const val CAMERA_DISTANCE_DP = 10000f
+
+    /** The unfold's camera distance (× density, as the concept: 9000 × density). */
+    private const val UNFOLD_CAMERA_DP = 9000f
 
     private val handler = Handler(Looper.getMainLooper())
     private val trigger = UnfoldTrigger(UNFOLD_WINDOW_MS)
@@ -111,7 +121,21 @@ object FoldMotion {
         false
     }
 
+    /** The chosen unfold animation (Settings > Look > Motion > Unfold animation). */
+    @JvmStatic
+    fun unfoldStyle(context: Context): UnfoldStyle = try {
+        UnfoldStyle.fromId(PreferenceManager.getInstance(context).foldUnfoldAnimation.get())
+    } catch (t: Throwable) {
+        UnfoldStyle.DEFAULT
+    }
+
     // ---- Unfold reveal: signals from the launcher ----
+
+    /** A touch went down on home: a running unfold snaps to rest at once. */
+    @JvmStatic
+    fun onTouchDown() {
+        running?.let { r -> runCatching { r.finish("touch") } }
+    }
 
     /** The launcher's device profile changed (Launcher.updateDeviceProfile). */
     @JvmStatic
@@ -128,6 +152,8 @@ object FoldMotion {
     fun onLauncherBound(launcher: Launcher) {
         safely("bound") {
             boundLauncher = WeakReference(launcher)
+            // A bind can replace the views being moved: put them back first
+            running?.let { if (it.launcher.get() === launcher) it.finish("bind") }
             schedule(launcher)
         }
     }
@@ -216,12 +242,18 @@ object FoldMotion {
                 waitFor("no live launcher (recreating)")
                 return@safely
             }
-            if (!ValueAnimator.areAnimatorsEnabled()) {
-                skip("system animations are off (animator duration scale 0 / remove animations)")
+            val reduced = !ValueAnimator.areAnimatorsEnabled()
+            val switchOn = try {
+                PreferenceManager.getInstance(launcher).foldAnimations.get()
+            } catch (t: Throwable) {
+                false
+            }
+            if (!switchOn) {
+                skip("Fold animations switch is off")
                 return@safely
             }
-            if (!isEnabled(launcher)) {
-                skip("Fold animations switch is off")
+            if (unfoldStyle(launcher) == UnfoldStyle.OFF) {
+                skip("Unfold animation is Off")
                 return@safely
             }
             val notReady = notReadyReason(launcher)
@@ -253,7 +285,8 @@ object FoldMotion {
             if (!trigger.consume(now)) return@safely
             lastWait = null
             running?.finish("restart")
-            running = Running.start(launcher)
+            // Reduced motion (animator scale 0 / remove animations): the sheen only, no movement
+            running = if (reduced) ReducedSheen.start(launcher) else PaperUnfold.start(launcher)
         }
     }
 
@@ -333,32 +366,136 @@ object FoldMotion {
         return null
     }
 
-    /** One running reveal; [finish] puts every view back exactly as it found it (idempotent). */
-    private class Running(
-        val launcher: WeakReference<Launcher>,
-        private val root: View,
-        private val page: View?,
-        private val pageRotationY: Float,
-        private val pagePivotX: Float,
-        private val pagePivotY: Float,
-        private val pageCamera: Float,
-        private val settleViews: List<Pair<View, Float>>,
-        private val settlePx: Float,
-        private val drawable: UnfoldDrawable,
+    /** A running unfold; [finish] puts every view back exactly as it found it (idempotent). */
+    private abstract class Running(val launcher: WeakReference<Launcher>) {
+        abstract fun finish(reason: String)
+    }
+
+    /** A view's transform before the unfold, put back once. */
+    private class Saved(val view: View) {
+        private val rotationY = view.rotationY
+        private val pivotX = view.pivotX
+        private val pivotY = view.pivotY
+        private val camera = view.cameraDistance
+        private val translationX = view.translationX
+        private val translationY = view.translationY
+        private val scaleX = view.scaleX
+        private val scaleY = view.scaleY
+        private val pivotSet = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || view.isPivotSet
+
+        val baseTranslationX get() = translationX
+        val baseTranslationY get() = translationY
+
+        fun restore() {
+            runCatching {
+                view.rotationY = rotationY
+                view.translationX = translationX
+                view.translationY = translationY
+                view.scaleX = scaleX
+                view.scaleY = scaleY
+                view.cameraDistance = camera
+                if (pivotSet) {
+                    view.pivotX = pivotX
+                    view.pivotY = pivotY
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    view.resetPivot()
+                }
+            }
+        }
+    }
+
+    /**
+     * One moving piece of home: a whole page (two panels), an item on a page, the Glance or a
+     * dock icon, with how it moves.
+     */
+    private class Piece(
+        val saved: Saved,
+        /** Fold sign: rotationY = sign × angle (0 = it does not fold). */
+        val foldSign: Float,
+        val kind: Kind,
+        /** Columns from the hinge (icons), or 0..1 distance from the hinge (dock). */
+        val ring: Float,
+        val row: Int,
+        /** +1 moves right toward the hinge, -1 left. */
+        val towardHinge: Float,
     ) {
+        /**
+         * The pivot's offset from the view's centre: the pivot sits on the hinge line so the page
+         * folds as one sheet, but the cascade's scale must be about the icon's own centre, so the
+         * shift the scale would cause about that pivot is taken back out.
+         */
+        val pivotDx = saved.view.pivotX - saved.view.width / 2f
+        val pivotDy = saved.view.pivotY - saved.view.height / 2f
+
+        enum class Kind { PAGE, ICON, GLANCE, DOCK, STILL }
+    }
+
+    /**
+     * Paper unfold ([UnfoldStyle.PAPER]). Two panels: each visible CellLayout rotates about the
+     * hinge (left pivot at its right edge, right pivot at its left edge). One wide page: each item
+     * on it gets its own rotation with its pivot on the shared hinge line and page centre, so the
+     * page projects as one sheet folding about the hinge; an item across the hinge stays flat.
+     * The fold sign is worked out with the same camera maths the RenderNode uses, so the outer
+     * edges always come toward the viewer (a valley fold) whatever the platform's sign.
+     */
+    private class PaperUnfold(
+        launcher: WeakReference<Launcher>,
+        private val root: View,
+        private val pieces: List<Piece>,
+        private val density: Float,
+        private val drawable: UnfoldShadeDrawable,
+        private val stateManager: StateManager<LauncherState, Launcher>?,
+    ) : Running(launcher) {
         private var animator: ValueAnimator? = null
         private var done = false
         private val hardTimeout = Runnable { finish("timeout") }
+        private val stateListener = object : StateManager.StateListener<LauncherState> {
+            override fun onStateTransitionStart(toState: LauncherState) {
+                handler.post { finish("state") }
+            }
+        }
 
         fun apply(t: Float) {
-            page?.rotationY = pageRotationY - FoldMotionTimeline.pageAngle(t)
-            val offset = FoldMotionTimeline.settle(t) * settlePx
-            for ((v, base) in settleViews) v.translationY = base + offset
+            val angle = FoldMotionTimeline.foldAngle(t)
+            for (p in pieces) {
+                val v = p.saved.view
+                when (p.kind) {
+                    Piece.Kind.PAGE -> v.rotationY = p.foldSign * angle
+                    Piece.Kind.ICON -> {
+                        val c = FoldMotionTimeline.iconCascade(t, p.ring, p.row)
+                        if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
+                        val s = FoldMotionTimeline.scaleFor(c, FoldMotionTimeline.ICON_START_SCALE)
+                        v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.iconPullDp(p.ring) * density * c -
+                            (1f - s) * p.pivotDx
+                        v.translationY = p.saved.baseTranslationY - (1f - s) * p.pivotDy
+                        v.scaleX = s
+                        v.scaleY = s
+                    }
+                    Piece.Kind.GLANCE -> {
+                        val g = FoldMotionTimeline.glance(t)
+                        if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
+                        val s = FoldMotionTimeline.scaleFor(g, FoldMotionTimeline.GLANCE_START_SCALE)
+                        v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.GLANCE_PULL_DP * density * g -
+                            (1f - s) * p.pivotDx
+                        v.translationY = p.saved.baseTranslationY - (1f - s) * p.pivotDy
+                        v.scaleX = s
+                        v.scaleY = s
+                    }
+                    Piece.Kind.DOCK -> {
+                        val d = FoldMotionTimeline.dock(t, p.ring)
+                        v.translationY = p.saved.baseTranslationY + FoldMotionTimeline.DOCK_DROP_DP * density * d
+                        val s = FoldMotionTimeline.scaleFor(d, FoldMotionTimeline.DOCK_START_SCALE)
+                        v.scaleX = s
+                        v.scaleY = s
+                    }
+                    Piece.Kind.STILL -> Unit
+                }
+            }
             drawable.progress = t
             drawable.invalidateSelf()
         }
 
-        fun finish(reason: String) {
+        override fun finish(reason: String) {
             if (done) return
             done = true
             handler.removeCallbacks(hardTimeout)
@@ -367,18 +504,11 @@ object FoldMotion {
                 it.removeAllUpdateListeners()
                 runCatching { it.cancel() }
             }
-            runCatching {
-                page?.let {
-                    it.rotationY = pageRotationY
-                    it.pivotX = pagePivotX
-                    it.pivotY = pagePivotY
-                    it.cameraDistance = pageCamera
-                }
-            }
-            for ((v, base) in settleViews) runCatching { v.translationY = base }
+            for (p in pieces) p.saved.restore()
             runCatching { root.overlay.remove(drawable) }
+            runCatching { stateManager?.removeStateListener(stateListener) }
             if (running === this) running = null
-            if (reason != "end") Log.d(TAG, "reveal stopped ($reason)")
+            if (reason != "end") Log.d(TAG, "unfold snapped to rest ($reason)")
         }
 
         fun run() {
@@ -390,7 +520,7 @@ object FoldMotion {
                 try {
                     apply(anim.animatedFraction)
                 } catch (t: Throwable) {
-                    Log.e(TAG, "reveal frame failed", t)
+                    Log.e(TAG, "unfold frame failed", t)
                     finish("error")
                 }
             }
@@ -399,6 +529,7 @@ object FoldMotion {
                 override fun onAnimationCancel(animation: Animator) = finish("cancel")
             })
             animator = a
+            runCatching { stateManager?.addStateListener(stateListener) }
             handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS)
             a.start()
         }
@@ -407,88 +538,202 @@ object FoldMotion {
             fun start(launcher: Launcher): Running? {
                 val root = launcher.rootView ?: return null
                 val res = root.resources
-                val density = res.displayMetrics.density
-                val rtl = Utilities.isRtl(res)
-                val ws = launcher.workspace
+                val dm = res.displayMetrics
+                val density = dm.density
+                val ws = launcher.workspace ?: return null
                 val twoPanel = launcher.deviceProfile?.deviceProperties?.isTwoPanels == true
-                // Two panels: the left page is the left half, so it really turns about the hinge.
-                // One wide page: the turn is drawn in the overlay only (nothing is rotated).
-                val page = if (twoPanel && !rtl) ws.getPageAt(ws.currentPage) as? CellLayout else null
-                val settle = ArrayList<Pair<View, Float>>()
-                val pages = if (twoPanel) listOf(ws.currentPage, ws.currentPage + 1) else listOf(ws.currentPage)
-                for (i in pages) {
-                    val cl = ws.getPageAt(i) as? CellLayout ?: continue
-                    val c = cl.shortcutsAndWidgets ?: continue
-                    settle += c to c.translationY
-                }
-                launcher.hotseat?.shortcutsAndWidgets?.let { settle += it to it.translationY }
-
-                val crease = root.width / 2f
-                val drawable = UnfoldDrawable(
-                    accent = runCatching { Themes.getColorAccent(launcher) }.getOrDefault(Color.rgb(0x1C, 0x2B, 0x52)),
-                    creaseX = crease,
-                    density = density,
-                    drawPageSweep = page == null,
-                    rtl = rtl,
-                )
-                drawable.setBounds(0, 0, root.width, root.height)
-
-                val r = Running(
-                    launcher = WeakReference(launcher),
-                    root = root,
-                    page = page,
-                    pageRotationY = page?.rotationY ?: 0f,
-                    pagePivotX = page?.pivotX ?: 0f,
-                    pagePivotY = page?.pivotY ?: 0f,
-                    pageCamera = page?.cameraDistance ?: 0f,
-                    settleViews = settle,
-                    settlePx = SETTLE_DP * density,
-                    drawable = drawable,
-                )
+                val camera = UNFOLD_CAMERA_DP * density
+                val rootLoc = IntArray(2).also { root.getLocationInWindow(it) }
+                val hinge = root.width / 2f
+                val pieces = ArrayList<Piece>()
                 try {
-                    page?.let {
-                        it.pivotX = it.width.toFloat() // the hinge side
-                        it.pivotY = it.height / 2f
-                        it.cameraDistance = CAMERA_DISTANCE_DP * density
+                    val pageIndices = if (twoPanel) listOf(ws.currentPage, ws.currentPage + 1) else listOf(ws.currentPage)
+                    for (i in pageIndices) {
+                        val cl = ws.getPageAt(i) as? CellLayout ?: continue
+                        val container = cl.shortcutsAndWidgets ?: continue
+                        if (cl.width <= 0 || container.width <= 0) continue
+                        val loc = IntArray(2).also { container.getLocationInWindow(it) }
+                        // The hinge in the container's own coordinates
+                        val hingeX = hinge - (loc[0] - rootLoc[0])
+                        val cellW = container.width / cl.countX.coerceAtLeast(1).toFloat()
+                        val cellH = container.height / cl.countY.coerceAtLeast(1).toFloat()
+                        if (twoPanel) {
+                            val clLoc = IntArray(2).also { cl.getLocationInWindow(it) }
+                            val left = (clLoc[0] - rootLoc[0]) + cl.width / 2f < hinge
+                            val saved = Saved(cl)
+                            cl.pivotX = if (left) cl.width.toFloat() else 0f
+                            cl.pivotY = cl.height / 2f
+                            cl.cameraDistance = camera
+                            val outer = if (left) -cl.width.toFloat() else cl.width.toFloat()
+                            pieces += Piece(saved, valleySign(outer, cl.height / 2f, camera, dm.densityDpi), Piece.Kind.PAGE, 0f, 0, 0f)
+                        }
+                        val leftSign = if (twoPanel) 0f else valleySign(-container.width / 2f, container.height / 2f, camera, dm.densityDpi)
+                        val rightSign = if (twoPanel) 0f else valleySign(container.width / 2f, container.height / 2f, camera, dm.densityDpi)
+                        for (c in 0 until container.childCount) {
+                            val child = container.getChildAt(c) ?: continue
+                            if (child.visibility != View.VISIBLE || child.width <= 0) continue
+                            val cx = child.left + child.width / 2f
+                            val spansHinge = child.left < hingeX && child.right > hingeX
+                            val onLeft = cx < hingeX
+                            val saved = Saved(child)
+                            if (spansHinge && !twoPanel) {
+                                // Across the hinge: stays flat, only the shading shows
+                                pieces += Piece(saved, 0f, Piece.Kind.STILL, 0f, 0, 0f)
+                                continue
+                            }
+                            val sign = if (twoPanel) 0f else if (onLeft) leftSign else rightSign
+                            if (!twoPanel) {
+                                child.pivotX = hingeX - child.left
+                                child.pivotY = container.height / 2f - child.top
+                                child.cameraDistance = camera
+                            }
+                            val ring = (kotlin.math.abs(cx - hingeX) / cellW - 0.5f).coerceAtLeast(0f)
+                            val row = ((child.top + child.height / 2f) / cellH).toInt()
+                            val toward = if (onLeft) 1f else -1f
+                            val glance = child.javaClass.name.let { it.contains("Smartspace", true) || it.contains("Glance", true) }
+                            pieces += Piece(saved, sign, if (glance) Piece.Kind.GLANCE else Piece.Kind.ICON, ring, row, toward)
+                        }
                     }
+                    // The dock is the spine: it doesn't fold, its icons settle last
+                    launcher.hotseat?.shortcutsAndWidgets?.let { dock ->
+                        val loc = IntArray(2).also { dock.getLocationInWindow(it) }
+                        val hingeX = hinge - (loc[0] - rootLoc[0])
+                        val half = (dock.width / 2f).coerceAtLeast(1f)
+                        for (c in 0 until dock.childCount) {
+                            val child = dock.getChildAt(c) ?: continue
+                            if (child.visibility != View.VISIBLE) continue
+                            val cx = child.left + child.width / 2f
+                            pieces += Piece(Saved(child), 0f, Piece.Kind.DOCK, (kotlin.math.abs(cx - hingeX) / half).coerceIn(0f, 1f), 0, 0f)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.e(TAG, "unfold setup failed", t)
+                    for (p in pieces) p.saved.restore()
+                    return null
+                }
+
+                val drawable = UnfoldShadeDrawable(creaseX = hinge, reduced = false)
+                drawable.setBounds(0, 0, root.width, root.height)
+                val stateManager = runCatching { launcher.stateManager }.getOrNull()
+                val r = PaperUnfold(WeakReference(launcher), root, pieces, density, drawable, stateManager)
+                try {
                     root.overlay.add(drawable)
                     r.apply(0f)
                     r.run()
-                    Log.d(TAG, "unfold reveal (${if (page != null) "two panels" else "one page"})")
+                    Log.d(TAG, "unfold: paper (${if (twoPanel) "two panels" else "one page"}, ${pieces.size} pieces)")
                     return r
                 } catch (t: Throwable) {
-                    Log.e(TAG, "unfold reveal failed", t)
+                    Log.e(TAG, "unfold failed", t)
                     r.finish("error")
                     return null
+                }
+            }
+
+            /**
+             * The rotationY sign (+1 or -1) that brings a point [outerDx] px from the pivot
+             * toward the viewer, worked out with [Camera] (the RenderNode's own 3D transform:
+             * camera at z = -distance / dpi, rotateY then project). +1 if it can't be worked out.
+             */
+            fun valleySign(outerDx: Float, halfHeight: Float, cameraDistancePx: Float, densityDpi: Int): Float = try {
+                val cam = Camera()
+                val m = Matrix()
+                cam.setLocation(0f, 0f, -kotlin.math.abs(cameraDistancePx) / densityDpi.coerceAtLeast(1))
+                cam.rotateY(FoldMotionTimeline.FOLD_START_DEG)
+                cam.getMatrix(m)
+                val pt = floatArrayOf(outerDx, -halfHeight)
+                m.mapPoints(pt)
+                // Nearer the viewer the edge projects taller than it is
+                if (kotlin.math.abs(pt[1]) > halfHeight) 1f else -1f
+            } catch (t: Throwable) {
+                Log.w(TAG, "fold sign fallback", t)
+                1f
+            }
+        }
+    }
+
+    /**
+     * Reduced motion: no movement at all, only the paper sheen passing outward from the hinge
+     * (250 ms). Driven by frame callbacks on the uptime clock (animators are off).
+     */
+    private class ReducedSheen(
+        launcher: WeakReference<Launcher>,
+        private val root: View,
+        private val drawable: UnfoldShadeDrawable,
+    ) : Running(launcher) {
+        private var done = false
+        private val start = SystemClock.uptimeMillis()
+        private val hardTimeout = Runnable { finish("timeout") }
+        private val frame = object : Runnable {
+            override fun run() {
+                if (done) return
+                val t = (SystemClock.uptimeMillis() - start) / FoldMotionTimeline.REDUCED_DURATION_MS.toFloat()
+                if (t >= 1f) {
+                    finish("end")
+                    return
+                }
+                drawable.progress = t
+                drawable.invalidateSelf()
+                root.postOnAnimation(this)
+            }
+        }
+
+        override fun finish(reason: String) {
+            if (done) return
+            done = true
+            handler.removeCallbacks(hardTimeout)
+            runCatching { root.removeCallbacks(frame) }
+            runCatching { root.overlay.remove(drawable) }
+            if (running === this) running = null
+            if (reason != "end") Log.d(TAG, "reduced unfold stopped ($reason)")
+        }
+
+        companion object {
+            fun start(launcher: Launcher): Running? {
+                val root = launcher.rootView ?: return null
+                val drawable = UnfoldShadeDrawable(creaseX = root.width / 2f, reduced = true)
+                drawable.setBounds(0, 0, root.width, root.height)
+                val r = ReducedSheen(WeakReference(launcher), root, drawable)
+                return try {
+                    root.overlay.add(drawable)
+                    handler.postDelayed(r.hardTimeout, HARD_TIMEOUT_MS)
+                    root.postOnAnimation(r.frame)
+                    Log.d(TAG, "unfold: reduced (sheen only)")
+                    r
+                } catch (t: Throwable) {
+                    Log.e(TAG, "reduced unfold failed", t)
+                    r.finish("error")
+                    null
                 }
             }
         }
     }
 
     /**
-     * Drawn over home in the root view's overlay: the dim, the shadow of the turning page (and,
-     * with one wide page, the page sweeping in), and the crease line on the hinge.
+     * Drawn over home in the root view's overlay: the valley shadow in the crease (a gaussian that
+     * widens as it fades, so it sweeps off rather than shrinking to a line) and a broad ramp toward
+     * it, a warm persimmon bloom in its core, and the paper sheen travelling from the hinge to the
+     * edges (added light). No stroke anywhere. One draw a frame; the gradients are built once and
+     * moved with their local matrix.
      */
-    private class UnfoldDrawable(
-        accent: Int,
+    private class UnfoldShadeDrawable(
         private val creaseX: Float,
-        private val density: Float,
-        private val drawPageSweep: Boolean,
-        private val rtl: Boolean,
+        private val reduced: Boolean,
     ) : Drawable() {
         var progress = 0f
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
-        private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val glowHalf = 10f * density
-        private val accentOpaque = accent or 0xFF000000.toInt()
+        private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ramp = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val bloom = Paint(Paint.ANTI_ALIAS_FLAG).apply { additive() }
+        private val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply { additive() }
+        private val shadeShader = gaussian(NAVY)
+        private val bloomShader = gaussian(PERSIMMON)
+        private val sheenShader = gaussian(PAPER)
+        private val matrix = Matrix()
+        private var rampWidth = -1f
 
         init {
-            glow.shader = LinearGradient(
-                creaseX - glowHalf, 0f, creaseX + glowHalf, 0f,
-                intArrayOf(Color.TRANSPARENT, (accentOpaque and 0x00FFFFFF) or 0x66000000, Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP,
-            )
+            shade.shader = shadeShader
+            bloom.shader = bloomShader
+            sheen.shader = sheenShader
         }
 
         override fun draw(canvas: Canvas) {
@@ -496,44 +741,52 @@ object FoldMotion {
             val b = bounds
             val w = b.width().toFloat()
             val h = b.height().toFloat()
-            // Dim over all of home
-            val scrim = FoldMotionTimeline.scrim(t)
-            if (scrim > 0.005f) canvas.drawColor(Color.argb((scrim * 255).toInt(), 0, 0, 0))
-            // Shadow on the turning half (the left; the right with RTL)
-            val shadow = FoldMotionTimeline.pageShadow(t)
-            if (shadow > 0.005f) {
-                val a = (shadow * 255).toInt()
-                val farX = if (rtl) w else 0f
-                fill.shader = LinearGradient(
-                    farX, 0f, creaseX, 0f,
-                    Color.argb(a, 0, 0, 0), Color.argb(a / 3, 0, 0, 0), Shader.TileMode.CLAMP,
-                )
-                if (rtl) canvas.drawRect(creaseX, 0f, w, h, fill) else canvas.drawRect(0f, 0f, creaseX, h, fill)
-                fill.shader = null
+            val half = maxOf(creaseX, w - creaseX).coerceAtLeast(1f)
+            if (reduced) {
+                drawSheen(canvas, h, half, FoldMotionTimeline.reducedSheenPosition(t), FoldMotionTimeline.reducedSheenStrength(t))
+                return
             }
-            // One wide page: the part of the half the page hasn't reached yet stays in shade
-            if (drawPageSweep) {
-                val p = FoldMotionTimeline.pageProgress(t)
-                if (p < 0.999f) {
-                    fill.color = Color.argb((0.3f * (1f - p) * 255).toInt(), 0, 0, 0)
-                    if (rtl) {
-                        val edge = creaseX + (w - creaseX) * p
-                        canvas.drawRect(edge, 0f, w, h, fill)
-                    } else {
-                        val edge = creaseX * (1f - p)
-                        canvas.drawRect(0f, 0f, edge, h, fill)
-                    }
+            // Broad ramp darkening toward the crease (both halves)
+            val r = FoldMotionTimeline.creaseRamp(t)
+            if (r > 0.004f) {
+                if (rampWidth != w) {
+                    rampWidth = w
+                    val c = NAVY and 0x00FFFFFF
+                    ramp.shader = LinearGradient(
+                        0f, 0f, w, 0f,
+                        intArrayOf(c, c or 0xFF000000.toInt(), c),
+                        floatArrayOf(0f, creaseX / w, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
                 }
+                ramp.alpha = (r * 255).toInt()
+                canvas.drawRect(0f, 0f, w, h, ramp)
             }
-            // Crease on the hinge
-            val c = FoldMotionTimeline.creaseAlpha(t)
-            if (c > 0.005f) {
-                glow.alpha = (c * 255).toInt()
-                canvas.drawRect(creaseX - glowHalf, 0f, creaseX + glowHalf, h, glow)
-                line.alpha = (c * 255).toInt()
-                val half = 1f * density
-                canvas.drawRect(creaseX - half, 0f, creaseX + half, h, line)
-            }
+            // The valley shadow, widening as it fades
+            val s = FoldMotionTimeline.creaseShade(t)
+            if (s > 0.004f) drawBand(canvas, shade, shadeShader, creaseX, FoldMotionTimeline.creaseWidth(t) * half, s, h)
+            // Warm bloom in the crease core
+            val bl = FoldMotionTimeline.bloom(t)
+            if (bl > 0.004f) drawBand(canvas, bloom, bloomShader, creaseX, 0.05f * half, bl, h)
+            drawSheen(canvas, h, half, FoldMotionTimeline.sheenPosition(t), FoldMotionTimeline.sheenStrength(t))
+        }
+
+        private fun drawSheen(canvas: Canvas, h: Float, half: Float, position: Float, strength: Float) {
+            if (strength <= 0.004f) return
+            val offset = position * half
+            drawBand(canvas, sheen, sheenShader, creaseX - offset, 0.09f * half, strength, h)
+            drawBand(canvas, sheen, sheenShader, creaseX + offset, 0.09f * half, strength, h)
+        }
+
+        /** A gaussian band centred on [x], [width] px wide (its 1/e half-width), at [alpha]. */
+        private fun drawBand(canvas: Canvas, paint: Paint, shader: Shader, x: Float, width: Float, alpha: Float, h: Float) {
+            if (width <= 0.5f) return
+            val reach = GAUSS_REACH * width
+            matrix.setScale(reach, 1f)
+            matrix.postTranslate(x, 0f)
+            shader.setLocalMatrix(matrix)
+            paint.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
+            canvas.drawRect(x - reach, 0f, x + reach, h, paint)
         }
 
         override fun setAlpha(alpha: Int) = Unit
@@ -541,6 +794,39 @@ object FoldMotion {
 
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+        companion object {
+            private const val NAVY = 0xFF080C1A.toInt()
+            private const val PERSIMMON = 0xFFE8643C.toInt()
+            private const val PAPER = 0xFFECE4D6.toInt()
+
+            /** The band reaches this many half-widths each side (exp(-2.5²) ≈ 0.2%). */
+            private const val GAUSS_REACH = 2.5f
+            private const val STOPS = 17
+
+            /** exp(-z²) across z = -2.5..2.5, laid out over x = -1..1 (moved by the local matrix). */
+            fun gaussian(color: Int): Shader {
+                val rgb = color and 0x00FFFFFF
+                val colors = IntArray(STOPS)
+                val positions = FloatArray(STOPS)
+                for (i in 0 until STOPS) {
+                    val p = i / (STOPS - 1f)
+                    val z = GAUSS_REACH * (2f * p - 1f)
+                    val a = (kotlin.math.exp(-(z * z)) * 255).toInt().coerceIn(0, 255)
+                    colors[i] = (a shl 24) or rgb
+                    positions[i] = p
+                }
+                return LinearGradient(-1f, 0f, 1f, 0f, colors, positions, Shader.TileMode.CLAMP)
+            }
+
+            private fun Paint.additive() {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    blendMode = BlendMode.PLUS
+                } else {
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+                }
+            }
+        }
     }
 
     // ---- Folders: open like a sheet unfolding ----

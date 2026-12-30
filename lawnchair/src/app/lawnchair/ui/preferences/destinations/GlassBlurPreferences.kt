@@ -42,7 +42,6 @@ import app.lawnchair.blur.isLiveWallpaper
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
-import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.WallpaperAccessPermissionDialog
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
@@ -71,7 +70,8 @@ fun GlassBlurPreferences(
     PreferenceLayout(
         label = stringResource(id = R.string.glass_blur_label),
         perScreen = true,
-        backArrowVisible = !LocalIsExpandedScreen.current,
+        // Origami: Look › Glass & blur, a sub-page (back arrow on both screens)
+        backArrowVisible = true,
         modifier = modifier,
     ) {
         if (!isGlassBlurSupported) {
@@ -87,10 +87,11 @@ fun GlassBlurPreferences(
             label = stringResource(id = R.string.glass_blur_enable),
             enabled = isGlassBlurSupported,
         ) {
-            GlassWallpaperGroup(prefs)
+            // Origami: Style, Home screen, Menus & panels, then Live wallpaper (when it applies)
             GlassStyleGroup(prefs)
             GlassHomeScreenGroup(prefs)
             GlassPanelsGroup(prefs)
+            GlassWallpaperGroup(prefs)
         }
     }
 }
@@ -255,7 +256,7 @@ private fun GlassWallpaperGroup(prefs: PreferenceManager) {
     val otherScreenOnly = otherScreenLive && !liveWallpaper
     val showAccess = launcherGlass && wallpaperAccess == FileAccessState.Denied && !showCapture
     ExpandAndShrink(visible = showCapture || showAccess) {
-        PreferenceGroup(heading = stringResource(id = R.string.wallpaper)) {
+        PreferenceGroup(heading = stringResource(id = if (showCapture) R.string.origami_section_live_wallpaper else R.string.wallpaper)) {
             if (showCapture) {
                 LiveWallpaperCaptureSettings(
                     prefs,

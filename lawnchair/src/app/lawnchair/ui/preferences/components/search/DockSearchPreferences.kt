@@ -56,119 +56,7 @@ import app.lawnchair.ui.theme.preferenceGroupColor
 import com.android.launcher3.R
 
 @Composable
-fun DockSearchPreference(
-    modifier: Modifier = Modifier,
-) {
-    val prefs = preferenceManager()
-    val prefs2 = preferenceManager2()
-
-    val isHotseatEnabled = prefs2.isHotseatEnabled.getAdapter()
-    val hotseatModeAdapter = prefs2.hotseatMode.getAdapter()
-    val themeQsbAdapter = prefs2.themedHotseatQsb.getAdapter()
-    val qsbCornerAdapter = prefs.hotseatQsbCornerRadius.getAdapter()
-    val qsbAlphaAdapter = prefs.hotseatQsbAlpha.getAdapter()
-    val qsbHotseatStrokeWidth = prefs.hotseatQsbStrokeWidth.getAdapter()
-    val strokeColorStyleAdapter = prefs2.strokeColorStyle.getAdapter()
-    val hotseatQsbProviderAdapter by prefs2.hotseatQsbProvider.getAdapter()
-
-    Crossfade(isHotseatEnabled.state.value, label = "transition", modifier = modifier) { hotseatEnabled ->
-        val isLawnchairHotseat = hotseatModeAdapter.state.value == LawnchairHotseat
-        if (hotseatEnabled) {
-            Column {
-                PreferenceGroup {
-                    HotseatModePreference(
-                        adapter = hotseatModeAdapter,
-                    )
-                }
-                ExpandAndShrink(visible = hotseatModeAdapter.state.value != DisabledHotseat) {
-                    Column {
-                        DockSearchBarPreview(
-                            provider = hotseatQsbProviderAdapter,
-                            themed = themeQsbAdapter.state.value,
-                            cornerRadiusFactor = qsbCornerAdapter.state.value,
-                            transparency = qsbAlphaAdapter.state.value,
-                            strokeWidth = qsbHotseatStrokeWidth.state.value,
-                            strokeColor = strokeColorStyleAdapter.state.value,
-                        )
-                    }
-                }
-                ExpandAndShrink(visible = isLawnchairHotseat) {
-                    Column {
-                        PreferenceGroup(
-                            heading = stringResource(R.string.search_bar_settings),
-                        ) {
-                            NavigationActionPreference(
-                                label = stringResource(R.string.search_provider),
-                                destination = DockSearchProvider,
-                                subtitle = stringResource(
-                                    id = QsbSearchProvider.values()
-                                        .first { it == hotseatQsbProviderAdapter }
-                                        .name,
-                                ),
-                            )
-                        }
-                        PreferenceGroup(
-                            heading = stringResource(R.string.style),
-                        ) {
-                            SwitchPreference(
-                                adapter = themeQsbAdapter,
-                                label = stringResource(id = R.string.apply_accent_color_label),
-                            )
-                            SliderPreference(
-                                label = stringResource(id = R.string.corner_radius_label),
-                                adapter = qsbCornerAdapter,
-                                step = 0.05F,
-                                valueRange = 0F..1F,
-                                showAsPercentage = true,
-                            )
-                            SliderPreference(
-                                label = stringResource(id = R.string.qsb_hotseat_background_transparency),
-                                adapter = qsbAlphaAdapter,
-                                step = 5,
-                                valueRange = 0..100,
-                                showUnit = "%",
-                            )
-                            SliderPreference(
-                                label = stringResource(id = R.string.qsb_hotseat_stroke_width),
-                                adapter = qsbHotseatStrokeWidth,
-                                step = 1f,
-                                valueRange = 0f..10f,
-                                showUnit = "vw",
-                            )
-                            if (qsbHotseatStrokeWidth.state.value > 0f) {
-                                ColorPreference(preference = prefs2.strokeColorStyle)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            PreferenceTemplate(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                onClick = {
-                    isHotseatEnabled.onChange(true)
-                },
-                title = {},
-                description = {
-                    Text(
-                        text = stringResource(id = R.string.enable_dock_to_access_qsb_settings),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                startWidget = {
-                    Icon(
-                        imageVector = Icons.Rounded.TipsAndUpdates,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        contentDescription = null,
-                    )
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun DockSearchBarPreview(
+internal fun DockSearchBarPreview(
     provider: QsbSearchProvider,
     themed: Boolean,
     cornerRadiusFactor: Float,
@@ -231,7 +119,7 @@ private fun DockSearchBarPreview(
 }
 
 @Composable
-private fun HotseatModePreference(
+internal fun HotseatModePreference(
     adapter: PreferenceAdapter<HotseatMode>,
     modifier: Modifier = Modifier,
 ) {

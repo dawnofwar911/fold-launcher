@@ -37,6 +37,15 @@ import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
+import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
+import app.lawnchair.ui.preferences.LocalNavController
+import app.lawnchair.ui.preferences.navigation.GeneralIconShape
+import app.lawnchair.ui.util.bottomSheetHandler
+import app.lawnchair.ui.ModalBottomSheetContent
+import app.lawnchair.preferences.getAdapter
+import app.lawnchair.preferences2.preferenceManager2
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import com.android.launcher3.R
 
 /*
@@ -86,7 +95,8 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
         FoldFolderStyle.PRESET_LAWNCHAIR -> stringResource(R.string.fold_folder_preset_lawnchair)
         else -> null
     }
-    if (baseName != null) {
+    // Origami: shown only once the style was changed away from its preset (Custom)
+    if (baseName != null && FoldFolderStyle.preset() == FoldFolderStyle.PRESET_CUSTOM) {
         ClickablePreference(
             label = stringResource(R.string.fold_folder_reapply_preset),
             subtitle = stringResource(R.string.fold_folder_reapply_preset_desc, baseName),
@@ -113,12 +123,15 @@ internal fun FolderShapeChoice() {
             else -> "other"
         }
     }
+    // Origami: one Shape picker for the folder (Lawnchair's folder shape row is merged in here);
+    // Custom… opens the shape picker and keeps folder_shape's custom shape
+    val navController = LocalNavController.current
     val entries = listOf(
         ListPreferenceEntry("follow") { stringResource(R.string.fold_folder_shape_follow) },
         ListPreferenceEntry("circle") { stringResource(R.string.fold_folder_shape_circle) },
         ListPreferenceEntry("squircle") { stringResource(R.string.fold_folder_shape_squircle) },
         ListPreferenceEntry("rounded") { stringResource(R.string.fold_folder_shape_rounded) },
-        ListPreferenceEntry("other", enabled = false) { stringResource(R.string.fold_folder_shape_other) },
+        ListPreferenceEntry("other") { stringResource(R.string.origami_folder_shape_custom) },
     )
     ListPreference(
         entries = entries,
@@ -129,6 +142,7 @@ internal fun FolderShapeChoice() {
                 "circle" -> FoldFolderStyle.setFolderShape(context, IconShape.Circle)
                 "squircle" -> FoldFolderStyle.setFolderShape(context, IconShape.Squircle)
                 "rounded" -> FoldFolderStyle.setFolderShape(context, IconShape.RoundedSquare)
+                "other" -> navController.navigate(GeneralIconShape(ShapeRoute.FOLDER_SHAPE))
             }
         },
         label = stringResource(R.string.fold_folder_shape),
@@ -136,199 +150,13 @@ internal fun FolderShapeChoice() {
 }
 
 /** Mini-icon layout, size, spacing, plate colour, blur and label of a closed folder. */
-@Composable
-internal fun ClosedFolderStylePreferences() {
-    val context = LocalContext.current
-    rememberFolderStyleVersion()
-    FolderColorSwatches(
-        label = stringResource(R.string.fold_folder_plate_color),
-        selected = FoldFolderStyle.plateColor(),
-        onSelect = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PLATE_COLOR, it) },
-    )
-    ListPreference(
-        entries = listOf(
-            ListPreferenceEntry(FoldFolderStyle.PREVIEW_PIXEL) { stringResource(R.string.fold_folder_preview_pixel) },
-            ListPreferenceEntry(FoldFolderStyle.PREVIEW_GRID_2) { stringResource(R.string.fold_folder_preview_grid2) },
-            ListPreferenceEntry(FoldFolderStyle.PREVIEW_GRID_3) { stringResource(R.string.fold_folder_preview_grid3) },
-        ),
-        value = FoldFolderStyle.previewGrid(),
-        onValueChange = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PREVIEW_GRID, it, Effect.GRID) },
-        label = stringResource(R.string.fold_folder_preview_layout),
-    )
-    SliderPreference(
-        label = stringResource(R.string.fold_folder_mini_icon_size),
-        adapter = floatAdapter(FoldFolderStyle.miniIconScale()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SCALE, it)
-        },
-        valueRange = 0.6f..1.3f,
-        step = 0.05f,
-        showAsPercentage = true,
-    )
-    SliderPreference(
-        label = stringResource(R.string.fold_folder_mini_icon_spacing),
-        adapter = floatAdapter(FoldFolderStyle.miniIconSpacing()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SPACING, it)
-        },
-        valueRange = 0.4f..1.8f,
-        step = 0.1f,
-        showAsPercentage = true,
-    )
-    SwitchPreference(
-        checked = FoldFolderStyle.plateBlur(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PLATE_BLUR, it) },
-        label = stringResource(R.string.fold_folder_plate_blur),
-        description = stringResource(R.string.fold_folder_blur_description),
-    )
-    SwitchPreference(
-        checked = FoldFolderStyle.showLabel(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SHOW_LABEL, it) },
-        label = stringResource(R.string.fold_folder_show_label),
-    )
-}
+// ---- Origami: Home › Folders rows, one control each ----
 
-/** Panel colour, corner radius, blur, title, icon size, header buttons and position of an open folder. */
+/** Opens: next to the folder (anchored) or centred. */
 @Composable
-internal fun OpenFolderStylePreferences() {
+internal fun FolderOpenPositionRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
-    FolderColorSwatches(
-        label = stringResource(R.string.fold_folder_panel_color),
-        selected = FoldFolderStyle.panelColor(),
-        onSelect = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_COLOR, it) },
-        // Fold: with One UI's style, "follow" keeps One UI's dark plate rather than the theme's
-        followText = if (FoldFolderStyle.isOneUiLook()) stringResource(R.string.fold_folder_color_oneui_default) else null,
-    )
-    SwitchPreference(
-        checked = FoldFolderStyle.solidPlate(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SOLID_PLATE, it) },
-        label = stringResource(R.string.fold_folder_solid_plate),
-        description = stringResource(R.string.fold_folder_solid_plate_desc),
-    )
-    val radius = FoldFolderStyle.panelRadiusDp()
-    SwitchPreference(
-        checked = radius < 0,
-        onCheckedChange = { themeRadius ->
-            FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, if (themeRadius) -1 else 28)
-        },
-        label = stringResource(R.string.fold_folder_radius_theme),
-    )
-    ExpandAndShrink(visible = radius >= 0) {
-        SliderPreference(
-            label = stringResource(R.string.fold_folder_radius),
-            adapter = intAdapter(radius.coerceAtLeast(0)) {
-                FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, it)
-            },
-            valueRange = 0..48,
-            step = 2,
-            showUnit = "dp",
-        )
-    }
-    SwitchPreference(
-        checked = FoldFolderStyle.panelBlur(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PANEL_BLUR, it) },
-        label = stringResource(R.string.fold_folder_panel_blur),
-        description = stringResource(R.string.fold_folder_blur_description),
-    )
-    ListPreference(
-        entries = listOf(
-            ListPreferenceEntry(FoldFolderStyle.TITLE_TOP) { stringResource(R.string.fold_folder_title_top) },
-            ListPreferenceEntry(FoldFolderStyle.TITLE_BOTTOM) { stringResource(R.string.fold_folder_title_bottom) },
-        ),
-        value = if (FoldFolderStyle.titleOnTop()) FoldFolderStyle.TITLE_TOP else FoldFolderStyle.TITLE_BOTTOM,
-        onValueChange = { FoldFolderStyle.setString(context, FoldFolderStyle.KEY_TITLE_POSITION, it) },
-        label = stringResource(R.string.fold_folder_title_position),
-    )
-    SliderPreference(
-        label = stringResource(R.string.fold_folder_title_size),
-        adapter = floatAdapter(FoldFolderStyle.titleScale()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_TITLE_SCALE, it)
-        },
-        valueRange = 0.8f..2f,
-        step = 0.05f,
-        showAsPercentage = true,
-    )
-    SliderPreference(
-        label = stringResource(R.string.fold_folder_icon_size),
-        adapter = floatAdapter(FoldFolderStyle.folderIconScale()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_ICON_SCALE, it, Effect.GRID)
-        },
-        valueRange = 0.7f..1.2f,
-        step = 0.05f,
-        showAsPercentage = true,
-    )
-    // Fold: keep the set columns in every folder (One UI) or fit the grid to the apps (Pixel)
-    SwitchPreference(
-        checked = FoldFolderStyle.fitFolderToContents(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_FIT_CONTENTS, it, Effect.GRID) },
-        label = stringResource(R.string.fold_folder_fit_contents),
-        description = stringResource(R.string.fold_folder_fit_contents_desc),
-    )
-    // Fold: how wide the open folder goes and the gaps between its icons (One UI spreads them out)
-    val panelWidth = FoldFolderStyle.panelWidthFactor()
-    SwitchPreference(
-        checked = panelWidth <= 0f,
-        onCheckedChange = { auto ->
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, if (auto) 0f else FoldFolderStyle.ONE_UI_PANEL_WIDTH, Effect.GRID)
-        },
-        label = stringResource(R.string.fold_folder_panel_width_auto),
-        description = stringResource(R.string.fold_folder_panel_width_auto_desc),
-    )
-    ExpandAndShrink(visible = panelWidth > 0f) {
-        SliderPreference(
-            label = stringResource(R.string.fold_folder_panel_width),
-            adapter = floatAdapter(if (panelWidth > 0f) panelWidth else FoldFolderStyle.ONE_UI_PANEL_WIDTH) {
-                FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, it, Effect.GRID)
-            },
-            valueRange = 0.6f..1f,
-            step = 0.01f,
-            showAsPercentage = true,
-        )
-    }
-    val spacingH = FoldFolderStyle.iconSpacingHDp()
-    val spacingV = FoldFolderStyle.iconSpacingVDp()
-    val defaultSpacing = spacingH < 0 && spacingV < 0
-    SwitchPreference(
-        checked = defaultSpacing,
-        onCheckedChange = { useDefault ->
-            FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, if (useDefault) -1 else 8, Effect.GRID)
-            FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, if (useDefault) -1 else 20, Effect.GRID)
-        },
-        label = stringResource(R.string.fold_folder_spacing_default),
-    )
-    ExpandAndShrink(visible = !defaultSpacing) {
-        Column {
-            SliderPreference(
-                label = stringResource(R.string.fold_folder_spacing_h),
-                adapter = intAdapter(spacingH.coerceAtLeast(0)) {
-                    FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, it, Effect.GRID)
-                },
-                valueRange = 0..48,
-                step = 2,
-                showUnit = "dp",
-            )
-            SliderPreference(
-                label = stringResource(R.string.fold_folder_spacing_v),
-                adapter = intAdapter(spacingV.coerceAtLeast(0)) {
-                    FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, it, Effect.GRID)
-                },
-                valueRange = 0..48,
-                step = 2,
-                showUnit = "dp",
-            )
-        }
-    }
-    SwitchPreference(
-        checked = FoldFolderStyle.addButton(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_ADD_BUTTON, it) },
-        label = stringResource(R.string.fold_folder_add_button_pref),
-        description = stringResource(R.string.fold_folder_add_button_desc),
-    )
-    SwitchPreference(
-        checked = FoldFolderStyle.colorButton(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_COLOR_BUTTON, it) },
-        label = stringResource(R.string.fold_folder_color_button_pref),
-        description = stringResource(R.string.fold_folder_color_button_desc),
-    )
     ListPreference(
         entries = listOf(
             ListPreferenceEntry(FoldFolderStyle.OPEN_ANCHORED) { stringResource(R.string.fold_folder_open_anchored) },
@@ -341,12 +169,384 @@ internal fun OpenFolderStylePreferences() {
     )
 }
 
+/**
+ * Plate colour: the closed folder's colour and its opacity in one sheet (Origami's plate colour
+ * and Lawnchair's preview opacity merged; Lawnchair's separate folder colour row is gone).
+ */
 @Composable
-private fun floatAdapter(value: Float, onChange: (Float) -> Unit): PreferenceAdapter<Float> =
+internal fun FolderPlateColorRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    val opacity = preferenceManager2().folderPreviewBackgroundOpacity.getAdapter()
+    FolderColorSheetRow(
+        label = stringResource(R.string.fold_folder_plate_color),
+        selected = FoldFolderStyle.plateColor(),
+        current = { FoldFolderStyle.plateColor() },
+        followText = null,
+        opacityLabel = stringResource(R.string.folder_preview_bg_opacity_label),
+        opacity = opacity,
+        onSelect = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PLATE_COLOR, it) },
+    )
+}
+
+/** Panel colour: the open folder's colour and its opacity in one sheet. */
+@Composable
+internal fun FolderPanelColorRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    val opacity = preferenceManager2().folderBackgroundOpacity.getAdapter()
+    FolderColorSheetRow(
+        label = stringResource(R.string.fold_folder_panel_color),
+        selected = FoldFolderStyle.panelColor(),
+        current = { FoldFolderStyle.panelColor() },
+        // Fold: with One UI's style, "follow" keeps One UI's dark plate rather than the theme's
+        followText = if (FoldFolderStyle.isOneUiLook()) stringResource(R.string.fold_folder_color_oneui_default) else null,
+        opacityLabel = stringResource(R.string.folder_bg_opacity_label),
+        opacity = opacity,
+        onSelect = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_COLOR, it) },
+    )
+}
+
+@Composable
+private fun FolderColorSheetRow(
+    label: String,
+    selected: Int,
+    current: () -> Int,
+    followText: String?,
+    opacityLabel: String,
+    opacity: PreferenceAdapter<Float>,
+    onSelect: (Int) -> Unit,
+) {
+    val sheet = bottomSheetHandler
+    val followLabel = followText ?: stringResource(R.string.fold_folder_color_follow)
+    val percent = (opacity.state.value * 100).toInt()
+    PreferenceTemplate(
+        title = { Text(text = label) },
+        description = {
+            Text(text = (if (selected == 0) followLabel else "#%06X".format(selected and 0xFFFFFF)) + " · $percent%")
+        },
+        endWidget = {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    .padding(3.dp)
+                    .background(
+                        if (selected == 0) MaterialTheme.colorScheme.surfaceVariant else Color(selected),
+                        CircleShape,
+                    ),
+            )
+        },
+        onClick = {
+            sheet.show {
+                ModalBottomSheetContent(
+                    title = { Text(label) },
+                    buttons = {
+                        OutlinedButton(onClick = { sheet.hide() }, shapes = ButtonDefaults.shapes()) {
+                            Text(text = stringResource(id = android.R.string.ok))
+                        }
+                    },
+                ) {
+                    Column {
+                        rememberFolderStyleVersion()
+                        FolderColorSwatches(
+                            label = label,
+                            selected = current(),
+                            onSelect = onSelect,
+                            followText = followText,
+                        )
+                        SliderPreference(
+                            label = opacityLabel,
+                            adapter = opacity,
+                            step = 0.05F,
+                            valueRange = 0F..1F,
+                            showAsPercentage = true,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun FolderPreviewGridRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    ListPreference(
+        entries = listOf(
+            ListPreferenceEntry(FoldFolderStyle.PREVIEW_PIXEL) { stringResource(R.string.fold_folder_preview_pixel) },
+            ListPreferenceEntry(FoldFolderStyle.PREVIEW_GRID_2) { stringResource(R.string.fold_folder_preview_grid2) },
+            ListPreferenceEntry(FoldFolderStyle.PREVIEW_GRID_3) { stringResource(R.string.fold_folder_preview_grid3) },
+        ),
+        value = FoldFolderStyle.previewGrid(),
+        onValueChange = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PREVIEW_GRID, it, Effect.GRID) },
+        label = stringResource(R.string.fold_folder_preview_layout),
+    )
+}
+
+@Composable
+internal fun FolderShowLabelRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SwitchPreference(
+        checked = FoldFolderStyle.showLabel(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SHOW_LABEL, it) },
+        label = stringResource(R.string.fold_folder_show_label),
+    )
+}
+
+@Composable
+internal fun FolderMiniIconSizeRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SliderPreference(
+        label = stringResource(R.string.fold_folder_mini_icon_size),
+        adapter = floatAdapter(FoldFolderStyle.miniIconScale()) {
+            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SCALE, it)
+        },
+        valueRange = 0.6f..1.3f,
+        step = 0.05f,
+        showAsPercentage = true,
+    )
+}
+
+@Composable
+internal fun FolderMiniIconSpacingRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SliderPreference(
+        label = stringResource(R.string.fold_folder_mini_icon_spacing),
+        adapter = floatAdapter(FoldFolderStyle.miniIconSpacing()) {
+            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SPACING, it)
+        },
+        valueRange = 0.4f..1.8f,
+        step = 0.1f,
+        showAsPercentage = true,
+    )
+}
+
+@Composable
+internal fun FolderPlateBlurRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SwitchPreference(
+        checked = FoldFolderStyle.plateBlur(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PLATE_BLUR, it) },
+        label = stringResource(R.string.fold_folder_plate_blur),
+        description = stringResource(R.string.fold_folder_blur_description),
+    )
+}
+
+@Composable
+internal fun FolderPanelRadiusRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    val radius = FoldFolderStyle.panelRadiusDp()
+    Column {
+        SwitchPreference(
+            checked = radius < 0,
+            onCheckedChange = { themeRadius ->
+                FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, if (themeRadius) -1 else 28)
+            },
+            label = stringResource(R.string.fold_folder_radius_theme),
+        )
+        ExpandAndShrink(visible = radius >= 0) {
+            SliderPreference(
+                label = stringResource(R.string.fold_folder_radius),
+                adapter = intAdapter(radius.coerceAtLeast(0)) {
+                    FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, it)
+                },
+                valueRange = 0..48,
+                step = 2,
+                showUnit = "dp",
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FolderPanelBlurRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SwitchPreference(
+        checked = FoldFolderStyle.panelBlur(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PANEL_BLUR, it) },
+        label = stringResource(R.string.fold_folder_panel_blur),
+        description = stringResource(R.string.fold_folder_blur_description),
+    )
+}
+
+@Composable
+internal fun FolderSolidPlateRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SwitchPreference(
+        checked = FoldFolderStyle.solidPlate(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SOLID_PLATE, it) },
+        label = stringResource(R.string.fold_folder_solid_plate),
+        description = stringResource(R.string.fold_folder_solid_plate_desc),
+    )
+}
+
+/** Width: 'Automatic' switch, with the slider under it when off. */
+@Composable
+internal fun FolderPanelWidthRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    val panelWidth = FoldFolderStyle.panelWidthFactor()
+    Column {
+        SwitchPreference(
+            checked = panelWidth <= 0f,
+            onCheckedChange = { auto ->
+                FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, if (auto) 0f else FoldFolderStyle.ONE_UI_PANEL_WIDTH, Effect.GRID)
+            },
+            label = stringResource(R.string.fold_folder_panel_width_auto),
+            description = stringResource(R.string.fold_folder_panel_width_auto_desc),
+        )
+        ExpandAndShrink(visible = panelWidth > 0f) {
+            SliderPreference(
+                label = stringResource(R.string.fold_folder_panel_width),
+                adapter = floatAdapter(if (panelWidth > 0f) panelWidth else FoldFolderStyle.ONE_UI_PANEL_WIDTH) {
+                    FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, it, Effect.GRID)
+                },
+                valueRange = 0.6f..1f,
+                step = 0.01f,
+                showAsPercentage = true,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FolderFitContentsRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SwitchPreference(
+        checked = FoldFolderStyle.fitFolderToContents(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_FIT_CONTENTS, it, Effect.GRID) },
+        label = stringResource(R.string.fold_folder_fit_contents),
+        description = stringResource(R.string.fold_folder_fit_contents_desc),
+    )
+}
+
+@Composable
+internal fun FolderTitlePositionRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    ListPreference(
+        entries = listOf(
+            ListPreferenceEntry(FoldFolderStyle.TITLE_TOP) { stringResource(R.string.fold_folder_title_top) },
+            ListPreferenceEntry(FoldFolderStyle.TITLE_BOTTOM) { stringResource(R.string.fold_folder_title_bottom) },
+        ),
+        value = if (FoldFolderStyle.titleOnTop()) FoldFolderStyle.TITLE_TOP else FoldFolderStyle.TITLE_BOTTOM,
+        onValueChange = { FoldFolderStyle.setString(context, FoldFolderStyle.KEY_TITLE_POSITION, it) },
+        label = stringResource(R.string.fold_folder_title_position),
+    )
+}
+
+@Composable
+internal fun FolderTitleSizeRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SliderPreference(
+        label = stringResource(R.string.fold_folder_title_size),
+        adapter = floatAdapter(FoldFolderStyle.titleScale()) {
+            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_TITLE_SCALE, it)
+        },
+        valueRange = 0.8f..2f,
+        step = 0.05f,
+        showAsPercentage = true,
+    )
+}
+
+@Composable
+internal fun FolderIconSizeRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SliderPreference(
+        label = stringResource(R.string.fold_folder_icon_size),
+        adapter = floatAdapter(FoldFolderStyle.folderIconScale()) {
+            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_ICON_SCALE, it, Effect.GRID)
+        },
+        valueRange = 0.7f..1.2f,
+        step = 0.05f,
+        showAsPercentage = true,
+    )
+}
+
+/** Spacing: 'Default' switch, with the horizontal and vertical sliders under it when off. */
+@Composable
+internal fun FolderIconSpacingRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    val spacingH = FoldFolderStyle.iconSpacingHDp()
+    val spacingV = FoldFolderStyle.iconSpacingVDp()
+    val defaultSpacing = spacingH < 0 && spacingV < 0
+    Column {
+        SwitchPreference(
+            checked = defaultSpacing,
+            onCheckedChange = { useDefault ->
+                FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, if (useDefault) -1 else 8, Effect.GRID)
+                FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, if (useDefault) -1 else 20, Effect.GRID)
+            },
+            label = stringResource(R.string.fold_folder_spacing_default),
+        )
+        ExpandAndShrink(visible = !defaultSpacing) {
+            Column {
+                SliderPreference(
+                    label = stringResource(R.string.fold_folder_spacing_h),
+                    adapter = intAdapter(spacingH.coerceAtLeast(0)) {
+                        FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, it, Effect.GRID)
+                    },
+                    valueRange = 0..48,
+                    step = 2,
+                    showUnit = "dp",
+                )
+                SliderPreference(
+                    label = stringResource(R.string.fold_folder_spacing_v),
+                    adapter = intAdapter(spacingV.coerceAtLeast(0)) {
+                        FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, it, Effect.GRID)
+                    },
+                    valueRange = 0..48,
+                    step = 2,
+                    showUnit = "dp",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FolderAddButtonRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SwitchPreference(
+        checked = FoldFolderStyle.addButton(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_ADD_BUTTON, it) },
+        label = stringResource(R.string.fold_folder_add_button_pref),
+        description = stringResource(R.string.fold_folder_add_button_desc),
+    )
+}
+
+@Composable
+internal fun FolderColorButtonRow() {
+    val context = LocalContext.current
+    rememberFolderStyleVersion()
+    SwitchPreference(
+        checked = FoldFolderStyle.colorButton(),
+        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_COLOR_BUTTON, it) },
+        label = stringResource(R.string.fold_folder_color_button_pref),
+        description = stringResource(R.string.fold_folder_color_button_desc),
+    )
+}
+
+@Composable
+internal fun floatAdapter(value: Float, onChange: (Float) -> Unit): PreferenceAdapter<Float> =
     customPreferenceAdapter(value, onChange)
 
 @Composable
-private fun intAdapter(value: Int, onChange: (Int) -> Unit): PreferenceAdapter<Int> =
+internal fun intAdapter(value: Int, onChange: (Int) -> Unit): PreferenceAdapter<Int> =
     customPreferenceAdapter(value, onChange)
 
 /** A row of colour dots: "follow the theme" first, then [FoldFolderStyle.PALETTE]. */

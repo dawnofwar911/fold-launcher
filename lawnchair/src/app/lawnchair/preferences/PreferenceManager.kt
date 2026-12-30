@@ -138,6 +138,9 @@ class PreferenceManager @Inject constructor(
 
     // Fold animations: unfold paper-crease reveal and folders that open like a sheet (on by default)
     val foldAnimations = BoolPref("pref_foldAnimations", true)
+
+    // Origami: which unfold animation plays (app.lawnchair.foldmotion.UnfoldStyle id); more styles can be added
+    val foldUnfoldAnimation = StringPref("pref_foldUnfoldAnimation", "paper")
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)

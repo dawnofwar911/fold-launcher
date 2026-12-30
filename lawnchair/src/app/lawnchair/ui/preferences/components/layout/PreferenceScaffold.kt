@@ -60,7 +60,8 @@ fun PreferenceScaffold(
                 subtitle = if (perScreen) perScreenSubtitle() else null,
                 actions = {
                     // Fold: Cover / Inner pill (draws nothing unless separate settings are on)
-                    if (perScreen) PerScreenPill(pageKeys = currentPerScreenPageKeys())
+                    // Origami: on the inner screen's two panes the one pill is the list pane's
+                    if (perScreen && !isExpandedScreen) PerScreenPill(pageKeys = currentPerScreenPageKeys())
                     actions()
                 },
                 scrollBehavior = scrollBehavior,

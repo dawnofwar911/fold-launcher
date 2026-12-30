@@ -70,6 +70,11 @@ import app.lawnchair.ui.preferences.data.liveinfo.SyncLiveInformation
 import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.ExperimentalFeatures
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
+import app.lawnchair.ui.preferences.navigation.PreferenceRoute
+import app.lawnchair.ui.preferences.LocalIsExpandedScreen
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.lawnchair.ui.util.addIf
 import app.lawnchair.util.isDefaultLauncher
 import app.lawnchair.util.restartLauncher
@@ -83,10 +88,13 @@ fun PreferencesDashboard(
     currentRoute: PreferenceRootRoute,
     onNavigate: (PreferenceRootRoute) -> Unit,
     modifier: Modifier = Modifier,
+    // Origami: a search result (a page at a row, or a picker page)
+    onNavigateTo: (PreferenceRoute) -> Unit = { route ->
+        if (route is PreferenceRootRoute) onNavigate(route)
+    },
 ) {
     val context = LocalContext.current
     SyncLiveInformation()
-    val prefs2 = preferenceManager2()
 
     PreferenceLayout(
         label = stringResource(id = R.string.settings),
@@ -111,17 +119,24 @@ fun PreferencesDashboard(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Origami: the crane header and one card per Origami page
+        // Origami: the crane header, search, the per-screen caption and the seven entries
         OrigamiSettingsHeader()
         Spacer(modifier = Modifier.height(6.dp))
-        val deckLayout = prefs2.deckLayout.getAdapter()
-        val navController = LocalNavController.current
-        OrigamiSettingsCards(
-            currentRoute = currentRoute,
-            onNavigate = onNavigate,
-            onNavigateSub = { navController.navigate(it) },
-            deckLayout = deckLayout.state.value,
+        var query by rememberSaveable { mutableStateOf("") }
+        OrigamiSettingsSearch(
+            query = query,
+            onQueryChange = { query = it },
+            onOpen = { result -> onNavigateTo(result.destination()) },
         )
+        OrigamiScreensCaption()
+        val expanded = LocalIsExpandedScreen.current
+        if (query.isBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            OrigamiSettingsCards(
+                selected = if (expanded) origamiEntryOf(currentRoute) else null,
+                onOpen = { entry -> onNavigate(entry.rootRoute) },
+            )
+        }
     }
 }
 

@@ -45,16 +45,6 @@ fun TwoTabPreferenceLayout(
     defaultPage: Int = 0,
     perScreen: Boolean = false,
 ) {
-    // Origami: inside an Origami page both tabs are shown, one after the other, each under its name
-    if (LocalPreferenceEmbed.current != null) {
-        androidx.compose.foundation.layout.Column(modifier = modifier) {
-            EmbeddedSectionTitle(firstPageLabel)
-            androidx.compose.foundation.layout.Column { firstPageContent() }
-            EmbeddedSectionTitle(secondPageLabel)
-            androidx.compose.foundation.layout.Column { secondPageContent() }
-        }
-        return
-    }
     val mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
     PreferenceLayout(
         label = label,
