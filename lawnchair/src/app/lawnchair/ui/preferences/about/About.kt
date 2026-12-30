@@ -62,7 +62,6 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceGroupHeading
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayoutLazyColumn
 import app.lawnchair.ui.preferences.navigation.AboutLicenses
-import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import kotlinx.coroutines.launch
 
@@ -181,7 +180,7 @@ fun About(
                     text = if (prefs.hideVersionInfo.get()) {
                         prefs.pseudonymVersion.get() + " (pseudonym)"
                     } else {
-                        stringResource(R.string.origami_version, BuildConfig.VERSION_DISPLAY_NAME)
+                        stringResource(R.string.origami_version, OrigamiVersion.display(OrigamiVersion.current))
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -190,9 +189,9 @@ fun About(
                         .combinedClickable(
                             onClick = {},
                             onLongClick = {
-                                val commitUrl =
-                                    "$ORIGAMI_REPO/commit/${BuildConfig.COMMIT_HASH}"
-                                context.startActivity(Intent(Intent.ACTION_VIEW, commitUrl.toUri()))
+                                // Stable: its release page; nightly: its commit
+                                val versionUrl = OrigamiVersion.versionLink(OrigamiVersion.current)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, versionUrl.toUri()))
                             },
                         ),
                 )
@@ -358,4 +357,3 @@ private fun Context.findActivity(): Activity? {
 }
 
 private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/origami/blob/main/docs/PRIVACY.md"
-private const val ORIGAMI_REPO = "https://github.com/dawnofwar911/origami"

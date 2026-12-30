@@ -31,12 +31,15 @@ fun UpdateChannelPreference(modifier: Modifier = Modifier) {
     val status = when (val state = updateState) {
         UpdateState.Checking -> stringResource(R.string.origami_check_updates) + "…"
         UpdateState.UpToDate -> stringResource(R.string.pro_updated)
-        is UpdateState.Available -> if (state.channel != channel) {
-            null
-        } else if (state.channel == UpdateChannel.STABLE && state.tag.isNotEmpty()) {
-            stringResource(R.string.origami_update_available_stable, state.tag, state.buildNumber)
-        } else {
-            stringResource(R.string.origami_update_available, state.buildNumber)
+        is UpdateState.Available -> {
+            val stableVersion = OrigamiVersion.stableOfferVersion(state.channel, state.tag)
+            if (state.channel != channel) {
+                null
+            } else if (stableVersion != null) {
+                stringResource(R.string.origami_update_available_stable, stableVersion)
+            } else {
+                stringResource(R.string.origami_update_available, state.buildNumber)
+            }
         }
         is UpdateState.AheadOfStable -> stringResource(R.string.origami_update_ahead_of_stable)
         UpdateState.NoStableRelease -> stringResource(R.string.origami_update_no_stable)

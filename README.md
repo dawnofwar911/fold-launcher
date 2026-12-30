@@ -79,11 +79,23 @@ Builds are ordered by their **build number**, the CI run number of the Origami b
 is in the APK's name (`Origami-main-253-1acb462.apk` is build 253 of commit `1acb462`), in the
 release notes ("Build 253 from 1acb462") and in About ("0.1.0-1acb462 (253)"). The Android
 `versionCode` stays at Lawnchair's fixed value so every build installs over the last one, so it
-can't order builds. A stable release's APK keeps the CI name, or its notes keep the "Build N from
-<sha>" line. Nothing older than the installed build is ever offered: on Stable with a newer
+can't order builds. Nothing older than the installed build is ever offered: on Stable with a newer
 nightly installed, Origami says "You're ahead of the latest stable release" and offers nothing
 until a stable release with a higher build number is out. Switching channel checks the new one
-straight away.
+straight away. Settings → About → Latest build follows the channel too (Stable: the newest stable
+release, Nightly: `fold-nightly`).
+
+**Stable releases** are built by [`fold-release.yml`](.github/workflows/fold-release.yml), never by
+the nightly workflow. Push a tag `v<major>.<minor>[.<patch>]` (for example `git tag v1.0.0 <commit>`
+then `git push origin v1.0.0`), or run "Origami stable release" from the Actions tab with an
+existing tag. It builds the tagged commit with `versionName` exactly the tag without `v` (`1.0.0`,
+also settable locally with `-PorigamiVersionName=1.0.0` or `ORIGAMI_RELEASE_VERSION=1.0.0`), so
+`BuildConfig.IS_STABLE_RELEASE` is true and the app shows just "Version 1.0.0": no commit hash in
+About, the update section, the changelog or the debug logs. Its build number is the nightly build
+number of the tagged commit, so it orders with the nightlies. It is signed and verified exactly
+like the nightly and published as a normal (not pre-release) release with the APK
+`Origami-<version>-<build>.apk` (`Origami-1.0.0-270.apk`). Nightlies and pull request builds keep
+their build number and commit.
 
 ## Credits and licence
 

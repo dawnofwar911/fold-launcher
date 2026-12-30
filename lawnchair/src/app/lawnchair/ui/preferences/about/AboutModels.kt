@@ -164,6 +164,8 @@ data class ChangelogState(
     val commits: List<GitHubCommit> = emptyList(),
     val currentBuildNumber: Int = 0,
     val latestBuildNumber: Int = 0,
+    // Origami: the offered stable release's version ("1.1.0"), empty for a nightly
+    val latestVersion: String = "",
 )
 
 /**

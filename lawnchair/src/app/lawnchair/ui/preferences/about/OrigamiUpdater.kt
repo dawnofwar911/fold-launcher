@@ -69,9 +69,11 @@ object OrigamiUpdater {
                     val result = NightlyBuildsRepository.getInstance(app).runCheck(withChangelog = false)
                     val next = if (result is UpdateState.Failed) now + RETRY_MS else now + DAY_MS
                     sp.edit().putLong(KEY_NEXT_CHECK, next).apply()
-                    if (result is UpdateState.Available && result.commit != sp.getString(KEY_NOTIFIED_SHA, null)) {
+                    // Notified once per build (a stable APK with no known commit: once per tag + build)
+                    val notifyKey = (result as? UpdateState.Available)?.let { it.commit.ifEmpty { "${it.tag}#${it.buildNumber}" } }
+                    if (result is UpdateState.Available && notifyKey != sp.getString(KEY_NOTIFIED_SHA, null)) {
                         if (notifyUpdate(app, result)) {
-                            sp.edit().putString(KEY_NOTIFIED_SHA, result.commit).apply()
+                            sp.edit().putString(KEY_NOTIFIED_SHA, notifyKey).apply()
                         }
                     }
                 } catch (t: Throwable) {
@@ -135,7 +137,11 @@ object OrigamiUpdater {
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_fold_update_notification)
-                .setContentTitle(context.getString(R.string.origami_update_notification_title, update.buildNumber))
+                .setContentTitle(
+                    OrigamiVersion.stableOfferVersion(update.channel, update.tag)
+                        ?.let { context.getString(R.string.origami_update_notification_title_stable, it) }
+                        ?: context.getString(R.string.origami_update_notification_title, update.buildNumber),
+                )
                 .setContentText(context.getString(R.string.origami_update_notification_text))
                 .setContentIntent(pending)
                 .setAutoCancel(true)

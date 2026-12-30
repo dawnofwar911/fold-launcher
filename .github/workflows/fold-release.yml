@@ -1,0 +1,298 @@
+name: Origami stable release
+
+# Builds a stable Origami release from a v* tag and publishes it as a normal (not pre-release)
+# GitHub release, which the in-app updater's Stable channel offers (UpdateChannels.kt).
+# Nightlies and pull request builds are fold.yml's and are unchanged.
+#
+# - Trigger: pushing a tag v1.0.0 (v<major>.<minor>[.<patch>][-suffix]), or Actions >
+#   "Origami stable release" > Run workflow with the tag (it must already exist).
+# - Builds the tagged commit itself (with submodules). versionName is exactly the tag without
+#   "v" (1.0.0) and BuildConfig.IS_STABLE_RELEASE is true, so the app shows "Version 1.0.0" with
+#   no commit hash.
+# - Build number: the fold.yml run number of the nightly built from the tagged commit (else the
+#   newest fold.yml run), so a stable release orders with the nightlies in the updater.
+# - APK name: Origami-<version>-<build>.apk (Origami-1.0.0-270.apk), no commit in it.
+# - Signed exactly like the nightly (v3 only, origami-release-2 with the rotation lineage), and
+#   apksigner verify --print-certs must show the same signer certificate before it is published.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release, e.g. v1.0.0'
+        required: true
+        type: string
+      build_number:
+        description: 'Optional build number override (default: the nightly build number of the tagged commit)'
+        required: false
+        type: string
+
+concurrency:
+  group: fold-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.meta.outputs.TAG }}
+      version: ${{ steps.meta.outputs.VERSION }}
+      build_number: ${{ steps.build_number.outputs.BUILD_NUMBER }}
+      apk_name: ${{ steps.name.outputs.APK_NAME }}
+      release_signed: ${{ steps.sign.outputs.RELEASE_SIGNED }}
+    steps:
+      - name: Release tag and version
+        id: meta
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error title=Not a release tag::'$TAG' is not v<major>.<minor>[.<patch>][-suffix] (e.g. v1.0.0)"
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_OUTPUT"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Releasing $TAG as version ${TAG#v}"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.meta.outputs.TAG }}
+          submodules: true
+
+      - name: Tagged commit
+        id: commit
+        run: |
+          SHA=$(git rev-parse HEAD)
+          echo "SHA=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Tag ${{ steps.meta.outputs.TAG }} -> $SHA"
+
+      - name: Build number (nightly of the tagged commit)
+        id: build_number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.SHA }}
+          OVERRIDE: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${OVERRIDE:-}" ]]; then
+            [[ "$OVERRIDE" =~ ^[0-9]+$ ]] || { echo "::error::build_number must be a number"; exit 1; }
+            N="$OVERRIDE"; SRC="override"
+          else
+            N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fold.yml/runs?head_sha=$SHA&event=push&branch=main&per_page=50" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success") | .run_number] | max // empty')
+            SRC="nightly of $SHA"
+            if [[ -z "$N" ]]; then
+              # Not built as a nightly (tag off main, or its run was cancelled): newest fold.yml run
+              N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fold.yml/runs?per_page=1" --jq '.workflow_runs[0].run_number // empty')
+              SRC="newest fold.yml run"
+            fi
+          fi
+          [[ -n "$N" && "$N" -gt 0 ]] || { echo "::error title=No build number::could not find a fold.yml run number"; exit 1; }
+          echo "Build number $N ($SRC)"
+          echo "BUILD_NUMBER=$N" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Unit tests
+        env:
+          ORIGAMI_RELEASE_VERSION: ${{ steps.meta.outputs.VERSION }}
+          ORIGAMI_BUILD_NUMBER: ${{ steps.build_number.outputs.BUILD_NUMBER }}
+        run: ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
+
+      - name: Unit test summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(build/test-results/testLawnWithQuickstepFoldReleaseUnitTest/*.xml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error title=No unit test results::no JUnit XML under build/test-results/testLawnWithQuickstepFoldReleaseUnitTest"
+            exit 1
+          fi
+          python3 - "${files[@]}" <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+          t = f = e = s = 0
+          lines = []
+          for path in sys.argv[1:]:
+              root = ET.parse(path).getroot()
+              for suite in ([root] if root.tag == "testsuite" else root.iter("testsuite")):
+                  t += int(suite.get("tests", 0)); f += int(suite.get("failures", 0))
+                  e += int(suite.get("errors", 0)); s += int(suite.get("skipped", 0))
+                  lines.append(f"- {suite.get('name')}: {suite.get('tests')} tests")
+                  out = suite.findtext("system-out") or ""
+                  lines += [f"  - {l.strip()}" for l in out.splitlines() if l.strip().startswith("tests:")]
+          total = f"Unit tests: {t} run, {f} failed, {e} errors, {s} skipped"
+          print(total); print("\n".join(lines))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(f"### {total}\n" + "\n".join(lines) + "\n")
+          if t == 0:
+              print("::error title=No unit tests ran::0 tests in the results"); sys.exit(1)
+          PY
+
+      - name: Build APK (versionName = tag without v)
+        env:
+          ORIGAMI_RELEASE_VERSION: ${{ steps.meta.outputs.VERSION }}
+          ORIGAMI_BUILD_NUMBER: ${{ steps.build_number.outputs.BUILD_NUMBER }}
+        run: ./gradlew assembleLawnWithQuickstepFoldRelease -PorigamiVersionName="$ORIGAMI_RELEASE_VERSION"
+
+      - name: Check APK minSdk
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK=$(ls build/outputs/apk/lawnWithQuickstepFold/release/*.apk | head -1)
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt" || true
+          grep -iE "sdkVersion" "$RUNNER_TEMP/badging.txt" || true
+          SDK=$(grep -ioE "^(min)?sdkVersion:'[0-9]+'" "$RUNNER_TEMP/badging.txt" | head -1 | grep -oE "[0-9]+" || true)
+          if [ -z "$SDK" ]; then
+            SDK=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -A0 -i "minSdkVersion" | grep -oE "=[0-9]+|\(type 0x10\)0x[0-9a-f]+" | head -1 | sed -E 's/^=//; s/^\(type 0x10\)//' || true)
+            case "$SDK" in 0x*) SDK=$((SDK));; esac
+          fi
+          echo "APK minSdkVersion: $SDK"
+          [ "$SDK" = "28" ] || { echo "::error title=Wrong minSdk::expected minSdkVersion 28 for the fold flavor, got '$SDK'"; exit 1; }
+
+      - name: Check APK versionName
+        env:
+          VERSION: ${{ steps.meta.outputs.VERSION }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK=$(ls build/outputs/apk/lawnWithQuickstepFold/release/*.apk | head -1)
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt" || true
+          grep -E "^package:" "$RUNNER_TEMP/badging.txt" || true
+          NAME=$(grep -oE "versionName='[^']*'" "$RUNNER_TEMP/badging.txt" | head -1 | sed -E "s/versionName='(.*)'/\1/")
+          echo "APK versionName: $NAME"
+          [ "$NAME" = "$VERSION" ] || { echo "::error title=Wrong versionName::expected '$VERSION', got '$NAME'"; exit 1; }
+
+      - name: Name APK
+        id: name
+        env:
+          VERSION: ${{ steps.meta.outputs.VERSION }}
+          BUILD: ${{ steps.build_number.outputs.BUILD_NUMBER }}
+        run: |
+          # Origami-1.0.0-270.apk: no commit in a stable release's name (UpdateChannels.parseAssetName reads it)
+          APK_NAME="Origami-${VERSION}-${BUILD}.apk"
+          mkdir -p out
+          cp build/outputs/apk/lawnWithQuickstepFold/release/*.apk "out/$APK_NAME"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Sign APK (release key from secrets, v3 lineage; same checks as fold.yml)
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ORIGAMI_SIGNING_KEYSTORE_B64 }}
+          LINEAGE_B64: ${{ secrets.ORIGAMI_SIGNING_LINEAGE_B64 }}
+          ORIGAMI_SIGNING_KEY_PASSWORD: ${{ secrets.ORIGAMI_SIGNING_KEY_PASSWORD }}
+          KEY_ALIAS: origami2
+          # Certificate SHA-256 digests (public): retired fold-ci, retired origami-release, current signer
+          FOLD_CI_SHA256: c77703d6ace6de1f3a4d9f187d476498702054f7ac0349f4eb3de26bd9eadb2e
+          RELEASE1_SHA256: 7116a65a30dd2ccf3cd3696c6573f373c7a5b5ff464d816f58476892a6de0fff
+          SIGNER_SHA256: 56d4d1b3336f2cf5db437aeddd356de035f02c1c1c2784a74eef6f37850eb497
+        run: |
+          set -euo pipefail
+          APK="out/$APK_NAME"
+          if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${ORIGAMI_SIGNING_KEY_PASSWORD:-}" ]; then
+            # A stable release is only ever published release-signed.
+            echo "::error title=Signing secrets missing::ORIGAMI_SIGNING_KEYSTORE_B64 / ORIGAMI_SIGNING_KEY_PASSWORD are not set. Refusing to build a stable release without the release key."
+            exit 1
+          fi
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          echo "Using build-tools $(basename "$BT")"
+          APKSIGNER="$BT/apksigner"
+          "$BT/zipalign" -c -P 16 4 "$APK" >/dev/null || echo "::warning::Gradle APK is not 16 KB page aligned (apksigner keeps the existing alignment)"
+
+          KEYDIR="$RUNNER_TEMP/origami-signing"
+          (umask 077; mkdir -p "$KEYDIR")
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYDIR/release.p12"
+          SIGNER=(--ks "$KEYDIR/release.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" --ks-pass env:ORIGAMI_SIGNING_KEY_PASSWORD --key-pass env:ORIGAMI_SIGNING_KEY_PASSWORD)
+          [ -n "${LINEAGE_B64:-}" ] || { echo "::error title=No lineage::secret ORIGAMI_SIGNING_LINEAGE_B64 is missing; without it the APK would not install over Origami"; exit 1; }
+          printf '%s' "$LINEAGE_B64" | base64 -d > "$KEYDIR/lineage.bin"
+
+          # v1/v2 can't be used: apksigner signs them with the OLDEST key of the lineage (the
+          # retired, public fold-ci). Android 9+ reads only v3 when it is present; Android 8.x
+          # (API 26-27) can't install this APK.
+          "$APKSIGNER" sign "${SIGNER[@]}" \
+            --lineage "$KEYDIR/lineage.bin" \
+            --min-sdk-version 28 --rotation-min-sdk-version 28 \
+            --v1-signing-enabled false --v2-signing-enabled false \
+            --v3-signing-enabled true --v4-signing-enabled false \
+            --out "$KEYDIR/signed.apk" "$APK"
+          mv "$KEYDIR/signed.apk" "$APK"
+
+          echo "::group::apksigner verify --print-certs"
+          "$APKSIGNER" verify -v --print-certs --min-sdk-version 28 "$APK" | tee "$RUNNER_TEMP/verify.txt"
+          echo "::endgroup::"
+          echo "::group::apksigner lineage --print-certs"
+          "$APKSIGNER" lineage --in "$APK" --print-certs -v | tee "$RUNNER_TEMP/lineage.txt"
+          echo "::endgroup::"
+
+          fail() { echo "::error title=Signing check failed::$1"; exit 1; }
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/verify.txt" || fail "v3 signature missing"
+          grep -q "^Number of signers: 1$" "$RUNNER_TEMP/verify.txt" || fail "expected exactly one signer"
+          grep -qiE "^(Signer #1|V3\.0 Signer:) certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/verify.txt" || fail "APK signer is not origami-release-2"
+          grep -qi "Signer #1 in lineage certificate SHA-256 digest: $FOLD_CI_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage does not start from fold-ci"
+          grep -qi "Signer #2 in lineage certificate SHA-256 digest: $RELEASE1_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage entry 2 is not origami-release"
+          grep -qi "Signer #3 in lineage certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage does not hand over to origami-release-2"
+          ! grep -q "Signer #4 in lineage" "$RUNNER_TEMP/lineage.txt" || fail "unexpected extra lineage entry"
+          # Both retired keys must have lost rollback, so an APK signed with either can't update Origami
+          awk '/Signer #1 in lineage/{f=1} /Signer #2 in lineage/{f=0} f' "$RUNNER_TEMP/lineage.txt" | grep -q "Has rollback capability *: false" || fail "fold-ci still has rollback capability"
+          awk '/Signer #2 in lineage/{f=1} /Signer #3 in lineage/{f=0} f' "$RUNNER_TEMP/lineage.txt" | grep -q "Has rollback capability *: false" || fail "origami-release still has rollback capability"
+          "$BT/zipalign" -c -P 16 4 "$APK" >/dev/null || echo "::warning::Signed APK is not 16 KB page aligned"
+          echo "Signing verified: v3 = origami-release-2, lineage fold-ci -> origami-release -> origami-release-2"
+          echo "RELEASE_SIGNED=true" >> "$GITHUB_OUTPUT"
+
+      - name: Remove signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/origami-signing"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APK_NAME }}
+          path: out/*.apk
+
+  publish:
+    needs: build
+    if: needs.build.outputs.release_signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish the stable release (not a pre-release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build_number }}
+          APK_NAME: ${{ needs.build.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          ls -l out
+          [ -f "out/$APK_NAME" ] || { echo "::error::out/$APK_NAME missing"; exit 1; }
+          NOTES="Origami ${VERSION}. Build ${BUILD}. Download the APK on your phone and install it over any earlier Origami build."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Already there (made by hand or an earlier run): make it a published, non-pre-release
+            # release, replace any Origami APK on it, keep its notes.
+            gh release edit "$TAG" --draft=false --prerelease=false --title "Origami ${VERSION}"
+            for old in $(gh release view "$TAG" --json assets --jq '.assets[].name | select(startswith("Origami") and endswith(".apk"))'); do
+              [ "$old" = "$APK_NAME" ] || gh release delete-asset "$TAG" "$old" -y
+            done
+            gh release upload "$TAG" "out/$APK_NAME" --clobber
+          else
+            gh release create "$TAG" "out/$APK_NAME" --verify-tag --title "Origami ${VERSION}" --notes "$NOTES"
+          fi
+          gh release view "$TAG" --json tagName,isPrerelease,isDraft,url,assets --jq '{tag: .tagName, prerelease: .isPrerelease, draft: .isDraft, url: .url, assets: [.assets[].name]}'

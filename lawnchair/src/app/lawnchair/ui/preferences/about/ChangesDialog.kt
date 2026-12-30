@@ -46,6 +46,9 @@ fun ChangesDialog(
     val commits = changelogState?.commits
     val currentBuild = changelogState?.currentBuildNumber ?: 0
     val latestBuild = changelogState?.latestBuildNumber ?: 0
+    // Origami: a stable build names versions, never commits ("1.0.0 → 1.1.0")
+    val installed = OrigamiVersion.current
+    val latestVersion = changelogState?.latestVersion.orEmpty()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -65,11 +68,15 @@ fun ChangesDialog(
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
-                    text = stringResource(
-                        R.string.changes_dialog_build_format,
-                        currentBuild,
-                        latestBuild,
-                    ),
+                    text = if (installed.isStable && latestVersion.isNotEmpty()) {
+                        stringResource(R.string.origami_changes_version_format, OrigamiVersion.display(installed), latestVersion)
+                    } else {
+                        stringResource(
+                            R.string.changes_dialog_build_format,
+                            currentBuild,
+                            latestBuild,
+                        )
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
@@ -160,12 +167,16 @@ private fun CommitItem(
             }
             val timeAgo = getTimeAgo(context, commit.commit.author.date)
             Text(
-                text = stringResource(
-                    R.string.changes_dialog_commit_info,
-                    commit.commit.author.name,
-                    commit.sha.take(7),
-                    timeAgo,
-                ),
+                text = if (OrigamiVersion.showsCommit(OrigamiVersion.current)) {
+                    stringResource(
+                        R.string.changes_dialog_commit_info,
+                        commit.commit.author.name,
+                        commit.sha.take(7),
+                        timeAgo,
+                    )
+                } else {
+                    stringResource(R.string.origami_changes_commit_info_no_sha, commit.commit.author.name, timeAgo)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
@@ -178,7 +189,7 @@ private fun CommitItem(
 }
 
 private fun openCommitInBrowser(context: Context, commitSha: String) {
-    val commitUrl = "https://github.com/LawnchairLauncher/lawnchair/commit/$commitSha"
+    val commitUrl = "${OrigamiVersion.REPO_URL}/commit/$commitSha"
     val intent = Intent(Intent.ACTION_VIEW, commitUrl.toUri())
     context.startActivity(intent)
 }

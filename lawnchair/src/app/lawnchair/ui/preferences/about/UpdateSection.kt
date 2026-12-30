@@ -84,9 +84,11 @@ fun UpdateSection(
             }
 
             is UpdateState.Available -> {
-                if (updateState.channel == UpdateChannel.STABLE && updateState.tag.isNotEmpty()) {
+                val stableVersion = OrigamiVersion.stableOfferVersion(updateState.channel, updateState.tag)
+                if (stableVersion != null) {
+                    // Origami: a stable release by its version only ("Update available: 1.1.0")
                     Text(
-                        text = stringResource(R.string.origami_update_available_stable, updateState.tag, updateState.buildNumber),
+                        text = stringResource(R.string.origami_update_available_stable, stableVersion),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),

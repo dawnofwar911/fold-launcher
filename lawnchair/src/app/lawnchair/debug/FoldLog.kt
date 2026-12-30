@@ -5,7 +5,7 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
-import com.android.launcher3.BuildConfig
+import app.lawnchair.ui.preferences.about.OrigamiVersion
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
@@ -89,7 +89,7 @@ object FoldLog {
             try {
                 logsDir(context).mkdirs()
                 appendLine(context, "===== FoldLog ${if (first) "start" else "restart"} ${now()} pid=${Process.myPid()} " +
-                    "version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) commit=${BuildConfig.COMMIT_HASH} " +
+                    "version=${OrigamiVersion.debugLine(OrigamiVersion.current)} " +
                     "device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT}")
                 process = ProcessBuilder(logcatCommand(first)).redirectErrorStream(true).start()
                 first = false
@@ -168,7 +168,7 @@ object FoldLog {
         // Keep the newest reports: past the cap, start the file again from this one.
         if (file.length() > MAX_CRASH_BYTES) file.delete()
         file.appendText(
-            "===== crash ${now()} thread=${thread.name} version=${BuildConfig.VERSION_NAME} commit=${BuildConfig.COMMIT_HASH}\n" +
+            "===== crash ${now()} thread=${thread.name} version=${OrigamiVersion.debugLine(OrigamiVersion.current)}\n" +
                 Log.getStackTraceString(throwable) + "\n",
         )
     }

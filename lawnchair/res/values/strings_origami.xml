@@ -35,7 +35,12 @@
     <string name="origami_update_channel_stable_desc" translatable="false">Tested releases (v1.0.0 and on)</string>
     <string name="origami_update_channel_nightly" translatable="false">Nightly</string>
     <string name="origami_update_channel_nightly_desc" translatable="false">The newest build of every change, as soon as it\'s merged</string>
-    <string name="origami_update_available_stable" translatable="false">Update available: %1$s (build %2$d)</string>
+    <!-- A stable release names itself by its version only (no build number or commit): "Update available: 1.1.0" -->
+    <string name="origami_update_available_stable" translatable="false">Update available: %1$s</string>
+    <string name="origami_update_notification_title_stable" translatable="false">Origami %1$s is out</string>
+    <!-- View changes on a stable build: "1.0.0 → 1.1.0", commit lines without the commit -->
+    <string name="origami_changes_version_format" translatable="false">%1$s → %2$s</string>
+    <string name="origami_changes_commit_info_no_sha" translatable="false">by %1$s • %2$s</string>
     <string name="origami_update_ahead_of_stable" translatable="false">You\'re ahead of the latest stable release</string>
     <string name="origami_update_no_stable" translatable="false">No stable release yet</string>
 </resources>
