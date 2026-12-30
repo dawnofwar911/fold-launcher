@@ -293,6 +293,8 @@ constructor(
                 } else {
                     val task = loaderFactory.newLoaderTask(launcherBinder, UserManagerState())
                     mLoaderTask = task
+                    // Fold: an unfold waits (posed) for this load's bind; logged with its caller
+                    app.lawnchair.foldmotion.FoldMotion.onModelReload()
 
                     // Always post the loader task, instead of running directly
                     // (even on same thread) so that we exit any nested synchronized blocks

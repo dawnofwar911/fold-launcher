@@ -249,5 +249,44 @@ object FoldLog {
         "logcat dump failed: ${t.javaClass.name}: ${t.message}\n"
     }
 
+    /**
+     * Whether this app may read the whole device log (READ_LOGS, granted once over adb:
+     * `adb shell pm grant dev.dawnofwar911.foldlauncher android.permission.READ_LOGS`).
+     */
+    fun canReadSystemLog(context: Context): Boolean = try {
+        context.checkSelfPermission("android.permission.READ_LOGS") == android.content.pm.PackageManager.PERMISSION_GRANTED
+    } catch (t: Throwable) {
+        false
+    }
+
+    /**
+     * The whole device's recent log (every process: the system's fold and display-switch
+     * transitions, WindowManager, SystemUI), only with READ_LOGS granted; null without it.
+     * The newest [maxBytes] are kept.
+     */
+    fun dumpSystemLogcat(context: Context, maxBytes: Int = 6 * 1024 * 1024): String? {
+        if (!canReadSystemLog(context)) return null
+        return try {
+            val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-b", "main,system,events", "-t", "60000")
+                .redirectErrorStream(true).start()
+            val text = process.inputStream.bufferedReader().use { reader ->
+                val sb = StringBuilder()
+                val buf = CharArray(8192)
+                while (true) {
+                    val n = reader.read(buf)
+                    if (n < 0) break
+                    sb.append(buf, 0, n)
+                    if (sb.length > maxBytes * 2) sb.delete(0, sb.length - maxBytes)
+                }
+                if (sb.length > maxBytes) sb.delete(0, sb.length - maxBytes)
+                sb.toString()
+            }
+            runCatching { process.destroy() }
+            text
+        } catch (t: Throwable) {
+            "system logcat dump failed: ${t.javaClass.name}: ${t.message}\n"
+        }
+    }
+
     private fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date())
 }

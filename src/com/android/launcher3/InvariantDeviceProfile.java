@@ -653,6 +653,23 @@ public class InvariantDeviceProfile {
         });
     }
 
+    private static final String[] MODEL_STATE_NAMES = {
+            "numColumns", "numRows", "numSearchContainerColumns", "numDatabaseHotseatIcons",
+            "iconBitmapSize", "allAppsIconBitmapSize", "fillResIconDpi", "numDatabaseAllAppsColumns",
+            "dbFile"};
+
+    /** Fold: "name old -> new" for each model value that differs (see {@link #toModelState}). */
+    private static String describeModelStateChange(Object[] oldState, Object[] newState) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(oldState.length, newState.length); i++) {
+            if (java.util.Objects.equals(oldState[i], newState[i])) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(i < MODEL_STATE_NAMES.length ? MODEL_STATE_NAMES[i] : ("#" + i))
+                    .append(' ').append(oldState[i]).append(" -> ").append(newState[i]);
+        }
+        return sb.length() == 0 ? "?" : sb.toString();
+    }
+
     private Object[] toModelState() {
         return new Object[]{
                 numColumns, numRows, numSearchContainerColumns, numDatabaseHotseatIcons,
@@ -667,7 +684,14 @@ public class InvariantDeviceProfile {
         // Re-init grid
         initGrid(context, getCurrentGridName(context));
 
-        boolean modelPropsChanged = !Arrays.equals(oldState, toModelState());
+        Object[] newState = toModelState();
+        boolean modelPropsChanged = !Arrays.equals(oldState, newState);
+        if (modelPropsChanged) {
+            // Fold: this reloads home from the database and binds every item and widget again
+            // (an unfold waits for it posed); which model value changed, for the next log
+            android.util.Log.d("FoldHome", "device profile change reloads home: "
+                    + describeModelStateChange(oldState, newState));
+        }
         for (OnIDPChangeListener listener : mChangeListeners) {
             listener.onIdpChanged(modelPropsChanged);
         }

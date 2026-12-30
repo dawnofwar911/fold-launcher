@@ -51,8 +51,9 @@ import com.android.launcher3.Reorderable
 import com.android.launcher3.ShortcutAndWidgetContainer
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.util.MultiTranslateDelegate
-import com.android.launcher3.widget.NavigableAppWidgetHostView
 import com.android.launcher3.statemanager.StateManager
+import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.NavigableAppWidgetHostView
 import java.lang.ref.WeakReference
 
 /**
@@ -108,6 +109,12 @@ object FoldMotion {
      */
     private const val BIND_WAIT_MS = 1500L
     private const val RETRY_MS = 32L
+
+    /** The longest home's frames are held for a rebind during an unfold ([onBindStarted]). */
+    private const val BIND_HOLD_MAX_MS = 400L
+
+    /** A rebind this soon after a run ended is held too (its widgets would redraw one by one). */
+    private const val RECENT_RUN_MS = 2000L
 
     /**
      * How long the reveal waits for the glass blur's new copy for the inner screen (rendered on a
@@ -209,6 +216,34 @@ object FoldMotion {
     private var hide: HomeHide? = null
     private var hideSpent = false
 
+    /**
+     * Home's reloads and binds around an unfold ([UnfoldBind]): when the last reload was asked
+     * for (any thread: LauncherModel.startLoader) and by whom, and when the last bind landed.
+     */
+    @Volatile private var reloadRequestedAt = 0L
+    @Volatile private var reloadBy = ""
+    private var lastBoundAt = 0L
+    private var reloadWaitSince = 0L
+
+    /** When the display last put the cover in front (0: not seen). */
+    private var coverSince = 0L
+    private var foldLayoutLogged = false
+
+    /** This unfold's timeline, for placing a bind on it in the log. */
+    private var runStartAt = 0L
+    private var runEndAt = 0L
+
+    /** The first frame drawn after the run was first armed (the display's own settle counts from it). */
+    private var firstDrawnAt = 0L
+
+    /** A run handed over mid-way (a bind or relayout moved its views), continued on the next frame. */
+    private var carry: Carry? = null
+    private var continues = 0
+    private val carryTimeout = Runnable { carry?.let { dropCarry(it, "no frame to continue on in time") } }
+
+    /** Home's frames held through a rebind during an unfold (see [onBindStarted]). */
+    private var bindHold: BindHold? = null
+
     /** The switch, and the system's animation setting (scale 0 / remove animations). */
     @JvmStatic
     fun isEnabled(context: Context): Boolean = try {
@@ -231,6 +266,7 @@ object FoldMotion {
     /** A touch went down on home: a running unfold snaps to rest at once. */
     @JvmStatic
     fun onTouchDown() {
+        carry?.let { dropCarry(it, "touch") }
         running?.let { r ->
             // A touch while only posed: no run, home goes to rest and this unfold is over
             if (!r.started) {
@@ -247,6 +283,7 @@ object FoldMotion {
     fun onDeviceProfile(launcher: Launcher) {
         safely("profile") {
             // A new device profile relays home out: a running reveal snaps to rest first
+            carry?.let { dropCarry(it, "profile") }
             running?.let { if (it.launcher.get() === launcher) it.finish("profile") }
             init(launcher)
             gate(launcher)
@@ -255,17 +292,153 @@ object FoldMotion {
         }
     }
 
+    /**
+     * Home is about to be bound again (ModelCallbacks.startBinding: every page, item and widget
+     * was just removed and is added back over the next frames). During an unfold (due, posed,
+     * running, or just ended) nothing is drawn until the bind completes ([BindHold], at most
+     * [BIND_HOLD_MAX_MS]): a half-bound home (items popping in at rest, widgets created and
+     * drawn one by one) is never shown. A running unfold is handed over now, at its progress,
+     * and continued from the new views once they are all there.
+     */
+    @JvmStatic
+    fun onBindStarted(launcher: Launcher) {
+        safely("bind start") {
+            val now = SystemClock.uptimeMillis()
+            val r = running
+            val active = r != null || carry != null || trigger.isDue(now) ||
+                (runEndAt > 0L && now - runEndAt < RECENT_RUN_MS)
+            if (!active) return@safely
+            val where = phase(now)
+            if (r is PaperUnfold && r.started && r.launcher.get() === launcher) {
+                handOverRun(r, "bind", BIND_HOLD_MAX_MS + UnfoldBind.CARRY_MAX_MS)
+            }
+            if (bindHold == null) {
+                val root = launcher.rootView
+                if (root != null) bindHold = BindHold(root).also { it.start() }
+            }
+            Log.d(TAG, "unfold: home rebinding ($where); frames held until the bind completes (at most $BIND_HOLD_MAX_MS ms)")
+        }
+    }
+
+    /** Lets home draw again after a held rebind (see [onBindStarted]); logs how long it held. */
+    private fun releaseBindHold(why: String) {
+        val h = bindHold ?: return
+        bindHold = null
+        h.release()
+        Log.d(TAG, "unfold: frames held ${SystemClock.uptimeMillis() - h.since} ms for the rebind ($why): ${h.skipped} frames not drawn")
+    }
+
+    /** Keeps home from drawing (a pre-draw listener that cancels the frame) for at most [BIND_HOLD_MAX_MS]. */
+    private class BindHold(private val root: View) {
+        val since = SystemClock.uptimeMillis()
+        var skipped = 0
+            private set
+        private val listener = ViewTreeObserver.OnPreDrawListener {
+            if (SystemClock.uptimeMillis() - since > BIND_HOLD_MAX_MS) {
+                handler.post { if (bindHold === this) releaseBindHold("timed out, bind still running") }
+                true
+            } else {
+                skipped++
+                false
+            }
+        }
+        private val timeout = Runnable { if (bindHold === this) releaseBindHold("timed out, bind still running") }
+
+        fun start() {
+            runCatching { root.viewTreeObserver.addOnPreDrawListener(listener) }
+            handler.postDelayed(timeout, BIND_HOLD_MAX_MS + 20L)
+        }
+
+        fun release() {
+            handler.removeCallbacks(timeout)
+            runCatching { root.viewTreeObserver.removeOnPreDrawListener(listener) }
+            runCatching { root.invalidate() }
+        }
+    }
+
     /** The launcher finished binding (a fold can rebind the workspace). */
     @JvmStatic
     fun onLauncherBound(launcher: Launcher) {
         safely("bound") {
+            val now = SystemClock.uptimeMillis()
+            logBind(now)
+            lastBoundAt = now
+            releaseBindHold("bind complete")
+            // A run handed over at the bind's start continues on the next frame (all views there now)
+            carry?.let {
+                handler.removeCallbacks(carryTimeout)
+                handler.postDelayed(carryTimeout, UnfoldBind.CARRY_MAX_MS)
+            }
             boundLauncher = WeakReference(launcher)
             gate(launcher)
-            // A bind can replace the views being moved: put them back first (a pose is made
-            // again from the new views before the next frame draws, see onHomePreDraw)
-            running?.let { if (it.launcher.get() === launcher) it.finish("bind") }
+            // A bind replaces the views being moved. Only posed: put back, and posed again from
+            // the new views before the next frame draws (onHomePreDraw). Running: handed over and
+            // continued from the new views at the same progress, never snapped to rest.
+            running?.let {
+                if (it.launcher.get() === launcher) {
+                    if (it is PaperUnfold && it.started) handOverRun(it, "bind") else it.finish("bind")
+                }
+            }
             schedule(launcher)
         }
+    }
+
+    /**
+     * Home is about to be loaded again from the database (LauncherModel.startLoader posting a
+     * loader task; any thread). Its bind replaces every item and widget view: an unfold waits for
+     * it while posed ([UnfoldBind.RELOAD_WAIT_MAX_MS]) and the log says who asked and when.
+     */
+    @JvmStatic
+    fun onModelReload() {
+        try {
+            val now = SystemClock.uptimeMillis()
+            val by = callers()
+            reloadRequestedAt = now
+            reloadBy = by
+            handler.post {
+                safely("reload") {
+                    if (unfoldSeenAt > 0L && now - unfoldSeenAt <= UNFOLD_WINDOW_MS + 2000L) {
+                        Log.d(TAG, "unfold: home reload asked for by $by (${phase(now)}); its bind replaces every item and widget")
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            // logging only
+        }
+    }
+
+    /** The first few frames calling into the model, outside this file and the model itself. */
+    private fun callers(): String = try {
+        Thread.currentThread().stackTrace.asSequence()
+            .filter {
+                val c = it.className
+                !c.startsWith("java.") && !c.startsWith("dalvik.") && !c.startsWith("kotlin.") &&
+                    !c.startsWith("app.lawnchair.foldmotion.FoldMotion") && !c.endsWith(".LauncherModel") &&
+                    !c.startsWith("com.android.internal.") && !c.startsWith("android.os.")
+            }
+            .take(4)
+            .joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+            .ifEmpty { "?" }
+    } catch (t: Throwable) {
+        "?"
+    }
+
+    /** Where [at] falls on this unfold's timeline (see [UnfoldBind.phase]). */
+    private fun phase(at: Long): String {
+        val r = running as? PaperUnfold
+        val runT = if (r != null && r.started) r.progress else null
+        val posedAt = if (r != null) r.posedAt else firstPosedAt
+        return UnfoldBind.phase(at, unfoldSeenAt, posedAt, runStartAt, runT, runEndAt)
+    }
+
+    private fun logBind(now: Long) {
+        if (unfoldSeenAt <= 0L || now - unfoldSeenAt > UNFOLD_WINDOW_MS + 2000L) return
+        val asked = if (reloadRequestedAt > lastBoundAt && reloadRequestedAt > 0L) {
+            "reload asked ${now - reloadRequestedAt} ms before by $reloadBy"
+        } else {
+            "no reload seen"
+        }
+        Log.d(TAG, "unfold: bind landed (${phase(now)}; $asked)")
     }
 
     @JvmStatic
@@ -282,6 +455,8 @@ object FoldMotion {
     @JvmStatic
     fun onLauncherPaused(launcher: Launcher) {
         safely("paused") {
+            releaseBindHold("paused")
+            carry?.let { dropCarry(it, "paused") }
             running?.let { if (it.launcher.get() === launcher) it.finish("paused") }
             armed?.let { if (it.launcher.get() === launcher) disarm() }
             unhide("paused")
@@ -317,12 +492,17 @@ object FoldMotion {
             profileIsTablet != null -> if (profileIsTablet) UnfoldTrigger.Screen.INNER else UnfoldTrigger.Screen.COVER
             else -> return
         }
+        val now = SystemClock.uptimeMillis()
         if (screen == UnfoldTrigger.Screen.COVER) {
+            if (trigger.last != UnfoldTrigger.Screen.COVER) {
+                coverSince = now
+                foldLayoutLogged = false
+            }
+            carry?.let { dropCarry(it, "folded") }
             running?.finish("folded")
             disarm()
             unhide("folded")
         }
-        val now = SystemClock.uptimeMillis()
         if (trigger.onScreen(screen, now)) onUnfoldSeen(now, "display")
     }
 
@@ -337,7 +517,17 @@ object FoldMotion {
         firstPosedAt = 0L
         poses = 0
         hideSpent = false
-        Log.d(TAG, "unfold seen ($by)")
+        reloadWaitSince = 0L
+        runStartAt = 0L
+        runEndAt = 0L
+        firstDrawnAt = 0L
+        continues = 0
+        val reload = if (UnfoldBind.reloadPending(reloadRequestedAt, lastBoundAt, now)) {
+            "; home reload in flight (asked ${now - reloadRequestedAt} ms before by $reloadBy)"
+        } else {
+            ""
+        }
+        Log.d(TAG, "unfold seen ($by)$reload")
     }
 
     /** Puts the pre-draw gate on [launcher]'s root (once per root). */
@@ -376,7 +566,25 @@ object FoldMotion {
             val density = root.resources.displayMetrics.density
             val inner = minOf(w, h) / density >= 600f
             val now = SystemClock.uptimeMillis()
+            // Mid-rebind: this frame isn't drawn (BindHold); nothing to pose or count yet
+            if (bindHold != null) return@safely
+            // A run handed over mid-way (its views were replaced or laid out again): continued
+            // here, from the views as they are now, before this frame draws
+            carry?.let { c ->
+                if (c.launcher.get() !== launcher) return@safely
+                continueCarry(c, launcher, inner, now)
+                return@safely
+            }
             if (inner && trigger.last == UnfoldTrigger.Screen.COVER) {
+                // The window still has the inner screen's size while the phone folds: not an unfold
+                val cover = ScreenScope.physicalScreen(root.context)?.let { it == ScreenScope.Screen.COVER }
+                if (UnfoldBind.isFoldInProgress(cover, coverSince, now)) {
+                    if (!foldLayoutLogged) {
+                        foldLayoutLogged = true
+                        Log.d(TAG, "unfold: inner-size layout ${now - coverSince} ms after folding, the cover in front: the old window size, not an unfold")
+                    }
+                    return@safely
+                }
                 // Laid out for the inner screen before any other signal said so
                 if (trigger.onScreen(UnfoldTrigger.Screen.INNER, now)) {
                     onUnfoldSeen(now, "first inner layout")
@@ -436,6 +644,81 @@ object FoldMotion {
             if (lit) restFramesLit++
             if (restFrames == 1) Log.d(TAG, "unfold: frame drawn at rest before the pose (${block?.reason ?: "pose failed"}${if (lit) ", display on" else ""})")
         }
+    }
+
+    /**
+     * A run whose views were replaced (a bind) or laid out again mid-way: handed over at its
+     * progress, with its held glass and frame probe, to be continued from the views as they are
+     * on the next frame ([continueCarry]).
+     */
+    private class Carry(
+        val launcher: WeakReference<Launcher>,
+        val t: Float,
+        val why: String,
+        val durationMs: Long,
+        val backdrop: HomeBackdrop?,
+        val probe: FrameProbe?,
+        /** The start pose's overlap count, carried into the continued run's log. */
+        val startOverlaps: String,
+        val root: View,
+    ) {
+        val at = SystemClock.uptimeMillis()
+    }
+
+    /** Hands [r] over (see [Carry]); past [UnfoldBind.MAX_CONTINUES] it snaps to rest as before. */
+    private fun handOverRun(r: PaperUnfold, why: String, waitMs: Long = UnfoldBind.CARRY_MAX_MS) {
+        if (continues >= UnfoldBind.MAX_CONTINUES) {
+            r.finish("$why; continued ${UnfoldBind.MAX_CONTINUES} times already")
+            return
+        }
+        val c = r.handOver(why)
+        if (c == null) {
+            r.finish(why)
+            return
+        }
+        continues++
+        carry = c
+        handler.removeCallbacks(carryTimeout)
+        handler.postDelayed(carryTimeout, waitMs)
+        runCatching { c.root.invalidate() }
+    }
+
+    /** Continues [c] from the views as they are now, before this frame draws; drops it if it can't. */
+    private fun continueCarry(c: Carry, launcher: Launcher, inner: Boolean, now: Long) {
+        // Mid-rebind: the new views aren't all there yet (nothing is drawn meanwhile)
+        if (bindHold != null) return
+        val block = when {
+            !inner -> "not on the inner screen"
+            launcher.isDestroyed || launcher.isFinishing -> "launcher going away"
+            !launcher.isInState(LauncherState.NORMAL) -> "not on the home state"
+            AbstractFloatingView.getTopOpenView(launcher) != null -> "a folder or popup is open"
+            (launcher.workspace?.childCount ?: 0) <= 0 -> "workspace empty"
+            else -> null
+        }
+        if (block != null) {
+            dropCarry(c, block)
+            return
+        }
+        val p = PaperUnfold.pose(launcher, c.t)
+        if (p == null) {
+            if (now - maxOf(c.at, lastBoundAt) > UnfoldBind.CARRY_MAX_MS) dropCarry(c, "couldn't pose the new views")
+            return
+        }
+        carry = null
+        handler.removeCallbacks(carryTimeout)
+        running = p
+        p.resume(c)
+    }
+
+    /** A handed-over run that can't continue: home stays at rest (what a snap did before). */
+    private fun dropCarry(c: Carry, why: String) {
+        if (carry !== c) return
+        carry = null
+        handler.removeCallbacks(carryTimeout)
+        runCatching { c.backdrop?.releaseHold() }
+        runCatching { c.probe?.stop("${c.why}, not continued") }
+        runEndAt = SystemClock.uptimeMillis()
+        Log.d(TAG, "unfold snapped to rest (${c.why} at t=${"%.4f".format(java.util.Locale.US, c.t)}; not continued: $why)")
     }
 
     /** Why home can't be posed on this frame, and whether to hide it meanwhile (null: it can). */
@@ -572,7 +855,10 @@ object FoldMotion {
                 }
                 return@safely
             }
-            val settledFor = now - a.drawnAt
+            // The panel's own screen-on transition counts from the first frame drawn after the run
+            // was first ready (a wait since, such as a reload's bind, doesn't start it again)
+            if (firstDrawnAt == 0L) firstDrawnAt = if (reloadWaitSince > 0L) minOf(reloadWaitSince, a.drawnAt) else a.drawnAt
+            val settledFor = now - minOf(a.drawnAt, firstDrawnAt)
             if (settledFor < DISPLAY_SETTLE_MS) {
                 // Drawn: give the panel's own screen-on transition time to finish
                 handler.removeCallbacks(retry)
@@ -586,6 +872,8 @@ object FoldMotion {
             unhide("starting")
             val posed = (running as? PaperUnfold)?.takeIf { !it.started && !it.stale && it.launcher.get() === launcher }
             if (posed == null) running?.finish("restart")
+            runStartAt = now
+            runEndAt = 0L
             // Reduced motion (animator scale 0 / remove animations): the sheen only, no movement
             running = when {
                 reduced -> ReducedSheen.start(launcher)
@@ -724,10 +1012,34 @@ object FoldMotion {
                 lastWait = GLASS_LATE
             }
         }
+        // Home being loaded again (every fold reloads it when the screens' model settings
+        // differ): its bind replaces every item and widget. Waited for while posed, so it and the
+        // widgets' first content land in the hold instead of mid-run or just after the end.
+        val now = SystemClock.uptimeMillis()
+        val pending = UnfoldBind.reloadPending(reloadRequestedAt, lastBoundAt, now)
+        if (pending) {
+            if (UnfoldBind.keepWaiting(true, reloadWaitSince, now)) {
+                if (reloadWaitSince == 0L) reloadWaitSince = now
+                return WAIT_RELOAD
+            }
+            if (lastWait != RELOAD_LATE) {
+                Log.d(
+                    TAG,
+                    "unfold going ahead: home reload (asked ${now - reloadRequestedAt} ms ago by $reloadBy) still loading after " +
+                        "${UnfoldBind.RELOAD_WAIT_MAX_MS} ms; its bind is taken into the run",
+                )
+                lastWait = RELOAD_LATE
+            }
+        }
+        if (bindHold != null) return WAIT_RELOAD
+        if (UnfoldBind.widgetsSettling(lastBoundAt, unfoldSeenAt, now)) return WAIT_WIDGETS
         return null
     }
 
     private const val GLASS_LATE = "glass late"
+    private const val RELOAD_LATE = "reload late"
+    private const val WAIT_RELOAD = "home reload in flight (its bind replaces every item and widget)"
+    private const val WAIT_WIDGETS = "widgets settling after the bind"
     private const val WAIT_BIND = "waiting for this launcher's first bind"
     private const val WAIT_DISPLAY = "inner display not fully on"
     private const val WAIT_GLASS = "glass blur still rendering for this screen"
@@ -735,7 +1047,8 @@ object FoldMotion {
 
     /** Waits a pose is held through (the run starts from it once they pass); any other drops it. */
     private fun holdsPose(reason: String): Boolean =
-        reason == WAIT_BIND || reason.startsWith(WAIT_DISPLAY) || reason == WAIT_GLASS || reason == WAIT_HOME
+        reason == WAIT_BIND || reason.startsWith(WAIT_DISPLAY) || reason == WAIT_GLASS || reason == WAIT_HOME ||
+            reason == WAIT_RELOAD || reason == WAIT_WIDGETS
 
     private val boundsRect = Rect()
 
@@ -744,7 +1057,7 @@ object FoldMotion {
      * app icon's icon plus its label's text width (centred, as drawn), a folder's preview plus its
      * label, else the whole view (a widget, the Glance). Falls back to the whole view.
      */
-    private fun contentBounds(v: View, out: FloatArray) {
+    private fun contentBounds(v: View, out: FloatArray, ws: com.android.launcher3.Workspace<*>? = null) {
         out[0] = 0f
         out[1] = 0f
         out[2] = v.width.toFloat()
@@ -783,9 +1096,40 @@ object FoldMotion {
                     }
                     set(out, l, t, r, b, v)
                 }
-                else -> Unit
+                else -> {
+                    // A widget, the Glance (its slot is empty: the Glance is drawn over it from
+                    // its overlay) or any other view: what its views inside really draw
+                    val src: View = if (ws != null && ws.isFoldGlanceSlot(v)) (ws.foldGlanceView ?: return) else v
+                    if (src.width <= 0 || src.height <= 0) return
+                    val inner = UnfoldContent.drawnBounds(contentNode(src, 0f, 0f, 0)) ?: return
+                    val b = if (src === v) {
+                        inner
+                    } else {
+                        UnfoldContent.scaled(inner, src.width.toFloat(), src.height.toFloat(), v.width.toFloat(), v.height.toFloat())
+                    }
+                    set(out, b[0], b[1], b[2], b[3], v)
+                }
             }
         }
+    }
+
+    /** [v] as an [UnfoldContent.Node] at ([x], [y]) in its parent (its children [UnfoldContent.MAX_DEPTH] deep). */
+    private fun contentNode(v: View, x: Float, y: Float, depth: Int): UnfoldContent.Node {
+        val group = v as? android.view.ViewGroup
+        val children = if (group != null && depth < UnfoldContent.MAX_DEPTH) {
+            (0 until group.childCount).mapNotNull { i ->
+                val c = group.getChildAt(i) ?: return@mapNotNull null
+                contentNode(c, (c.left - group.scrollX).toFloat() + c.translationX, (c.top - group.scrollY).toFloat() + c.translationY, depth + 1)
+            }
+        } else {
+            emptyList()
+        }
+        return UnfoldContent.Node(
+            x, y, x + v.width, y + v.height,
+            visible = v.visibility == View.VISIBLE && v.alpha > 0f,
+            drawsItself = v.background != null || group == null || (group.childCount > 0 && children.isEmpty()),
+            children = children,
+        )
     }
 
     /** Within the view, never larger than it. */
@@ -1049,6 +1393,13 @@ object FoldMotion {
          */
         var pullPx = 0f
 
+        /**
+         * A folding dock icon's sideways offset away from a flat (across the hinge) middle icon
+         * while the sheet is folded (px, signed; × the fold's share left), so the two don't
+         * touch in the start pose (build 273: dock pairs 3 px over at t=0).
+         */
+        var outPx = 0f
+
         /** The half it belongs to (an item, a dock icon); null: not checked against the hinge (a page). */
         var side: UnfoldHinge.Side? = null
 
@@ -1215,6 +1566,21 @@ object FoldMotion {
         /** When the start pose was applied (uptime ms). */
         val posedAt = SystemClock.uptimeMillis()
 
+        /** The progress drawn last (0 while posed; the continued run's start when continued). */
+        val progress: Float get() = lastT
+
+        /** Where its clock starts (0, or the progress a run handed over at, see [resume]). */
+        private var startT = 0f
+
+        /** Handed over to a continuation: [finish] puts the views back but reports no run. */
+        private var handedOver = false
+
+        /** The start pose's overlaps of the run this continues (its own pose is mid-way). */
+        private var carriedStartOverlaps: String? = null
+
+        /** Widgets whose provider updates are held while it runs (applied at the end). */
+        private val heldWidgets = ArrayList<LauncherAppWidgetHostView>()
+
         /**
          * Posed but not started, and home was laid out again since (a bind, the Glance landing,
          * the inner screen's final size): the pose is put back and made again from the new layout
@@ -1237,7 +1603,9 @@ object FoldMotion {
                 } else if (!layoutSnapPosted) {
                     layoutSnapPosted = true
                     val why = "layout: ${LauncherRest.name(v, "relaid out")} ${or_ - ol}x${ob - ot}@$ol,$ot -> ${r - l}x${b - t}@$l,$t"
-                    handler.post { finish(why) }
+                    // Continued from the new layout at the same progress (a snap only past
+                    // UnfoldBind.MAX_CONTINUES or if it can't be posed again)
+                    handler.post { if (!done && running === this) handOverRun(this, why) else finish(why) }
                 }
             }
         }
@@ -1295,7 +1663,10 @@ object FoldMotion {
                         val sx = s * p.saved.baseScaleX
                         val sy = s * p.saved.baseScaleY
                         // Only a folding dock icon moved its pivot; a flat one keeps Launcher's translationX
-                        if (p.pivotDx != 0f) v.translationX = p.saved.baseTranslationX - (1f - sx) * p.pivotDx
+                        if (p.pivotDx != 0f) {
+                            v.translationX = p.saved.baseTranslationX - (1f - sx) * p.pivotDx +
+                                p.outPx * (angle / FoldMotionTimeline.FOLD_START_DEG).coerceIn(0f, 1f)
+                        }
                         v.translationY = p.saved.baseTranslationY + FoldMotionTimeline.DOCK_DROP_DP * density * d - (1f - sy) * p.pivotDy
                         v.scaleX = sx
                         v.scaleY = sy
@@ -1413,14 +1784,55 @@ object FoldMotion {
             return out.joinToString(", ")
         }
 
+        /**
+         * Folding dock icons that touch the flat middle one in the start pose are moved out by the
+         * overlap + 1 dp (while folded, see [Piece.outPx]) and the start is measured again; a line
+         * for the pose log (null: nothing to move).
+         */
+        fun clearDockStart(): String? {
+            if (lastT != 0f || !posedCounted || overlapAtStart == 0) return null
+            val gap = density
+            var moved = 0
+            var most = 0f
+            for (a in pieces.indices) {
+                val pa = pieces[a]
+                if (pa.kind != Piece.Kind.DOCK || pa.foldSign == 0f || pa.pivotDx == 0f) continue
+                val dir = when (pa.side) {
+                    UnfoldHinge.Side.LEFT -> -1f
+                    UnfoldHinge.Side.RIGHT -> 1f
+                    else -> continue
+                }
+                var need = 0f
+                for (b in pieces.indices) {
+                    val pb = pieces[b]
+                    if (b == a || pb.kind != Piece.Kind.DOCK || pb.side != UnfoldHinge.Side.ACROSS) continue
+                    val o = UnfoldSpread.overlapPx(frameBoxes, a, b)
+                    if (o > 0.5f && UnfoldSpread.overlapPx(restBoxes, a, b) <= 0.5f) need = maxOf(need, o + gap)
+                }
+                if (need > 0f) {
+                    pa.outPx += dir * need
+                    moved++
+                    most = maxOf(most, need)
+                }
+            }
+            if (moved == 0) return null
+            posedCounted = false
+            worstOverlaps = 0
+            worstOverlapT = 0f
+            worstOverlapNames = ""
+            apply(0f)
+            return "dock: $moved icons moved out by up to ${"%.1f".format(java.util.Locale.US, most)} px from the flat middle icon while folded"
+        }
+
         /** Pairs overlapping in the start pose (for the pose log), with names when there are any. */
         fun overlapsAtStart(): String =
             if (!posedCounted) "not measured" else if (overlapAtStart == 0) "none" else "$overlapAtStart pairs ($overlapAtStartNames)"
 
         /** "unfold overlap: ..." for the end of the run. */
         private fun overlapLine(): String =
-            "unfold overlap: at t=0 ${if (posedCounted) "$overlapAtStart pairs" else "not measured"}" +
-                (if (overlapAtStart > 0) " ($overlapAtStartNames)" else "") +
+            "unfold overlap: at t=0 " +
+                (carriedStartOverlaps?.let { "$it (before the hand-over)" } ?: (if (posedCounted) "$overlapAtStart pairs" else "not measured")) +
+                (if (carriedStartOverlaps == null && overlapAtStart > 0) " ($overlapAtStartNames)" else "") +
                 "; during the run worst $worstOverlaps pairs" +
                 (if (worstOverlaps > 0) " at t=${"%.2f".format(java.util.Locale.US, worstOverlapT)} ($worstOverlapNames)" else "") +
                 "; spread: ${spreadSummary.ifEmpty { "no items pulled" }}"
@@ -1572,7 +1984,13 @@ object FoldMotion {
             // After the views are back at rest, so held glass redraws land on the final layout
             runCatching { backdrop?.releaseHold() }
             runCatching { probe?.stop(reason) }
+            val widgetLine = releaseWidgets()
             if (running === this) running = null
+            if (handedOver) {
+                Log.d(TAG, "unfold handed over at t=${"%.4f".format(java.util.Locale.US, lastT)} (${(lastT * durationMs).toLong()} of $durationMs ms) ($reason): continued from the views as they are on the next frame")
+                return
+            }
+            if (started) runEndAt = SystemClock.uptimeMillis()
             if (!started) {
                 // Only posed: nothing ran, so there is no run to report
                 Log.d(TAG, "unfold pose dropped after ${SystemClock.uptimeMillis() - posedAt} ms ($reason)")
@@ -1583,6 +2001,7 @@ object FoldMotion {
             runCatching { seam?.log() }
             runCatching { Log.d(TAG, hingeLine()) }
             runCatching { Log.d(TAG, landingLine(reason)) }
+            if (widgetLine != null) Log.d(TAG, widgetLine)
             // Proof for the next log: anything not at rest now, and again once layout and the
             // held glass have landed (something of Launcher's moving it after the end shows there)
             logRestCheck("end", rated)
@@ -1667,7 +2086,7 @@ object FoldMotion {
          * nothing moves until [run]. Called before the first frame on the inner screen draws, so
          * home is never seen flat first.
          */
-        fun pose(containers: List<View?>) {
+        fun pose(containers: List<View?>, fromT: Float = 0f) {
             runCatching { stateManager?.addStateListener(stateListener) }
             val watch = LinkedHashSet<View>()
             structure.forEach { watch += it.first }
@@ -1682,7 +2101,12 @@ object FoldMotion {
             runCatching { requestHighFrameRate(containers) }
             for (c in hinge.clips) c.lift()
             root.overlay.add(drawable)
-            apply(0f)
+            apply(fromT)
+            if (fromT > 0f) {
+                // apply() keeps the last progress only while running; a continued pose starts here
+                lastT = fromT
+                startT = fromT
+            }
         }
 
         /**
@@ -1699,6 +2123,7 @@ object FoldMotion {
             }.getOrNull()
             val label = baseLabel + (if (backdrop != null) ", glass held" else "")
             probe = runCatching { launcher.get()?.let { FrameProbe.start(it, root, label) } }.getOrNull()
+            holdWidgets()
             handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS + (durationMs - FoldMotionTimeline.UNFOLD_DURATION_MS).coerceAtLeast(0L))
             Log.d(TAG, "unfold: $label")
             root.postOnAnimation(startFrame)
@@ -1708,12 +2133,13 @@ object FoldMotion {
         private fun startClock() {
             if (done) return
             val a = ValueAnimator.ofFloat(0f, 1f)
-            a.duration = durationMs
+            // A continued run plays only what is left, at the original speed
+            a.duration = if (startT > 0f) UnfoldBind.remainingMs(durationMs, startT) else durationMs
             a.interpolator = LinearInterpolator() // the curves are in FoldMotionTimeline
             a.addUpdateListener { anim ->
                 if (done) return@addUpdateListener
                 try {
-                    apply(anim.animatedFraction)
+                    apply(if (startT > 0f) UnfoldBind.continuedT(startT, anim.animatedFraction) else anim.animatedFraction)
                 } catch (t: Throwable) {
                     Log.e(TAG, "unfold frame failed", t)
                     finish("error")
@@ -1724,13 +2150,88 @@ object FoldMotion {
                 override fun onAnimationCancel(animation: Animator) = finish("cancel")
             })
             animator = a
-            runCatching { probe?.startClock(durationMs) }
+            if (startT <= 0f) runCatching { probe?.startClock(durationMs) }
             a.start()
+        }
+
+        /**
+         * Hands this run over (a bind replaced its views, or home was laid out again): its glass
+         * hold and frame probe go to the [Carry], the views are put back at rest, and the next
+         * frame poses the views as they are then at the same progress and continues ([resume]).
+         * Null when it isn't running (only posed, or done).
+         */
+        fun handOver(why: String): Carry? {
+            if (done || !clockStarted) return null
+            val l = launcher.get() ?: return null
+            val c = Carry(
+                WeakReference(l), lastT, why, durationMs, backdrop, probe,
+                if (carriedStartOverlaps != null) carriedStartOverlaps!! else if (posedCounted) "$overlapAtStart pairs" else "not measured",
+                root,
+            )
+            backdrop = null
+            probe = null
+            handedOver = true
+            finish(why)
+            return c
+        }
+
+        /** Continues the run [c] handed over: posed at its progress already ([pose] fromT), clock on the next frame. */
+        fun resume(c: Carry) {
+            if (done || clockStarted) return
+            clockStarted = true
+            handler.removeCallbacks(poseTimeout)
+            backdrop = c.backdrop
+            probe = c.probe
+            carriedStartOverlaps = c.startOverlaps
+            // The new views' glass is recorded once now; the refreshes already passed are not repeated
+            glassRefreshes = GLASS_REFRESH_AT.count { it <= startT }
+            seamNext = SEAM_SAMPLES.count { it <= startT }
+            runCatching { backdrop?.refreshHeld() }
+            holdWidgets()
+            val left = UnfoldBind.remainingMs(durationMs, startT)
+            handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS + (left - FoldMotionTimeline.UNFOLD_DURATION_MS).coerceAtLeast(0L))
+            Log.d(
+                TAG,
+                "unfold continued at t=${"%.4f".format(java.util.Locale.US, startT)} after ${c.why} " +
+                    "(${SystemClock.uptimeMillis() - c.at} ms after the hand-over): ${pieces.size} pieces from the views as they are now, " +
+                    "$left ms left" + (if (backdrop != null) ", glass held" else ""),
+            )
+            root.postOnAnimation(startFrame)
+        }
+
+        /**
+         * Provider updates to the widgets that move are held for the run (applied at the end, see
+         * [releaseWidgets]): a RemoteViews re-apply mid-run re-inflates and redraws the widget.
+         */
+        private fun holdWidgets() {
+            for (p in pieces) {
+                val v = p.saved.view as? LauncherAppWidgetHostView ?: continue
+                runCatching {
+                    v.beginDeferringUpdates()
+                    heldWidgets += v
+                }
+            }
+        }
+
+        /** Applies the updates held for the run; a line for the log (null: no widgets moved). */
+        private fun releaseWidgets(): String? {
+            if (heldWidgets.isEmpty()) return null
+            var updated = 0
+            for (v in heldWidgets) {
+                runCatching {
+                    if (v.foldHasDeferredUpdate()) updated++
+                    v.endDeferringUpdates()
+                }
+            }
+            val n = heldWidgets.size
+            heldWidgets.clear()
+            return "unfold widgets: provider updates held for the run on $n widgets; " +
+                (if (updated == 0) "none came" else "$updated applied at the end")
         }
 
         companion object {
             /** Builds the run and puts home in its start pose, held there until [run] (null: can't). */
-            fun pose(launcher: Launcher): PaperUnfold? {
+            fun pose(launcher: Launcher, fromT: Float = 0f): PaperUnfold? {
                 val setupStart = SystemClock.uptimeMillis()
                 val root = launcher.rootView ?: return null
                 val res = root.resources
@@ -1778,7 +2279,7 @@ object FoldMotion {
                 fun fitSide(piece: Piece, parentX: Float, parentY: Float) {
                     val saved = piece.saved
                     val v = saved.view
-                    contentBounds(v, piece.content)
+                    contentBounds(v, piece.content, ws)
                     val px = saved.startPivotX
                     val py = saved.startPivotY
                     val bx = saved.baseScaleX
@@ -1941,7 +2442,8 @@ object FoldMotion {
                             val ring = UnfoldSpread.ring(cx - hingeX, root.width.toFloat())
                             val row = ((child.top + child.height / 2f) / cellH).toInt()
                             val toward = if (onLeft) 1f else -1f
-                            val glance = child.javaClass.name.let { it.contains("Smartspace", true) || it.contains("Glance", true) }
+                            val glance = ws.isFoldGlanceSlot(child) ||
+                                child.javaClass.name.let { it.contains("Smartspace", true) || it.contains("Glance", true) }
                             layer(saved)
                             val piece = Piece(
                                 saved, sign, if (glance) Piece.Kind.GLANCE else Piece.Kind.ICON, ring, row, toward,
@@ -2063,10 +2565,12 @@ object FoldMotion {
                     spreadLines.joinToString("; "), label,
                 )
                 try {
-                    r.pose(listOf(ws, launcher.hotseat, launcher.dragLayer))
-                    Log.d(TAG, "unfold pose: $label (setup ${SystemClock.uptimeMillis() - setupStart} ms); " +
+                    r.pose(listOf(ws, launcher.hotseat, launcher.dragLayer), fromT)
+                    val dockLine = if (fromT == 0f) runCatching { r.clearDockStart() }.getOrNull() else null
+                    Log.d(TAG, "unfold pose${if (fromT > 0f) " (continued at t=${"%.4f".format(java.util.Locale.US, fromT)})" else ""}: " +
+                        "$label (setup ${SystemClock.uptimeMillis() - setupStart} ms); " +
                         "spread: ${spreadLines.joinToString("; ").ifEmpty { "no items pulled" }}; " +
-                        "overlapping at t=0: ${r.overlapsAtStart()}")
+                        "overlapping at t=0: ${r.overlapsAtStart()}" + (dockLine?.let { " ($it)" } ?: ""))
                     return r
                 } catch (t: Throwable) {
                     Log.e(TAG, "unfold failed", t)
