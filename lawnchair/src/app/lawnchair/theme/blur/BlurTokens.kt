@@ -17,13 +17,12 @@
 package app.lawnchair.theme.blur
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import androidx.core.graphics.ColorUtils
 import app.lawnchair.blur.GlassNoise
+import app.lawnchair.blur.GlassOpacity
 import app.lawnchair.blur.GlassSurface
 import app.lawnchair.blur.glassConfigFor
 import app.lawnchair.blur.isLauncherGlassSupported
@@ -101,15 +100,13 @@ fun <T : Drawable> DrawableToken<T>.asGlassLayer(surface: GlassSurface) = mutate
     capOpacity(this, glass.maxOpacity)
 }
 
-/** Caps [drawable]'s fill opacity, through its color for shapes or its alpha otherwise. */
+/**
+ * Caps [drawable]'s fill opacity, through its color for shapes or its alpha otherwise. Origami:
+ * the layer is remembered with its own color so a change of the setting caps it again live
+ * ([GlassLive]).
+ */
 private fun capOpacity(drawable: Drawable, maxOpacity: Float) {
-    val max = Math.round(maxOpacity * 255)
-    if (drawable is GradientDrawable) {
-        val color = drawable.color?.defaultColor ?: return
-        drawable.setColor(ColorUtils.setAlphaComponent(color, minOf(Color.alpha(color), max)))
-    } else {
-        drawable.alpha = minOf(drawable.alpha, max)
-    }
+    GlassLive.capLayer(drawable, maxOpacity)
 }
 
 object BlurTokens {
@@ -137,8 +134,7 @@ object BlurTokens {
     @JvmStatic
     fun glassLayerColor(context: Context, surface: GlassSurface, color: Int): Int {
         val glass = PreferenceManager.getInstance(context).glassConfigFor(surface) ?: return color
-        val max = Math.round(glass.maxOpacity * 255)
-        return ColorUtils.setAlphaComponent(color, minOf(Color.alpha(color), max))
+        return GlassOpacity.capColor(color, glass.maxOpacity)
     }
 
     /** Whether Glass & blur is on for [surface]. */

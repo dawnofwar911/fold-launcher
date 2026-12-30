@@ -355,11 +355,12 @@ public class ModelDbController {
      * Fold: DIY fine grid. Grid size migration knows only whole cells, so the source database is
      * brought back to whole cells (rounded, collisions resolved) before it is read.
      */
-    private void foldPrepareSourceForMigration(DatabaseHelper source) {
+    private void foldPrepareSourceForMigration(DatabaseHelper source, boolean migrationNeeded) {
         try {
             DeviceGridState src = new DeviceGridState(mContext);
             app.lawnchair.diy.FineGridDb.prepareForGridMigration(mContext,
-                    source.getWritableDatabase(), src.getColumns(), src.getRows());
+                    source.getWritableDatabase(), src.getColumns(), src.getRows(),
+                    migrationNeeded);
         } catch (RuntimeException e) {
             FileLog.e(TAG, "Fold: couldn't prepare the fine grid for migration", e);
         }
@@ -377,8 +378,12 @@ public class ModelDbController {
         }
 
         DatabaseHelper oldHelper = mOpenHelper;
-        // Fold: DIY fine grid, the migration works in whole cells
-        foldPrepareSourceForMigration(oldHelper);
+        // Fold: DIY fine grid, the migration works in whole cells. attemptMigrateDb runs on every
+        // load and migrateGrid returns at once when nothing changed (same test as here), so the
+        // layout is only rounded to whole cells (and marked so) when a migration really runs.
+        final boolean foldMigrationNeeded = GridSizeMigrationDBController.needsToMigrate(
+                new DeviceGridState(mContext), new DeviceGridState(mIdp));
+        foldPrepareSourceForMigration(oldHelper, foldMigrationNeeded);
 
         // We save the existing db's before creating the destination db helper so we know what logic
         // to run in grid migration based on if that grid already existed before migration or not.
@@ -398,7 +403,9 @@ public class ModelDbController {
             gridSizeMigrationLogic.migrateGrid(mContext, srcDeviceState, destDeviceState,
                     mOpenHelper, oldHelper.getWritableDatabase(), isDestNewDb, modelDelegate);
             // Fold: the migrated rows are whole cells; the loader converts them to the fine grid
-            app.lawnchair.diy.FineGridDb.markWholeCells(mOpenHelper.getWritableDatabase());
+            if (app.lawnchair.diy.FineGridPlan.shouldMarkWholeCells(foldMigrationNeeded)) {
+                app.lawnchair.diy.FineGridDb.markWholeCells(mOpenHelper.getWritableDatabase());
+            }
         } catch (Exception e) {
             resetLauncherDb(restoreEventLogger);
             throw new Exception("attemptMigrateDb: Failed to migrate grid", e);
@@ -462,8 +469,8 @@ public class ModelDbController {
             return false;
         }
         DatabaseHelper oldHelper = mOpenHelper;
-        // Fold: DIY fine grid, the migration works in whole cells
-        foldPrepareSourceForMigration(oldHelper);
+        // Fold: DIY fine grid, the migration works in whole cells (needsToMigrate was checked above)
+        foldPrepareSourceForMigration(oldHelper, true);
         // We save the existing db's before creating the destination db helper so we know what logic
         // to run in grid migration based on if that grid already existed before migration or not.
         List<String> existingDBs = LauncherFiles.GRID_DB_FILES.stream()

@@ -537,8 +537,10 @@ class LawnchairLauncher : QuickstepLauncher() {
     override fun onResume() {
         super.onResume()
         LauncherVisibility.setVisible(true)
-        // Fold: a rebuild for the other screen (separate settings) is done; touches go through
+        // Fold: a rebuild for the other screen (separate settings) is done; touches go through,
+        // and a launcher hidden for it is shown after this first frame (or by its timeout)
         app.lawnchair.preferences.ScreenScope.onLauncherReady()
+        app.lawnchair.preferences.ScreenScope.onLauncherResumed(this)
         restartIfPending()
         refreshPredictionContainersFromModel()
         // Wallpaper access may have been granted in settings since.
