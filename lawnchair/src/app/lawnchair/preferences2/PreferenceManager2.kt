@@ -134,6 +134,9 @@ class PreferenceManager2 @Inject constructor(
     /** Fold: the stored values with both screens' keys (see [ScreenScope]). */
     fun getRawCachedPreferences(): Preferences = cachedPreferences
 
+    /** Fold: the stored values with both screens' keys, as they change (the Settings pill's dot). */
+    fun rawPreferencesFlow(): Flow<Preferences> = rawDataStore.data
+
     /**
      * Fold: copies every per-screen value to the inner screen's key, and removes the inner key of
      * each per-screen value that isn't set (so it reads as the default there too).

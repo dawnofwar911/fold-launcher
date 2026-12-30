@@ -18,6 +18,7 @@ package app.lawnchair.ui.preferences.components.layout
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
@@ -48,6 +49,7 @@ fun TopBar(
     isExpandedScreen: Boolean,
     modifier: Modifier = Modifier,
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    subtitle: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -57,12 +59,16 @@ fun TopBar(
         TopAppBar(
             modifier = modifier,
             title = {
-                Text(
-                    text = label,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column {
+                    Text(
+                        text = label,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // Fold: "Editing Cover screen" while a per-screen page peeks at the other screen
+                    subtitle?.invoke()
+                }
             },
             actions = {
                 Row(
@@ -92,10 +98,14 @@ fun TopBar(
         LargeTopAppBar(
             modifier = modifier,
             title = {
-                Text(
-                    text = label,
-                    fontWeight = FontWeight.Medium,
-                )
+                Column {
+                    Text(
+                        text = label,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    // Fold: "Editing Cover screen" while a per-screen page peeks at the other screen
+                    subtitle?.invoke()
+                }
             },
             actions = {
                 Row(
