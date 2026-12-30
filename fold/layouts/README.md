@@ -1,6 +1,6 @@
 # Layout files for Settings → Backup & restore → Import layout
 
-`alex-oneui-cover.json` is Alex's Samsung One UI Home (Z Fold8 Ultra cover screen), transcribed
+`oneui-cover-example.json` is an example Samsung One UI Home (Z Fold8 Ultra cover screen), transcribed
 from screenshots, since One UI's layout database can't be read by other apps.
 
 Copy the file to the phone, then Origami Settings → Backup & restore → Import layout.
