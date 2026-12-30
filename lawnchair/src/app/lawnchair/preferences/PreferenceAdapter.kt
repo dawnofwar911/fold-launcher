@@ -121,7 +121,7 @@ private fun <P, T> getAdapter(
 
 @Composable
 fun <T> Preference<T, *, *>.getAdapter(): PreferenceAdapter<T> {
-    RegisterPerScreenKey(key.name) // Fold: the Cover / Inner pill's dot
+    RegisterPerScreenKey(key.toString()) // Preferences.Key.toString() is its name, Fold: the Cover / Inner pill's dot
     return createStateAdapter(state = asState(), set = this::set)
 }
 
