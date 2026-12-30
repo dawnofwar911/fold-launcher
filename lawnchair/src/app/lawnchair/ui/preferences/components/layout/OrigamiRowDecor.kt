@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package app.lawnchair.ui.preferences.components.layout
 
 import androidx.compose.foundation.background

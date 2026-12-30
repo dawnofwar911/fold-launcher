@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package app.lawnchair.ui.preferences.destinations
 
 import androidx.activity.compose.BackHandler
@@ -435,10 +437,11 @@ fun OrigamiRouteRow(
     subtitle: String? = null,
     endWidget: (@Composable () -> Unit)? = null,
     icon: ImageVector? = null,
+    tone: OrigamiRowDecor.Tone = OrigamiRowDecor.Tone.NORMAL,
 ) {
     val opens = (destination as? OrigamiPage)?.let { OrigamiPageId.of(it.id) }
     val opensKeys = remember(opens) { opens?.let { OrigamiSettingsKeys.keysUnder(it) } }
-    OrigamiAnchor(anchor, icon = icon, keys = opensKeys) {
+    OrigamiAnchor(anchor, icon = icon, keys = opensKeys, tone = tone) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = destination,

@@ -160,6 +160,21 @@ class PreferenceManager2 @Inject constructor(
     }
 
     /**
+     * Origami: each preference's stored key name -> its default value (typed, as the preference
+     * reads it), for Settings' per-screen sheet to show a setting that isn't set on a screen.
+     */
+    internal val defaultsByKeyName: Map<String, Any?> by lazy {
+        javaClass.declaredFields.mapNotNull { field ->
+            runCatching {
+                field.isAccessible = true
+                val pref = field.get(this) as? com.patrykmichalik.opto.domain.Preference<*, *, *>
+                val name = (pref?.key as? Preferences.Key<*>)?.name
+                if (pref == null || name == null) null else name to pref.defaultValue
+            }.getOrNull()
+        }.toMap()
+    }
+
+    /**
      * Origami: copies the per-screen values among [names] from one screen to the other (Settings'
      * Match): to the inner screen's keys when [coverToInner], else to the cover's. A value that
      * isn't set on the source is removed on the other screen, so it reads as the default there too.

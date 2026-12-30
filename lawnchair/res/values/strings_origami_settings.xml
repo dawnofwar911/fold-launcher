@@ -172,6 +172,7 @@
 
     <!-- Settings v2 (work/settings-design/v2): differs dots, the per-screen sheet, choice rows -->
     <string name="origami_value_default" translatable="false">Default</string>
+    <string name="origami_value_auto" translatable="false">Auto</string>
     <string name="origami_value_custom" translatable="false">Custom</string>
     <string name="origami_cover_screen" translatable="false">Cover screen</string>
     <string name="origami_inner_screen" translatable="false">Inner screen</string>
@@ -209,4 +210,7 @@
     <string name="origami_folder_style_label" translatable="false">Style</string>
     <string name="origami_section_apply_to" translatable="false">Apply to</string>
     <string name="origami_unfold_page_note" translatable="false">Shown under Look › Motion while Fold animations is on.</string>
+    <string name="origami_drawer_style" translatable="false">Drawer style</string>
+    <string name="origami_drawer_style_list" translatable="false">List</string>
+    <string name="origami_drawer_style_folders" translatable="false">Folders</string>
 </resources>

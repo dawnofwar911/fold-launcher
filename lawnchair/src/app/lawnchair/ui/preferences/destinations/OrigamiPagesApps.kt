@@ -129,7 +129,14 @@ internal fun OrigamiAppsPage() {
             )
         }
         if (!deck) {
-            OrigamiAnchor("drawer_style", segmented = true) { DrawerLayoutPreference(drawerList) }
+            OrigamiAnchor("drawer_style", segmented = true) {
+                DrawerLayoutPreference(
+                    drawerList,
+                    label = stringResource(R.string.origami_drawer_style),
+                    listLabel = stringResource(R.string.origami_drawer_style_list),
+                    foldersLabel = stringResource(R.string.origami_drawer_style_folders),
+                )
+            }
             if (!drawerList.state.value) {
                 OrigamiRouteRow(label = R.string.app_drawer_folder, destination = AppDrawerFolder, anchor = "drawer_folders", icon = Icons.Outlined.Folder)
             }

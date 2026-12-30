@@ -60,12 +60,18 @@ object AppDrawerRoutes {
 }
 
 @Composable
-internal fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>) {
+internal fun DrawerLayoutPreference(
+    drawerListAdapter: PreferenceAdapter<Boolean>,
+    // Origami: its Apps page names the row and its two choices (Drawer style: List / Folders)
+    label: String = stringResource(id = R.string.layout),
+    listLabel: String = stringResource(id = R.string.feed_default),
+    foldersLabel: String = stringResource(id = R.string.caddy_beta),
+) {
     SwitchPreferenceWithPreview(
-        label = stringResource(id = R.string.layout),
+        label = label,
         checked = !drawerListAdapter.state.value,
         onCheckedChange = { drawerListAdapter.onChange(!it) },
-        disabledLabel = stringResource(id = R.string.feed_default),
+        disabledLabel = listLabel,
         disabledContent = {
             Box(
                 modifier = Modifier
@@ -95,7 +101,7 @@ internal fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean
                 }
             }
         },
-        enabledLabel = stringResource(id = R.string.caddy_beta),
+        enabledLabel = foldersLabel,
         enabledContent = {
             Box(
                 modifier = Modifier

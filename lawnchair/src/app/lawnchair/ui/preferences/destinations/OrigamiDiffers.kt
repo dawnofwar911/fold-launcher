@@ -100,10 +100,36 @@ internal object OrigamiDiffers {
         if (launcher.containsKey(stored)) return launcher[stored]
         val prefs = PreferenceManager.getInstance(context)
         prefs.prefsMap[key]?.let { return it.defaultValue }
-        if (key in FoldFolderStyle.ALL_KEYS) return FoldFolderStyle.rawPrefs(context).all[stored]
-        val raw = PreferenceManager2.getInstance(context).getRawCachedPreferences().asMap()
-        return raw.entries.firstOrNull { it.key.name == stored }?.value
+        if (key in FoldFolderStyle.ALL_KEYS) return FoldFolderStyle.rawPrefs(context).all[stored] ?: FOLDER_DEFAULTS[key]
+        val prefs2 = PreferenceManager2.getInstance(context)
+        val raw = prefs2.getRawCachedPreferences().asMap()
+        return raw.entries.firstOrNull { it.key.name == stored }?.value ?: prefs2.defaultsByKeyName[key]
     }
+
+    /**
+     * What Folder style reads when a key isn't set (FoldFolderStyle's getters); the keys whose
+     * default depends on the look (base preset, solid plate, title size, width, fit) aren't here.
+     */
+    private val FOLDER_DEFAULTS: Map<String, Any> = mapOf(
+        FoldFolderStyle.KEY_PRESET to FoldFolderStyle.PRESET_LAWNCHAIR,
+        FoldFolderStyle.KEY_PLATE_COLOR to 0,
+        FoldFolderStyle.KEY_PREVIEW_GRID to FoldFolderStyle.PREVIEW_PIXEL,
+        FoldFolderStyle.KEY_MINI_ICON_SCALE to 1f,
+        FoldFolderStyle.KEY_MINI_ICON_SPACING to 1f,
+        FoldFolderStyle.KEY_PLATE_BLUR to true,
+        FoldFolderStyle.KEY_SHOW_LABEL to true,
+        FoldFolderStyle.KEY_PANEL_COLOR to 0,
+        FoldFolderStyle.KEY_PANEL_RADIUS_DP to -1,
+        FoldFolderStyle.KEY_PANEL_BLUR to true,
+        FoldFolderStyle.KEY_TITLE_POSITION to FoldFolderStyle.TITLE_BOTTOM,
+        FoldFolderStyle.KEY_TITLE_SCALE to 1f,
+        FoldFolderStyle.KEY_ICON_SCALE to 1f,
+        FoldFolderStyle.KEY_ADD_BUTTON to false,
+        FoldFolderStyle.KEY_COLOR_BUTTON to false,
+        FoldFolderStyle.KEY_OPEN_POSITION to FoldFolderStyle.OPEN_ANCHORED,
+        FoldFolderStyle.KEY_ICON_SPACING_H to -1,
+        FoldFolderStyle.KEY_ICON_SPACING_V to -1,
+    )
 
     /** How [key]'s [value] reads ("90%", "On", "Notifications", "Default"). */
     fun format(context: Context, key: String, value: Any?): String {
@@ -122,7 +148,10 @@ internal object OrigamiDiffers {
                 }
             }
             is Int -> when {
+                kind == OrigamiSettingsKeys.Kind.COLOR && value == 0 -> context.getString(R.string.origami_value_default)
                 kind == OrigamiSettingsKeys.Kind.COLOR -> String.format(Locale.ROOT, "#%06X", value and 0xFFFFFF)
+                // -1: worked out from the grid or the look (Folder style's spacing and corners)
+                value == -1 -> context.getString(R.string.origami_value_auto)
                 else -> withUnit(value.toString(), unit)
             }
             is Long -> withUnit(value.toString(), unit)
@@ -146,7 +175,9 @@ internal object OrigamiDiffers {
                 else -> pretty(value)
             }
             is Set<*> -> value.size.toString()
-            else -> value.toString()
+            // A DataStore preference's typed default (an enum, a colour option)
+            is Enum<*> -> pretty(value.name)
+            else -> pretty(value.toString())
         }
     }
 
