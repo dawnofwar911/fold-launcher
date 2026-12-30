@@ -144,6 +144,14 @@ final def releaseName = "Beta 1"
 final def versionDisplayName = "${version}.${isReleaseBuild ? releaseName : devReleaseName}"
 final def majorVersion = versionDisplayName.split("\\.")[0]
 
+// Origami (fold flavor) versions the way the Enhanced apps do: versionName "0.1.0-<shortsha>",
+// with the CI run number beside it as the build number ("0.1.0-e8f61f7 (222)" in About).
+// versionCode stays at the Lawnchair value above so new builds keep installing in place.
+final def origamiVersion = "0.1.0"
+final def origamiVersionName = "${origamiVersion}-${buildCommit}"
+final def buildNumber = ciRunNumber.isInteger() ? ciRunNumber.toInteger() : 0
+final def origamiDisplayName = "${origamiVersionName} (${buildNumber > 0 ? buildNumber : "local"})"
+
 final def quickstepMinSdk = "35"
 final def quickstepMaxSdk = "37"
 
@@ -159,6 +167,8 @@ android {
         buildConfigField "String", "VERSION_DISPLAY_NAME", "\"${versionDisplayName}\""
         buildConfigField "String", "MAJOR_VERSION", "\"${majorVersion}\""
         buildConfigField "String", "COMMIT_HASH", "\"${buildCommit}\""
+        // CI run number (GITHUB_RUN_NUMBER); 0 for a local build. The Origami updater compares it.
+        buildConfigField "int", "BUILD_NUMBER", "${buildNumber}"
         buildConfigField "boolean", "ENABLE_AUTO_INSTALLS_LAYOUT", "false"
 
         manifestPlaceholders.quickstepMinSdk = quickstepMinSdk
@@ -290,6 +300,8 @@ android {
             // Origami is signed v3-only (key rotation lineage, see .github/workflows/fold.yml),
             // which Android 8.x can't install, so the fold channel's floor is Android 9 (API 28).
             minSdk = 28
+            versionName = origamiVersionName
+            buildConfigField "String", "VERSION_DISPLAY_NAME", "\"${origamiDisplayName}\""
         }
 
         play {
