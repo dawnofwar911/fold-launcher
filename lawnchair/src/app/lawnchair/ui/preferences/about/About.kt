@@ -181,7 +181,7 @@ fun About(
                     text = if (prefs.hideVersionInfo.get()) {
                         prefs.pseudonymVersion.get() + " (pseudonym)"
                     } else {
-                        stringResource(R.string.origami_version, "${BuildConfig.VERSION_DISPLAY_NAME} (${BuildConfig.COMMIT_HASH})")
+                        stringResource(R.string.origami_version, BuildConfig.VERSION_DISPLAY_NAME)
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
