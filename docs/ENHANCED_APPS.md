@@ -34,6 +34,19 @@ provider and the feed picker. Each decision is logged once under `FoldGlance` / 
   too old, not allowed, failed, silent), upstream's stock sources are drawn (date and weather,
   battery, torch, Now Playing, onboarding) with an install / allow / update / open card; the last
   cards are cached on disk (`origami_eg_cards_v1.json`) and shown on a cold start.
+- **Hosting (who decides what)**: Enhanced Glance decides *what* cards show; Origami decides
+  *where and how big* (placement: top of first page / Move anywhere / every page; height 1 or 2
+  rows; the 2-row plate; wide-Glance span). Those hosting settings are in Origami's Glance & Feed
+  settings and apply only while Enhanced Glance is the Glance source
+  (`smartspace/glance/app/EgGlanceState.kt`: chosen as provider **and** installed, trusted, v1+;
+  not "supplying cards", so a slow app doesn't move the layout). With any other source, or with
+  Enhanced Glance uninstalled, the rows are hidden (and left out of settings search) and the Glance
+  is laid out as upstream Lawnchair 16: pinned to row 0 of the first page, 1 row, no plate
+  (`EgGlanceGating`). The user's values stay stored and apply again when Enhanced Glance is back.
+  A change reloads home once (a drop while Enhanced Glance is still chosen waits 3 s, so an app
+  update doesn't move the layout). New EG-only hosting settings read their value through
+  `EgGlanceGating.hostValue(EgGlanceState.isActive(context), user, upstreamDefault)` and add their
+  key to `EgGlanceGating.EG_ONLY_KEYS`.
 - **Cards API**: the API and its key live only in Enhanced Glance (its README and docs). Apps post
   straight to it (`dev.dawnofwar911.enhancedglance.action.GLANCE_POST` / `GLANCE_REMOVE`, package
   `dev.dawnofwar911.enhancedglance`) with Enhanced Glance's own key; Home Assistant does this.
@@ -84,6 +97,6 @@ the old built-in feed moves to Enhanced Feed (or the stock default).
 ## Tests
 
 `fold/tests/test` (`OrigamiLogicTest`, CI step "Unit tests") covers Origami's side: the
-provider fallback and auto-select rules, the old feed provider id, what the cleanup leaves alone,
+provider fallback and auto-select rules, the EG-only hosting settings (`EgGlanceGatingTest`), the old feed provider id, what the cleanup leaves alone,
 and the release-key pins. Glance and feed behaviour is tested in Enhanced Glance and Enhanced
 Feed, each with its own regression cases.
