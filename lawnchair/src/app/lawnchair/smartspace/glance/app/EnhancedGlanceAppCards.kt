@@ -25,9 +25,12 @@ import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceButtons
 import app.lawnchair.smartspace.glance.GlanceCountdown
+import app.lawnchair.smartspace.glance.wide.GlanceWideBundles
+import app.lawnchair.smartspace.glance.wide.GlanceWideModel
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import dev.dawnofwar911.core.protocol.GlanceBundles
+import dev.dawnofwar911.core.protocol.GlanceWide
 
 /**
  * Origami: the Enhanced Glance app's cards (launcher API v1, docs/LAUNCHER_API.md in the
@@ -95,7 +98,17 @@ internal object EnhancedGlanceAppCards {
     /** More than a launcher pages through; anything past it is dropped. */
     private const val MAX_TARGETS = 30
 
-    class Feed(val version: Int, val generation: Long, val targets: List<SmartspaceTarget>, val skipped: Int)
+    class Feed(
+        val version: Int,
+        val generation: Long,
+        val targets: List<SmartspaceTarget>,
+        val skipped: Int,
+        // glance-wide v1: the feed-level wide payload (layouts per surface), or null
+        val wide: GlanceWideModel.Feed? = null,
+    )
+
+    /** Prefix of every card id Origami keeps for the app's cards (and of the tile ids it names). */
+    const val ID_PREFIX = "egapp:"
 
     /**
      * Reads a getTargets() Bundle, keeping the app's order (section 6: authoritative). [tap] runs a
@@ -124,7 +137,11 @@ internal object EnhancedGlanceAppCards {
         }
         // The list is already in rank order; a stable sort by rank only guards against a provider
         // whose ranks and list order disagree. Scores are kept as sent and never re-ranked by.
-        return Feed(version, generation, targets.sortedBy { it.rank }, skipped)
+        // glance-wide v1 (docs/contracts/glance-wide-v1.md): read leniently, never fails the cards
+        val wide = runCatching { GlanceWideModel.parseFeed(GlanceWideBundles.tree(feed.getBundle(GlanceWide.KEY_WIDE), classLoader)) }
+            .onFailure { Log.w(EnhancedGlanceAppClient.TAG, "wide: couldn't read the wide payload", it) }
+            .getOrNull()
+        return Feed(version, generation, targets.sortedBy { it.rank }, skipped, wide)
     }
 
     private fun toTarget(
@@ -140,7 +157,7 @@ internal object EnhancedGlanceAppCards {
             ?: SmartspaceTarget.FeatureType.FEATURE_UNDEFINED
         return SmartspaceTarget(
             // Namespaced so the app's cards never share an id with a built-in card
-            id = "egapp:$id",
+            id = "$ID_PREFIX$id",
             headerAction = b.bundle(KEY_HEADER_ACTION, classLoader)?.let { toAction(it, id, ACTION_HEADER, tap) },
             baseAction = b.bundle(KEY_BASE_ACTION, classLoader)?.let { toAction(it, id, ACTION_BASE, tap) },
             score = b.getFloat(KEY_SCORE, 0f).takeIf { !it.isNaN() } ?: 0f,
@@ -149,7 +166,15 @@ internal object EnhancedGlanceAppCards {
             glanceButtons = toButtons(b, id, classLoader),
             // v1 final sends "rank" (= its index); an older build's list order is its order too.
             rank = if (b.containsKey(KEY_RANK)) b.getInt(KEY_RANK, index) else index,
+            wide = runCatching { toWide(b, classLoader) }.getOrNull(),
         )
+    }
+
+    /** glance-wide v1: the card's panel and tile; its tile ids namespaced like the card ids. */
+    private fun toWide(b: Bundle, classLoader: ClassLoader): GlanceWideModel.CardWide? {
+        val tree = GlanceWideBundles.tree(b.bundle(GlanceWide.KEY_WIDE, classLoader), classLoader) ?: return null
+        val wide = GlanceWideModel.parseCard(tree) ?: return null
+        return wide.copy(tileIds = wide.tileIds.map { "$ID_PREFIX$it" })
     }
 
     private fun toAction(

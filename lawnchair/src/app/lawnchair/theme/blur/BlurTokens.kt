@@ -120,6 +120,14 @@ object BlurTokens {
         .withHomeBlur(GlassSurface.SEARCH)
 
     /**
+     * Origami: glance-wide tiles and boxed figures on the unfolded At a Glance. Over the home
+     * wallpaper like the dock and search bars, with the widgets' Glass & blur switch.
+     */
+    @JvmField
+    val GlanceWideTileBackground = NewDrawable { _, _, _ -> GradientDrawable() }
+        .withHomeBlur(GlassSurface.WIDGETS)
+
+    /**
      * The closed folder icon. Same switch as the open folder panel. Drag previews move without
      * redrawing, so they turn the home backdrop off and use the compositor blur.
      */

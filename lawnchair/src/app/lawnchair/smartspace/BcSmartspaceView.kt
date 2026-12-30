@@ -13,7 +13,13 @@ import android.view.View.MeasureSpec.makeMeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.viewpager.widget.ViewPager
+import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.GlancePlacement
+import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
+import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
+import app.lawnchair.smartspace.glance.wide.GlanceWideModel
+import app.lawnchair.smartspace.glance.wide.GlanceWidePanelView
+import app.lawnchair.smartspace.glance.wide.GlanceWideTilesView
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.provider.SmartspaceProvider
 import app.lawnchair.util.repeatOnAttached
@@ -22,9 +28,13 @@ import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.ShortcutAndWidgetContainer
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
+import com.android.launcher3.util.Themes
+import dev.dawnofwar911.core.protocol.GlanceWide
 import androidx.core.view.isVisible
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 
@@ -46,6 +56,26 @@ class BcSmartspaceView @JvmOverloads constructor(
     // Fold: laid out for a 2-row Glance (bigger title, subtitle and buttons stacked, centred)
     private var tall = false
 
+    // Origami: glance-wide v1 (docs/contracts/glance-wide-v1.md). On the unfolded inner screen the
+    // Glance follows Enhanced Glance's wide layout: the card in front (the pager, unchanged), its
+    // detail panel beside it and tiles for the next cards. Origami only decides the size.
+    private var wideFeed: GlanceWideModel.Feed? = null
+    private var wideVersion = 0
+    private var wideOn = true
+    private var wideDecision = GlanceWideModel.Decision(GlanceWideModel.Kind.NONE, "not measured")
+    private var wideActive = false
+    private var wideBroken = false
+    private var wideLogged: String? = null
+    private var wideDetail: GlanceWideModel.Detail? = null
+    private var wideTiles: List<SmartspaceTarget> = emptyList()
+    private var shownTargets: List<SmartspaceTarget> = emptyList()
+    private var panelView: GlanceWidePanelView? = null
+    private var tilesView: GlanceWideTilesView? = null
+    private var pagerLpDefault: FrameLayout.LayoutParams? = null
+    private var indicatorLpDefault: FrameLayout.LayoutParams? = null
+    private var rightPaddingDefault = -1
+    private val wideTextColor by lazy { Themes.getAttrColor(context, R.attr.workspaceTextColor) }
+
     override fun onFinishInflate() {
         super.onFinishInflate()
         viewPager = findViewById<ViewPager>(R.id.smartspace_card_pager)!!
@@ -62,6 +92,12 @@ class BcSmartspaceView @JvmOverloads constructor(
             }
 
             override fun onPageSelected(position: Int) {
+                // Origami: the card in front is kept across a fold; wide: its panel and tiles follow
+                shownTargets.getOrNull(position)?.let { rememberFront(it.id) }
+                if (wideActive) {
+                    bindWide()
+                    requestLayout()
+                }
             }
 
             override fun onPageScrollStateChanged(state: Int) {
@@ -75,12 +111,40 @@ class BcSmartspaceView @JvmOverloads constructor(
             }
         })
 
+        (viewPager.layoutParams as? FrameLayout.LayoutParams)?.let { pagerLpDefault = FrameLayout.LayoutParams(it) }
+        (indicator.layoutParams as? FrameLayout.LayoutParams)?.let { indicatorLpDefault = FrameLayout.LayoutParams(it) }
+        // Origami: glance-wide, a tap on the dots shows the next card (tiles open their own cards)
+        indicator.setOnClickListener {
+            val count = adapter.count
+            if (wideActive && count > 1) viewPager.setCurrentItem((viewPager.currentItem + 1) % count, true)
+        }
+        indicator.isClickable = false
+
         val targets = if (previewMode) provider.previewTargets else provider.targets
         repeatOnAttached {
             viewPager.adapter = adapter
             targets
                 .onEach(::onSmartspaceTargetsUpdate)
                 .launchIn(this)
+            if (!previewMode) {
+                val client = EnhancedGlanceAppClient.get(context)
+                combine(
+                    client.wide,
+                    client.providerVersionFlow,
+                    PreferenceManager2.getInstance(context).glanceWideInner.get(),
+                ) { feed, version, on -> Triple(feed, version, on) }
+                    .onEach { (feed, version, on) ->
+                        wideFeed = feed
+                        wideVersion = version
+                        // EG-only hosting setting (EgGlanceGating): never wide while EG isn't the source
+                        wideOn = app.lawnchair.smartspace.glance.app.EgGlanceGating.hostValue(
+                            app.lawnchair.smartspace.glance.app.EgGlanceState.isActive(context), on, false,
+                        )
+                        if (feed != null && wideOn) ensureWideViews()
+                        requestLayout()
+                    }
+                    .launchIn(this)
+            }
         }
     }
 
@@ -88,6 +152,16 @@ class BcSmartspaceView @JvmOverloads constructor(
         val height = MeasureSpec.getSize(heightMeasureSpec)
         val smartspaceHeight =
             context.resources.getDimensionPixelSize(R.dimen.enhanced_smartspace_height)
+        // Origami: glance-wide; anything that goes wrong there falls back to the usual card
+        val wide = try {
+            measureWide(widthMeasureSpec, heightMeasureSpec, smartspaceHeight)
+        } catch (e: RuntimeException) {
+            android.util.Log.w(WIDE_TAG, "wide: drawing failed, back to the usual card", e)
+            wideBroken = true
+            false
+        }
+        if (wide) return
+        if (wideActive) leaveWide()
         // Fold: a Glance 2 rows tall fills them, Pixel-style, instead of a 1-row card plus space
         val wantTall = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED &&
             height >= (smartspaceHeight * TALL_MIN_HEIGHT_FACTOR).roundToInt() &&
@@ -132,6 +206,7 @@ class BcSmartspaceView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         alignToWorkspaceGrid()
+        reportSpace()
         // Fold: 2-row Glance: the dots sit just under the card's block, not at the very bottom
         if (!tall || !indicator.isVisible) return
         val card = adapter.getCardAtPosition(viewPager.currentItem) ?: return
@@ -213,8 +288,10 @@ class BcSmartspaceView @JvmOverloads constructor(
         if (iconInset <= 0) return
         val scale = scaleX.takeIf { it > 0f } ?: 1f
         val start = ((iconInset - offset) / scale).roundToInt().coerceAtLeast(0)
-        if (paddingLeft != start) {
-            setPadding(start, paddingTop, paddingRight, paddingBottom)
+        // Origami: glance-wide spans the grid from the first icon's edge to the last icon's
+        val end = if (wideActive) start else paddingRight
+        if (paddingLeft != start || paddingRight != end) {
+            setPadding(start, paddingTop, end, paddingBottom)
         }
     }
 
@@ -243,7 +320,9 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
 
         val oldCard = adapter.getCardAtPosition(currentItem)
+        val fresh = adapter.count == 0
         adapter.setTargets(sortedTargets)
+        shownTargets = sortedTargets.toList()
         val count = adapter.count
         if (isRtl) {
             viewPager.setCurrentItem((count - index).coerceIn(0 until count), false)
@@ -251,6 +330,235 @@ class BcSmartspaceView @JvmOverloads constructor(
         indicator.setNumPages(targets.size)
         oldCard?.let { animateSmartspaceUpdate(it) }
         adapter.notifyDataSetChanged()
+        // Origami: a new Glance view (the other screen after a fold) shows the card that was in front
+        if (fresh && !isRtl) rememberedIndex(shownTargets)?.let { viewPager.setCurrentItem(it, false) }
+        if (wideActive || wideDecision.kind != GlanceWideModel.Kind.NONE) {
+            bindWide()
+            requestLayout()
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Origami: glance-wide v1
+
+    /** The space this Glance draws in, as the contract reports it (inside the icon insets). */
+    private fun spaceFor(width: Int, height: Int): GlanceWideModel.Space {
+        val metrics = resources.displayMetrics
+        val d = metrics.density
+        val inner = resources.configuration.smallestScreenWidthDp >= 600
+        val dp = InvariantDeviceProfile.INSTANCE.get(context).getDeviceProfile(context)
+        return GlanceWideModel.Space(
+            surface = if (inner) GlanceWide.SURFACE_INNER else GlanceWide.SURFACE_COVER,
+            active = true,
+            widthDp = (width - 2 * paddingLeft).coerceAtLeast(0) / d,
+            heightDp = (height - paddingTop - paddingBottom).coerceAtLeast(0) / d,
+            rows = glanceRowSpan(),
+            columns = dp.inv.numColumns,
+            cellWidthDp = dp.cellWidthPx / d,
+            cellHeightDp = dp.cellHeightPx / d,
+            densityDpi = metrics.densityDpi,
+            fontScale = resources.configuration.fontScale,
+            posture = if (inner) GlanceWide.POSTURE_UNFOLDED else GlanceWide.POSTURE_FOLDED,
+            displayId = display?.displayId ?: 0,
+        )
+    }
+
+    private fun reportSpace() {
+        if (previewMode || !isAttachedToWindow || width <= 0 || height <= 0) return
+        if (layoutDirection == LAYOUT_DIRECTION_RTL) return
+        GlanceHostSpace.report(context, spaceFor(width, height))
+    }
+
+    private fun wideDecide(width: Int, height: Int, heightMode: Int, smartspaceHeight: Int): GlanceWideModel.Decision {
+        fun none(reason: String) = GlanceWideModel.Decision(GlanceWideModel.Kind.NONE, reason)
+        if (previewMode) return none("preview")
+        if (wideBroken) return none("broken")
+        if (layoutDirection == LAYOUT_DIRECTION_RTL) return none("right to left")
+        if (heightMode == MeasureSpec.UNSPECIFIED || height < smartspaceHeight) return none("too short")
+        if (shownTargets.isEmpty() || shownTargets.any { it.rank == null }) return none("not the app's cards")
+        return GlanceWideModel.decide(wideOn, wideVersion, wideFeed, spaceFor(width, height))
+    }
+
+    private fun logWide(d: GlanceWideModel.Decision) {
+        val line = "${d.kind.name.lowercase()} (${d.reason})" +
+            if (d.kind != GlanceWideModel.Kind.NONE) ", ${wideTiles.size} tiles, panel ${wideDetail?.javaClass?.simpleName ?: "none"}" else ""
+        if (line == wideLogged) return
+        wideLogged = line
+        android.util.Log.i(WIDE_TAG, "wide: $line")
+    }
+
+    /** The panel and tile views, made once (outside a layout pass when the app sends a wide payload). */
+    private fun ensureWideViews() {
+        if (previewMode) return
+        if (panelView == null) {
+            panelView = GlanceWidePanelView(context).also {
+                it.isVisible = false
+                addView(it, FrameLayout.LayoutParams(0, 0))
+            }
+        }
+        if (tilesView == null) {
+            tilesView = GlanceWideTilesView(context).also {
+                it.isVisible = false
+                addView(it, FrameLayout.LayoutParams(0, 0))
+            }
+        }
+    }
+
+    /** The panel and tiles for the card in front, from the last decision. */
+    private fun bindWide() {
+        try {
+            val d = wideDecision
+            if (d.kind == GlanceWideModel.Kind.NONE || shownTargets.isEmpty()) {
+                wideDetail = null
+                wideTiles = emptyList()
+                panelView?.isVisible = false
+                tilesView?.isVisible = false
+                return
+            }
+            val front = viewPager.currentItem.coerceIn(0, shownTargets.size - 1)
+            val target = shownTargets[front]
+            wideDetail = GlanceWideModel.capped(target.wide?.detail, d.room)
+            val idx = GlanceWideModel.tiles(
+                ids = shownTargets.map { it.id },
+                pinned = shownTargets.map { it.wide?.pinned ?: false },
+                override = target.wide?.tileIds.orEmpty(),
+                front = front,
+                count = d.tileCount,
+                mode = d.tileMode,
+            )
+            wideTiles = idx.map { shownTargets[it] }
+            ensureWideViews()
+            val panel = panelView ?: return
+            panel.bind(wideDetail, wideTextColor)
+            panel.isVisible = wideDetail != null
+            val tiles = tilesView ?: return
+            tiles.setTiles(wideTiles, wideTextColor)
+            tiles.isVisible = wideTiles.isNotEmpty()
+            logWide(d)
+        } catch (e: RuntimeException) {
+            android.util.Log.w(WIDE_TAG, "wide: binding failed, back to the usual card", e)
+            wideBroken = true
+            wideDecision = GlanceWideModel.Decision(GlanceWideModel.Kind.NONE, "broken")
+            panelView?.isVisible = false
+            tilesView?.isVisible = false
+        }
+    }
+
+    /** Lays the Glance out wide; false when it is drawn as the usual card. */
+    private fun measureWide(widthMeasureSpec: Int, heightMeasureSpec: Int, smartspaceHeight: Int): Boolean {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        val decision = wideDecide(width, height, MeasureSpec.getMode(heightMeasureSpec), smartspaceHeight)
+        if (decision != wideDecision) {
+            wideDecision = decision
+            bindWide()
+        }
+        logWide(decision)
+        if (decision.kind == GlanceWideModel.Kind.NONE) return false
+        if (!wideActive) {
+            wideActive = true
+            indicator.isClickable = true
+            if (rightPaddingDefault < 0) rightPaddingDefault = paddingRight
+            if (paddingRight != paddingLeft) setPadding(paddingLeft, paddingTop, paddingLeft, paddingBottom)
+        }
+        scaleX = 1f
+        scaleY = 1f
+        val contentW = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+        val contentH = (height - paddingTop - paddingBottom).coerceAtLeast(0)
+        val gap = resources.getDimensionPixelSize(R.dimen.glance_wide_gap)
+        val g = GlanceWideModel.geometry(decision.kind, contentW, contentH, gap, decision.heroShare, wideTiles.size, wideDetail != null)
+        val card = g.card
+
+        val wantTall = card.height >= (smartspaceHeight * TALL_MIN_HEIGHT_FACTOR).roundToInt() && glanceRowSpan() >= 2
+        if (wantTall != tall) {
+            tall = wantTall
+            adapter.setTall(wantTall)
+            applyTallChrome(wantTall)
+        }
+        val pagerHeight = if (tall) card.height else min(smartspaceHeight, card.height)
+        (viewPager.layoutParams as FrameLayout.LayoutParams).apply {
+            this.width = card.width
+            this.height = pagerHeight
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            leftMargin = card.left
+            topMargin = card.top + (card.height - pagerHeight) / 2
+        }
+        measureChild(indicator, makeMeasureSpec(card.width, MeasureSpec.AT_MOST), makeMeasureSpec(card.height, MeasureSpec.AT_MOST))
+        (indicator.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            leftMargin = card.left
+            topMargin = (card.bottom - indicator.measuredHeight).coerceAtLeast(card.top)
+        }
+        adapter.setTallBottomInset(if (tall && indicator.isVisible) indicator.measuredHeight else 0)
+        panelView?.let { p ->
+            val box = g.detail
+            p.isVisible = box != null && wideDetail != null
+            (p.layoutParams as FrameLayout.LayoutParams).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                this.width = box?.width ?: 0
+                this.height = box?.height ?: 0
+                leftMargin = box?.left ?: 0
+                topMargin = box?.top ?: 0
+            }
+        }
+        tilesView?.let { t ->
+            val boxes = g.tiles
+            t.isVisible = boxes.isNotEmpty()
+            val x = boxes.minOfOrNull { it.left } ?: 0
+            val y = boxes.minOfOrNull { it.top } ?: 0
+            t.setBoxes(boxes, x, y)
+            (t.layoutParams as FrameLayout.LayoutParams).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                this.width = (boxes.maxOfOrNull { it.right } ?: 0) - x
+                this.height = (boxes.maxOfOrNull { it.bottom } ?: 0) - y
+                leftMargin = x
+                topMargin = y
+            }
+        }
+        super.onMeasure(widthMeasureSpec, makeMeasureSpec(height, EXACTLY))
+        return true
+    }
+
+    /** Back to the usual card: the pager and dots as inflated, no panel or tiles. */
+    private fun leaveWide() {
+        wideActive = false
+        indicator.isClickable = false
+        pagerLpDefault?.let { def ->
+            (viewPager.layoutParams as FrameLayout.LayoutParams).apply {
+                width = def.width
+                gravity = def.gravity
+                leftMargin = def.leftMargin
+                topMargin = def.topMargin
+            }
+        }
+        indicatorLpDefault?.let { def -> indicator.layoutParams = FrameLayout.LayoutParams(def) }
+        panelView?.isVisible = false
+        tilesView?.isVisible = false
+        if (rightPaddingDefault >= 0 && paddingRight != rightPaddingDefault) setPadding(paddingLeft, paddingTop, rightPaddingDefault, paddingBottom)
+        android.util.Log.i(WIDE_TAG, "wide: back to the usual card (${wideDecision.reason})")
+    }
+
+    private fun rememberFront(id: String) {
+        val first = shownTargets.firstOrNull() ?: return
+        if (first.rank == null) return
+        WideFront.viewed = id
+        WideFront.front = first.id
+        WideFront.at = System.currentTimeMillis()
+    }
+
+    /** The card that was in front on the other screen, while the app's own front card is the same. */
+    private fun rememberedIndex(targets: List<SmartspaceTarget>): Int? {
+        val viewed = WideFront.viewed ?: return null
+        if (System.currentTimeMillis() - WideFront.at > FRONT_MEMORY_MS) return null
+        if (targets.firstOrNull()?.id != WideFront.front) return null
+        return targets.indexOfFirst { it.id == viewed }.takeIf { it > 0 }
+    }
+
+    /** Origami: the card in front, shared by every Glance view (cover and inner screen). */
+    private object WideFront {
+        var viewed: String? = null
+        var front: String? = null
+        var at = 0L
     }
 
     // Fold: Pixel-style hand-off when the front card is replaced (e.g. weather -> timer).
@@ -324,6 +632,11 @@ class BcSmartspaceView @JvmOverloads constructor(
     }
 
     private companion object {
+        const val WIDE_TAG = "FoldGlance"
+
+        // Origami: how long the card you paged to stays in front across a fold
+        const val FRONT_MEMORY_MS = 10 * 60_000L
+
         // Fold: emphasized motion, ~350 ms end to end (out 150 ms, in 250 ms from 100 ms).
         const val TRANSITION_OUT_MS = 150L
         const val TRANSITION_IN_DELAY_MS = 100L

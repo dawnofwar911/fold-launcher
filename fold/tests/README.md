@@ -83,6 +83,13 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   link, no commit hash), nightlies keep "0.1.0-<sha> (build)", and "Latest build" follows the
   update channel (Stable: newest stable release or `/releases/latest`, Nightly: `fold-nightly`).
 
+- `GlanceWideTest`: glance-wide v1 ([docs/contracts/glance-wide-v1.md](../../docs/contracts/glance-wide-v1.md)),
+  driven by origami-core's shared fixtures (`core/fixtures/glance-wide-v1/*.json`, the same files Enhanced Glance
+  tests against): which layout the inner screen gets (off, API v1, cover, narrow, no payload, Dashboard too short,
+  size mismatch), the tiles for each front card (next, pinned, a card's own tile ids), each detail panel capped to
+  the room (rows with a second line, bars, labels, highlight, marker, stats, chips), truncation and wrong types,
+  the exact setHostSpace keys, sub-dp jitter is no space change, the geometry never overlaps or leaves the Glance.
+
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
 ```

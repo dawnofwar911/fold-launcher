@@ -36,10 +36,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.PreferenceAdapter
+import app.lawnchair.preferences.getAdapter
+import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
+import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import com.android.launcher3.R
@@ -162,6 +165,7 @@ fun EnhancedGlanceAppPreferences(
             ) {
                 app.lawnchair.util.EnhancedAppLinks.openSettings(context, client.appPackage())
             }
+            GlanceWidePreference()
         } else {
             EnhancedGlanceGetLink()
         }
@@ -200,4 +204,21 @@ fun EnhancedGlanceAppOrderLink(
     ) {
         app.lawnchair.util.EnhancedAppLinks.openSettings(context, client.appPackage())
     }
+}
+
+/**
+ * Origami: glance-wide v1. Only here, under Enhanced Glance while it is the provider and installed:
+ * the wide layout itself is chosen in Enhanced Glance; Origami only decides whether the Glance may
+ * span the unfolded inner screen.
+ */
+@Composable
+fun GlanceWidePreference(
+    modifier: Modifier = Modifier,
+) {
+    SwitchPreference(
+        adapter = preferenceManager2().glanceWideInner.getAdapter(),
+        label = stringResource(id = R.string.glance_wide_inner),
+        description = stringResource(id = R.string.glance_wide_inner_description),
+        modifier = modifier,
+    )
 }
