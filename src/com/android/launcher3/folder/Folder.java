@@ -990,6 +990,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ true);
+        // Fold animations: the folder opens like a sheet (classic animation only)
+        if (!useSpringFolderMotion()) {
+            app.lawnchair.foldmotion.FoldMotion.decorateFolder(this, animatorSet, true);
+        }
 
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -1101,9 +1105,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return true;
     }
 
+    private static boolean useSpringFolderMotion() {
+        return Flags.enableLauncherIconShapes() && Flags.enableExpressiveFolderExpansion();
+    }
+
     private FolderAnimationCreator getFolderAnimationManager() {
-        boolean shouldUseSpringMotion = Flags.enableLauncherIconShapes()
-                && Flags.enableExpressiveFolderExpansion();
+        boolean shouldUseSpringMotion = useSpringFolderMotion();
         if (shouldUseSpringMotion) {
             ShapeDelegate shapeDelegate =
                     ThemeManager.INSTANCE.get(mActivityContext.asContext()).getFolderShape();
@@ -1198,6 +1205,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         hideFoldDotsBar();
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ false);
+        // Fold animations: the folder closes like a sheet (classic animation only)
+        if (!useSpringFolderMotion()) {
+            app.lawnchair.foldmotion.FoldMotion.decorateFolder(this, animatorSet, false);
+        }
 
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override

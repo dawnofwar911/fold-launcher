@@ -135,6 +135,9 @@ class PreferenceManager @Inject constructor(
 
     // Fold: DIY Home - items over an app move aside while it opens (One UI 8 Home Up toggle)
     val foldDiyOverlapAnimation = BoolPref("pref_foldDiyOverlapAnimation", false)
+
+    // Fold animations: unfold paper-crease reveal and folders that open like a sheet (on by default)
+    val foldAnimations = BoolPref("pref_foldAnimations", true)
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)

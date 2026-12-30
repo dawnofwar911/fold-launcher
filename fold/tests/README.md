@@ -16,6 +16,9 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
   alone when nothing changed (`FineGridPlan`: no whole-cell rounding without a real grid
   migration, no conversion or backup at the same precision).
+- `FoldMotionTest`: Fold animations (`FoldMotionTimeline`, `UnfoldTrigger`): the unfold reveal
+  always ends at rest and its dim never hides home, the folder sheet ends flat and closing
+  reverses it, and an unfold plays once, only after a cover-to-inner move, within its window.
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 

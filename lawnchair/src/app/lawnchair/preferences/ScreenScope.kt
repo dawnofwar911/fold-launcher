@@ -131,6 +131,7 @@ object ScreenScope {
         // Feed and Glance sources (data, accounts, polling)
         "enable_feed", "pref_feedProvider", "pref_ignoreFeedWhitelist", "smartspace_mode",
         // System-wide or read raw by Launcher3 (rotation, taskbar, two-line toggle, haptics)
+        "pref_foldAnimations",
         "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
         "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
         "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Origami: Settings > General > Motion -->
+    <string name="fold_motion_heading">Motion</string>
+    <string name="fold_animations_label">Fold animations</string>
+    <string name="fold_animations_description">Home unfolds like paper when you open the phone, and folders open like a sheet. Off when system animations are off.</string>
+</resources>
