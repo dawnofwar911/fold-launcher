@@ -210,7 +210,16 @@ class PreferenceManager @Inject constructor(
     val glassBlurEnabled = BoolPref("pref_glassBlurEnabled", false, recreate)
     val glassBlurStyle = StringPref("pref_glassBlurStyle", GLASS_STYLE_STANDARD, recreate)
     val glassBlurRadius = IntPref("pref_glassBlurRadius", 24, recreate)
-    val glassMaxOpacity = IntPref("pref_glassMaxOpacity", 80, recreate)
+    // Origami: applied live (GlassLive), no launcher restart; so a different value on the cover
+    // and the inner screen (separate settings) doesn't make a fold recreate the launcher.
+    val glassMaxOpacity = IntPref("pref_glassMaxOpacity", 80)
+
+    init {
+        // Changes in Settings and the screen in use switching (separate settings) both land here
+        glassMaxOpacity.addListener {
+            runCatching { app.lawnchair.theme.blur.GlassLive.onMaxOpacityChanged(glassMaxOpacity.get()) }
+        }
+    }
     val glassTextureEnabled = BoolPref("pref_glassTextureEnabled", false, recreate)
     val glassTextureIntensity = IntPref("pref_glassTextureIntensity", 20, recreate)
     val glassSurfaceSheets = BoolPref("pref_glassSurfaceSheets", true, recreate)

@@ -62,10 +62,13 @@ relaunch.
 
 The only exception is a setting the launcher reads only when it starts (its setting says the
 launcher restarts: dock background and insets, search bar corner/opacity/stroke, drawer
-opacity/background, Glass & blur, wallpaper blur and depth, window corner radius, workspace text
-colour, drawer search bar options, Glance max cards, a few search options). If one of those
-differs between the screens, the launcher is recreated at the moment of the fold, hidden: its
-window shows only the wallpaper and touches are ignored until the recreated launcher is up.
+opacity/background, Glass & blur (on/off, style, blur radius, grain, which surfaces), wallpaper
+blur and depth, window corner radius, workspace text colour, drawer search bar options, Glance
+max cards, a few search options). If one of those differs between the screens, the launcher is
+recreated at the moment of the fold, hidden: its window shows only the wallpaper and touches are
+ignored until the recreated launcher has bound and drawn its first frame, and never for longer
+than 1.5 s (FoldScreenScope logs `revealed after Xms (reason)`). Glass & blur's maximum opacity
+is applied live (no restart), so it can differ between the screens without that rebuild.
 Keep those the same on both screens for an instant switch (FoldScreenScope logs which ones
 differ on each fold).
 
@@ -125,7 +128,12 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
   launcher are tracked (`markNeedsRecreate`: the launcher SharedPreferences register theirs from
   their change listener, the DataStore ones are listed in `ScreenScope`); only when one of them
   differs is the launcher recreated, straight away and hidden (window content alpha 0, touches
-  dropped until the new launcher resumes). If Settings changed the screen the launcher isn't on,
+  dropped). It is shown again when the recreated launcher has bound its workspace (next frame)
+  or drawn its first frame after resuming, and always after 1.5 s whatever happens
+  (`ScreenScope.reveal`, logged `revealed after Xms (reason)`). The hidden view is remembered
+  itself, not the old launcher: Android can relaunch with `preserveWindow=true`, handing the
+  same (hidden) window to the recreated launcher, which is how build 29 Dec stayed invisible
+  until the next fold. If Settings changed the screen the launcher isn't on,
   the launcher is rebuilt once when Settings leaves the front.
 - **Which screen is in front** comes from the default display's real size (smallest width
   600dp and up = inner; `ScreenScope.physicalScreen`), read when the system swaps panels

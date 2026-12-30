@@ -11,6 +11,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
   ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+- `FoldStabilityTest`: the launcher hidden for a per-screen rebuild on a fold is always shown
+  again (`RevealGate`: first signal or the 1.5 s timeout, once), the Glass & blur maximum
+  opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
+  alone when nothing changed (`FineGridPlan`: no whole-cell rounding without a real grid
+  migration, no conversion or backup at the same precision).
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
