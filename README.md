@@ -61,9 +61,29 @@ The Origami branding (launcher icon and the app name inside Lawnchair's strings)
 inside its own translation. After merging upstream Lawnchair or a translation sync, regenerate them
 with `python3 fold/tools/generate_locale_overrides.py`.
 
-**Updates:** Settings → About → Check for updates installs the newest `fold-nightly` build over the
-installed one. With Settings → General → Check for updates automatically (on by default), Origami
-checks once a day and posts a notification when a new build is out; tap it to install.
+**Updates:** Settings → About → Check for updates installs the newest build on your **update
+channel** over the installed one. With Settings → General → Check for updates automatically (on by
+default), Origami checks once a day and posts a notification when a new build is out; tap it to
+install.
+
+Settings → General → Update channel (Settings → System → Updates in the new settings) picks which
+releases it offers:
+
+- **Stable** (the default, also for installs that never chose): the newest
+  [release](https://github.com/dawnofwar911/origami/releases) that is not a draft or a
+  pre-release and whose tag starts with `v` (`v1.0.0`, `v1.1.0`, ...). Until the first one is out
+  it says "No stable release yet".
+- **Nightly**: the rolling `fold-nightly` pre-release, rebuilt on every push to `main`.
+
+Builds are ordered by their **build number**, the CI run number of the Origami build workflow. It
+is in the APK's name (`Origami-main-253-1acb462.apk` is build 253 of commit `1acb462`), in the
+release notes ("Build 253 from 1acb462") and in About ("0.1.0-1acb462 (253)"). The Android
+`versionCode` stays at Lawnchair's fixed value so every build installs over the last one, so it
+can't order builds. A stable release's APK keeps the CI name, or its notes keep the "Build N from
+<sha>" line. Nothing older than the installed build is ever offered: on Stable with a newer
+nightly installed, Origami says "You're ahead of the latest stable release" and offers nothing
+until a stable release with a higher build number is out. Switching channel checks the new one
+straight away.
 
 ## Credits and licence
 

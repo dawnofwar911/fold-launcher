@@ -108,6 +108,8 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
                     label = stringResource(id = R.string.origami_auto_update_label),
                     description = stringResource(id = R.string.origami_auto_update_description),
                 )
+                // Origami: Stable (v* releases, the default) or Nightly (fold-nightly)
+                app.lawnchair.ui.preferences.about.UpdateChannelPreference()
             } else if (BuildConfig.APPLICATION_ID.contains("nightly")) {
                 SwitchPreference(
                     adapter = prefs2.autoUpdaterNightly.getAdapter(),

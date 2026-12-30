@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.util.getApkVersionComparison
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.Utilities
@@ -14,20 +15,28 @@ import java.io.IOException
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.outputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Origami: the in-app updater. Checks the rolling "fold-nightly" release of
- * dawnofwar911/origami (public, read without a token) for a newer Origami build, downloads
+ * Origami: the in-app updater. Checks dawnofwar911/origami's releases (public, read without a
+ * token) on the chosen update channel ([UpdateChannel]: the newest stable v* release, or the
+ * rolling "fold-nightly" pre-release; see [UpdateChannels]) for a newer Origami build, downloads
  * the APK and hands it to the system installer. The APK is signed with the same CI key, so it
  * installs over this one in place.
  *
@@ -53,6 +62,10 @@ class NightlyBuildsRepository(
     @Volatile
     private var pendingInstall: File? = null
 
+    /** The download under way, stopped when the update channel is switched. */
+    @Volatile
+    private var downloadJob: Job? = null
+
     fun checkForUpdate(withChangelog: Boolean = true) {
         coroutineScope.launch {
             runCheck(withChangelog)
@@ -60,51 +73,91 @@ class NightlyBuildsRepository(
     }
 
     /**
+     * The update channel was switched: forget an update found (or downloaded) on the other
+     * channel (a download under way is stopped) and check the new one now.
+     */
+    fun onChannelChanged(channel: UpdateChannel) {
+        coroutineScope.launch {
+            // A download from the other channel is stopped and its file dropped
+            downloadJob?.cancelAndJoin()
+            downloadJob = null
+            val state = updateState.value
+            if (state is UpdateState.Downloaded) {
+                runCatching { state.file.delete() }
+            }
+            installWhenDownloaded = false
+            updateState.update { UpdateState.Hidden }
+            Log.i(TAG, "channel -> $channel: checking")
+            runCheck(withChangelog = true, channelOverride = channel)
+        }
+    }
+
+    private suspend fun currentChannel(): UpdateChannel =
+        runCatching { PreferenceManager2.getInstance(applicationContext).updateChannel.get().first() }
+            .getOrDefault(UpdateChannel.DEFAULT)
+
+    /**
      * Checks once and returns the result. Safe to call from any coroutine; concurrent calls wait
      * for each other. A download in progress or a finished download is kept, not replaced.
      */
-    suspend fun runCheck(withChangelog: Boolean): UpdateState = checkMutex.withLock {
+    suspend fun runCheck(withChangelog: Boolean, channelOverride: UpdateChannel? = null): UpdateState = checkMutex.withLock {
         val before = updateState.value
         if (before is UpdateState.Downloading || before is UpdateState.Downloaded) return before
         updateState.update { UpdateState.Checking }
         val result = try {
-            val release = api.getOrigamiNightly()
-            val asset = release.assets.firstOrNull { isOrigamiApk(it.name) }
-            val latest = asset?.let { parseAssetName(it.name) }
-            if (asset == null || latest == null) {
-                Log.w(TAG, "fold-nightly has no Origami APK: ${release.assets.map { it.name }}")
-                UpdateState.Failed
+            val channel = channelOverride ?: currentChannel()
+            val currentBuild = currentBuildNumber()
+            val currentSha = BuildConfig.COMMIT_HASH
+            val candidate: UpdateChannels.Candidate?
+            val stableExists: Boolean
+            if (channel == UpdateChannel.NIGHTLY) {
+                val release = api.getOrigamiNightly()
+                candidate = UpdateChannels.candidateOf(release)
+                stableExists = false
+                if (candidate == null) Log.w(TAG, "fold-nightly has no Origami APK: ${release.assets.map { it.name }}")
             } else {
-                val currentBuild = currentBuildNumber()
-                val currentSha = BuildConfig.COMMIT_HASH
-                val newer = isNewer(latest.build, latest.sha, currentBuild, currentSha)
-                Log.i(
-                    TAG,
-                    "check: installed build=$currentBuild sha=$currentSha, latest build=${latest.build} " +
-                        "sha=${latest.sha} asset=${asset.name} -> ${if (newer) "update" else "up to date"}",
-                )
-                if (newer) {
+                val releases = api.getOrigamiReleases()
+                candidate = UpdateChannels.newestStable(releases)
+                stableExists = releases.any(UpdateChannels::isStable)
+                if (candidate == null && stableExists) {
+                    Log.w(TAG, "no stable release has an Origami APK: ${releases.filter(UpdateChannels::isStable).map { it.tagName }}")
+                }
+            }
+            val decision = UpdateChannels.decide(channel, candidate, currentBuild, currentSha, stableExists)
+            Log.i(
+                TAG,
+                "check ($channel): installed build=$currentBuild sha=$currentSha, latest " +
+                    "${candidate?.let { "${it.tag} build=${it.build.build} sha=${it.build.sha} asset=${it.asset.name}" } ?: "none"}" +
+                    " -> ${decision.javaClass.simpleName}",
+            )
+            when (decision) {
+                is UpdateChannels.Decision.Offer -> {
+                    val latest = decision.candidate
                     UpdateState.Available(
-                        name = asset.name,
-                        url = asset.browserDownloadUrl,
+                        name = latest.asset.name,
+                        url = latest.asset.browserDownloadUrl,
                         changelogState = if (withChangelog) {
-                            getCommitsSinceCurrentVersion(currentSha)?.let {
+                            getCommitsSinceCurrentVersion(currentSha, latest.build.sha, channel)?.let {
                                 ChangelogState(
                                     commits = it,
                                     currentBuildNumber = currentBuild,
-                                    latestBuildNumber = latest.build,
+                                    latestBuildNumber = latest.build.build,
                                 )
                             }
                         } else {
                             null
                         },
-                        expectedSha256 = asset.sha256Hash,
-                        buildNumber = latest.build,
-                        commit = latest.sha,
+                        expectedSha256 = latest.asset.sha256Hash,
+                        buildNumber = latest.build.build,
+                        commit = latest.build.sha,
+                        channel = channel,
+                        tag = latest.tag,
                     )
-                } else {
-                    UpdateState.UpToDate
                 }
+                UpdateChannels.Decision.UpToDate -> UpdateState.UpToDate
+                is UpdateChannels.Decision.AheadOfStable -> UpdateState.AheadOfStable(decision.stableTag, decision.stableBuild)
+                UpdateChannels.Decision.NoStableRelease -> UpdateState.NoStableRelease
+                UpdateChannels.Decision.NoApk -> UpdateState.Failed
             }
         } catch (e: IOException) {
             Log.w(TAG, "check failed: offline or network error (${e.message})")
@@ -121,14 +174,14 @@ class NightlyBuildsRepository(
     fun downloadUpdate() {
         val currentState = updateState.value
         if (currentState !is UpdateState.Available) return
-        coroutineScope.launch { download(currentState) }
+        downloadJob = coroutineScope.launch { download(currentState) }
     }
 
     /**
      * From the update notification: check if needed, download, then open the installer.
      */
     fun downloadAndInstall() {
-        coroutineScope.launch {
+        downloadJob = coroutineScope.launch {
             try {
                 when (val state = updateState.value) {
                     is UpdateState.Downloaded -> installOnMain(state.file)
@@ -147,6 +200,7 @@ class NightlyBuildsRepository(
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.w(TAG, "download+install failed", e)
                 updateState.update { UpdateState.Failed }
             }
@@ -162,6 +216,10 @@ class NightlyBuildsRepository(
         } catch (e: Exception) {
             Log.w(TAG, "download failed", e)
             null
+        }
+        if (!currentCoroutineContext().isActive) {
+            Log.i(TAG, "download of ${available.name} stopped (update channel switched)")
+            return
         }
         if (file == null) {
             installWhenDownloaded = false
@@ -228,8 +286,21 @@ class NightlyBuildsRepository(
         updateState.update { UpdateState.Downloaded(file) }
     }
 
-    private suspend fun getCommitsSinceCurrentVersion(currentCommitHash: String): List<GitHubCommit>? {
+    private suspend fun getCommitsSinceCurrentVersion(
+        currentCommitHash: String,
+        latestSha: String = "",
+        channel: UpdateChannel = UpdateChannel.NIGHTLY,
+    ): List<GitHubCommit>? {
         return try {
+            if (channel == UpdateChannel.STABLE && latestSha.isNotEmpty() && currentCommitHash.isNotEmpty()) {
+                // A stable release is behind main: the commits between the installed build and it
+                val compare = runCatching {
+                    api.compareCommits(ORIGAMI_OWNER, ORIGAMI_REPO, currentCommitHash, latestSha)
+                }.getOrNull()
+                if (compare != null && compare.commits.isNotEmpty()) {
+                    return compare.commits.reversed().take(MAX_FALLBACK_COMMITS)
+                }
+            }
             val commits = api.getRepositoryCommits(ORIGAMI_OWNER, ORIGAMI_REPO, ORIGAMI_BRANCH)
             val currentIndex = commits.indexOfFirst { it.sha.startsWith(currentCommitHash) }
             if (currentIndex > 0) {
@@ -261,6 +332,7 @@ class NightlyBuildsRepository(
                     var bytesDownloaded = 0L
                     var bytesRead: Int
                     while (input.read(buffer).also { bytesRead = it } != -1) {
+                        currentCoroutineContext().ensureActive()
                         output.write(buffer, 0, bytesRead)
                         messageDigest.update(buffer, 0, bytesRead)
                         bytesDownloaded += bytesRead
@@ -285,17 +357,12 @@ class NightlyBuildsRepository(
         }
     }
 
-    data class BuildId(val build: Int, val sha: String)
-
     companion object {
         const val TAG = "FoldUpdate"
 
         private const val ORIGAMI_OWNER = "dawnofwar911"
         private const val ORIGAMI_REPO = "origami"
         private const val ORIGAMI_BRANCH = "main"
-
-        // Origami-16-dev-152-a8d8a44.apk (older builds: FoldLauncher-16-dev-151-f70b574.apk)
-        private val ASSET_RE = Regex("""^(?:Origami|FoldLauncher)-.*-(\d+)-([0-9a-fA-F]{7,40})\.apk$""")
 
         @Volatile
         private var instance: NightlyBuildsRepository? = null
@@ -308,28 +375,8 @@ class NightlyBuildsRepository(
                 ).also { instance = it }
             }
 
-        fun isOrigamiApk(name: String) = ASSET_RE.matches(name)
-
-        fun parseAssetName(name: String): BuildId? {
-            val match = ASSET_RE.matchEntire(name) ?: return null
-            val build = match.groupValues[1].toIntOrNull() ?: return null
-            return BuildId(build, match.groupValues[2].lowercase())
-        }
-
         /** The CI run number this build came from (GITHUB_RUN_NUMBER); 0 for a local build. */
         fun currentBuildNumber(): Int = BuildConfig.BUILD_NUMBER
-
-        /**
-         * Newer only when it's a different commit and, for a CI build, a later run of the same
-         * workflow (pull request builds share the run numbers, so a newer PR build installed
-         * isn't offered an older nightly).
-         */
-        fun isNewer(latestBuild: Int, latestSha: String, currentBuild: Int, currentSha: String): Boolean {
-            val sameCommit = currentSha.isNotEmpty() &&
-                (latestSha.startsWith(currentSha.lowercase()) || currentSha.lowercase().startsWith(latestSha))
-            if (sameCommit) return false
-            return currentBuild == 0 || latestBuild > currentBuild
-        }
     }
 }
 
