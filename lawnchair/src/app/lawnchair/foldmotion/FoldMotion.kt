@@ -74,7 +74,7 @@ object FoldMotion {
     private var pendingLauncher: WeakReference<Launcher>? = null
     private var running: Running? = null
 
-    private val retry = Runnable { tryPlay() }
+    private val retry: Runnable = Runnable { tryPlay() }
 
     /** The switch, and the system's animation setting (scale 0 / remove animations). */
     @JvmStatic
@@ -89,27 +89,35 @@ object FoldMotion {
 
     /** The launcher's device profile changed (Launcher.updateDeviceProfile). */
     @JvmStatic
-    fun onDeviceProfile(launcher: Launcher) = safely("profile") {
-        init(launcher)
-        noteScreen(launcher, launcher.deviceProfile?.deviceProperties?.isTablet)
-        schedule(launcher)
+    fun onDeviceProfile(launcher: Launcher) {
+        safely("profile") {
+            init(launcher)
+            noteScreen(launcher, launcher.deviceProfile?.deviceProperties?.isTablet)
+            schedule(launcher)
+        }
     }
 
     /** The launcher finished binding (a fold can rebind the workspace). */
     @JvmStatic
-    fun onLauncherBound(launcher: Launcher) = safely("bound") { schedule(launcher) }
+    fun onLauncherBound(launcher: Launcher) {
+        safely("bound") { schedule(launcher) }
+    }
 
     @JvmStatic
-    fun onLauncherResumed(launcher: Launcher) = safely("resumed") {
-        init(launcher)
-        noteScreen(launcher, null)
-        schedule(launcher)
+    fun onLauncherResumed(launcher: Launcher) {
+        safely("resumed") {
+            init(launcher)
+            noteScreen(launcher, null)
+            schedule(launcher)
+        }
     }
 
     /** Leaving home stops a running reveal and puts everything back at once. */
     @JvmStatic
-    fun onLauncherPaused(launcher: Launcher) = safely("paused") {
-        running?.let { if (it.launcher.get() === launcher) it.finish("paused") }
+    fun onLauncherPaused(launcher: Launcher) {
+        safely("paused") {
+            running?.let { if (it.launcher.get() === launcher) it.finish("paused") }
+        }
     }
 
     private fun init(launcher: Launcher) {
@@ -153,28 +161,30 @@ object FoldMotion {
     }
 
     /** Plays the reveal once home is really there on the inner screen; retries until then. */
-    private fun tryPlay() = safely("play") {
-        val now = SystemClock.uptimeMillis()
-        if (!trigger.isDue(now)) {
-            trigger.consume(now) // drops an expired one
-            return@safely
+    private fun tryPlay() {
+        safely("play") {
+            val now = SystemClock.uptimeMillis()
+            if (!trigger.isDue(now)) {
+                trigger.consume(now) // drops an expired one
+                return@safely
+            }
+            val launcher = (LawnchairLauncher.instance as? Launcher) ?: pendingLauncher?.get()
+            if (launcher == null || launcher.isDestroyed || launcher.isFinishing) {
+                handler.postDelayed(retry, RETRY_MS)
+                return@safely
+            }
+            if (!isEnabled(launcher)) {
+                trigger.cancel()
+                return@safely
+            }
+            if (!isReady(launcher)) {
+                handler.postDelayed(retry, RETRY_MS)
+                return@safely
+            }
+            if (!trigger.consume(now)) return@safely
+            running?.finish("restart")
+            running = Running.start(launcher)
         }
-        val launcher = (LawnchairLauncher.instance as? Launcher) ?: pendingLauncher?.get()
-        if (launcher == null || launcher.isDestroyed || launcher.isFinishing) {
-            handler.postDelayed(retry, RETRY_MS)
-            return@safely
-        }
-        if (!isEnabled(launcher)) {
-            trigger.cancel()
-            return@safely
-        }
-        if (!isReady(launcher)) {
-            handler.postDelayed(retry, RETRY_MS)
-            return@safely
-        }
-        if (!trigger.consume(now)) return@safely
-        running?.finish("restart")
-        running = Running.start(launcher)
     }
 
     private fun isReady(launcher: Launcher): Boolean {
