@@ -18,7 +18,7 @@ sealed interface ColorToken : ResourceToken<Color> {
     fun resolveColor(context: Context) = resolveColor(context, UiColorMode(Themes.getAttrInteger(context, R.attr.uiColorMode)))
     fun resolveColor(context: Context, uiColorMode: UiColorMode): Int {
         val themeProvider = ThemeProvider.INSTANCE.get(context)
-        return resolveColor(context, themeProvider.colorScheme, uiColorMode)
+        return resolveColor(context, themeProvider.colorSchemeFor(context), uiColorMode)
     }
     fun resolveColor(context: Context, scheme: ColorScheme, uiColorMode: UiColorMode): Int {
         return try {
