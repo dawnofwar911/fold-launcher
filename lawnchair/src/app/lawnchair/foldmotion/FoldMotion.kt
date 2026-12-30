@@ -91,14 +91,6 @@ object FoldMotion {
      */
     private const val UNFOLD_WINDOW_MS = 4000L
 
-    /**
-     * How long after home's first drawn frame on the inner screen the reveal starts. On the Fold8
-     * the inner panel is still in One UI's own screen-on transition for a moment after the
-     * window is resized and drawn (14:40 log: OPENED 17.324, resized 17.365, first frame ~17.48),
-     * so a start right on that frame spent the tilt where it couldn't be seen.
-     */
-    private const val DISPLAY_SETTLE_MS = 140L
-
     /** If the armed frame never draws, check again after this long. */
     private const val DRAW_WAIT_MS = 400L
 
@@ -116,13 +108,6 @@ object FoldMotion {
     /** A rebind this soon after a run ended is held too (its widgets would redraw one by one). */
     private const val RECENT_RUN_MS = 2000L
 
-    /**
-     * How long the reveal waits for the glass blur's new copy for the inner screen (rendered on a
-     * background thread after the window changes size) before it goes ahead anyway. While it
-     * runs it holds the glass, so a copy that lands meanwhile is applied after the last frame.
-     */
-    private const val GLASS_SETTLE_MAX_MS = 900L
-
     /** The second rest check, after the end's layout pass and the held glass have landed. */
     private const val REST_RECHECK_MS = 500L
 
@@ -130,9 +115,9 @@ object FoldMotion {
     private const val HARD_TIMEOUT_MS = 1800L
 
     /**
-     * The longest home is held in the start pose waiting for the run to start (display on, the
-     * glass copy for the inner screen, one drawn frame + [DISPLAY_SETTLE_MS]) before it goes to
-     * rest without running.
+     * The longest home is held in the start pose waiting for the run to start (the display coming
+     * on; while it is on the pose is never held visible, see [UnfoldStart]) before it goes to rest
+     * without running.
      */
     private const val POSE_HOLD_MAX_MS = 2500L
 
@@ -141,7 +126,7 @@ object FoldMotion {
      * still to come), the workspace and dock are hidden instead of drawn flat, for at most this
      * long; after that they are shown at rest.
      */
-    private const val HIDE_MAX_MS = 300L
+    private const val HIDE_MAX_MS = UnfoldStart.HIDE_MAX_MS
 
     /** A pose made again more often than this (home relaying out every frame) stops being made. */
     private const val MAX_POSES = 12
@@ -192,8 +177,22 @@ object FoldMotion {
     /** Ready and waiting for one real drawn frame before the reveal starts. */
     private var armed: Armed? = null
 
-    /** When the reveal started waiting for the glass blur to settle (0 = not waiting). */
+    /** When this unfold first saw the glass blur still rendering (0 = not seen; it is never waited for). */
     private var glassWaitSince = 0L
+
+    /**
+     * The still start pose as it could be seen ([UnfoldStart]): frames drawn posed with the display
+     * on and home shown, the first one's time, frames posed while they couldn't be seen, frames
+     * hidden while posed, and what the pose was held for. Logged once the run starts.
+     */
+    private var visiblePosedFrames = 0
+    private var firstVisiblePosedAt = 0L
+    private var unseenPosedFrames = 0
+    private var hiddenPosedFrames = 0
+    private val holdReasons = LinkedHashSet<String>()
+
+    /** The hide budget ran out with no run possible: no new pose this unfold (no pose from rest). */
+    private var poseSpent = false
 
     /** The last reason the reveal was held back (logged once per change, per unfold). */
     private var lastWait: String? = null
@@ -232,9 +231,6 @@ object FoldMotion {
     /** This unfold's timeline, for placing a bind on it in the log. */
     private var runStartAt = 0L
     private var runEndAt = 0L
-
-    /** The first frame drawn after the run was first armed (the display's own settle counts from it). */
-    private var firstDrawnAt = 0L
 
     /** A run handed over mid-way (a bind or relayout moved its views), continued on the next frame. */
     private var carry: Carry? = null
@@ -520,8 +516,13 @@ object FoldMotion {
         reloadWaitSince = 0L
         runStartAt = 0L
         runEndAt = 0L
-        firstDrawnAt = 0L
         continues = 0
+        visiblePosedFrames = 0
+        firstVisiblePosedAt = 0L
+        unseenPosedFrames = 0
+        hiddenPosedFrames = 0
+        holdReasons.clear()
+        poseSpent = false
         val reload = if (UnfoldBind.reloadPending(reloadRequestedAt, lastBoundAt, now)) {
             "; home reload in flight (asked ${now - reloadRequestedAt} ms before by $reloadBy)"
         } else {
@@ -549,8 +550,9 @@ object FoldMotion {
      * - The first frame laid out for the inner screen counts as the unfold being seen, even if the
      *   display or profile signal hasn't arrived yet.
      * - As soon as home is laid out for the inner screen and bound, it is put in the start pose
-     *   here, before this frame draws, and held there until the run starts ([tryPlay]: display
-     *   on, glass copy ready, one drawn frame + [DISPLAY_SETTLE_MS]).
+     *   here, before this frame draws, and the run starts on the first frame that can be seen
+     *   ([decideStart]); a pose is held only while it can't be seen (display not on yet), or
+     *   with home hidden for at most [HIDE_MAX_MS] (a rebind in flight).
      * - A pose that went stale (home laid out again) is put back and made again in the same frame.
      * - If home can't be posed yet (first bind to come), the workspace and dock are hidden for at
      *   most [HIDE_MAX_MS] instead of drawn at rest.
@@ -598,7 +600,7 @@ object FoldMotion {
             if (!inner) return@safely
             if (r is PaperUnfold && r.launcher.get() === launcher) {
                 if (!r.stale) {
-                    unhide("posed")
+                    decideStart(launcher, root, r, now)
                     return@safely
                 }
                 r.finish("laid out again; posed again before the next frame")
@@ -619,7 +621,7 @@ object FoldMotion {
                                 "frames drawn at rest before it: $restFrames ($restFramesLit with the display on), hidden: $hiddenFrames",
                         )
                     }
-                    unhide("posed")
+                    decideStart(launcher, root, p, now)
                     return@safely
                 }
             }
@@ -726,6 +728,9 @@ object FoldMotion {
 
     private fun poseBlock(launcher: Launcher, now: Long): PoseBlock? {
         if (!ValueAnimator.areAnimatorsEnabled()) return PoseBlock("reduced motion", false)
+        if (poseSpent) return PoseBlock("pose dropped this unfold (hidden ${HIDE_MAX_MS} ms, no run could start)", false)
+        // Already seen at rest with the display on: a pose now would pull it in, then move
+        if (restFramesLit > 0) return PoseBlock("home already seen at rest on this screen ($restFramesLit frames); not posed from rest", false)
         if (!isEnabled(launcher) || unfoldStyle(launcher) != UnfoldStyle.PAPER) return PoseBlock("off", false)
         if (launcher.isDestroyed || launcher.isFinishing) return PoseBlock("launcher going away", false)
         if (launcher.isChangingConfigurations) return PoseBlock("launcher is being recreated", true)
@@ -736,6 +741,96 @@ object FoldMotion {
         val ws = launcher.workspace ?: return PoseBlock("no workspace", true)
         if (ws.childCount <= 0 || ws.width <= 0) return PoseBlock("workspace empty", true)
         return null
+    }
+
+    /** How [wait] (a [notReadyReason] that holds the pose) can be seen, for [UnfoldStart.decide]. */
+    private fun waitKind(wait: String?): UnfoldStart.Wait = when {
+        wait == null -> UnfoldStart.Wait.NONE
+        wait.startsWith(WAIT_DISPLAY) || wait == WAIT_HOME -> UnfoldStart.Wait.INVISIBLE
+        wait == WAIT_RELOAD || wait == WAIT_WIDGETS -> UnfoldStart.Wait.REBIND
+        else -> UnfoldStart.Wait.OTHER
+    }
+
+    /**
+     * Home is posed and this frame is about to draw: start the run on it if it can be seen
+     * (display on, nothing to wait for), else keep the pose where it can't be seen, or hide home
+     * (at most [HIDE_MAX_MS]) rather than show it still ([UnfoldStart]).
+     */
+    private fun decideStart(launcher: Launcher, root: View, p: PaperUnfold, now: Long) {
+        if (!trigger.isDue(now)) return
+        val wait = notReadyReason(launcher)
+        if (wait != null && !holdsPose(wait)) {
+            // No run is coming (a folder opened, another state): at rest now, not after a still frame
+            p.finish("not ready: $wait")
+            unhide("not ready: $wait")
+            return
+        }
+        val displayState = runCatching { root.display?.state }.getOrNull()
+        val visible = UnfoldStart.displayVisible(displayState)
+        val kind = waitKind(wait)
+        val hd = hide
+        val action = UnfoldStart.decide(kind, visible, hd?.let { now - it.since }, hideSpent)
+        when (action) {
+            UnfoldStart.Action.HOLD_INVISIBLE -> {
+                unseenPosedFrames++
+                holdReasons += "unseen: ${wait ?: "display state $displayState"}"
+                // Hidden stays hidden; a frame comes again when the display turns on (or tryPlay asks)
+                handler.removeCallbacks(retry)
+                handler.postDelayed(retry, RETRY_MS)
+            }
+            UnfoldStart.Action.HIDE -> {
+                val h = hd ?: HomeHide(launcher).also {
+                    hide = it
+                    Log.d(TAG, "unfold: home hidden while posed ($wait), at most $HIDE_MAX_MS ms, not shown still")
+                }
+                h.hide()
+                hiddenPosedFrames++
+                holdReasons += "hidden: $wait"
+                handler.removeCallbacks(retry)
+                handler.postDelayed(retry, RETRY_MS)
+            }
+            UnfoldStart.Action.DROP -> {
+                hideSpent = true
+                poseSpent = true
+                p.finish("hidden $HIDE_MAX_MS ms, still not ready: $wait")
+                unhide("not posed on screen: $wait")
+                skip("still not ready after home was hidden $HIDE_MAX_MS ms ($wait); shown at rest, not posed from rest later")
+            }
+            UnfoldStart.Action.START, UnfoldStart.Action.START_OVERLAPPED -> {
+                if (action == UnfoldStart.Action.START_OVERLAPPED) {
+                    hideSpent = true
+                    Log.d(TAG, "unfold going ahead: home hidden $HIDE_MAX_MS ms and still $wait; started with it overlapped (its bind is taken into the run)")
+                    holdReasons += "overlapped: $wait"
+                }
+                // This frame is drawn posed and seen: the start frame, the only still one
+                visiblePosedFrames++
+                if (firstVisiblePosedAt == 0L) firstVisiblePosedAt = now
+                startFromPose(root, p, now)
+            }
+        }
+    }
+
+    /** Starts [p] on the frame about to draw (see [decideStart]). */
+    private fun startFromPose(root: View, p: PaperUnfold, now: Long) {
+        disarm()
+        if (!trigger.consume(now)) {
+            p.finish("unfold window passed")
+            unhide("unfold window passed")
+            return
+        }
+        lastWait = null
+        handler.removeCallbacks(retry)
+        unhide("starting")
+        runStartAt = now
+        runEndAt = 0L
+        Log.d(
+            TAG,
+            "unfold start: from the pose held ${now - p.posedAt} ms (first posed ${firstPosedAt - unfoldSeenAt} ms after unfold seen, " +
+                "$poses poses); frames drawn at rest before it: $restFrames ($restFramesLit with the display on), hidden: $hiddenFrames",
+        )
+        Log.d(TAG, UnfoldStart.holdLine(firstVisiblePosedAt, visiblePosedFrames, now, unseenPosedFrames, hiddenPosedFrames, holdReasons))
+        val hz = runCatching { root.display?.refreshRate }.getOrNull()
+        running = p.run(onThisFrame = true, refreshHz = hz)
     }
 
     /** Whether [launcher] (a new Activity) still waits for its first bind (see [BIND_WAIT_MS]). */
@@ -825,6 +920,28 @@ object FoldMotion {
                 skip("Unfold animation is Off")
                 return@safely
             }
+            // Posed: the start is decided on home's own frames ([decideStart], before each draws),
+            // so it lands on the first frame that can be seen; here only kept going (a frame asked
+            // for while it waits, e.g. after the display turned on) or dropped
+            val posedNow = (running as? PaperUnfold)?.takeIf { !it.started && !it.stale && it.launcher.get() === launcher }
+            if (posedNow != null && !reduced) {
+                disarm()
+                val wait = notReadyReason(launcher)
+                if (wait != null && !holdsPose(wait)) {
+                    posedNow.finish("not ready: $wait")
+                    unhide("not ready: $wait")
+                    waitFor(wait)
+                    return@safely
+                }
+                if (wait != null) {
+                    waitFor(wait)
+                } else {
+                    handler.removeCallbacks(retry)
+                    handler.postDelayed(retry, RETRY_MS)
+                }
+                runCatching { launcher.rootView?.invalidate() }
+                return@safely
+            }
             val notReady = notReadyReason(launcher)
             if (notReady != null) {
                 // Held posed through the display turning on, the glass copy and the bind; a reason
@@ -855,14 +972,11 @@ object FoldMotion {
                 }
                 return@safely
             }
-            // The panel's own screen-on transition counts from the first frame drawn after the run
-            // was first ready (a wait since, such as a reload's bind, doesn't start it again)
-            if (firstDrawnAt == 0L) firstDrawnAt = if (reloadWaitSince > 0L) minOf(reloadWaitSince, a.drawnAt) else a.drawnAt
-            val settledFor = now - minOf(a.drawnAt, firstDrawnAt)
-            if (settledFor < DISPLAY_SETTLE_MS) {
-                // Drawn: give the panel's own screen-on transition time to finish
-                handler.removeCallbacks(retry)
-                handler.postDelayed(retry, DISPLAY_SETTLE_MS - settledFor)
+            // Drawn (no fixed settle any more: the posed path starts on the first visible frame)
+            val posedEarly = (running as? PaperUnfold)?.takeIf { !it.started && !it.stale && it.launcher.get() === launcher }
+            if (!reduced && posedEarly == null && restFramesLit > 0) {
+                // Posing now would pull home in from rest before the motion (the "suck in")
+                skip("home already seen at rest on the inner screen ($restFramesLit frames); not posed from rest")
                 return@safely
             }
             disarm()
@@ -997,20 +1111,16 @@ object FoldMotion {
         val density = root.resources.displayMetrics.density
         if (minOf(root.width, root.height) / density < 600f) return "not laid out for the inner screen yet"
         val displayState = runCatching { root.display?.state }.getOrNull()
-        if (displayState != null && displayState != Display.STATE_ON) return "$WAIT_DISPLAY (state $displayState)"
+        if (!UnfoldStart.displayVisible(displayState)) return "$WAIT_DISPLAY (state $displayState)"
         val ws = launcher.workspace ?: return "no workspace"
         if (ws.childCount <= 0 || ws.width <= 0) return "workspace empty"
-        // Last: the glass blur rendering its copy for the new screen (its redraw of every glass
-        // surface and the texture upload would land mid-animation)
+        // The glass blur rendering its copy for the new screen is not waited for (waiting showed
+        // the still pose, build 278): the run holds the glass it has (refreshed at 55% / 90%) and
+        // a copy that lands meanwhile is applied at the end
         val settling = runCatching { HomeBackdrop.current()?.isSettling == true }.getOrDefault(false)
-        if (settling) {
-            val now = SystemClock.uptimeMillis()
-            if (glassWaitSince == 0L) glassWaitSince = now
-            if (now - glassWaitSince < GLASS_SETTLE_MAX_MS) return WAIT_GLASS
-            if (lastWait != GLASS_LATE) {
-                Log.d(TAG, "unfold going ahead: glass blur still rendering after $GLASS_SETTLE_MAX_MS ms (held until the end)")
-                lastWait = GLASS_LATE
-            }
+        if (settling && glassWaitSince == 0L) {
+            glassWaitSince = SystemClock.uptimeMillis()
+            Log.d(TAG, "unfold: glass blur still rendering for this screen; not waited for (the run holds the glass it has, the new copy lands at the end)")
         }
         // Home being loaded again (every fold reloads it when the screens' model settings
         // differ): its bind replaces every item and widget. Waited for while posed, so it and the
@@ -1036,7 +1146,6 @@ object FoldMotion {
         return null
     }
 
-    private const val GLASS_LATE = "glass late"
     private const val RELOAD_LATE = "reload late"
     private const val WAIT_RELOAD = "home reload in flight (its bind replaces every item and widget)"
     private const val WAIT_WIDGETS = "widgets settling after the bind"
@@ -1519,11 +1628,12 @@ object FoldMotion {
      *   re-rasterised. Layers come off in [finish]. One wide page can't be split into two
      *   rotating views without hiding the page itself, so its items fold one by one about the
      *   shared hinge, each as a layer, which costs the same as two halves.
-     * - The layers are built in a frame of their own, at the start pose, before the clock starts.
+     * - The layers are built on the start frame (the pose, t=0), the first one that can be seen;
+     *   the clock is anchored to it so the next frame moves by one frame's worth ([UnfoldStart]).
      * - Glass ([HomeBackdrop]) is held while it runs: no redraw of the glass surfaces that move,
      *   a live-wallpaper stream paused, and a new blurred copy that finishes meanwhile is applied
-     *   after the last frame. The reveal also waits (up to [GLASS_SETTLE_MAX_MS]) for a copy
-     *   still rendering for the new screen before it starts.
+     *   after the last frame. A copy still rendering for the new screen is not waited for
+     *   (that wait showed the still pose, build 278): the run starts with the glass it has.
      * - A view with compositor blur regions inside keeps no layer (the regions follow the view's
      *   own position, which a layer would hide from them).
      * - It asks for the high refresh rate (Android 15+) while it runs, and logs its frame timing.
@@ -2111,10 +2221,11 @@ object FoldMotion {
 
         /**
          * Starts the run from the pose: the glass is held from here (not while posed, so a copy
-         * still rendering for the inner screen lands first), and the clock starts on the next
-         * frame (the posed frames already built the layers).
+         * still rendering for the inner screen lands first). [onThisFrame] (the posed path, called
+         * before the first visible frame draws): the clock starts now with one frame's head start,
+         * so that frame is the only still one; else the clock starts on the next frame.
          */
-        fun run(): PaperUnfold {
+        fun run(onThisFrame: Boolean = false, refreshHz: Float? = null): PaperUnfold {
             if (done || clockStarted) return this
             clockStarted = true
             handler.removeCallbacks(poseTimeout)
@@ -2126,18 +2237,27 @@ object FoldMotion {
             holdWidgets()
             handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS + (durationMs - FoldMotionTimeline.UNFOLD_DURATION_MS).coerceAtLeast(0L))
             Log.d(TAG, "unfold: $label")
-            root.postOnAnimation(startFrame)
+            if (onThisFrame) {
+                // Called before the start frame draws (it shows the pose, t=0): the clock starts
+                // now with one frame's head start, so the very next frame already moves
+                startClock(UnfoldStart.headStartFraction(refreshHz, durationMs))
+            } else {
+                root.postOnAnimation(startFrame)
+            }
             return this
         }
 
-        private fun startClock() {
+        private fun startClock(headStart: Float = 0f) {
             if (done) return
             val a = ValueAnimator.ofFloat(0f, 1f)
+            // While the clock is set up on the start frame its synchronous updates are skipped:
+            // that frame stays at the pose (t=0) and the first animator frame is at the head start
+            var settingUp = headStart > 0f
             // A continued run plays only what is left, at the original speed
             a.duration = if (startT > 0f) UnfoldBind.remainingMs(durationMs, startT) else durationMs
             a.interpolator = LinearInterpolator() // the curves are in FoldMotionTimeline
             a.addUpdateListener { anim ->
-                if (done) return@addUpdateListener
+                if (done || settingUp) return@addUpdateListener
                 try {
                     apply(if (startT > 0f) UnfoldBind.continuedT(startT, anim.animatedFraction) else anim.animatedFraction)
                 } catch (t: Throwable) {
@@ -2151,7 +2271,9 @@ object FoldMotion {
             })
             animator = a
             if (startT <= 0f) runCatching { probe?.startClock(durationMs) }
+            if (settingUp) a.setCurrentFraction(headStart)
             a.start()
+            settingUp = false
         }
 
         /**
