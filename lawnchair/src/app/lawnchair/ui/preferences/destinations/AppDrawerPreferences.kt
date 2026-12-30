@@ -82,6 +82,23 @@ fun AppDrawerPreferences(
                 AppDrawerFolderPreferenceItem()
             }
         }
+        if (isFoldable) {
+            // Origami: fold-aware drawer (two panes on the inner screen, compact on the cover)
+            val foldAwareAdapter = prefs2.foldAwareDrawer.getAdapter()
+            PreferenceGroup(heading = stringResource(id = R.string.fold_drawer_fold_aware_heading)) {
+                SwitchPreference(
+                    adapter = foldAwareAdapter,
+                    label = stringResource(id = R.string.fold_drawer_fold_aware_label),
+                    description = stringResource(id = R.string.fold_drawer_fold_aware_description),
+                )
+                ExpandAndShrink(visible = foldAwareAdapter.state.value) {
+                    SwitchPreference(
+                        adapter = prefs2.foldDrawerCompactCover.getAdapter(),
+                        label = stringResource(id = R.string.fold_drawer_compact_cover_label),
+                    )
+                }
+            }
+        }
         val hiddenApps = prefs2.hiddenApps.getAdapter().state.value
         PreferenceGroup(heading = stringResource(id = R.string.general_label)) {
             NavigationActionPreference(

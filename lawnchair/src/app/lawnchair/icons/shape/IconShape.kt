@@ -321,6 +321,26 @@ sealed class IconShape {
         override val windowTransitionRadius = .6f
     }
 
+    /**
+     * Origami: a rounded square with one folded corner (the top right is cut, like a dog-eared
+     * sheet of paper).
+     */
+    object Origami :
+        CornerBased(
+            key = "origami",
+            topLeftShape = IconCornerShape.arc,
+            topRightShape = IconCornerShape.Cut,
+            bottomLeftShape = IconCornerShape.arc,
+            bottomRightShape = IconCornerShape.arc,
+            topLeftScale = .6f,
+            topRightScale = .5f,
+            bottomLeftScale = .6f,
+            bottomRightScale = .6f,
+        ),
+        DefaultShapes {
+        override val windowTransitionRadius = .6f
+    }
+
     object Squircle : SimpleCornerBased(
         key = "squircle",
         IconCornerShape.Squircle,
@@ -496,6 +516,7 @@ sealed class IconShape {
             "sharpSquare" -> SharpSquare
             "roundedSquare" -> RoundedSquare
             "squircle" -> Squircle
+            "origami" -> Origami
             "sammy" -> Sammy
             "teardrop" -> Teardrop
             "cylinder" -> Cylinder

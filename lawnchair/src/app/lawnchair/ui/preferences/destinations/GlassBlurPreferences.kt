@@ -32,6 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.blur.FoldScreenWallpapers
 import app.lawnchair.blur.GLASS_STYLE_LIQUID
 import app.lawnchair.blur.GLASS_STYLE_STANDARD
+import app.lawnchair.blur.GLASS_TEXTURE_FILM
+import app.lawnchair.blur.GLASS_TEXTURE_PAPER
 import app.lawnchair.blur.LiveWallpaperCapture
 import app.lawnchair.blur.hasCompositorBlur
 import app.lawnchair.blur.isGlassBlurSupported
@@ -131,6 +133,13 @@ private fun GlassStyleGroup(prefs: PreferenceManager) {
             label = stringResource(id = R.string.glass_texture_enable),
             description = stringResource(id = R.string.glass_texture_enable_description),
         )
+        ExpandAndShrink(visible = textureAdapter.state.value) {
+            ListPreference(
+                adapter = prefs.glassTextureStyle.getAdapter(),
+                entries = glassTextureEntries,
+                label = stringResource(id = R.string.glass_texture_style_label),
+            )
+        }
         ExpandAndShrink(visible = textureAdapter.state.value) {
             SliderPreference(
                 label = stringResource(id = R.string.glass_texture_intensity),
@@ -351,6 +360,11 @@ private fun LiveWallpaperCaptureSettings(
         )
     }
 }
+
+private val glassTextureEntries = listOf(
+    ListPreferenceEntry(GLASS_TEXTURE_FILM) { stringResource(id = R.string.glass_texture_style_film) },
+    ListPreferenceEntry(GLASS_TEXTURE_PAPER) { stringResource(id = R.string.glass_texture_style_paper) },
+)
 
 private val glassStyleEntries = listOf(
     ListPreferenceEntry(GLASS_STYLE_STANDARD) { stringResource(id = R.string.glass_blur_style_standard) },

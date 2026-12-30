@@ -29,6 +29,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Paint.Style;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -124,6 +125,9 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
     private final Handler mDelayedPaginationFadeHandler = new Handler(Looper.getMainLooper());
     private final float mDotRadius;
+    // Origami: folded-paper dots (see drawDot)
+    private final boolean mPaperDots;
+    private final Path mPaperPath = new Path();
     private final float mGapWidth;
     private final float mCircleGap;
     private final boolean mIsRtl;
@@ -179,6 +183,15 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
                 : DOT_GAP_FACTOR * mDotRadius;
         setOutlineProvider(new MyOutlineProver());
         mIsRtl = Utilities.isRtl(getResources());
+        boolean paperDots = false;
+        try {
+            paperDots = app.lawnchair.preferences2.PreferenceCacheExtensionsKt.firstCached(
+                    app.lawnchair.preferences2.PreferenceManager2.getInstance(context)
+                            .getFoldPaperPageDots());
+        } catch (Exception ignored) {
+            // Preview or test contexts without the preferences: plain dots
+        }
+        mPaperDots = paperDots;
     }
 
     @Override
@@ -524,11 +537,11 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
                         scale(sTempRect, mEntryAnimationRadiusFactors[i]);
                         float scaledRadius = mDotRadius * mEntryAnimationRadiusFactors[i];
                         mPaginationPaint.setAlpha(PAGE_INDICATOR_ALPHA);
-                        canvas.drawRoundRect(sTempRect, scaledRadius, scaledRadius,
+                        drawPill(canvas, sTempRect, scaledRadius, scaledRadius,
                                 mPaginationPaint);
                     } else {
                         mPaginationPaint.setAlpha(DOT_ALPHA);
-                        canvas.drawCircle(x, y, mDotRadius * mEntryAnimationRadiusFactors[i],
+                        drawDot(canvas, x, y, mDotRadius * mEntryAnimationRadiusFactors[i],
                                 mPaginationPaint);
                         x += circleGap;
                     }
@@ -542,7 +555,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
                 }
                 for (int i = 0; i < mEntryAnimationRadiusFactors.length; i++) {
                     mPaginationPaint.setAlpha(i == mActivePage ? PAGE_INDICATOR_ALPHA : DOT_ALPHA);
-                    canvas.drawCircle(x, y, mDotRadius * mEntryAnimationRadiusFactors[i],
+                    drawDot(canvas, x, y, mDotRadius * mEntryAnimationRadiusFactors[i],
                             mPaginationPaint);
                     x += circleGap;
                 }
@@ -628,7 +641,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
                             invalidateOutline();
                         }
                     }
-                    canvas.drawRoundRect(sTempRect, mDotRadius, mDotRadius, mPaginationPaint);
+                    drawPill(canvas, sTempRect, mDotRadius, mDotRadius, mPaginationPaint);
 
                     sTempRect.left = x;
                 }
@@ -637,17 +650,56 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
                 // Here we draw the dots
                 mPaginationPaint.setAlpha((int) (alpha * DOT_ALPHA_FRACTION));
                 for (int i = 0; i < mNumPages; i++) {
-                    canvas.drawCircle(x, y, mDotRadius, mPaginationPaint);
+                    drawDot(canvas, x, y, mDotRadius, mPaginationPaint);
                     x += circleGap;
                 }
 
                 // Here we draw the current page indicator
                 mPaginationPaint.setAlpha(alpha);
-                canvas.drawRoundRect(getActiveRect(), mDotRadius, mDotRadius, mPaginationPaint);
+                drawPill(canvas, getActiveRect(), mDotRadius, mDotRadius, mPaginationPaint);
             }
         }
         // Reset the alpha so it doesn't become progressively more transparent each onDraw call
         mPaginationPaint.setAlpha(alpha);
+    }
+
+    /**
+     * Origami: folded-paper page dots. A dot is a small diamond and the current page's pill a
+     * strip with pointed ends, like a folded paper crease. Plain circles and pills otherwise.
+     */
+    private void drawDot(Canvas canvas, float cx, float cy, float radius, Paint paint) {
+        if (!mPaperDots) {
+            canvas.drawCircle(cx, cy, radius, paint);
+            return;
+        }
+        // A diamond a little larger than the circle, so it reads at the same weight
+        float r = radius * 1.25f;
+        mPaperPath.rewind();
+        mPaperPath.moveTo(cx, cy - r);
+        mPaperPath.lineTo(cx + r, cy);
+        mPaperPath.lineTo(cx, cy + r);
+        mPaperPath.lineTo(cx - r, cy);
+        mPaperPath.close();
+        canvas.drawPath(mPaperPath, paint);
+    }
+
+    private void drawPill(Canvas canvas, RectF rect, float rx, float ry, Paint paint) {
+        if (!mPaperDots) {
+            canvas.drawRoundRect(rect, rx, ry, paint);
+            return;
+        }
+        float half = rect.height() / 2f;
+        float cy = rect.centerY();
+        float tip = Math.min(half, rect.width() / 2f);
+        mPaperPath.rewind();
+        mPaperPath.moveTo(rect.left, cy);
+        mPaperPath.lineTo(rect.left + tip, rect.top);
+        mPaperPath.lineTo(rect.right - tip, rect.top);
+        mPaperPath.lineTo(rect.right, cy);
+        mPaperPath.lineTo(rect.right - tip, rect.bottom);
+        mPaperPath.lineTo(rect.left + tip, rect.bottom);
+        mPaperPath.close();
+        canvas.drawPath(mPaperPath, paint);
     }
 
     private static void scale(RectF rect, float factor) {

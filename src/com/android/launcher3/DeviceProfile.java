@@ -1417,7 +1417,9 @@ public class DeviceProfile {
                     1f, // See comment above
                     iconSizePx,
                     mIconDrawablePaddingOriginalPx,
-                    allAppsCellHeightMultiplier
+                    // Origami: compact drawer rows on a foldable's cover (fold-aware drawer)
+                    allAppsCellHeightMultiplier * app.lawnchair.allapps.FoldDrawerLayout
+                            .cellHeightFactor(context, mDeviceProperties.isTwoPanels())
             );
         }
         updateAllAppsContainerWidth();

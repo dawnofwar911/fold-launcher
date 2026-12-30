@@ -56,6 +56,7 @@ import app.lawnchair.ui.popup.LauncherOptionsPopup
 import app.lawnchair.ui.popup.toOptionOrderString
 import app.lawnchair.ui.preferences.components.HiddenAppsInSearch
 import app.lawnchair.ui.preferences.data.liveinfo.LiveInformationManager
+import app.lawnchair.util.OrigamiLook
 import app.lawnchair.util.kotlinxJson
 import app.lawnchair.views.overlay.FullScreenOverlayMode
 import com.android.launcher3.BuildConfig
@@ -187,12 +188,18 @@ class PreferenceManager2 @Inject constructor(
         save = { it.toString() },
     )
 
+    // Origami: fresh installs default to the folded-corner Origami shape; existing installs keep
+    // the default they had (OrigamiLook).
     val iconShape = preference(
         key = stringPreferencesKey(name = "icon_shape"),
-        defaultValue = IconShape.fromString(
-            value = context.getString(R.string.config_default_icon_shape),
-            context = context,
-        ) ?: IconShape.Circle,
+        defaultValue = if (OrigamiLook.usesOrigamiDefaults(context)) {
+            IconShape.Origami
+        } else {
+            IconShape.fromString(
+                value = context.getString(R.string.config_default_icon_shape),
+                context = context,
+            ) ?: IconShape.Circle
+        },
         parse = {
             IconShape.fromString(value = it, context = context)
                 ?: IconShapeManager.getSystemIconShape(context)
@@ -370,12 +377,18 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = context.resources.getBoolean(R.bool.config_default_dock_search_bar_force_website),
     )
 
+    // Origami: fresh installs default to the Origami palette; existing installs keep the default
+    // they had (OrigamiLook).
     val accentColor = preference(
         key = stringPreferencesKey(name = "accent_color"),
         parse = ColorOption::fromString,
         save = ColorOption::toString,
         onSet = { reloadHelper.recreate() },
-        defaultValue = ColorOption.fromString(context.getString(R.string.config_default_accent_color)),
+        defaultValue = if (OrigamiLook.usesOrigamiDefaults(context)) {
+            ColorOption.Origami
+        } else {
+            ColorOption.fromString(context.getString(R.string.config_default_accent_color))
+        },
     )
 
     val hiddenApps = preference(
@@ -559,6 +572,29 @@ class PreferenceManager2 @Inject constructor(
     val dockSearchOpensDrawer = preference(
         key = booleanPreferencesKey(name = "fold_dock_search_opens_drawer"),
         defaultValue = app.lawnchair.util.OrigamiBuild.isOrigami(context),
+    )
+
+    // Origami: fold-aware app drawer. On the inner screen the app grid splits into two panes
+    // either side of the hinge, under the search bar; on the cover the drawer can use compact
+    // rows. On by default for fresh installs only (OrigamiLook).
+    val foldAwareDrawer = preference(
+        key = booleanPreferencesKey(name = "fold_drawer_fold_aware"),
+        defaultValue = OrigamiLook.usesOrigamiDefaults(context),
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    val foldDrawerCompactCover = preference(
+        key = booleanPreferencesKey(name = "fold_drawer_compact_cover"),
+        defaultValue = true,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    // Origami: page indicator dots drawn as folded paper (diamonds, and a pointed strip for the
+    // current page). On by default for fresh installs only (OrigamiLook).
+    val foldPaperPageDots = preference(
+        key = booleanPreferencesKey(name = "fold_paper_page_dots"),
+        defaultValue = OrigamiLook.usesOrigamiDefaults(context),
+        onSet = { reloadHelper.recreate() },
     )
 
     val workspaceTextColor = preference(

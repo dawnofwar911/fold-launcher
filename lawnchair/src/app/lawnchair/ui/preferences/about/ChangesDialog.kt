@@ -178,7 +178,8 @@ private fun CommitItem(
 }
 
 private fun openCommitInBrowser(context: Context, commitSha: String) {
-    val commitUrl = "https://github.com/LawnchairLauncher/lawnchair/commit/$commitSha"
+    // Origami: the changelog lists Origami's own commits (NightlyBuildsRepository)
+    val commitUrl = "https://github.com/dawnofwar911/origami/commit/$commitSha"
     val intent = Intent(Intent.ACTION_VIEW, commitUrl.toUri())
     context.startActivity(intent)
 }

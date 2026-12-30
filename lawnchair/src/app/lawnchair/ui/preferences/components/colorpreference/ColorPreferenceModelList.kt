@@ -21,7 +21,7 @@ class ColorPreferenceModelList @Inject constructor(
             ColorPreferenceModel(
                 prefObject = prefs.accentColor,
                 labelRes = R.string.accent_color,
-                dynamicEntries = dynamicColors,
+                dynamicEntries = accentDynamicColors,
             ),
         )
         registerModel(

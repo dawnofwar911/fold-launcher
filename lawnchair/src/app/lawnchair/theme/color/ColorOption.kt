@@ -60,6 +60,23 @@ sealed class ColorOption {
         override fun toString() = "custom|#${String.format("%08x", color)}"
     }
 
+    /**
+     * Origami: the palette from the crane icon. Indigo accents, warm paper neutrals and a
+     * persimmon tertiary ([OrigamiColorScheme]). Only offered for the accent colour.
+     */
+    object Origami : ColorOption() {
+        override val isSupported = true
+
+        override val colorPreferenceEntry = ColorPreferenceEntry<ColorOption>(
+            this,
+            { stringResource(id = R.string.origami_palette) },
+            { app.lawnchair.util.OrigamiLook.NAVY },
+            { 0xFF8E9BD0.toInt() },
+        )
+
+        override fun toString() = "origami"
+    }
+
     object Default : ColorOption() {
         override val isSupported = false
 
@@ -79,6 +96,7 @@ sealed class ColorOption {
             "system_accent" -> SystemAccent
             "wallpaper_primary" -> WallpaperPrimary
             "default" -> Default
+            "origami" -> Origami
             else -> instantiateCustomColor(stringValue)
         }
 

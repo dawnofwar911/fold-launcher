@@ -204,6 +204,11 @@ fun GridSettings(prefs: PreferenceManager, prefs2: PreferenceManager2) {
             step = 0.1F,
             showAsPercentage = true,
         )
+        // Origami: page dots drawn as folded paper
+        SwitchPreference(
+            adapter = prefs2.foldPaperPageDots.getAdapter(),
+            label = stringResource(id = R.string.fold_paper_page_dots_label),
+        )
     }
 }
 

@@ -14,6 +14,7 @@ import app.lawnchair.theme.color.AndroidColor
 import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.color.ColorStyle
 import app.lawnchair.theme.color.MonetColorSchemeCompat
+import app.lawnchair.theme.color.OrigamiColorScheme
 import app.lawnchair.theme.color.SystemColorScheme
 import app.lawnchair.ui.theme.getSystemAccent
 import app.lawnchair.wallpaper.WallpaperManagerCompat
@@ -110,8 +111,12 @@ class ThemeProvider @Inject constructor(
 
         is ColorOption.CustomColor -> getColorScheme(accentColor.color, colorStyle.style)
 
+        is ColorOption.Origami -> origamiColorScheme
+
         else -> getColorScheme(ColorOption.LawnchairBlue.color, colorStyle.style)
     }
+
+    private val origamiColorScheme by lazy { OrigamiColorScheme() }
 
     private val systemColorScheme get() = when {
         Utilities.ATLEAST_S -> getColorScheme(0, colorStyle.style)

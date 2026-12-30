@@ -104,6 +104,34 @@ class FontCache @Inject constructor(
     )
 
     /**
+     * Origami Sans: Google Sans Flex cut crisp (no rounding) and a touch narrower, like a folded
+     * edge. Origami's default font for fresh installs (OrigamiLook); also offered in the font list.
+     */
+    val origamiText = ResourceFont(
+        context,
+        R.font.googlesansflex_variable,
+        ORIGAMI_SANS,
+        mapOf(
+            FontAxes.WEIGHT to FontWeight.Normal.weight.toFloat(),
+            FontAxes.WIDTH to 94f,
+            FontAxes.ROUNDNESS to 0f,
+            FontAxes.GRADE to 0f,
+        ),
+    )
+
+    val origamiTextMedium = ResourceFont(
+        context,
+        R.font.googlesansflex_variable,
+        ORIGAMI_SANS + " " + context.getString(R.string.font_weight_medium),
+        mapOf(
+            FontAxes.WEIGHT to FontWeight.Medium.weight.toFloat(),
+            FontAxes.WIDTH to 94f,
+            FontAxes.ROUNDNESS to 0f,
+            FontAxes.GRADE to 0f,
+        ),
+    )
+
+    /**
      * A Google Sans Flex [ResourceFont] with the given variation [axes]. Used to back the AOSP
      * Material 3 Expressive `variable-*` font family names, mirroring
      * [app.lawnchair.ui.theme.GoogleSansFlex].
@@ -613,6 +641,9 @@ class FontCache @Inject constructor(
         private const val KEY_VARIANTS = "variants"
         private const val KEY_FONT_NAME = "font"
         private const val KEY_RESOURCE_ID = "resourceId"
+
+        /** Origami's own cut of Google Sans Flex ([origamiText]). */
+        const val ORIGAMI_SANS = "Origami Sans"
 
         private val weightNameMap: Map<String, Int> = mapOf(
             Pair("100", R.string.font_weight_thin),

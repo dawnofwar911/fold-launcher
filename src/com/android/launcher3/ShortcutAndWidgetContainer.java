@@ -84,6 +84,24 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         mPreferenceManager2 = PreferenceManager2.getInstance(context);
     }
 
+    // Origami: hint on an empty home screen (one page, nothing on it)
+    @Nullable private app.lawnchair.views.OrigamiEmptyHomeHint mEmptyHomeHint;
+
+    @Override
+    protected void dispatchDraw(android.graphics.Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (mContainerType == WORKSPACE && getChildCount() == 0) {
+            try {
+                if (mEmptyHomeHint == null) {
+                    mEmptyHomeHint = new app.lawnchair.views.OrigamiEmptyHomeHint(this);
+                }
+                mEmptyHomeHint.draw(canvas);
+            } catch (RuntimeException ignored) {
+                // A hint is never worth a crash
+            }
+        }
+    }
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
