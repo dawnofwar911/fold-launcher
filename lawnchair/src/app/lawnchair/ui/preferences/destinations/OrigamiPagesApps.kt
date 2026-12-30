@@ -77,6 +77,7 @@ import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
+import app.lawnchair.smartspace.glance.app.rememberEgGlanceActive
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.Smartspacer
@@ -501,6 +502,7 @@ internal fun OrigamiGlancePage() {
     // built-in Glance is in use again, including Enhanced Glance's fallback to the built-in cards.
     val builtInContent = rememberBuiltInGlanceContentShown()
     val appSupplying = mode == EnhancedGlanceAppSmartspace && !builtInContent
+    val egGlance = rememberEgGlanceActive()
     MainSwitchPreference(
         adapter = prefs2.enableSmartspace.getAdapter(),
         label = stringResource(R.string.smartspace_widget_toggle_label),
@@ -510,9 +512,11 @@ internal fun OrigamiGlancePage() {
             if (modeIsLawnchair) SmartspacePreview()
             PreferenceGroup(heading = stringResource(R.string.origami_section_glance)) {
                 OrigamiAnchor("glance_provider", icon = Icons.Outlined.AutoAwesome) { SmartspaceProviderPreference(adapter = modeAdapter) }
-                OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop) { GlancePlacementPreference() }
-                OrigamiAnchor("glance_height", segmented = true) { GlanceHeightPreference() }
-                OrigamiAnchor("glance_plate", icon = Icons.Outlined.Rectangle) { GlanceBoldPlatePreference() }
+                // Where and how big the Glance is: Enhanced Glance hosting settings, only while it is
+                // the Glance source; otherwise the Glance is laid out as upstream Lawnchair (EgGlanceState)
+                if (egGlance) OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop) { GlancePlacementPreference() }
+                if (egGlance) OrigamiAnchor("glance_height", segmented = true) { GlanceHeightPreference() }
+                if (egGlance) OrigamiAnchor("glance_plate", icon = Icons.Outlined.Rectangle) { GlanceBoldPlatePreference() }
             }
             EnhancedGlanceAppOffer(adapter = modeAdapter)
             if (builtInContent || appSupplying || mode == Smartspacer) {

@@ -21,6 +21,7 @@ import androidx.annotation.StringRes
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.app.EgGlanceState
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.ui.preferences.navigation.About
@@ -73,7 +74,9 @@ class OrigamiSearchEntry(
  * another provider (Google, Smartspacer) draws its own. [FEED_ON] is a feed row that only shows
  * while Show feed is on (and a feed is available). [DEVELOPER] is Developer options' rows, there
  * only while its main switch is on; [DEBUG_BUILD] is a row only debug builds show. [DOCK_ON] is
- * Origami Dock's rows, there only while Use Origami Dock is on.
+ * Origami Dock's rows, there only while Use Origami Dock is on. [EG_GLANCE] is Origami's Enhanced
+ * Glance hosting rows (placement, height, plate, and the wide-Glance ones): there only while
+ * Enhanced Glance is the Glance source ([EgGlanceState]); otherwise upstream's layout is used.
  */
 enum class OrigamiRowCondition {
     ALWAYS,
@@ -82,6 +85,7 @@ enum class OrigamiRowCondition {
     DEVELOPER,
     DEBUG_BUILD,
     DOCK_ON,
+    EG_GLANCE,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
@@ -90,6 +94,7 @@ enum class OrigamiRowCondition {
         DEBUG_BUILD -> BuildConfig.DEBUG
         DOCK_ON -> runCatching { PreferenceManager.getInstance(context).origamiDockEnabled.get() }.getOrDefault(false)
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
+        EG_GLANCE -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false)
         FEED_ON -> runCatching {
             OverlayCallbackImpl.minusOneAvailable(context) && PreferenceManager2.getInstance(context).enableFeed.firstBlocking()
         }.getOrDefault(true)
@@ -242,9 +247,9 @@ object OrigamiSettingsIndex {
         // Glance & Feed
         e(R.string.smartspace_widget_toggle_label, OrigamiPageId.GLANCE, "", "at a glance, smartspace"),
         e(R.string.smartspace_mode_label, OrigamiPageId.GLANCE, "glance_provider", "glance provider, enhanced glance, smartspacer, google"),
-        e(R.string.glance_placement, OrigamiPageId.GLANCE, "glance_placement", "glance placement"),
-        e(R.string.glance_height, OrigamiPageId.GLANCE, "glance_height", "glance height, two rows"),
-        e(R.string.glance_bold_plate, OrigamiPageId.GLANCE, "glance_plate", "glance plate"),
+        e(R.string.glance_placement, OrigamiPageId.GLANCE, "glance_placement", "glance placement", shownWhen = OrigamiRowCondition.EG_GLANCE),
+        e(R.string.glance_height, OrigamiPageId.GLANCE, "glance_height", "glance height, two rows", shownWhen = OrigamiRowCondition.EG_GLANCE),
+        e(R.string.glance_bold_plate, OrigamiPageId.GLANCE, "glance_plate", "glance plate", shownWhen = OrigamiRowCondition.EG_GLANCE),
         e(R.string.what_to_show, OrigamiPageId.GLANCE, "glance/cards", "glance cards, weather, battery, now playing, torch", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.smartspace_date_and_time, OrigamiPageId.GLANCE, "glance/date-time", "date, time, calendar, time format", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.minus_one_enable, OrigamiPageId.GLANCE, "feed", "feed, discover, minus one, enhanced feed"),

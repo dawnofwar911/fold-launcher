@@ -39,6 +39,8 @@ import app.lawnchair.preferences.ScreenEditState
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.smartspace.glance.app.EgGlanceGating
+import app.lawnchair.smartspace.glance.app.EgGlanceState
 import app.lawnchair.util.kotlinxJson
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
@@ -76,6 +78,8 @@ internal object OrigamiDiffers {
     fun differing(context: Context, dataStore: Preferences? = null): Set<String> {
         if (!ScreenScope.isEnabled()) return emptySet()
         val out = ScreenScope.differingKeys(dataStore).filterTo(LinkedHashSet()) { it in OrigamiSettingsKeys.byKey }
+        // Enhanced Glance hosting settings are hidden (upstream value used) while it isn't the source
+        if (!EgGlanceState.isActive(context)) out.removeAll(EgGlanceGating.EG_ONLY_KEYS)
         if (isFoldableDevice) {
             for (cover in PAIRS.keys) {
                 val coverValue = valueOf(context, cover, ScreenScope.Screen.COVER)
