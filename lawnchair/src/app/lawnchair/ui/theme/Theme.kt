@@ -31,12 +31,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.lawnchair.preferences.observeAsState
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.asState
@@ -93,12 +98,39 @@ fun getColorScheme(darkTheme: Boolean): ColorScheme {
     if (LocalInspectionMode.current) return getPreviewColorScheme(darkTheme)
 
     val context = LocalContext.current
+    // Origami: a new Configuration (fold/unfold, display move, night mode, palette) or a resume
+    // re-reads the scheme, and so does any change ThemeProvider reports (wallpaper, overlay), so
+    // accent System always shows the palette of the screen this is drawn on.
+    val configuration = LocalConfiguration.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val themeProvider = remember(context) { ThemeProvider.INSTANCE.get(context) }
     val preferenceManager2 = preferenceManager2()
     val accentColor by preferenceManager2.accentColor.asState()
     val colorStyle by preferenceManager2.colorStyle.asState()
+    var generation by remember { mutableIntStateOf(0) }
 
-    val colorScheme = remember(accentColor, colorStyle.style) {
-        ThemeProvider.INSTANCE.get(context).colorScheme
+    DisposableEffect(themeProvider, lifecycleOwner, context) {
+        val listener = object : ThemeProvider.ColorSchemeChangeListener {
+            override fun onColorSchemeChanged() {
+                generation++
+            }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                themeProvider.refreshSystemColors(context)
+                generation++
+            }
+        }
+        themeProvider.addListener(listener)
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            themeProvider.removeListener(listener)
+        }
+    }
+
+    val colorScheme = remember(accentColor, colorStyle.style, context, configuration, generation) {
+        themeProvider.colorSchemeFor(context)
     }
 
     return colorScheme.toComposeColorScheme(isDark = darkTheme)

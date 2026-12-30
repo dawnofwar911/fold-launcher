@@ -24,6 +24,15 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   apps, the inner screen's settings kept when the backup has none, and the safety backups kept.
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
+- `SystemColorSchemeTest`: accent System reads the system palettes with shade = 1000 - 10 x tone
+  (the same mapping as Enhanced Glance / Enhanced Feed), and two reads of the same palette are
+  equal, so a re-read on resume or a configuration change only redraws when the colours changed.
+
+- `LauncherColorsSchemeTest`: the "Use launcher's colours" getScheme payload (origami-core
+  `LauncherColors` v1): `version`, `updatedAt`, `source`, and an ARGB Int at `light.<role>` /
+  `dark.<role>` for exactly the roles the settings scheme sets (dark leaves tertiaryContainer /
+  onTertiaryContainer out), equal to the colours Origami's settings draw with; the change
+  signature moves only when a colour or the source changes.
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
