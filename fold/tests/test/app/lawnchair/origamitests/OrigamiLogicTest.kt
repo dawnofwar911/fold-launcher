@@ -14,7 +14,7 @@ import org.junit.Test
  * Origami's own pure logic, now that the Glance and feed logic lives only in Enhanced Glance /
  * Enhanced Feed (shared through origami-core, whose fixtures they check): the At a Glance provider
  * fallback and auto-select, a feed provider still saved as the removed built-in feed, what the
- * one-time cleanup deletes, and the Enhanced Feed / Enhanced Glance signing pins (release keys only).
+ * one-time cleanup deletes, and the Enhanced Feed / Enhanced Glance signing pins (current and retired release keys, never the CI key).
  */
 class OrigamiLogicTest {
 
@@ -105,21 +105,23 @@ class OrigamiLogicTest {
         pins.forEach { assertEquals(32, it.size) }
         assertEquals("pins must differ", 2, pins.map { it.toList() }.toSet().size)
         val feed = EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256)
-        assertEquals(0x51.toByte(), feed[0])
-        assertEquals(0x8C.toByte(), feed[31])
+        assertEquals(0xE0.toByte(), feed[0])
+        assertEquals(0xC7.toByte(), feed[31])
         val glance = EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_GLANCE_CERT_SHA256)
-        assertEquals(0x08.toByte(), glance[0])
-        assertEquals(0xD7.toByte(), glance[31])
+        assertEquals(0x1D.toByte(), glance[0])
+        assertEquals(0x40.toByte(), glance[31])
         // case and separators don't matter
         assertTrue(feed.contentEquals(EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256.lowercase().replace(":", ""))))
-        assertFalse(runCatching { EnhancedAppPins.sha256Bytes("51:D5") }.isSuccess)
+        assertFalse(runCatching { EnhancedAppPins.sha256Bytes("E0:F1") }.isSuccess)
     }
 
     @Test fun onlyReleaseKeysAreTrusted() {
-        // The retired public CI keys are not trusted any more; a rotated build matches its release key.
+        // Current release-2 key first, retired release-1 key accepted; the retired public CI key is not.
         assertEquals(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256, EnhancedAppPins.ENHANCED_FEED.sha256)
         assertEquals(EnhancedAppPins.ENHANCED_GLANCE_CERT_SHA256, EnhancedAppPins.ENHANCED_GLANCE.sha256)
-        val trusted = listOf(EnhancedAppPins.ENHANCED_FEED.sha256, EnhancedAppPins.ENHANCED_GLANCE.sha256)
+        val trusted = EnhancedAppPins.ENHANCED_FEED.accepted + EnhancedAppPins.ENHANCED_GLANCE.accepted
+        assertTrue(SigningPins.ENHANCED_FEED_RELEASE1_CERT_SHA256 in trusted)
+        assertTrue(SigningPins.ENHANCED_GLANCE_RELEASE1_CERT_SHA256 in trusted)
         assertFalse(SigningPins.ENHANCED_FEED_LEGACY_CERT_SHA256 in trusted)
         assertFalse(SigningPins.ENHANCED_GLANCE_LEGACY_CERT_SHA256 in trusted)
     }

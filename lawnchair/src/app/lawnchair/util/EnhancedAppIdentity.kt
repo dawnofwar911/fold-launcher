@@ -25,51 +25,56 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Origami: checks that an installed Enhanced Feed / Enhanced Glance is signed by its pinned release
- * key ([EnhancedAppPins]). Android 9+ asks PackageManager.hasSigningCertificate with the SHA-256 (a
- * v3 rotated APK matches its release key through its lineage); Android 8 hashes the v1/v2 signer,
- * which on a rotated build is still the retired key, so the apps aren't trusted there. Each
- * decision is logged once per package under the caller's tag (FoldFeed / FoldGlance, kept in the
+ * Origami: checks that an installed Enhanced Feed / Enhanced Glance is signed by one of its pinned
+ * release keys ([EnhancedAppPins]: the current release-2 key or the retired release-1 key). Android
+ * 9+ asks PackageManager.hasSigningCertificate with each SHA-256 in turn (a v3 rotated APK matches
+ * every key in its lineage); Android 8 hashes the single v1/v2 signer, which on a rotated build is
+ * still the retired CI key, so the apps aren't trusted there. Each decision is logged once per
+ * package (and again when it changes) under the caller's tag (FoldFeed / FoldGlance, kept in the
  * shareable log). Never throws.
  */
 object EnhancedAppIdentity {
 
-    private val logged = ConcurrentHashMap<String, Boolean>()
+    private val logged = ConcurrentHashMap<String, Int>()
 
-    /** Whether [packageName] is signed by [pin]'s release key. */
+    /** Whether [packageName] is signed by one of [pin]'s accepted release keys. */
     fun isTrusted(context: Context, packageName: String, pin: Pin, tag: String): Boolean {
-        val trusted = runCatching { matches(context.packageManager, packageName, pin.sha256) }
+        val match = runCatching { matchIndex(context.packageManager, packageName, pin) }
             .getOrElse { e ->
                 Log.w(tag, "identity: couldn't read $packageName's signing certificate", e)
-                false
+                -1
             }
-        if (logged.put(packageName, trusted) != trusted) {
-            if (trusted) {
-                Log.i(tag, "identity: $packageName trusted, signed by the ${pin.name} release key")
+        if (logged.put(packageName, match) != match) {
+            if (match >= 0) {
+                Log.i(tag, "identity: $packageName trusted, signed by the ${pin.name} ${pin.keyLabel(match)}")
             } else {
-                Log.w(tag, "identity: $packageName NOT trusted, not signed by the ${pin.name} release key")
+                Log.w(tag, "identity: $packageName NOT trusted, not signed by a ${pin.name} release key")
             }
         }
-        return trusted
+        return match >= 0
     }
 
-    /** "trusted" / "not trusted", for the debug report. */
-    fun describe(context: Context, packageName: String, pin: Pin, tag: String): String =
-        if (isTrusted(context, packageName, pin, tag)) "trusted (release key)" else "not trusted"
+    /** "trusted (…key)" / "not trusted", for the debug report. */
+    fun describe(context: Context, packageName: String, pin: Pin, tag: String): String {
+        if (!isTrusted(context, packageName, pin, tag)) return "not trusted"
+        val match = logged[packageName] ?: 0
+        return "trusted (${pin.keyLabel(match)})"
+    }
 
-    private fun matches(pm: PackageManager, packageName: String, sha256: String): Boolean {
-        val bytes = EnhancedAppPins.sha256Bytes(sha256)
+    private fun matchIndex(pm: PackageManager, packageName: String, pin: Pin): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
             // Same rule FeedBridge always had: one signer only.
-            if (info.signingInfo?.hasMultipleSigners() != false) return false
-            return pm.hasSigningCertificate(packageName, bytes, PackageManager.CERT_INPUT_SHA256)
+            if (info.signingInfo?.hasMultipleSigners() != false) return -1
+            return EnhancedAppPins.firstMatch(pin) { bytes ->
+                pm.hasSigningCertificate(packageName, bytes, PackageManager.CERT_INPUT_SHA256)
+            }
         }
         @Suppress("DEPRECATION")
         val signatures = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
-            ?: return false
-        if (signatures.size != 1) return false
+            ?: return -1
+        if (signatures.size != 1) return -1
         val digest = MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray())
-        return digest.contentEquals(bytes)
+        return EnhancedAppPins.firstMatch(pin) { it.contentEquals(digest) }
     }
 }
