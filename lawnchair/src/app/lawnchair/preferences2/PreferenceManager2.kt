@@ -175,6 +175,13 @@ class PreferenceManager2 @Inject constructor(
 
     private val reloadHelper = ReloadHelper(context)
 
+    /**
+     * Origami: reloads home from the DB (Glance placement re-applied) and recreates the launcher,
+     * as a Glance placement change does. For EgGlanceState when Enhanced Glance stops or starts
+     * being the Glance source.
+     */
+    fun reloadWorkspace() = reloadHelper.reloadWorkspace()
+
     val darkStatusBar = preference(
         key = booleanPreferencesKey(name = "dark_status_bar"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_dark_status_bar),

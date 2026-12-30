@@ -136,8 +136,11 @@ class BcSmartspaceView @JvmOverloads constructor(
                     .onEach { (feed, version, on) ->
                         wideFeed = feed
                         wideVersion = version
-                        wideOn = on
-                        if (feed != null && on) ensureWideViews()
+                        // EG-only hosting setting (EgGlanceGating): never wide while EG isn't the source
+                        wideOn = app.lawnchair.smartspace.glance.app.EgGlanceGating.hostValue(
+                            app.lawnchair.smartspace.glance.app.EgGlanceState.isActive(context), on, false,
+                        )
+                        if (feed != null && wideOn) ensureWideViews()
                         requestLayout()
                     }
                     .launchIn(this)

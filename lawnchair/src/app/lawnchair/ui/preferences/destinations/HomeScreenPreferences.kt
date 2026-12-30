@@ -33,6 +33,7 @@ import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
+import app.lawnchair.smartspace.glance.app.rememberEgGlanceActive
 import app.lawnchair.theme.color.ColorMode
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.LocalNavController
@@ -201,8 +202,8 @@ fun HomeScreenPreferences(
                 valueRange = 0F..2F,
                 showAsPercentage = true,
             )
-            // Fold: Glance height and where the dock's search bar sits
-            GlanceHeightPreference()
+            // Fold: Glance height (Enhanced Glance only, EgGlanceState) and where the dock's search bar sits
+            if (rememberEgGlanceActive()) GlanceHeightPreference()
             DockSearchPositionPreference()
             // Fold: dock and dock search bar widths
             DockWidthPreference()
