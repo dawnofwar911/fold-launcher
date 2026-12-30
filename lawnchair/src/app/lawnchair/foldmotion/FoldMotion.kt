@@ -410,16 +410,63 @@ object FoldMotion {
      * itself), and all four are put back when the set ends or is cancelled.
      */
     @JvmStatic
-    fun decorateFolder(folder: View, set: AnimatorSet, opening: Boolean) = safely("folder") {
+    fun decorateFolder(folder: View, set: AnimatorSet, opening: Boolean) {
+        try {
+            addFolderSheet(folder, set, opening)
+        } catch (t: Throwable) {
+            Log.e(TAG, "skipped (folder)", t)
+        }
+    }
+
+    private fun addFolderSheet(folder: View, set: AnimatorSet, opening: Boolean) {
         val context = folder.context
-        if (!isEnabled(context)) return@safely
+        if (!isEnabled(context)) return
         val duration = getFolderAnimDuration(context).toLong()
-        if (duration <= 0L) return@safely
+        if (duration <= 0L) return
         val a = ValueAnimator.ofFloat(0f, 1f)
         a.duration = duration
         a.interpolator = if (opening) DecelerateInterpolator(1.6f) else AccelerateInterpolator(1.6f)
         val density = folder.resources.displayMetrics.density
-        var saved: FloatArray? = null
+        val sheet = FolderSheet(folder)
+        a.addUpdateListener { anim ->
+            if (!sheet.active) return@addUpdateListener
+            val p = FoldMotionTimeline.sheetProgress(anim.animatedFraction, opening)
+            folder.scaleY = FoldMotionTimeline.sheetScaleY(p)
+            folder.rotationX = FoldMotionTimeline.sheetRotationX(p)
+        }
+        // Set on start (FolderAnimationManager sets the pivot when it builds the set) and put
+        // back when the whole set ends, in the same callback pass as the Folder's own end
+        // listener, so a closing folder never flashes back to full height before it is removed.
+        set.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationStart(animation: Animator) {
+                runCatching {
+                    sheet.save()
+                    folder.pivotX = folder.width / 2f
+                    folder.pivotY = folder.height / 2f
+                    folder.cameraDistance = CAMERA_DISTANCE_DP * density
+                    val p0 = FoldMotionTimeline.sheetProgress(0f, opening)
+                    folder.scaleY = FoldMotionTimeline.sheetScaleY(p0)
+                    folder.rotationX = FoldMotionTimeline.sheetRotationX(p0)
+                }.onFailure {
+                    Log.e(TAG, "folder sheet failed", it)
+                    sheet.restore()
+                }
+            }
+
+            override fun onAnimationEnd(animation: Animator) = sheet.restore()
+        })
+        set.play(a)
+    }
+
+    /** The Folder's own transform before the sheet motion, put back once (idempotent). */
+    private class FolderSheet(private val folder: View) {
+        private var saved: FloatArray? = null
+        val active: Boolean get() = saved != null
+
+        fun save() {
+            saved = floatArrayOf(folder.scaleY, folder.rotationX, folder.pivotX, folder.pivotY, folder.cameraDistance)
+        }
+
         fun restore() {
             val s = saved ?: return
             saved = null
@@ -431,34 +478,6 @@ object FoldMotion {
                 folder.cameraDistance = s[4]
             }
         }
-        a.addUpdateListener { anim ->
-            if (saved == null) return@addUpdateListener
-            val p = FoldMotionTimeline.sheetProgress(anim.animatedFraction, opening)
-            folder.scaleY = FoldMotionTimeline.sheetScaleY(p)
-            folder.rotationX = FoldMotionTimeline.sheetRotationX(p)
-        }
-        // Set on start (FolderAnimationManager sets the pivot when it builds the set) and put
-        // back when the whole set ends, in the same callback pass as the Folder's own end
-        // listener, so a closing folder never flashes back to full height before it is removed.
-        set.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationStart(animation: Animator) {
-                runCatching {
-                    saved = floatArrayOf(folder.scaleY, folder.rotationX, folder.pivotX, folder.pivotY, folder.cameraDistance)
-                    folder.pivotX = folder.width / 2f
-                    folder.pivotY = folder.height / 2f
-                    folder.cameraDistance = CAMERA_DISTANCE_DP * density
-                    val p0 = FoldMotionTimeline.sheetProgress(0f, opening)
-                    folder.scaleY = FoldMotionTimeline.sheetScaleY(p0)
-                    folder.rotationX = FoldMotionTimeline.sheetRotationX(p0)
-                }.onFailure {
-                    Log.e(TAG, "folder sheet failed", it)
-                    restore()
-                }
-            }
-
-            override fun onAnimationEnd(animation: Animator) = restore()
-        })
-        set.play(a)
     }
 
     private inline fun safely(where: String, block: () -> Unit) {
