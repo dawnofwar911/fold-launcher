@@ -175,6 +175,30 @@ class PreferenceManager2 @Inject constructor(
     }
 
     /**
+     * Origami: each preference's stored key name -> its default in the form it is stored (what
+     * the DataStore holds when it is set to the default: an enum's or option's saved string), for
+     * Settings to tell whether a setting reads differently on the two screens. A default whose
+     * stored form can't be told is left out.
+     */
+    internal val storedDefaultsByKeyName: Map<String, Any> by lazy {
+        javaClass.declaredFields.mapNotNull { field ->
+            runCatching {
+                field.isAccessible = true
+                val pref = field.get(this) as? com.patrykmichalik.opto.domain.Preference<*, *, *>
+                val name = (pref?.key as? Preferences.Key<*>)?.name ?: return@runCatching null
+                val default = pref.defaultValue
+                // opto's Preference.save (the preference's own conversion), else a plain value as is
+                val save = pref.javaClass.methods.firstOrNull { it.name == "save" && it.parameterCount == 1 }
+                val stored = runCatching { save?.invoke(pref, default) }.getOrNull() ?: when (default) {
+                    is Boolean, is Int, is Long, is Float, is Double, is String, is Set<*> -> default
+                    else -> null
+                }
+                stored?.let { name to it }
+            }.getOrNull()
+        }.toMap()
+    }
+
+    /**
      * Origami: copies the per-screen values among [names] from one screen to the other (Settings'
      * Match): to the inner screen's keys when [coverToInner], else to the cover's. A value that
      * isn't set on the source is removed on the other screen, so it reads as the default there too.

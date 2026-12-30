@@ -11,6 +11,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
   ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+- `SettingsDiffersTest`: Settings' differs dots and "N settings differ" count compare what each
+  screen reads, with an unset key read as its default: a toggle turned on and off again, a slider
+  moved back (within 0.0001), a choice set back, and a Folder style made "Custom" and changed
+  back no longer differ; a default that can't be told keeps the old rule (set on one screen only
+  differs).
 - `FoldStabilityTest`: the launcher hidden for a per-screen rebuild on a fold is always shown
   again (`RevealGate`: first signal or the 1.5 s timeout, once), the Glass & blur maximum
   opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout

@@ -30,9 +30,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.datastore.preferences.core.Preferences
 import app.lawnchair.folderstyle.FoldFolderStyle
+import app.lawnchair.folderstyle.FoldFolderStyleValues
 import app.lawnchair.gestures.config.GestureHandlerConfig
 import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.preferences.ScreenEditState
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
@@ -64,13 +67,20 @@ internal object OrigamiDiffers {
         "drawer_columns" to "drawer_columns_unfolded",
     )
 
-    /** The settings (stored keys) whose values differ between the screens now. */
-    fun differing(context: Context): Set<String> {
+    /**
+     * The settings (stored keys) whose values read differently on the two screens now; [dataStore]:
+     * the DataStore's stored values to compare (the latest the caller has; the cached ones when
+     * null). A setting set back to the other screen's value no longer differs, whether or not the
+     * screen keeps a key of its own for it.
+     */
+    fun differing(context: Context, dataStore: Preferences? = null): Set<String> {
         if (!ScreenScope.isEnabled()) return emptySet()
-        val out = ScreenScope.differingKeys().filterTo(LinkedHashSet()) { it in OrigamiSettingsKeys.byKey }
+        val out = ScreenScope.differingKeys(dataStore).filterTo(LinkedHashSet()) { it in OrigamiSettingsKeys.byKey }
         if (isFoldableDevice) {
             for (cover in PAIRS.keys) {
-                if (valueOf(context, cover, ScreenScope.Screen.COVER) != valueOf(context, cover, ScreenScope.Screen.INNER)) out += cover
+                val coverValue = valueOf(context, cover, ScreenScope.Screen.COVER)
+                val innerValue = valueOf(context, cover, ScreenScope.Screen.INNER)
+                if (!ScreenEditState.sameValue(coverValue, innerValue)) out += cover
             }
         }
         return out
@@ -100,37 +110,22 @@ internal object OrigamiDiffers {
         val launcher = LauncherPrefs.getPrefs(context).all
         if (launcher.containsKey(stored)) return launcher[stored]
         val prefs = PreferenceManager.getInstance(context)
-        prefs.prefsMap[key]?.let { return it.defaultValue }
-        if (key in FoldFolderStyle.ALL_KEYS) return FoldFolderStyle.rawPrefs(context).all[stored] ?: FOLDER_DEFAULTS[key]
+        // IdpIntPref has no single default (the grid's own); its stored -1 stands for it
+        prefs.prefsMap[key]?.let { pref -> return runCatching { pref.defaultValue }.getOrElse { pref.storedDefault() } }
+        if (key in FoldFolderStyle.ALL_KEYS) {
+            // What Folder style reads there, the look's defaults included (as the dots compare it)
+            val values = FoldFolderStyleValues.screen(
+                FoldFolderStyle.rawPrefs(context).all,
+                inner = screen == ScreenScope.Screen.INNER,
+                keys = FoldFolderStyle.ALL_KEYS,
+                isPerScreen = ScreenScope::isPerScreen,
+            )
+            return FoldFolderStyleValues.effective(values, key)
+        }
         val prefs2 = PreferenceManager2.getInstance(context)
         val raw = prefs2.getRawCachedPreferences().asMap()
         return raw.entries.firstOrNull { it.key.name == stored }?.value ?: prefs2.defaultsByKeyName[key]
     }
-
-    /**
-     * What Folder style reads when a key isn't set (FoldFolderStyle's getters); the keys whose
-     * default depends on the look (base preset, solid plate, title size, width, fit) aren't here.
-     */
-    private val FOLDER_DEFAULTS: Map<String, Any> = mapOf(
-        FoldFolderStyle.KEY_PRESET to FoldFolderStyle.PRESET_LAWNCHAIR,
-        FoldFolderStyle.KEY_PLATE_COLOR to 0,
-        FoldFolderStyle.KEY_PREVIEW_GRID to FoldFolderStyle.PREVIEW_PIXEL,
-        FoldFolderStyle.KEY_MINI_ICON_SCALE to 1f,
-        FoldFolderStyle.KEY_MINI_ICON_SPACING to 1f,
-        FoldFolderStyle.KEY_PLATE_BLUR to true,
-        FoldFolderStyle.KEY_SHOW_LABEL to true,
-        FoldFolderStyle.KEY_PANEL_COLOR to 0,
-        FoldFolderStyle.KEY_PANEL_RADIUS_DP to -1,
-        FoldFolderStyle.KEY_PANEL_BLUR to true,
-        FoldFolderStyle.KEY_TITLE_POSITION to FoldFolderStyle.TITLE_BOTTOM,
-        FoldFolderStyle.KEY_TITLE_SCALE to 1f,
-        FoldFolderStyle.KEY_ICON_SCALE to 1f,
-        FoldFolderStyle.KEY_ADD_BUTTON to false,
-        FoldFolderStyle.KEY_COLOR_BUTTON to false,
-        FoldFolderStyle.KEY_OPEN_POSITION to FoldFolderStyle.OPEN_ANCHORED,
-        FoldFolderStyle.KEY_ICON_SPACING_H to -1,
-        FoldFolderStyle.KEY_ICON_SPACING_V to -1,
-    )
 
     /** How [key]'s [value] reads ("90%", "On", "Notifications", "Default"). */
     fun format(context: Context, key: String, value: Any?): String {
@@ -269,15 +264,17 @@ internal fun rememberOrigamiDiffering(): State<Set<String>> {
             folderPrefs.unregisterOnSharedPreferenceChangeListener(listener)
         }
     }
-    val raw by remember(context) { PreferenceManager2.getInstance(context).rawPreferencesFlow() }.collectAsState(initial = null)
-    val ui by ScreenScope.uiState.collectAsState()
+    val raw = remember(context) { PreferenceManager2.getInstance(context).rawPreferencesFlow() }.collectAsState(initial = null)
+    val ui = ScreenScope.uiState.collectAsState()
     return remember(context) {
         derivedStateOf {
             // Read so the set is worked out again whenever one of them changes
             version
-            raw
-            ui.enabled
-            OrigamiDiffers.differing(context)
+            ui.value.enabled
+            // The DataStore's values as they just changed: PreferenceManager2's cached copy is
+            // updated by a collector of its own, which may run after this one, so comparing the
+            // cached copy could keep the dot of a setting just set back to the other screen's
+            OrigamiDiffers.differing(context, raw.value)
         }
     }
 }
