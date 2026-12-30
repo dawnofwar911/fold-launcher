@@ -438,6 +438,8 @@ internal fun OrigamiSystemPage() {
             )
         }
     }
+    // Origami: undo a restore or an import from the safety backup taken just before it
+    app.lawnchair.backup.ui.SafetyBackupsGroup()
     val origamiUpdater = app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
     if (origamiUpdater || BuildConfig.APPLICATION_ID.contains("nightly")) {
         PreferenceGroup(heading = stringResource(R.string.updater)) {

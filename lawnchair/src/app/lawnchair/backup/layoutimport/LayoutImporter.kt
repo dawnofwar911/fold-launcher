@@ -272,6 +272,9 @@ object LayoutImporter {
         val oldColumns = idp.logicalColumns
         val oldRows = idp.logicalRows
 
+        // Origami: a full safety backup too (settings and widgets included), for Backup & restore >
+        // Undo last import; the snapshot below is what "Undo import" puts back
+        app.lawnchair.backup.SafetyBackups.take(context, app.lawnchair.backup.SafetyBackups.REASON_IMPORT)
         // Saved first, from the grid in use, so undo always has the layout from before.
         withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
             saveSnapshot(context, model.modelDbController, oldColumns, oldRows)

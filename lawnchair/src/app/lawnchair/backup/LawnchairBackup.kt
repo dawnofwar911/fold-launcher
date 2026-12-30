@@ -77,6 +77,11 @@ class LawnchairBackup(
         val handlers = mutableMapOf<String, suspend (InputStream) -> Unit>()
         val contents = selectedContents and info.contents
         val stageLayout = contents.hasFlag(INCLUDE_LAYOUT_AND_SETTINGS)
+        // Origami: a safety backup of what's about to be replaced, so the restore can be undone
+        // (Backup & restore > Undo last restore)
+        if (contents != 0) {
+            SafetyBackups.take(context, SafetyBackups.REASON_RESTORE, includeWallpaper = contents.hasFlag(INCLUDE_WALLPAPER))
+        }
         val stagingDir = pendingRestoreDir(context)
         if (stageLayout) {
             withContext(Dispatchers.IO) {
@@ -131,6 +136,11 @@ class LawnchairBackup(
         private const val PREFS_DATASTORE_FILE_NAME = "preferences.preferences_pb"
         private const val FOLDER_STYLE_FILE_NAME = "${app.lawnchair.folderstyle.FoldFolderStyle.PREFS_FILE}.xml"
 
+        // Origami: DIY Home's precision, Snap and Grid, and where the Glance was last placed (its
+        // record of what the layout database holds); backups without them keep the current ones
+        private const val DIY_MODE_FILE_NAME = "fold_diy_mode.xml"
+        private const val GLANCE_PLACEMENT_FILE_NAME = "fold_glance_placement.xml"
+
         const val INFO_FILE_NAME = "info.pb"
         const val WALLPAPER_FILE_NAME = "wallpaper.png"
         const val SCREENSHOT_FILE_NAME = "screenshot.png"
@@ -155,9 +165,6 @@ class LawnchairBackup(
 
         // ModelDbController's record that it created an empty launcher database.
         private const val EMPTY_DATABASE_FLAG = "EMPTY_DATABASE_CREATED"
-        private const val WORKSPACE_COLUMNS_PREF = "pref_workspaceColumns"
-        private const val WORKSPACE_ROWS_PREF = "pref_workspaceRows"
-        private const val HOTSEAT_COLUMNS_PREF = "pref_hotseatColumns"
 
         const val INCLUDE_LAYOUT_AND_SETTINGS = 1 shl 0
         const val INCLUDE_WALLPAPER = 1 shl 1
@@ -184,6 +191,8 @@ class LawnchairBackup(
                 // are on; the inner screen's copies of the other settings are in the two files
                 // above). A backup without it restores the rest and keeps the current one.
                 FOLDER_STYLE_FILE_NAME to folderStyleFile(context),
+                DIY_MODE_FILE_NAME to sharedPrefsFile(context, DIY_MODE_FILE_NAME),
+                GLANCE_PLACEMENT_FILE_NAME to sharedPrefsFile(context, GLANCE_PLACEMENT_FILE_NAME),
             )
         }
 
@@ -227,7 +236,7 @@ class LawnchairBackup(
                     return
                 }
                 val infoFile = File(stagingDir, INFO_FILE_NAME)
-                val gridPrefs = gridPreferences(infoFile)
+                val gridPrefs = gridPreferences(infoFile, File(stagingDir, PREFS_FILE_NAME))
                 getFiles(context, forRestore = true).forEach { (name, destination) ->
                     val staged = File(stagingDir, name)
                     val updateGrid = name == PREFS_FILE_NAME && gridPrefs.isNotEmpty()
@@ -250,6 +259,9 @@ class LawnchairBackup(
                         staged.copyTo(copy, overwrite = true)
                     }
                 }
+                // Not worth failing the restore over: at worst the backup's settings apply as they are
+                runCatching { keepPerScreenSettings(context, replacements) }
+                    .onFailure { Log.e(TAG, "Couldn't keep this phone's per-screen settings", it) }
                 // Move the current files aside: every database, as the restore has always started
                 // from clean databases (this also drops stale -wal/-shm/-journal files that SQLite
                 // would otherwise apply to the restored ones), and the other files being replaced,
@@ -471,7 +483,7 @@ class LawnchairBackup(
                 val info = started.inputStream().use { BackupInfo.parseFrom(it) }
                 DeviceGridState(info.gridState).writeToPrefs(context, true)
                 // performRestore reports most failures by returning false rather than throwing.
-                check(RestoreDbTask.performRestore(context, ModelDbController(context))) {
+                check(RestoreDbTask.performRestore(context, ModelDbController(context), /* inAppRestore= */ true)) {
                     "The restored launcher database failed verification"
                 }
             } catch (t: Throwable) {
@@ -523,15 +535,131 @@ class LawnchairBackup(
          * value will not be produced inside preferences file as it assumed the default value hasn't
          * changed.
          */
-        private fun gridPreferences(infoFile: File): Map<String, Int> {
+        private fun gridPreferences(infoFile: File, stagedPrefs: File): Map<String, Int> {
             val info = infoFile.inputStream().use { BackupInfo.parseFrom(it) }
-            val dimensions = info.gridState.gridSize.split(',')
-            val columns = dimensions.getOrNull(0)?.toIntOrNull()?.takeIf { it > 0 } ?: return emptyMap()
-            val rows = dimensions.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 } ?: return emptyMap()
-            return buildMap {
-                put(WORKSPACE_COLUMNS_PREF, columns)
-                put(WORKSPACE_ROWS_PREF, rows)
-                info.gridState.hotseatCount.takeIf { it > 0 }?.let { put(HOTSEAT_COLUMNS_PREF, it) }
+            // Origami: only the grid values the backup's own preferences leave out, and the dock
+            // size from the database name rather than the grid state's dock count (they differ
+            // on a foldable, see RestoreLogic.gridPrefsToAdd)
+            val keysInBackup = if (stagedPrefs.exists()) preferenceKeys(stagedPrefs) else emptySet()
+            val dbFile = if (stagedPrefs.exists()) readValue(stagedPrefs, DeviceGridState.KEY_DB_FILE) else null
+            return RestoreLogic.gridPrefsToAdd(
+                dbFile,
+                info.gridState.gridSize,
+                info.gridState.hotseatCount,
+                keysInBackup,
+            )
+        }
+
+        /** The keys in a SharedPreferences file. */
+        private fun preferenceKeys(file: File): Set<String> = runCatching {
+            val keys = HashSet<String>()
+            file.inputStream().use { input ->
+                val reader = Xml.newPullParser()
+                reader.setInput(input, null)
+                while (reader.next() != XmlPullParser.END_DOCUMENT) {
+                    if (reader.eventType == XmlPullParser.START_TAG && reader.depth == 2) {
+                        reader.getAttributeValue(null, "name")?.let { keys += it }
+                    }
+                }
+            }
+            keys
+        }.getOrElse {
+            Log.w(TAG, "Couldn't read the keys of $file", it)
+            emptySet()
+        }
+
+        /**
+         * Origami: restoring a backup without separate settings for the cover and inner screen
+         * (older, or made with them off) while they are on keeps this phone's inner-screen
+         * settings and the switch, instead of dropping them. [replacements] are the staged
+         * copies about to replace the current files.
+         */
+        private fun keepPerScreenSettings(context: Context, replacements: List<Pair<File, File>>) {
+            val currentPrefs = readablePrefsFile(prefsFile(context)) ?: return
+            val currentOn = readBoolean(currentPrefs, RestoreLogic.PER_SCREEN_KEY)
+            if (!currentOn) return
+            val byDestination = replacements.associate { it.second.path to it.first }
+            val prefsCopy = byDestination[prefsFile(context).path]
+            val folderCopy = byDestination[folderStyleFile(context).path]
+            val dataStoreCopy = byDestination[prefsDataStoreFile(context).path]
+            val backupKeys = buildList {
+                prefsCopy?.let { addAll(preferenceKeys(it)) }
+                folderCopy?.let { addAll(preferenceKeys(it)) }
+                dataStoreCopy?.let { f -> runCatching { addAll(RestoreLogic.pbKeys(f.readBytes())) } }
+            }
+            if (!RestoreLogic.keepCurrentPerScreen(backupKeys, currentOn)) return
+            val isInner = { key: String -> key.endsWith(RestoreLogic.INNER_SUFFIX) }
+            if (prefsCopy != null) {
+                mergeEntries(prefsCopy, currentPrefs, removeKey = { it == RestoreLogic.PER_SCREEN_KEY || isInner(it) }) { key ->
+                    isInner(key) || key == RestoreLogic.PER_SCREEN_KEY
+                }
+            }
+            val currentFolder = readablePrefsFile(folderStyleFile(context))
+            if (folderCopy != null && currentFolder != null) {
+                mergeEntries(folderCopy, currentFolder, removeKey = isInner, keep = isInner)
+            }
+            val currentDataStore = prefsDataStoreFile(context)
+            if (dataStoreCopy != null && currentDataStore.exists()) {
+                val inner = RestoreLogic.pbEntries(currentDataStore.readBytes(), isInner)
+                if (inner.isNotEmpty()) dataStoreCopy.appendBytes(inner)
+            }
+            Log.i(TAG, "The backup has no separate cover / inner screen settings: kept this phone's")
+        }
+
+        private fun readBoolean(file: File, key: String): Boolean = readValue(file, key) == "true"
+
+        /** A SharedPreferences file's value for [key] as written (attribute or text), or null. */
+        private fun readValue(file: File, key: String): String? = runCatching {
+            file.inputStream().use { input ->
+                val reader = Xml.newPullParser()
+                reader.setInput(input, null)
+                while (reader.next() != XmlPullParser.END_DOCUMENT) {
+                    if (reader.eventType == XmlPullParser.START_TAG && reader.depth == 2 &&
+                        reader.getAttributeValue(null, "name") == key
+                    ) {
+                        reader.getAttributeValue(null, "value")?.let { return@runCatching it }
+                        return@runCatching if (reader.next() == XmlPullParser.TEXT) reader.text else null
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+
+        /** Rewrites [target] without the keys [removeKey] matches, plus [source]'s entries [keep] matches. */
+        private fun mergeEntries(target: File, source: File, removeKey: (String) -> Boolean, keep: (String) -> Boolean) {
+            val tmp = File(target.path + ".merge")
+            try {
+                rewritePreferences(target, tmp, removeKey) { copyEntries(source, keep) }
+                if (!tmp.renameTo(target)) throw IOException("Can't replace $target")
+            } finally {
+                tmp.delete()
+            }
+        }
+
+        /** Writes [source]'s top-level entries whose key [keep] matches, with everything inside them. */
+        private fun XmlSerializer.copyEntries(source: File, keep: (String) -> Boolean) {
+            source.inputStream().use { input ->
+                val reader = Xml.newPullParser()
+                reader.setInput(input, null)
+                var copying = false
+                while (reader.next() != XmlPullParser.END_DOCUMENT) {
+                    when (reader.eventType) {
+                        XmlPullParser.START_TAG -> {
+                            if (reader.depth == 2) copying = reader.getAttributeValue(null, "name")?.let(keep) == true
+                            if (copying && reader.depth >= 2) {
+                                startTag(null, reader.name)
+                                for (index in 0 until reader.attributeCount) {
+                                    attribute(null, reader.getAttributeName(index), reader.getAttributeValue(index))
+                                }
+                            }
+                        }
+                        XmlPullParser.END_TAG -> {
+                            if (copying && reader.depth >= 2) endTag(null, reader.name)
+                            if (reader.depth == 2) copying = false
+                        }
+                        XmlPullParser.TEXT -> if (copying && reader.depth >= 2) text(reader.text)
+                    }
+                }
             }
         }
 
@@ -650,6 +778,11 @@ class LawnchairBackup(
         private fun prefsFile(context: Context): File {
             val dir = context.cacheDir.parent
             return File(dir, "shared_prefs/$PREFS_FILE_NAME")
+        }
+
+        private fun sharedPrefsFile(context: Context, name: String): File {
+            val dir = context.cacheDir.parent
+            return File(dir, "shared_prefs/$name")
         }
 
         private fun folderStyleFile(context: Context): File {

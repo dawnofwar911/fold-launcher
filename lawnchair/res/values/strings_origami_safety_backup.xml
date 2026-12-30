@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Origami: automatic safety backups taken before a restore or a layout import -->
+    <string name="origami_safety_backups_heading">Safety backups</string>
+    <string name="origami_undo_last_restore">Undo last restore</string>
+    <string name="origami_undo_last_import">Undo last import (full)</string>
+    <string name="origami_safety_backup_description">Your home screen and settings from %1$s, saved automatically just before</string>
+    <string name="origami_older_safety_backups_description">Saved automatically before each restore or layout import (the last 3 are kept)</string>
+</resources>
