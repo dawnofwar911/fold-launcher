@@ -316,11 +316,8 @@ class NightlyBuildsRepository(
             return BuildId(build, match.groupValues[2].lowercase())
         }
 
-        /** The CI run number in "16.Dev.(#152)"; 0 for a local build ("16.Dev.(a8d8a44)"). */
-        fun currentBuildNumber(): Int = BuildConfig.VERSION_DISPLAY_NAME
-            .substringAfterLast("#", "")
-            .removeSuffix(")")
-            .toIntOrNull() ?: 0
+        /** The CI run number this build came from (GITHUB_RUN_NUMBER); 0 for a local build. */
+        fun currentBuildNumber(): Int = BuildConfig.BUILD_NUMBER
 
         /**
          * Newer only when it's a different commit and, for a CI build, a later run of the same
