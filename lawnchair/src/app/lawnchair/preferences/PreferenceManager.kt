@@ -164,11 +164,15 @@ class PreferenceManager @Inject constructor(
     val recentActionOrder = StringPref("pref_recentActionOrder", "0,1,2,3,4", recreate)
 
     private val fontCache = FontCache.INSTANCE.get(context)
-    val fontWorkspace = FontPref("pref_workspaceFont", fontCache.uiText, recreate)
-    val fontHeading = FontPref("pref_fontHeading", fontCache.uiRegular, recreate)
-    val fontHeadingMedium = FontPref("pref_fontHeadingMedium", fontCache.uiMedium, recreate)
-    val fontBody = FontPref("pref_fontBody", fontCache.uiText, recreate)
-    val fontBodyMedium = FontPref("pref_fontBodyMedium", fontCache.uiTextMedium, recreate)
+
+    // Origami: fresh installs default to Origami Sans; existing installs keep the default they
+    // had (OrigamiLook).
+    private val origamiFonts = app.lawnchair.util.OrigamiLook.usesOrigamiDefaults(context)
+    val fontWorkspace = FontPref("pref_workspaceFont", if (origamiFonts) fontCache.origamiText else fontCache.uiText, recreate)
+    val fontHeading = FontPref("pref_fontHeading", if (origamiFonts) fontCache.origamiText else fontCache.uiRegular, recreate)
+    val fontHeadingMedium = FontPref("pref_fontHeadingMedium", if (origamiFonts) fontCache.origamiTextMedium else fontCache.uiMedium, recreate)
+    val fontBody = FontPref("pref_fontBody", if (origamiFonts) fontCache.origamiText else fontCache.uiText, recreate)
+    val fontBodyMedium = FontPref("pref_fontBodyMedium", if (origamiFonts) fontCache.origamiTextMedium else fontCache.uiTextMedium, recreate)
 
     // TODO REMOVE
     val deviceSearch = BoolPref("device_search", false, recreate)
@@ -222,6 +226,8 @@ class PreferenceManager @Inject constructor(
     }
     val glassTextureEnabled = BoolPref("pref_glassTextureEnabled", false, recreate)
     val glassTextureIntensity = IntPref("pref_glassTextureIntensity", 20, recreate)
+    // Origami: film grain (as before) or Origami's paper grain. Only drawn when the texture is on.
+    val glassTextureStyle = StringPref("pref_glassTextureStyle", app.lawnchair.blur.GLASS_TEXTURE_FILM, recreate)
     val glassSurfaceSheets = BoolPref("pref_glassSurfaceSheets", true, recreate)
     val glassSurfaceFolders = BoolPref("pref_glassSurfaceFolders", true, recreate)
     val glassSurfaceDock = BoolPref("pref_glassSurfaceDock", true, recreate)

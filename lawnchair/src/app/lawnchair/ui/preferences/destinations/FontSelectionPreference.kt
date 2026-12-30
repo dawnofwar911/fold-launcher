@@ -84,6 +84,13 @@ fun FontSelection(
         googleSansFlexVariants["600"] = FontCache.ResourceFont(context, R.font.googlesansflex_variable, "Google Sans Flex " + context.getString(R.string.font_weight_semi_bold))
         googleSansFlexVariants["700"] = FontCache.ResourceFont(context, R.font.googlesansflex_variable, "Google Sans Flex " + context.getString(R.string.font_weight_bold))
         list.add(FontCache.Family("Google Sans Flex", googleSansFlexVariants))
+        val fontCache = FontCache.INSTANCE.get(context)
+        list.add(
+            FontCache.Family(
+                FontCache.ORIGAMI_SANS,
+                mapOf("regular" to fontCache.origamiText, "500" to fontCache.origamiTextMedium),
+            ),
+        )
         GoogleFontsListing.INSTANCE.get(context).getFonts().mapTo(list) { font ->
             val variantsMap = HashMap<String, FontCache.Font>()
             val variants = font.variants.toTypedArray()

@@ -69,6 +69,7 @@ fun iconShapeEntries(context: Context): List<ListPreferenceEntry<IconShape>> {
     return listOf(
         // Organized as seen in /lawnchair/res/values/strings.xml
         ListPreferenceEntry(systemShape) { stringResource(id = R.string.icon_shape_system) },
+        ListPreferenceEntry(IconShape.Origami) { stringResource(id = R.string.icon_shape_origami) },
         ListPreferenceEntry(IconShape.Circle) { stringResource(id = R.string.icon_shape_circle) },
         ListPreferenceEntry(IconShape.Cylinder) { stringResource(id = R.string.icon_shape_cylinder) },
         ListPreferenceEntry(IconShape.Diamond) { stringResource(id = R.string.icon_shape_diamond) },

@@ -1869,6 +1869,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                     new ViewGroupFocusHelper(mRecyclerView)) : new FocusedItemDecorator(
                     mRecyclerView);
             mRecyclerView.addItemDecoration(focusedItemDecorator);
+            // Origami: fold-aware drawer, two panes either side of the hinge on the inner screen
+            if (!isSearch()) {
+                app.lawnchair.allapps.FoldDrawerLayout.attach(mRecyclerView);
+            }
             // LC-Note: This is needed for highlight decoration
             if (isSearch()) {
                 RecyclerView.ItemDecoration searchDecorator = getMainAdapterProvider().getDecorator();

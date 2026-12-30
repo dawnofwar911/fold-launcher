@@ -16,6 +16,9 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
   alone when nothing changed (`FineGridPlan`: no whole-cell rounding without a real grid
   migration, no conversion or backup at the same precision).
+- `OrigamiLookTest`: only fresh installs take Origami's look defaults (an update in place keeps
+  the old ones), the fold-aware drawer's two panes either side of the hinge, and the paper grain
+  for glass (stable, translucent, two warm tones).
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 

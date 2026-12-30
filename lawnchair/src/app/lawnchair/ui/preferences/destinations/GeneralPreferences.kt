@@ -171,8 +171,11 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
         }
 
         val accentColorAdapter = prefs2.accentColor.getAdapter()
-        val showColorStyle = !(Utilities.ATLEAST_S && accentColorAdapter.state.value == ColorOption.SystemAccent) ||
-            !Utilities.ATLEAST_S
+        // Origami: the Origami palette is a fixed set of tonal palettes, so it has no colour style.
+        val showColorStyle = (
+            !(Utilities.ATLEAST_S && accentColorAdapter.state.value == ColorOption.SystemAccent) ||
+                !Utilities.ATLEAST_S
+            ) && accentColorAdapter.state.value != ColorOption.Origami
 
         PreferenceGroup(heading = stringResource(id = R.string.colors)) {
             ThemePreference()

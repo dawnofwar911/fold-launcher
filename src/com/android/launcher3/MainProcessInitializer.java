@@ -101,7 +101,7 @@ public class MainProcessInitializer implements ResourceBasedOverride {
 
         if (BuildConfigs.IS_DEBUG_DEVICE && FeatureFlags.NOTIFY_CRASHES.get()) {
             final String notificationChannelId = "com.android.launcher3.Debug";
-            final String notificationChannelName = "Debug";
+            final String notificationChannelName = "Origami debug"; // Origami
             final String notificationTag = "Debug";
             final int notificationId = 0;
 
