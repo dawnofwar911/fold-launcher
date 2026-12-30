@@ -29,4 +29,8 @@
     <string name="enhanced_glance_app_fallback_note">While the app\'s cards can\'t be shown, the built-in Glance below is drawn instead.</string>
     <string name="enhanced_glance_app_order">Card order and priorities</string>
     <string name="enhanced_glance_app_order_description">Set in Enhanced Glance\'s settings while it provides the cards</string>
+
+    <!-- Origami: glance-wide v1 (docs/contracts/glance-wide-v1.md) -->
+    <string name="glance_wide_inner">Full width when unfolded</string>
+    <string name="glance_wide_inner_description">On the inner screen, At a Glance spans the home screen in the wide layout chosen in Enhanced Glance (Wide card, Card + tiles or Dashboard). Off: the usual card. The cover screen is unchanged.</string>
 </resources>

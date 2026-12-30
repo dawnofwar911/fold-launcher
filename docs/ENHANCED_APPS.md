@@ -23,7 +23,7 @@ provider and the feed picker. Each decision is logged once under `FoldGlance` / 
 
 - **Discovery and binding** (`smartspace/glance/app/EnhancedGlanceAppClient.kt`): a service with
   `LauncherApi.ACTION_GLANCE_PROVIDER`; meta-data `API_VERSION` (Origami needs **launcher API v1**
-  or later; later versions only add), `PERMISSION`, `PACKAGE`. Origami holds
+  or later; later versions only add; v2 adds `setHostSpace` and the wide payload, below), `PERMISSION`, `PACKAGE`. Origami holds
   `dev.dawnofwar911.enhancedglance.permission.READ_GLANCE` (asked once while home is in view) and
   binds `IGlanceProvider` while home is visible, registers its `IGlanceListener` and draws the
   app's cards, in its order, in Origami's Glance view (1 or 2 rows, bold layout, buttons, pips).
@@ -42,6 +42,30 @@ provider and the feed picker. Each decision is logged once under `FoldGlance` / 
   relay (`dev.dawnofwar911.foldlauncher.action.GLANCE_POST`, the POST_GLANCE permission and the
   "Cards from other apps" settings) went the same day. Its whole `fold_glance_api` prefs file (key,
   "Allow apps to post", trusted apps, posted cards) is deleted once by the legacy cleanup below.
+
+## Wide At a Glance on the inner screen (glance-wide v1)
+
+Full contract, keys, limits and fixtures: [docs/contracts/glance-wide-v1.md](contracts/glance-wide-v1.md)
+(origami-core v0.3.0: `GlanceWide`, `GlanceHost`, launcher API v2 `setHostSpace`; JSON fixtures in
+origami-core `fixtures/glance-wide-v1/`). Enhanced Glance decides **what** (layout A / B / C, tiles, detail
+panels, charts); Origami decides **where and how big**:
+
+- **Host space**: Origami reports the Glance's size per screen (dp, rows, columns, density, font scale, posture,
+  active screen) with `IGlanceProvider.setHostSpace` (code 9) on connect and on every change (fold, resize,
+  height setting), only to an app on launcher API v2+ (`smartspace/glance/wide/GlanceHostSpace.kt`).
+- **Wide payload**: `getTargets()` may carry a feed-level `wide` Bundle (a layout per surface) and a `wide`
+  Bundle per target (typed detail panel: rows / stats / hourly / steps / note / chart; tile text; pinned;
+  tile ids). Parsed leniently (`GlanceWideModel`, `GlanceWideBundles`); anything unknown falls back.
+- **Drawing**: on the inner screen only, the existing pager shows the card in front at the hero's size, with
+  Origami-drawn detail panels and tiles on Origami's glass (`GlanceWideViews.kt`, `BcSmartspaceView.kt`).
+  The cover screen, an old Enhanced Glance, or the setting off: today's card, unchanged.
+- **Hosted by Origami**: exported, read-only `GlanceHostProvider` at `dev.dawnofwar911.foldlauncher.glancehost`
+  (`call("getHost")`: hosting, wideAllowed, last space) and the broadcast
+  `dev.dawnofwar911.origami.action.GLANCE_HOST_CHANGED` to Enhanced Glance, so its settings can hide the
+  widget-only size options while Origami hosts (list in the contract, section 3.3).
+- **Setting**: At a Glance › Enhanced Glance › **Full width when unfolded** (`glance_wide_inner`, default on =
+  follow Enhanced Glance's layout; off = the usual card). Shown only while Enhanced Glance is the provider and
+  installed. Logs: `FoldGlance` lines starting `wide:`.
 
 ## Enhanced Feed (-1 screen)
 
@@ -83,7 +107,8 @@ the old built-in feed moves to Enhanced Feed (or the stock default).
 
 ## Tests
 
-`fold/tests/test` (`OrigamiLogicTest`, CI step "Unit tests") covers Origami's side: the
+`fold/tests/test` (`OrigamiLogicTest`, `GlanceWideTest`, CI step "Unit tests") covers Origami's side: the
+glance-wide decisions against origami-core's shared fixtures, the
 provider fallback and auto-select rules, the old feed provider id, what the cleanup leaves alone,
 and the release-key pins. Glance and feed behaviour is tested in Enhanced Glance and Enhanced
 Feed, each with its own regression cases.

@@ -862,6 +862,14 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadWorkspace() },
     )
 
+    // Origami: glance-wide v1. On the unfolded inner screen At a Glance follows Enhanced Glance's
+    // wide layout (Wide card / Card + tiles / Dashboard, chosen in Enhanced Glance); off draws the
+    // usual card. Only used while Enhanced Glance is the provider (docs/contracts/glance-wide-v1.md).
+    val glanceWideInner = preference(
+        key = booleanPreferencesKey("glance_wide_inner"),
+        defaultValue = true,
+    )
+
     // Fold: the dock's search bar below the dock icons (Pixel) or above them (One UI)
     val dockSearchAboveDock = preference(
         key = booleanPreferencesKey("dock_search_above_dock"),
