@@ -129,8 +129,7 @@ private val NoDecor = ClaimedDecor(null, null)
 
 /** Origami's differs dot: persimmon, lifted for the dark palette (#FFB59A), 9 dp. */
 @Composable
-fun origamiDotColor(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFFB59A) else Color(0xFFE8643C)
+fun origamiDotColor(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFFB59A) else Color(0xFFE8643C)
 
 /**
  * The differs dot after a row's title. With a [OrigamiRowDecor.tooltip] a tap shows it (the other

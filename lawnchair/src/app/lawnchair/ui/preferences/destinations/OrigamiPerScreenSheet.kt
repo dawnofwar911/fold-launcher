@@ -565,8 +565,7 @@ private fun ScreenValue(icon: ImageVector, value: String, lit: Boolean) {
 }
 
 /** A top-level page's icon (its Settings home entry's). */
-private fun pageIcon(page: OrigamiPageId): ImageVector =
-    (OrigamiEntry.entries.firstOrNull { it.page == page.top } ?: OrigamiEntry.HOME).icon
+private fun pageIcon(page: OrigamiPageId): ImageVector = (OrigamiEntry.entries.firstOrNull { it.page == page.top } ?: OrigamiEntry.HOME).icon
 
 /** Copy Cover → Inner / Copy Inner → Cover. */
 @Composable

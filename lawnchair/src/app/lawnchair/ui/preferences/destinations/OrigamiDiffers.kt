@@ -88,6 +88,7 @@ internal object OrigamiDiffers {
                     val prefs = PreferenceManager.getInstance(context)
                     if (screen == ScreenScope.Screen.COVER) prefs.hotseatColumns.get() else prefs.hotseatColumnsUnfolded.get()
                 }
+
                 else -> {
                     val prefs2 = PreferenceManager2.getInstance(context)
                     val pref = if (screen == ScreenScope.Screen.COVER) prefs2.drawerColumns else prefs2.drawerColumnsUnfolded
@@ -138,7 +139,9 @@ internal object OrigamiDiffers {
         val unit = row?.unit.orEmpty()
         return when (value) {
             null -> context.getString(R.string.origami_value_default)
+
             is Boolean -> context.getString(if (value) R.string.origami_on else R.string.origami_off)
+
             is Float -> {
                 val percent = kind == OrigamiSettingsKeys.Kind.PERCENT || "factor" in key || "scale" in key
                 when {
@@ -147,18 +150,25 @@ internal object OrigamiDiffers {
                     else -> withUnit(String.format(Locale.getDefault(), "%.1f", value), unit)
                 }
             }
+
             is Int -> when {
                 kind == OrigamiSettingsKeys.Kind.COLOR && value == 0 -> context.getString(R.string.origami_value_default)
+
                 kind == OrigamiSettingsKeys.Kind.COLOR -> String.format(Locale.ROOT, "#%06X", value and 0xFFFFFF)
+
                 // -1: worked out from the grid or the look (Folder style's spacing and corners)
                 value == -1 -> context.getString(R.string.origami_value_auto)
+
                 else -> withUnit(value.toString(), unit)
             }
+
             is Long -> withUnit(value.toString(), unit)
+
             is String -> when (kind) {
                 OrigamiSettingsKeys.Kind.GESTURE ->
                     runCatching { kotlinxJson.decodeFromString(GestureHandlerConfig.serializer(), value).getLabel(context) }
                         .getOrElse { pretty(value) }
+
                 OrigamiSettingsKeys.Kind.FOLDER_PRESET -> context.getString(
                     when (value) {
                         FoldFolderStyle.PRESET_PIXEL -> R.string.fold_folder_preset_pixel
@@ -167,16 +177,21 @@ internal object OrigamiDiffers {
                         else -> R.string.fold_folder_preset_custom
                     },
                 )
+
                 OrigamiSettingsKeys.Kind.COLOR -> when {
                     value == "default" -> context.getString(R.string.origami_value_default)
                     value.startsWith("custom") -> context.getString(R.string.origami_value_custom)
                     else -> pretty(value)
                 }
+
                 else -> pretty(value)
             }
+
             is Set<*> -> value.size.toString()
+
             // A DataStore preference's typed default (an enum, a colour option)
             is Enum<*> -> pretty(value.name)
+
             else -> pretty(value.toString())
         }
     }
@@ -215,6 +230,7 @@ internal object OrigamiDiffers {
                         prefs.hotseatColumns.set(value)
                     }
                 }
+
                 else -> scope.launch {
                     val prefs2 = PreferenceManager2.getInstance(app)
                     val grid = InvariantDeviceProfile.INSTANCE.get(app).closestProfile
