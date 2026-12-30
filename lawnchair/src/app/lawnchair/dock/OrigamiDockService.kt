@@ -31,6 +31,7 @@ import android.content.pm.LauncherApps
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -42,6 +43,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.debug.FoldLog
@@ -66,15 +68,19 @@ import kotlin.math.roundToInt
  * No network, no polling, no foreground service, no wakelocks; the dock window exists only while
  * it is open. Logs go to FoldLog under tag OrigamiDock.
  *
- * v2/v3 hooks (not built here): drag to split from the dock ([DockOverlay] long-press path),
- * pop-up view through Shizuku ([onSplit] is where a windowing-mode launch would go), tap
- * pass-through ([DockTriggerView.Callbacks.onTriggerTap]).
+ * v2 (build 282, Alex on 281): with the keyboard up the strip becomes a side handle above it
+ * (Settings › With the keyboard up); overlays other apps draw are not app switches; the drawer
+ * button opens the dock's own drawer ([DockDrawerPanel]); icons drag to board 04's targets
+ * ([DockDragView]); split view and pop-up windows go through [DockSplitter] (Shizuku's WMShell
+ * command when Origami has Shizuku, launch adjacent, a pop-up when no split appears), each
+ * checked on the window list. Tap pass-through ([DockTriggerView.Callbacks.onTriggerTap]) is v3.
  */
 class OrigamiDockService :
     AccessibilityService(),
     SharedPreferences.OnSharedPreferenceChangeListener,
     DockTriggerView.Callbacks,
-    DockOverlay.Callbacks {
+    DockOverlay.Callbacks,
+    DockSplitter.Host {
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var wm: WindowManager
@@ -99,6 +105,15 @@ class OrigamiDockService :
     private var shadeOpen = false
     private var keyboardUp = false
     private var pipUp = false
+
+    /** The keyboard window's top edge (px) while it's up, for the side handle and the dock above it. */
+    private var keyboardTop = 0
+
+    /** The last non-zero gesture inset (an immersive app can make it read 0). */
+    private var rememberedInset = 0
+    private var insetZeroLogged = false
+    private var ignoredOverlayLogs = 0
+    private lateinit var splitter: DockSplitter
     private var lastReason: DockHideReason? = DockHideReason.DISABLED
     private var imePackages: Set<String> = emptySet()
     private var feedPackage: String? = null
@@ -145,6 +160,7 @@ class OrigamiDockService :
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         sp = OrigamiDock.prefs(this)
         overlay = DockOverlay(this, wm, this)
+        splitter = DockSplitter(this)
         settings = OrigamiDock.settings(this)
         sp.registerOnSharedPreferenceChangeListener(this)
         mru = DockRecents.decode(getSharedPreferences(OrigamiDock.MRU_FILE, MODE_PRIVATE).getString(OrigamiDock.MRU_KEY, ""))
@@ -181,6 +197,9 @@ class OrigamiDockService :
             DockApps.load(this) { apps = it }
             seedFromUsage()
         }
+        // Shizuku (if Origami has it): start the dock's shell service now, so split view is quick
+        log("split/pop-up: ${DockShell.state()}, keyboard: ${s?.keyboardMode?.id}")
+        if (s?.enabled == true && DockShell.available()) DockShell.connect()
         refresh("connected")
     }
 
@@ -204,6 +223,7 @@ class OrigamiDockService :
         runCatching { sp.unregisterOnSharedPreferenceChangeListener(this) }
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { getSystemService(AccessibilityManager::class.java)?.removeTouchExplorationStateChangeListener(touchExplorationListener) }
+        runCatching { DockShell.disconnect() }
     }
 
     override fun onInterrupt() = Unit
@@ -266,7 +286,7 @@ class OrigamiDockService :
         event ?: return
         if (settings?.enabled != true) return
         when (event.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowState(event.packageName?.toString(), event.className?.toString())
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowState(event.packageName?.toString(), event.className?.toString(), event.windowId)
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> if (settings?.useWindowList == true) {
                 scanWindows()
                 refresh("windows")
@@ -274,8 +294,17 @@ class OrigamiDockService :
         }
     }
 
-    private fun onWindowState(pkg: String?, cls: String?) {
+    private fun onWindowState(pkg: String?, cls: String?, windowId: Int = -1) {
         if (pkg.isNullOrEmpty()) return
+        // An overlay another app draws (a Dynamic Island app, Samsung's screen recorder toolbar,
+        // another accessibility service) is not an app coming to the front (build 281 logs)
+        if (pkg != packageName && pkg != OrigamiDock.SYSTEM_UI && pkg !in OrigamiDock.ONE_UI_HOME && settings?.useWindowList == true) {
+            val type = windowTypeOf(windowId)
+            if (!DockForegroundRules.countsAsFront(type)) {
+                if (ignoredOverlayLogs++ < 40) log("not an app switch: $pkg (window type $type, an overlay); front stays ${foregroundPkg ?: "?"}")
+                return
+            }
+        }
         val kind = when {
             pkg == packageName -> {
                 // Origami's own overlays (this dock) and popups are not a screen
@@ -331,9 +360,14 @@ class OrigamiDockService :
         var kb = false
         var pip = false
         var shade = false
+        var kbTop = 0
         for (w in list) {
             when (w.type) {
-                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> kb = true
+                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> {
+                    kb = true
+                    w.getBoundsInScreen(windowRect)
+                    kbTop = DockKeyboardPlacement.keyboardTop(windowRect.top, windowRect.bottom, h)
+                }
                 AccessibilityWindowInfo.TYPE_SYSTEM -> {
                     w.getBoundsInScreen(windowRect)
                     if (DockHideRules.looksLikeShade(true, windowRect.height(), h)) shade = true
@@ -341,11 +375,14 @@ class OrigamiDockService :
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && w.isInPictureInPictureMode) pip = true
         }
-        if (kb != keyboardUp) log("keyboard ${if (kb) "up" else "down"}")
+        if (kb != keyboardUp) log("keyboard ${if (kb) "up (top at $kbTop px)" else "down"}${if (overlay.drawerOpen) " (the dock's drawer search)" else ""}")
         if (pip != pipUp) log("picture-in-picture ${if (pip) "up" else "gone"}")
         if (shade != shadeOpen) log("shade / full-height system window ${if (shade) "open" else "closed"} (${list.size} windows)")
-        if (kb && !keyboardUp && overlay.isShowing) overlay.hide("keyboard appeared")
+        // The keyboard hides an open dock only when it isn't the dock's own (drawer search) and the
+        // strip hides with it (With the keyboard up › Hide)
+        if (kb && !keyboardUp && overlay.isShowing && !overlay.drawerOpen && settings?.keyboardMode == DockKeyboardMode.HIDE) overlay.hide("keyboard appeared")
         keyboardUp = kb
+        keyboardTop = if (kb) kbTop else 0
         pipUp = pip
         shadeOpen = shade
     }
@@ -362,7 +399,7 @@ class OrigamiDockService :
         } else {
             // Rotation or a size change: place the trigger again, lay an open dock out again
             removeTrigger()
-            if (overlay.isOpen) overlay.relayout(content(), screen(), DockStyle.from(this))
+            if (overlay.isOpen) overlay.relayout(content(), dockScreen(), DockStyle.from(this))
         }
         refresh("configuration")
     }
@@ -386,10 +423,13 @@ class OrigamiDockService :
             useWindowList = s.useWindowList,
             hideInGames = s.hideFullscreen,
             foregroundIsGame = game,
+            keyboardHandle = s.keyboardMode == DockKeyboardMode.HANDLE,
+            drawerOpen = overlay.drawerOpen,
         )
         val reason = DockHideRules.reason(signals)
         if (reason == lastReason) {
-            if (reason == null && trigger == null) ensureTrigger()
+            // Still showing: the keyboard may have moved the trigger (side handle) or let it back
+            if (reason == null) ensureTrigger()
             return
         }
         val delay = DockHideRules.showDelayMs(lastReason, reason)
@@ -420,21 +460,47 @@ class OrigamiDockService :
             val insets = m.windowInsets
             val gestures = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
             val nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            return DockScreen(b.width(), b.height(), density, max(gestures, nav))
+            val read = max(gestures, nav)
+            if (read > 0) {
+                rememberedInset = read
+                insetZeroLogged = false
+            } else if (!insetZeroLogged) {
+                insetZeroLogged = true
+                log("gesture inset reads 0 (bars hidden by an immersive app?): keeping $rememberedInset px")
+            }
+            return DockScreen(b.width(), b.height(), density, DockInsets.effective(read, rememberedInset))
         }
         val dm = resources.displayMetrics
         return DockScreen(dm.widthPixels, dm.heightPixels, density, (48 * density).roundToInt())
     }
 
+    /** Where the dock opens: above the keyboard while it's up with the side handle, else above the gesture bar. */
+    private fun dockScreen(): DockScreen {
+        val sc = screen()
+        val s = settings ?: return sc
+        if (!keyboardUp || keyboardTop <= 0 || s.keyboardMode != DockKeyboardMode.HANDLE || overlay.drawerOpen) return sc
+        return sc.copy(gestureInsetPx = DockKeyboardPlacement.dockInset(sc.height, keyboardTop, sc.gestureInsetPx))
+    }
+
+    /** The trigger in use now: the side handle above the keyboard, or the one in Settings. */
+    private fun effectiveTrigger(s: OrigamiDock.DockSettings): DockTrigger =
+        if (keyboardUp && keyboardTop > 0 && s.keyboardMode == DockKeyboardMode.HANDLE && s.useWindowList) DockKeyboardPlacement.handleTrigger(s.trigger) else s.trigger
+
     private fun ensureTrigger() {
         val s = settings ?: return
         if (!connected || DockHideRules.reason(currentSignalsForShow()) != null) return
         val sc = screen()
-        val rect = DockGeometry.triggerRect(s.trigger, sc.width, sc.height, sc.density, sc.gestureInsetPx, s.stripHeightDp, s.stripWidthPercent)
+        val type = effectiveTrigger(s)
+        val overKeyboard = type != s.trigger
+        val rect = if (overKeyboard) {
+            DockKeyboardPlacement.handleRect(s.trigger, sc.width, sc.density, keyboardTop)
+        } else {
+            DockGeometry.triggerRect(s.trigger, sc.width, sc.height, sc.density, sc.gestureInsetPx, s.stripHeightDp, s.stripWidthPercent)
+        }
         val existing = trigger
-        if (existing != null && rect == triggerRect && s.trigger == triggerType) return
+        if (existing != null && rect == triggerRect && type == triggerType) return
         val view = existing ?: DockTriggerView(this, this)
-        view.trigger = s.trigger
+        view.trigger = type
         view.hintColor = DockStyle.from(this).hint
         view.holdToOpen = s.holdToOpen
         view.debugTint = s.debugStrip
@@ -452,10 +518,10 @@ class OrigamiDockService :
             if (existing == null) wm.addView(view, params) else wm.updateViewLayout(view, params)
             trigger = view
             triggerRect = rect
-            triggerType = s.trigger
+            triggerType = type
             val insetDp = sc.gestureInsetPx / sc.density
             log(
-                "strip ${s.trigger.id}: [${rect.left},${rect.top}][${rect.right},${rect.bottom}] px (${rect.width}×${rect.height}), " +
+                "strip ${type.id}${if (overKeyboard) " (side handle above the keyboard, top at $keyboardTop px)" else ""}: [${rect.left},${rect.top}][${rect.right},${rect.bottom}] px (${rect.width}×${rect.height}), " +
                     "gesture inset ${sc.gestureInsetPx} px = ${"%.1f".format(insetDp)} dp, screen ${sc.width}×${sc.height} px @${sc.density}, " +
                     "flags=0x${Integer.toHexString(params.flags)} hold=${s.holdToOpen} debug=${s.debugStrip}",
             )
@@ -482,6 +548,7 @@ class OrigamiDockService :
             touchExploration = touchExploration, foreground = foreground, shadeOpen = shadeOpen, keyboardUp = keyboardUp,
             pipUp = pipUp, useWindowList = s.useWindowList, hideInGames = s.hideFullscreen,
             foregroundIsGame = foreground == DockForeground.APP && s.hideFullscreen && foregroundPkg?.let { isGame(it) } == true,
+            keyboardHandle = s.keyboardMode == DockKeyboardMode.HANDLE, drawerOpen = overlay.drawerOpen,
         )
     }
 
@@ -504,7 +571,7 @@ class OrigamiDockService :
 
     override fun onRevealStart() {
         log("trigger: reveal (${settings?.trigger?.id})")
-        overlay.begin(content(), screen(), DockStyle.from(this))
+        overlay.begin(content(), dockScreen(), DockStyle.from(this))
     }
 
     override fun onRevealFollow(travelDp: Float) = overlay.follow(travelDp)
@@ -516,7 +583,7 @@ class OrigamiDockService :
 
     override fun onTriggerHold(heldMs: Long) {
         log("trigger: hold ${heldMs} ms -> open (${settings?.trigger?.id})")
-        overlay.begin(content(), screen(), DockStyle.from(this))
+        overlay.begin(content(), dockScreen(), DockStyle.from(this))
         overlay.release(true, 0f)
     }
 
@@ -584,21 +651,59 @@ class OrigamiDockService :
         }.onFailure { log("drawer button: launcher not started (${it.javaClass.simpleName})") }
     }
 
-    override fun onSplit(app: DockApp) {
-        // Right half (C7). v2: did-it-split toast, left by swap-launch; v3: pop-up through Shizuku.
-        runCatching {
-            startActivity(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT),
-            )
-            log("split: ${app.pkg} launched adjacent")
-        }.onFailure { log("split: ${app.pkg} refused (${it.javaClass.simpleName})") }
-        if (settings?.useWindowList == true) {
-            main.postDelayed({
-                val count = runCatching { windows.count { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrDefault(-1)
-                log("split check: $count app windows 600 ms after the launch")
-            }, 600)
+    /** Menu › Open in split view: the right half (C7), through [DockSplitter]. */
+    override fun onSplit(app: DockApp) = splitter.split(app, DockSplitSide.RIGHT, currentPackage())
+
+    override fun onPopup(app: DockApp) = splitter.popup(app)
+
+    override fun onDrop(app: DockApp, target: DockDropTarget) {
+        when (target) {
+            DockDropTarget.FULL_SCREEN -> onLaunch(app)
+            DockDropTarget.LEFT, DockDropTarget.RIGHT -> splitter.split(app, DockDragRules.sideOf(target)!!, currentPackage())
+            DockDropTarget.POPUP -> splitter.popup(app)
+            DockDropTarget.CANCEL -> Unit
         }
+    }
+
+    override fun drawerApps(): List<DockApp> = apps.drawer
+
+    override fun onDrawerChanged(open: Boolean) {
+        // Posted: the overlay is in the middle of opening or removing its windows
+        main.post { refresh(if (open) "drawer open" else "drawer closed") }
+    }
+
+    override fun popupAvailable(): Boolean = DockShell.available()
+
+    override fun leftReliable(): Boolean = DockShell.available()
+
+    // ---- DockSplitter.Host ----
+
+    override fun windowBoxes(): List<DockWindowBox> {
+        if (settings?.useWindowList != true) return emptyList()
+        return try {
+            windows.map { w ->
+                w.getBoundsInScreen(windowRect)
+                DockWindowBox(w.type, DockRect(windowRect.left, windowRect.top, windowRect.right, windowRect.bottom))
+            }
+        } catch (t: Throwable) {
+            emptyList()
+        }
+    }
+
+    override fun screenWidth(): Int = screen().width
+
+    override fun screenHeight(): Int = screen().height
+
+    override fun frontPackage(): String? = foregroundPkg
+
+    override fun startActivityFromService(intent: Intent, options: Bundle?) {
+        if (options != null) startActivity(intent, options) else startActivity(intent)
+    }
+
+    override fun launchNormally(app: DockApp) = onLaunch(app)
+
+    override fun toast(message: String) {
+        main.post { runCatching { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() } }
     }
 
     override fun onAppInfo(app: DockApp) {
@@ -617,6 +722,16 @@ class OrigamiDockService :
     }
 
     // ---- helpers ----
+
+    /** The type of the window with [id] in the window list, or null when it isn't there (yet). */
+    private fun windowTypeOf(id: Int): Int? {
+        if (id < 0) return null
+        return try {
+            windows.firstOrNull { it.id == id }?.type
+        } catch (t: Throwable) {
+            null
+        }
+    }
 
     private fun isLauncherClass(cls: String): Boolean =
         cls == LawnchairLauncher::class.java.name || cls.endsWith(".LauncherEntryActivity") || cls.endsWith("Launcher")

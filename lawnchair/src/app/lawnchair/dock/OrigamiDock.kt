@@ -55,6 +55,9 @@ object OrigamiDock {
     const val KEY_DRAWER_BUTTON = "pref_origamiDockDrawerButton"
     const val KEY_AUTO_HIDE = "pref_origamiDockAutoHide"
     const val KEY_HIDE_KEYBOARD = "pref_origamiDockHideKeyboard"
+
+    /** With the keyboard up: "handle" (side handle above it, default) or "hide" ([DockKeyboardMode]). */
+    const val KEY_KEYBOARD_MODE = "pref_origamiDockKeyboardMode"
     const val KEY_HIDE_FULLSCREEN = "pref_origamiDockHideFullscreen"
     const val KEY_HAPTICS = "pref_origamiDockHaptics"
     const val KEY_CONSENT = "pref_origamiDockConsent"
@@ -85,6 +88,7 @@ object OrigamiDock {
         val drawerButton: Boolean,
         val autoHideSeconds: Int,
         val useWindowList: Boolean,
+        val keyboardMode: DockKeyboardMode,
         val hideFullscreen: Boolean,
         val haptics: Boolean,
     )
@@ -103,6 +107,7 @@ object OrigamiDock {
             drawerButton = sp.getBoolean(KEY_DRAWER_BUTTON, true),
             autoHideSeconds = intOf(sp, KEY_AUTO_HIDE, DockAutoHide.DEFAULT_SECONDS),
             useWindowList = sp.getBoolean(KEY_HIDE_KEYBOARD, true),
+            keyboardMode = DockKeyboardMode.of(sp.getString(KEY_KEYBOARD_MODE, DockKeyboardMode.HANDLE.id)),
             hideFullscreen = sp.getBoolean(KEY_HIDE_FULLSCREEN, true),
             haptics = sp.getBoolean(KEY_HAPTICS, true),
         )

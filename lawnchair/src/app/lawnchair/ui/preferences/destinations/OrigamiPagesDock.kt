@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.dock.DockAutoHide
 import app.lawnchair.dock.DockGeometry
+import app.lawnchair.dock.DockKeyboardMode
 import app.lawnchair.dock.DockTrigger
 import app.lawnchair.dock.OrigamiDock
 import app.lawnchair.preferences.getAdapter
@@ -260,6 +261,18 @@ private fun OrigamiDockBehaviourGroup() {
                 },
                 selected = DockAutoHide.index(autoHide.state.value),
                 onSelect = { autoHide.onChange(DockAutoHide.CHOICES[it]) },
+            )
+        }
+        OrigamiAnchor("dock_keyboard_mode", segmented = true) {
+            val mode = prefs.origamiDockKeyboardMode.getAdapter()
+            val modes = DockKeyboardMode.entries
+            OrigamiSegmentedRow(
+                label = stringResource(R.string.origami_dock_keyboard_mode),
+                options = listOf(stringResource(R.string.origami_dock_keyboard_handle), stringResource(R.string.origami_dock_keyboard_hide)),
+                selected = modes.indexOf(DockKeyboardMode.of(mode.state.value)).coerceAtLeast(0),
+                onSelect = { mode.onChange(modes[it].id) },
+                enabled = prefs.origamiDockHideKeyboard.getAdapter().state.value,
+                note = stringResource(R.string.origami_dock_keyboard_mode_summary),
             )
         }
         OrigamiAnchor("dock_hide_keyboard", icon = Icons.Outlined.Keyboard) {
