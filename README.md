@@ -46,10 +46,11 @@ rather than replacing it.
 
 ## Building
 
-CI builds the signed APK on every pull request (`.github/workflows/fold.yml`). Release signing uses
-key rotation: v1/v2 with the retired `fold-ci` key, v3 with the private `origami-release` key and a
-proof-of-rotation lineage; how and why is in [`fold/signing/README.md`](fold/signing/README.md).
-A local Gradle build is signed with `fold-ci` only and won't install over a CI build.
+CI builds the signed APK on every pull request (`.github/workflows/fold.yml`). Release signing is
+APK Signature Scheme v3 only, with the private `origami-release-2` key and a proof-of-rotation
+lineage (`fold-ci` → `origami-release` → `origami-release-2`), all from GitHub Actions secrets; no
+key is in the repo. How and why is in [`fold/signing/README.md`](fold/signing/README.md).
+A local Gradle build is debug-signed and won't install over a CI build.
 
 ```
 ./gradlew assembleLawnWithQuickstepFoldRelease
