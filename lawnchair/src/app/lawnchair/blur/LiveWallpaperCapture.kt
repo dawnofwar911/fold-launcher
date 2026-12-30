@@ -46,6 +46,15 @@ object LiveWallpaperCapture {
     private const val TAG = "LiveWallpaperCapture"
     private const val PERMISSION_REQUEST = 7809
 
+    /** Fold log tag (Developer options › Fold log), so capture failures show in fold.log. */
+    private const val LOG_TAG = "FoldGlass"
+
+    /**
+     * One frame request at a time. An old glass stream can still be mid-capture when a fold or
+     * unfold starts a new one; overlapping requests raced in the capture service.
+     */
+    private val frameLock = Any()
+
     @Volatile
     private var service: IWallpaperCapture? = null
     private var binding = false
@@ -182,6 +191,10 @@ object LiveWallpaperCapture {
         } catch (e: RemoteException) {
             Log.w(TAG, "Wallpaper capture failed", e)
             null
+        } catch (e: RuntimeException) {
+            // Thrown in the service and sent back over binder; never crash the launcher for it.
+            Log.w(LOG_TAG, "Wallpaper capture failed in the capture service", e)
+            null
         }
     }
 
@@ -192,9 +205,14 @@ object LiveWallpaperCapture {
     fun captureFrame(width: Int, height: Int, scale: Float): HardwareBuffer? {
         val s = service ?: return null
         return try {
-            s.captureFrame(width, height, scale)
+            synchronized(frameLock) { s.captureFrame(width, height, scale) }
         } catch (e: RemoteException) {
             Log.w(TAG, "Wallpaper frame capture failed", e)
+            null
+        } catch (e: RuntimeException) {
+            // Thrown in the service and sent back over binder, such as IllegalStateException for
+            // a frame closed before its reply was written. Skip the frame; never crash for it.
+            Log.w(LOG_TAG, "Wallpaper frame capture failed in the capture service", e)
             null
         }
     }
