@@ -122,7 +122,7 @@
           "y": 3,
           "w": 2,
           "h": 2,
-          "label": "Photos people/memories widget (flower shape, photo of Clara)",
+          "label": "Photos people/memories widget (flower shape, family photo)",
           "widgetProviderHint": "com.google.android.apps.photos",
           "widgetAppLabel": "Photos",
           "widgetKind": "photos",
@@ -259,7 +259,7 @@
             },
             {
               "label": "Remote",
-              "note": "Jaguar Remote (JLR)"
+              "note": "car manufacturer remote app"
             },
             {
               "label": "Home Connect",
@@ -324,7 +324,7 @@
           "y": 5,
           "w": 3,
           "h": 1,
-          "label": "Weather 3x1 (\"10° Waddesdon\")",
+          "label": "Weather 3x1 (\"10° Town\")",
           "widgetProviderHint": "com.sec.android.daemonapp",
           "widgetAppLabel": "Weather",
           "widgetKind": "weather",
@@ -473,7 +473,7 @@
               "label": "Barclaycard"
             },
             {
-              "label": "Emma"
+              "label": "Budgeting"
             },
             {
               "label": "Curve Pay",
