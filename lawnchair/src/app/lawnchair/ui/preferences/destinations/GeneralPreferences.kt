@@ -100,6 +100,14 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
                 description = stringResource(id = R.string.home_screen_rotation_description),
             )
         }
+        // Fold: unfold paper-crease reveal and folders that open like a sheet
+        PreferenceGroup(heading = stringResource(id = R.string.fold_motion_heading)) {
+            SwitchPreference(
+                adapter = prefs.foldAnimations.getAdapter(),
+                label = stringResource(id = R.string.fold_animations_label),
+                description = stringResource(id = R.string.fold_animations_description),
+            )
+        }
         PreferenceGroup(heading = stringResource(id = R.string.updater)) {
             if (app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported) {
                 // Origami: once a day from the launcher, notifies on a new fold-nightly build

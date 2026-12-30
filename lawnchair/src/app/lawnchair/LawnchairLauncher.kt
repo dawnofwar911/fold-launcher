@@ -541,6 +541,8 @@ class LawnchairLauncher : QuickstepLauncher() {
         // and a launcher hidden for it is shown after this first frame (or by its timeout)
         app.lawnchair.preferences.ScreenScope.onLauncherReady()
         app.lawnchair.preferences.ScreenScope.onLauncherResumed(this)
+        // Fold animations: an unfold seen while home was away plays once home is back and drawn
+        app.lawnchair.foldmotion.FoldMotion.onLauncherResumed(this)
         restartIfPending()
         refreshPredictionContainersFromModel()
         // Wallpaper access may have been granted in settings since.
@@ -580,6 +582,7 @@ class LawnchairLauncher : QuickstepLauncher() {
         super.onPause()
         LauncherVisibility.setVisible(false)
         homeBackdrop?.onPause()
+        app.lawnchair.foldmotion.FoldMotion.onLauncherPaused(this)
     }
 
     /**

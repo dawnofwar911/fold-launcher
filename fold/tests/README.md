@@ -19,6 +19,9 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
 - `OrigamiLookTest`: only fresh installs take Origami's look defaults (an update in place keeps
   the old ones), the fold-aware drawer's two panes either side of the hinge, and the paper grain
   for glass (stable, translucent, two warm tones).
+- `FoldMotionTest`: Fold animations (`FoldMotionTimeline`, `UnfoldTrigger`): the unfold reveal
+  always ends at rest and its dim never hides home, the folder sheet ends flat and closing
+  reverses it, and an unfold plays once, only after a cover-to-inner move, within its window.
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 

@@ -760,6 +760,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Fold: separate settings for the cover and the inner screen follow the screen in use
         app.lawnchair.preferences.ScreenScope.onDeviceProfile(
                 mDeviceProfile.getDeviceProperties().isTablet());
+        // Fold: an unfold plays the paper-crease reveal once home is drawn (Fold animations)
+        app.lawnchair.foldmotion.FoldMotion.onDeviceProfile(this);
         return true;
     }
 
@@ -2420,6 +2422,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mStartupLatencyLogger = mStartupLatencyLogger.finishLogs(workspaceItemCount, isBindSync);
         // Fold: a launcher hidden for a per-screen rebuild is shown once this bind is drawn
         app.lawnchair.preferences.ScreenScope.onLauncherBound(this, getRootView());
+        app.lawnchair.foldmotion.FoldMotion.onLauncherBound(this);
 
     }
 
