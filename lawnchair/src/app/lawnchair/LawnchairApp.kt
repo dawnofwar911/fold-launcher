@@ -191,6 +191,10 @@ class LawnchairApp : LauncherApplication() {
         val launcher: LawnchairLauncher?
             get() = activities.filterIsInstance<LawnchairLauncher>().firstOrNull()
 
+        /** Every live launcher Activity (more than one can be alive, e.g. one stopped in another task). */
+        val launchers: List<LawnchairLauncher>
+            get() = activities.filterIsInstance<LawnchairLauncher>()
+
         fun finishAll() {
             HashSet(activities).forEach { it.finish() }
         }
@@ -268,6 +272,10 @@ class LawnchairApp : LauncherApplication() {
 
         @JvmStatic
         val launcher: LawnchairLauncher? get() = instance.activityHandler.launcher
+
+        /** Every live launcher Activity, in no particular order. */
+        @JvmStatic
+        val launchers: List<LawnchairLauncher> get() = instance.activityHandler.launchers
 
         @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
         fun Launcher.showQuickstepWarningIfNecessary() {

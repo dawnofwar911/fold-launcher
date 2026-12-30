@@ -67,6 +67,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.layout.ProvideDescriptionTextStyle
 import app.lawnchair.ui.preferences.data.liveinfo.SyncLiveInformation
+import app.lawnchair.ui.preferences.navigation.About
 import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.ExperimentalFeatures
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
@@ -135,6 +136,8 @@ fun PreferencesDashboard(
             OrigamiSettingsCards(
                 selected = if (expanded) origamiEntryOf(currentRoute) else null,
                 onOpen = { entry -> onNavigate(entry.rootRoute) },
+                aboutSelected = expanded && currentRoute == About,
+                onOpenAbout = { onNavigate(About) },
             )
         }
     }

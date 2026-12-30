@@ -65,7 +65,6 @@ import app.lawnchair.ui.preferences.components.controls.WarningPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.destinations.icons.ThemedIconsState
-import app.lawnchair.ui.preferences.navigation.About
 import app.lawnchair.ui.preferences.navigation.CreateBackup
 import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.GeneralIconPack
@@ -452,7 +451,6 @@ internal fun OrigamiSystemPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_origami)) {
-        OrigamiRouteRow(label = R.string.about_label, destination = About, anchor = "about", subtitle = stringResource(R.string.origami_about_summary))
         OrigamiAnchor("setup_again") {
             ClickablePreference(
                 label = stringResource(R.string.origami_setup_again),

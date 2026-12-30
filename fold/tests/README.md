@@ -21,7 +21,9 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   for glass (stable, translucent, two warm tones).
 - `FoldMotionTest`: Fold animations (`FoldMotionTimeline`, `UnfoldTrigger`): the unfold reveal
   always ends at rest and its dim never hides home, the folder sheet ends flat and closing
-  reverses it, and an unfold plays once, only after a cover-to-inner move, within its window.
+  reverses it, an unfold plays once, only after a cover-to-inner move, within its window, and
+  (`UnfoldHome`) it plays on the launcher showing home even when per-screen settings are applied
+  live with no recreate (still resumed, no onResume) and a second launcher Activity sits stopped.
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 

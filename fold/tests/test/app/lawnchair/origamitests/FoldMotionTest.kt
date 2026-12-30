@@ -1,9 +1,12 @@
 package app.lawnchair.origamitests
 
 import app.lawnchair.foldmotion.FoldMotionTimeline as T
+import app.lawnchair.foldmotion.UnfoldHome
 import app.lawnchair.foldmotion.UnfoldTrigger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -102,5 +105,40 @@ class FoldMotionTest {
         tr.onScreen(UnfoldTrigger.Screen.COVER, 9200)
         assertFalse(tr.isDue(9300))
         println("tests: unfold trigger 10 cases")
+    }
+
+    /**
+     * Per-screen settings applied live (no recreate): the launcher stays resumed across the
+     * unfold and no onResume comes, while a second launcher Activity sits stopped in another
+     * task. The reveal must play on the resumed one, never wait on the stopped one.
+     */
+    @Test fun unfoldNoRecreatePath() {
+        val showing = Any()
+        val stopped = Any()
+        val resumedFocused = UnfoldHome.State(started = true, resumed = true, windowFocused = true, windowVisible = true)
+        val stoppedState = UnfoldHome.State(started = false, resumed = false, windowFocused = false, windowVisible = false)
+        // The 13:43 Fold8 case: the stopped launcher is listed first and is the one that signalled
+        assertSame(showing, UnfoldHome.pick(listOf(stopped to stoppedState, showing to resumedFocused), signalled = stopped))
+        assertSame(showing, UnfoldHome.pick(listOf(showing to resumedFocused, stopped to stoppedState), signalled = null))
+        assertTrue(UnfoldHome.isShowingHome(resumedFocused))
+        assertFalse(UnfoldHome.isShowingHome(stoppedState))
+        // Started with the window focused or visible counts, even before the resumed flag is back
+        assertTrue(UnfoldHome.isShowingHome(UnfoldHome.State(started = true, resumed = false, windowFocused = true, windowVisible = false)))
+        assertTrue(UnfoldHome.isShowingHome(UnfoldHome.State(started = true, resumed = false, windowFocused = false, windowVisible = true)))
+        assertFalse(UnfoldHome.isShowingHome(UnfoldHome.State(started = true, resumed = false, windowFocused = false, windowVisible = false)))
+        // A finishing or destroyed Activity never counts, even if its flags still say resumed
+        assertFalse(UnfoldHome.isShowingHome(resumedFocused.copy(finishing = true)))
+        assertFalse(UnfoldHome.isShowingHome(resumedFocused.copy(destroyed = true)))
+        // Recreate path: nothing showing yet, keep the one that signalled (the new Activity)
+        val fresh = Any()
+        val old = Any()
+        val creating = UnfoldHome.State(started = false, resumed = false, windowFocused = false, windowVisible = false)
+        assertSame(fresh, UnfoldHome.pick(listOf(old to creating.copy(destroyed = true), fresh to creating), signalled = fresh))
+        assertSame(fresh, UnfoldHome.pick(listOf(old to creating.copy(finishing = true), fresh to creating), signalled = old))
+        assertNull(UnfoldHome.pick(listOf(old to creating.copy(destroyed = true)), signalled = old))
+        // Two showing: prefer the one that signalled
+        val other = Any()
+        assertSame(other, UnfoldHome.pick(listOf(showing to resumedFocused, other to resumedFocused), signalled = other))
+        println("tests: unfold no-recreate path 13 cases")
     }
 }

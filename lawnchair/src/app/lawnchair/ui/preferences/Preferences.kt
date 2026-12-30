@@ -157,7 +157,11 @@ private fun PreferenceScreen(
                                 launchSingleTop = true
                                 popUpTo(navController.graph.id)
                             }
-                            app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
+                            if (route == app.lawnchair.ui.preferences.navigation.About) {
+                                onRouteChange(route)
+                            } else {
+                                app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
+                            }
                         },
                     )
                 },

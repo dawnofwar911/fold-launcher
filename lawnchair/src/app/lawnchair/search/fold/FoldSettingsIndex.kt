@@ -105,7 +105,7 @@ object FoldSettingsIndex {
         LauncherPage("feed", "Feed provider", "enhanced feed, feed, discover, news, minus one, feed provider", OrigamiPage(OrigamiPageId.GLANCE.id, "feed")),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
         LauncherPage("look", "Look", "look, theme, colours, colors, accent, font, fonts, origami sans, dark mode, icon shape, motion, fold animations, unfold animation", OrigamiPageId.LOOK.route),
-        LauncherPage("system", "System", "backup, restore, import layout, one ui layout, updates, update, about, version, experimental, advanced, system", OrigamiPageId.SYSTEM.route),
+        LauncherPage("system", "System", "backup, restore, import layout, one ui layout, updates, update, experimental, advanced, system", OrigamiPageId.SYSTEM.route),
         LauncherPage("setup", "Origami setup", "setup, set up, welcome, onboarding, first run", OrigamiSetup),
     )
 
@@ -171,7 +171,7 @@ object FoldSettingsIndex {
             val title = runCatching { context.getString(entry.label) }.getOrNull() ?: return@mapNotNull null
             val s = score(query, title, entry.keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }) ?: return@mapNotNull null
             s + 2 to SettingInfo(
-                id = "fold_launcher_row_${entry.page.id}_${entry.anchor}",
+                id = "fold_launcher_row_${entry.page?.id ?: "settings"}_${entry.anchor}",
                 name = title,
                 action = Intent.ACTION_MAIN,
                 title = String.format(launcherTitleFormat, title),

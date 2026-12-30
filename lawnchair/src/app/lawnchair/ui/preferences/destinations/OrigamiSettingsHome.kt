@@ -59,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 
 /**
@@ -111,14 +112,16 @@ fun OrigamiSettingsHeader(modifier: Modifier = Modifier) {
 
 /**
  * The Settings home's entries in three cards (One UI style): [Home screen, App drawer, Search,
- * Glance & Feed] [Look, Gestures] [System]. On the inner screen's list pane the open entry is
- * highlighted.
+ * Glance & Feed] [Look, Gestures] [System], then About Origami on its own at the bottom. On the
+ * inner screen's list pane the open entry is highlighted.
  */
 @Composable
 fun OrigamiSettingsCards(
     selected: OrigamiEntry?,
     onOpen: (OrigamiEntry) -> Unit,
     modifier: Modifier = Modifier,
+    aboutSelected: Boolean = false,
+    onOpenAbout: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -144,8 +147,29 @@ fun OrigamiSettingsCards(
                 }
             }
         }
+        // About Origami: its own card, last (below System), with the version as its summary
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                OrigamiEntryRow(
+                    title = stringResource(R.string.origami_about_entry),
+                    summary = origamiVersionSummary(),
+                    icon = R.drawable.ic_about,
+                    selected = aboutSelected,
+                    onClick = onOpenAbout,
+                )
+            }
+        }
     }
 }
+
+/** "Version 0.1.0-215e701 (242)": the version name and the CI build number. */
+@Composable
+fun origamiVersionSummary(): String =
+    stringResource(R.string.origami_about_entry_version, BuildConfig.VERSION_NAME, BuildConfig.BUILD_NUMBER)
 
 /**
  * The search field on the Settings home. While it has a query, the results ("Label — Page ›

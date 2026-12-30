@@ -18,6 +18,7 @@ package app.lawnchair.ui.preferences.destinations
 
 import android.content.Context
 import androidx.annotation.StringRes
+import app.lawnchair.ui.preferences.navigation.About
 import app.lawnchair.ui.preferences.navigation.AppDrawerFolder
 import app.lawnchair.ui.preferences.navigation.AppDrawerHiddenApps
 import app.lawnchair.ui.preferences.navigation.DockSearchProvider
@@ -38,17 +39,19 @@ import com.android.launcher3.R
  */
 class OrigamiSearchEntry(
     @StringRes val label: Int,
-    val page: OrigamiPageId,
+    /** The page the row is on; null for an entry on the Settings home itself (About Origami). */
+    val page: OrigamiPageId?,
     val anchor: String,
     /** Extra words it is found by (English). */
     val keywords: String = "",
     /** Its own page (a picker that is a whole sub-page), instead of [page] + [anchor]. */
     val route: PreferenceRoute? = null,
 ) {
-    fun destination(): PreferenceRoute = route ?: OrigamiPage(page.id, anchor)
+    fun destination(): PreferenceRoute = route ?: OrigamiPage(page?.id ?: "", anchor)
 
-    /** "Home screen › Dock", the page path the result shows. */
+    /** "Home screen › Dock", the page path the result shows ("Settings" for a home entry). */
     fun path(context: Context): String {
+        if (page == null) return context.getString(R.string.origami_search_path_settings)
         val names = generateSequence(page) { it.parent }.toList().asReversed().map { context.getString(it.title) }
         return names.joinToString(" › ")
     }
@@ -211,8 +214,9 @@ object OrigamiSettingsIndex {
         e(R.string.fold_import_layout, OrigamiPageId.SYSTEM, "import_layout", "import layout, one ui, nova"),
         e(R.string.restore_nova_backup, OrigamiPageId.SYSTEM, "restore_nova", "nova"),
         e(R.string.origami_auto_update_label, OrigamiPageId.SYSTEM, "auto_update", "updates, update, nightly"),
-        e(R.string.about_label, OrigamiPageId.SYSTEM, "about", "about, version, credits"),
         e(R.string.origami_setup_again, OrigamiPageId.SYSTEM, "setup_again", "setup, welcome"),
+        // Settings home
+        OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.SYSTEM_ADVANCED, "gnc", "gesture nav contract, experimental"),
         e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM_ADVANCED, "debug_menu", "debug, developer, logs"),
     )

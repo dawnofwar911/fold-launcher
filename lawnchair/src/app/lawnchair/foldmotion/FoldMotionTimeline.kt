@@ -216,3 +216,47 @@ class UnfoldTrigger(val windowMs: Long) {
         const val NONE = Long.MIN_VALUE
     }
 }
+
+/**
+ * Which launcher Activity the unfold reveal plays on, and whether it is really showing home.
+ *
+ * More than one launcher Activity can be alive at once (one stopped in another task), and with
+ * per-screen settings applied live the launcher is not recreated on unfold: it stays resumed
+ * across the screen swap, so no onResume arrives. The reveal therefore asks, on every retry,
+ * which live launcher is showing home now, instead of waiting for a resume callback or trusting
+ * whichever Activity a lookup happens to return first.
+ */
+object UnfoldHome {
+
+    /** What one launcher Activity looks like at this instant. */
+    data class State(
+        val started: Boolean,
+        val resumed: Boolean,
+        val windowFocused: Boolean,
+        val windowVisible: Boolean,
+        val destroyed: Boolean = false,
+        val finishing: Boolean = false,
+    ) {
+        val live: Boolean get() = !destroyed && !finishing
+    }
+
+    /**
+     * Home is showing when the Activity is resumed, or started with its window focused or
+     * visible (the no-recreate unfold: still resumed, or resumed flags briefly out of step while
+     * the window stays on screen).
+     */
+    fun isShowingHome(s: State): Boolean =
+        s.live && (s.resumed || (s.started && (s.windowFocused || s.windowVisible)))
+
+    /**
+     * Picks the launcher to play on: one showing home (the one that signalled if it is), else the
+     * one that signalled if still live (it may be recreating or binding), else any live one.
+     */
+    fun <T : Any> pick(candidates: List<Pair<T, State>>, signalled: T?): T? {
+        val showing = candidates.filter { isShowingHome(it.second) }
+        showing.firstOrNull { it.first === signalled }?.let { return it.first }
+        showing.firstOrNull()?.let { return it.first }
+        candidates.firstOrNull { it.first === signalled && it.second.live }?.let { return it.first }
+        return candidates.firstOrNull { it.second.live }?.first
+    }
+}

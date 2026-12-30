@@ -29,6 +29,7 @@ import android.view.ViewTreeObserver
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import app.lawnchair.LawnchairApp
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
@@ -189,7 +190,7 @@ object FoldMotion {
                     if (displayId != Display.DEFAULT_DISPLAY) return
                     safely("display") {
                         noteScreen(app, null)
-                        LawnchairLauncher.instance?.let { schedule(it) }
+                        pickLauncher()?.let { schedule(it) }
                     }
                 }
             }, handler)
@@ -237,7 +238,8 @@ object FoldMotion {
                 disarm()
                 return@safely
             }
-            val launcher = (LawnchairLauncher.instance as? Launcher) ?: pendingLauncher?.get()
+            // Re-picked on every retry: the launcher showing home now, not a stale or stopped one
+            val launcher = pickLauncher()
             if (launcher == null || launcher.isDestroyed || launcher.isFinishing) {
                 waitFor("no live launcher (recreating)")
                 return@safely
@@ -342,6 +344,32 @@ object FoldMotion {
         }
     }
 
+    /** What [launcher] looks like now, for [UnfoldHome]. */
+    private fun homeState(launcher: Launcher): UnfoldHome.State {
+        val windowVisible = runCatching {
+            val decor = launcher.window?.decorView
+            decor != null && decor.isAttachedToWindow && decor.windowVisibility == View.VISIBLE
+        }.getOrDefault(false)
+        return UnfoldHome.State(
+            started = launcher.isStarted,
+            resumed = launcher.hasBeenResumed(),
+            windowFocused = runCatching { launcher.hasWindowFocus() }.getOrDefault(false),
+            windowVisible = windowVisible,
+            destroyed = launcher.isDestroyed,
+            finishing = launcher.isFinishing,
+        )
+    }
+
+    /** The live launcher showing home now (see [UnfoldHome.pick]); more than one can be alive. */
+    private fun pickLauncher(): Launcher? {
+        val signalled = pendingLauncher?.get()
+        val all = LinkedHashSet<Launcher>()
+        runCatching { all.addAll(LawnchairApp.launchers) }
+        (LawnchairLauncher.instance as? Launcher)?.let { all.add(it) }
+        signalled?.let { all.add(it) }
+        return UnfoldHome.pick(all.map { it to homeState(it) }, signalled)
+    }
+
     /** Why the launcher can't show the reveal yet, or null when it can. */
     private fun notReadyReason(launcher: Launcher): String? {
         if (launcher.isChangingConfigurations) return "launcher is being recreated"
@@ -354,7 +382,9 @@ object FoldMotion {
             }
             if (now - seenAt < BIND_WAIT_MS) return "waiting for this launcher's first bind"
         }
-        if (!launcher.hasBeenResumed()) return "launcher not resumed"
+        // Resumed, or started with its window focused / visible: with per-screen settings applied
+        // live the launcher stays resumed across the unfold and no onResume comes
+        if (!UnfoldHome.isShowingHome(homeState(launcher))) return "launcher not showing home (not started / no window)"
         if (!launcher.isInState(LauncherState.NORMAL)) return "not on the home state"
         if (AbstractFloatingView.getTopOpenView(launcher) != null) return "a folder or popup is open"
         val root = launcher.rootView ?: return "no root view"

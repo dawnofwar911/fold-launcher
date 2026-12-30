@@ -40,7 +40,10 @@
     <string name="origami_section_glance" translatable="false">At a Glance</string>
     <string name="origami_section_advanced" translatable="false">Advanced</string>
     <string name="origami_section_origami" translatable="false">Origami</string>
-    <string name="origami_about_summary" translatable="false">Version, sister apps and credits</string>
+    <!-- The last entry on the Settings home (below System) -->
+    <string name="origami_about_entry" translatable="false">About Origami</string>
+    <string name="origami_about_entry_version" translatable="false">Version %1$s (%2$d)</string>
+    <string name="origami_search_path_settings" translatable="false">Settings</string>
 
     <!-- First-run setup -->
     <string name="origami_setup_welcome_title" translatable="false">Welcome to Origami</string>
