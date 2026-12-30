@@ -65,3 +65,7 @@ failure fails the build. The `Unit test summary` step prints the test counts.
 
 Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed. See
 [docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md).
+- `WidgetPickerSizesTest`: widget picker previews with the DIY fine grid on
+  (`WidgetPreviewContainerSize.forSpans`): the preview container is matched on the whole cells
+  the user sees and handed back in sub-cells, so it is the same at every precision (x2-x4, Free
+  x24) as with the fine grid off; before, a 4x3 *sub-cell* container drew every preview as a dot.

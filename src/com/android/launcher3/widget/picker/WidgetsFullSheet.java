@@ -430,11 +430,23 @@ public class WidgetsFullSheet extends BaseWidgetSheet
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         onWidgetsBound();
+        // Origami: a FoldWidget "picker open" line (pane and preview sizes) once the previews
+        // have had time to load.
+        removeCallbacks(mFoldLogOpen);
+        postDelayed(mFoldLogOpen, 1200);
     }
+
+    /** Origami: see onAttachedToWindow. */
+    private final Runnable mFoldLogOpen = () -> app.lawnchair.debug.WidgetPickerLog.logOpen(
+            this, isTwoPane(), mDeviceProfile,
+            findViewById(R.id.recycler_view_container),
+            findViewById(R.id.right_pane_scroll_view),
+            mRecommendedWidgetsCount);
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeCallbacks(mFoldLogOpen);
         mAdapters.get(AdapterHolder.PRIMARY).mWidgetsRecyclerView
                 .removeOnAttachStateChangeListener(mBindScrollbarInSearchMode);
         if (mHasWorkProfile) {

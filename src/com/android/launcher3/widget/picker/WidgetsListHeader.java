@@ -102,7 +102,11 @@ public final class WidgetsListHeader extends LinearLayout implements ItemInfoUpd
         mSubtitle = findViewById(R.id.app_subtitle);
 
         var mContent = ViewCompat.requireViewById(this, R.id.widgets_list_header);
-        mContent.setBackground(DrawableTokens.WidgetsListBackground.resolve(getContext()));
+        // Origami: the two-pane header (the only non-collapsable one) keeps its "expanded =
+        // shown on the right" highlight, as a tonal card that stays readable under glass.
+        mContent.setBackground(mIsCollapsable
+                ? DrawableTokens.WidgetsListBackground.resolve(getContext())
+                : DrawableTokens.WidgetsListBackgroundTwoPane.resolve(getContext()));
 
         FontManager fontManager = FontManager.INSTANCE.get(getContext());
         fontManager.setCustomFont(mTitle, R.id.font_body_medium);

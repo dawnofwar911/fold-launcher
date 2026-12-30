@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import androidx.appcompat.content.res.AppCompatResources
@@ -141,6 +142,48 @@ object DrawableTokens {
         list
     }
 
+    /**
+     * Origami: a row of the inner-screen (two-pane) widget picker's app list. A tonal card like
+     * the settings v2 rows; the app shown on the right (Launcher3's "expanded" state, which the
+     * stock two-pane drawable used and [WidgetsListBackground] lost) on the secondary container.
+     * Under glass it stays at least [WIDGET_CARD_MIN_OPACITY] opaque so the blur can't bleed
+     * colour through the text.
+     */
+    @JvmField
+    val WidgetsListBackgroundTwoPane = NewDrawable { context, scheme, uiColorMode ->
+        val res = context.resources
+        val radius = res.getDimension(R.dimen.widget_list_top_bottom_corner_radius)
+        val card = widgetCard(context, ColorTokens.WidgetsTwoPaneCard.resolveColor(context, scheme, uiColorMode))
+        val selected = widgetCard(context, ColorTokens.WidgetsTwoPaneSelected.resolveColor(context, scheme, uiColorMode))
+        fun shape(color: Int) = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(color)
+        }
+        val states = StateListDrawable().apply {
+            setEnterFadeDuration(100)
+            setExitFadeDuration(100)
+            addState(intArrayOf(android.R.attr.state_expanded), shape(selected))
+            addState(intArrayOf(), shape(card))
+        }
+        val ripple = RippleDrawable(
+            ColorStateList.valueOf(ColorTokens.AccentRippleColor.resolveColor(context, scheme, uiColorMode)),
+            states,
+            shape(0xFFFFFFFF.toInt()),
+        )
+        val vPad = res.getDimensionPixelSize(R.dimen.widget_list_header_view_vertical_padding)
+        val padded = LayerDrawable(arrayOf<Drawable>(ripple)).apply { setPadding(0, vPad, 0, vPad) }
+        InsetDrawable(padded, 0, res.getDimensionPixelSize(R.dimen.widget_list_entry_spacing), 0, 0)
+    }
+
+    /** Origami: the inner-screen widget picker's right pane, one tonal card (28 dp corners). */
+    @JvmField
+    val WidgetsTwoPaneCardBackground = NewDrawable { context, scheme, uiColorMode ->
+        GradientDrawable().apply {
+            cornerRadius = context.resources.getDimension(R.dimen.widget_list_top_bottom_corner_radius)
+            setColor(widgetCard(context, ColorTokens.WidgetsTwoPaneCard.resolveColor(context, scheme, uiColorMode)))
+        }
+    }
+
     @JvmField
     val WidgetsRecommendationBackground = ResourceDrawableToken<GradientDrawable>(R.drawable.widgets_surface_background)
         .mutate { context, scheme, uiColorMode ->
@@ -241,6 +284,12 @@ object DrawableTokens {
 
     /** Rows and cards in the widget picker are layers on the glass sheet: no blur of their own. */
     private fun widgetLayer(context: Context, color: Int) = BlurTokens.glassLayerColor(context, GlassSurface.WIDGETS, color)
+
+    /** Origami: the inner-screen widget picker's cards stay this opaque at least under glass. */
+    const val WIDGET_CARD_MIN_OPACITY = 0.86f
+
+    private fun widgetCard(context: Context, color: Int) =
+        BlurTokens.glassCardColor(context, GlassSurface.WIDGETS, color, WIDGET_CARD_MIN_OPACITY)
 
     @JvmField
     val WidgetAddButtonBackground = ResourceDrawableToken<InsetDrawable>(R.drawable.widget_cell_add_button_background)
