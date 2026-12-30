@@ -52,6 +52,18 @@ class OrigamiLogicTest {
         println("tests: glance fallback 8 cases")
     }
 
+    @Test fun glanceBuiltInContentRowsShown() {
+        // What to show / Date & time: the built-in provider, or Enhanced Glance while its cards aren't there.
+        assertTrue(GlanceSourceMigration.builtInContentApplies(builtIn, appSupplyingCards = false))
+        assertTrue(GlanceSourceMigration.builtInContentApplies(builtIn, appSupplyingCards = true))
+        assertTrue(GlanceSourceMigration.builtInContentApplies(enhanced, appSupplyingCards = false))
+        assertFalse(GlanceSourceMigration.builtInContentApplies(enhanced, appSupplyingCards = true))
+        listOf("google", "google_search", "smartspacer").forEach { other ->
+            assertFalse(other, GlanceSourceMigration.builtInContentApplies(other, appSupplyingCards = false))
+        }
+        println("tests: glance built-in content rows 7 cases")
+    }
+
     @Test fun feedProviderLeftOnTheBuiltInFeed() {
         fun m(stored: String?, usable: Boolean) = LegacyGlanceFeedData.feedProviderFor(stored, usable)
         // The built-in feed's id: Enhanced Feed when usable, else upstream's default (blank).

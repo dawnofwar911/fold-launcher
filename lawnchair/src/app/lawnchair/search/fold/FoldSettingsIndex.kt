@@ -167,7 +167,7 @@ object FoldSettingsIndex {
             )
         }
         // Origami: every row of the Settings pages (opens its page at the row)
-        val rows = OrigamiSettingsIndex.entries.mapNotNull { entry ->
+        val rows = OrigamiSettingsIndex.shownEntries(context).mapNotNull { entry ->
             val title = runCatching { context.getString(entry.label) }.getOrNull() ?: return@mapNotNull null
             val s = score(query, title, entry.keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }) ?: return@mapNotNull null
             s + 2 to SettingInfo(

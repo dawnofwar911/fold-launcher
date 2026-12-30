@@ -76,6 +76,7 @@ import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
+import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.smartspace.model.EnhancedGlanceAppSmartspace
 import app.lawnchair.smartspace.model.LawnchairSmartspace
 import app.lawnchair.smartspace.model.Smartspacer
@@ -495,6 +496,11 @@ internal fun OrigamiGlancePage() {
     val modeAdapter = prefs2.smartspaceMode.getAdapter()
     val mode = modeAdapter.state.value
     val modeIsLawnchair = mode == LawnchairSmartspace || mode == EnhancedGlanceAppSmartspace
+    // What to show and Date & time set up the built-in Glance; while Enhanced Glance supplies the
+    // cards its own settings decide them, so they are hidden (and left out of search) until the
+    // built-in Glance is in use again, including Enhanced Glance's fallback to the built-in cards.
+    val builtInContent = rememberBuiltInGlanceContentShown()
+    val appSupplying = mode == EnhancedGlanceAppSmartspace && !builtInContent
     MainSwitchPreference(
         adapter = prefs2.enableSmartspace.getAdapter(),
         label = stringResource(R.string.smartspace_widget_toggle_label),
@@ -509,22 +515,26 @@ internal fun OrigamiGlancePage() {
                 OrigamiAnchor("glance_plate", icon = Icons.Outlined.Rectangle) { GlanceBoldPlatePreference() }
             }
             EnhancedGlanceAppOffer(adapter = modeAdapter)
-            PreferenceGroup(heading = stringResource(R.string.origami_section_content)) {
-                if (modeIsLawnchair) OrigamiNavRow(OrigamiPageId.GLANCE_CARDS, icon = Icons.Outlined.Checklist)
-                if (modeIsLawnchair) OrigamiNavRow(OrigamiPageId.GLANCE_DATE_TIME, icon = Icons.Outlined.Schedule)
-                if (mode == Smartspacer) {
-                    OrigamiAnchor("smartspacer", icon = Icons.Outlined.Widgets) {
-                        Column {
-                            SliderPreference(
-                                label = stringResource(R.string.maximum_number_of_targets),
-                                adapter = prefs2.smartspacerMaxCount.getAdapter(),
-                                valueRange = 5..15,
-                                step = 1,
-                            )
-                            ClickablePreference(label = stringResource(R.string.open_smartspacer_settings)) {
-                                context.packageManager
-                                    .getLaunchIntentForPackage(com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)
-                                    ?.let { context.startActivity(it) }
+            if (builtInContent || appSupplying || mode == Smartspacer) {
+                PreferenceGroup(heading = stringResource(R.string.origami_section_content)) {
+                    if (builtInContent) OrigamiNavRow(OrigamiPageId.GLANCE_CARDS, icon = Icons.Outlined.Checklist)
+                    if (builtInContent) OrigamiNavRow(OrigamiPageId.GLANCE_DATE_TIME, icon = Icons.Outlined.Schedule)
+                    // Enhanced Glance's cards: what they show and their order are set in its own settings
+                    if (appSupplying) OrigamiAnchor("card_order", icon = Icons.Outlined.Reorder) { EnhancedGlanceAppOrderLink() }
+                    if (mode == Smartspacer) {
+                        OrigamiAnchor("smartspacer", icon = Icons.Outlined.Widgets) {
+                            Column {
+                                SliderPreference(
+                                    label = stringResource(R.string.maximum_number_of_targets),
+                                    adapter = prefs2.smartspacerMaxCount.getAdapter(),
+                                    valueRange = 5..15,
+                                    step = 1,
+                                )
+                                ClickablePreference(label = stringResource(R.string.open_smartspacer_settings)) {
+                                    context.packageManager
+                                        .getLaunchIntentForPackage(com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)
+                                        ?.let { context.startActivity(it) }
+                                }
                             }
                         }
                     }
@@ -568,6 +578,7 @@ private fun OrigamiEnhancedAppsGroup() {
         permitted = client.hasPermission()
         onPauseOrDispose { }
     }
+    val feedOn = preferenceManager2().enableFeed.getAdapter().state.value
     val needsAllow = glance != null && (!permitted || status == EnhancedGlanceAppClient.Status.NO_PERMISSION)
     PreferenceGroup(heading = stringResource(R.string.origami_section_enhanced_apps)) {
         OrigamiAnchor("enhanced_glance", icon = Icons.Outlined.AutoAwesome) {
@@ -592,7 +603,9 @@ private fun OrigamiEnhancedAppsGroup() {
             ClickablePreference(
                 label = stringResource(R.string.origami_enhanced_feed_app),
                 subtitle = if (feed != null) {
-                    stringResource(R.string.origami_setup_installed, feed!!) + " · " + stringResource(R.string.origami_card_app_open)
+                    stringResource(R.string.origami_setup_installed, feed!!) + " · " +
+                        (if (feedOn) "" else stringResource(R.string.origami_enhanced_feed_off) + " · ") +
+                        stringResource(R.string.origami_card_app_open)
                 } else {
                     stringResource(R.string.origami_card_app_get)
                 },
@@ -603,8 +616,50 @@ private fun OrigamiEnhancedAppsGroup() {
     }
 }
 
+/**
+ * Whether the built-in Glance's content settings apply now ([GlanceSourceMigration.builtInContentApplies]):
+ * the built-in provider, or Enhanced Glance while its cards aren't there (the built-in cards are drawn).
+ */
+@Composable
+private fun rememberBuiltInGlanceContentShown(): Boolean {
+    val context = LocalContext.current
+    val mode = preferenceManager2().smartspaceMode.getAdapter().state.value
+    val client = remember { EnhancedGlanceAppClient.get(context) }
+    val cards by client.targets.collectAsState()
+    return GlanceSourceMigration.builtInContentApplies(mode.toString(), appSupplyingCards = cards != null)
+}
+
+/**
+ * In place of What to show / Date & time when they don't apply (a link or an old search result
+ * opened the page while Enhanced Glance supplies the cards, or another provider is chosen).
+ */
+@Composable
+private fun OrigamiGlanceBuiltInOnlyNote() {
+    val context = LocalContext.current
+    val appIsProvider = preferenceManager2().smartspaceMode.getAdapter().state.value == EnhancedGlanceAppSmartspace
+    PreferenceGroup {
+        OrigamiAnchor("built_in_only", icon = Icons.Outlined.AutoAwesome) {
+            if (appIsProvider) {
+                ClickablePreference(
+                    label = stringResource(R.string.origami_glance_built_in_only_title),
+                    subtitle = stringResource(R.string.origami_glance_built_in_only_eg),
+                ) {
+                    EnhancedAppLinks.openSettings(context, EnhancedGlanceAppClient.get(context).appPackage())
+                }
+            } else {
+                ClickablePreference(
+                    label = stringResource(R.string.origami_glance_built_in_only_title),
+                    subtitle = stringResource(R.string.origami_glance_built_in_only_other),
+                    onClick = {},
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun OrigamiGlanceCardsPage() {
+    if (!rememberBuiltInGlanceContentShown()) return OrigamiGlanceBuiltInOnlyNote()
     val context = LocalContext.current
     val provider = SmartspaceProvider.INSTANCE.get(context)
     val appIsProvider = preferenceManager2().smartspaceMode.getAdapter().state.value == EnhancedGlanceAppSmartspace
@@ -626,6 +681,7 @@ internal fun OrigamiGlanceCardsPage() {
 
 @Composable
 internal fun OrigamiGlanceDateTimePage() {
+    if (!rememberBuiltInGlanceContentShown()) return OrigamiGlanceBuiltInOnlyNote()
     val prefs2 = preferenceManager2()
     val calendar = prefs2.smartspaceCalendar.getAdapter().state.value
     val showDate = prefs2.smartspaceShowDate.getAdapter()

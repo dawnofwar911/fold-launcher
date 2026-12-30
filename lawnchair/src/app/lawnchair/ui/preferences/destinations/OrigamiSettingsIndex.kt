@@ -18,6 +18,10 @@ package app.lawnchair.ui.preferences.destinations
 
 import android.content.Context
 import androidx.annotation.StringRes
+import app.lawnchair.nexuslauncher.OverlayCallbackImpl
+import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
+import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
 import app.lawnchair.ui.preferences.navigation.About
 import app.lawnchair.ui.preferences.navigation.AppDrawerFolder
 import app.lawnchair.ui.preferences.navigation.AppDrawerHiddenApps
@@ -31,6 +35,7 @@ import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.preferences.navigation.Predictions
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
 import com.android.launcher3.R
+import com.patrykmichalik.opto.core.firstBlocking
 
 /**
  * Origami: every row of the Settings pages, for the search on the Settings home and the
@@ -46,6 +51,8 @@ class OrigamiSearchEntry(
     val keywords: String = "",
     /** Its own page (a picker that is a whole sub-page), instead of [page] + [anchor]. */
     val route: PreferenceRoute? = null,
+    /** When the row is on its page at all; search leaves it out otherwise. */
+    val shownWhen: OrigamiRowCondition = OrigamiRowCondition.ALWAYS,
 ) {
     fun destination(): PreferenceRoute = route ?: OrigamiPage(page?.id ?: "", anchor)
 
@@ -57,9 +64,58 @@ class OrigamiSearchEntry(
     }
 }
 
+/**
+ * Origami: rows a page only shows in some states, so search never lands on a row that isn't there.
+ * [GLANCE_BUILT_IN] is What to show and Date & time: they set up Origami's built-in Glance, so
+ * they are hidden while Enhanced Glance supplies the cards (its own settings decide them) or
+ * another provider (Google, Smartspacer) draws its own. [FEED_ON] is a feed row that only shows
+ * while Show feed is on (and a feed is available).
+ */
+enum class OrigamiRowCondition {
+    ALWAYS,
+    GLANCE_BUILT_IN,
+    FEED_ON,
+    ;
+
+    fun holds(context: Context): Boolean = when (this) {
+        ALWAYS -> true
+        GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
+        FEED_ON -> runCatching {
+            OverlayCallbackImpl.minusOneAvailable(context) && PreferenceManager2.getInstance(context).enableFeed.firstBlocking()
+        }.getOrDefault(true)
+    }
+
+    companion object {
+        /** [GlanceSourceMigration.builtInContentApplies] for the stored provider and Enhanced Glance's cards now. */
+        fun builtInGlanceContentShown(context: Context): Boolean = runCatching {
+            val mode = PreferenceManager2.getInstance(context).smartspaceMode.firstBlocking().toString()
+            val supplying = EnhancedGlanceAppClient.get(context).targets.value != null
+            GlanceSourceMigration.builtInContentApplies(mode, supplying)
+        }.getOrDefault(true)
+    }
+}
+
 object OrigamiSettingsIndex {
-    private fun e(label: Int, page: OrigamiPageId, anchor: String, keywords: String = "", route: PreferenceRoute? = null) =
-        OrigamiSearchEntry(label, page, anchor, keywords, route)
+    private fun e(
+        label: Int,
+        page: OrigamiPageId,
+        anchor: String,
+        keywords: String = "",
+        route: PreferenceRoute? = null,
+        shownWhen: OrigamiRowCondition = OrigamiRowCondition.ALWAYS,
+    ) = OrigamiSearchEntry(label, page, anchor, keywords, route, shownWhen)
+
+    /** The condition a whole page needs (its row on the parent page has it too). */
+    private fun pageCondition(page: OrigamiPageId): OrigamiRowCondition = when (page) {
+        OrigamiPageId.GLANCE_CARDS, OrigamiPageId.GLANCE_DATE_TIME -> OrigamiRowCondition.GLANCE_BUILT_IN
+        else -> OrigamiRowCondition.ALWAYS
+    }
+
+    /** The rows that are on their pages right now (for the launcher's own settings search too). */
+    fun shownEntries(context: Context): List<OrigamiSearchEntry> {
+        val holds = OrigamiRowCondition.entries.associateWith { it == OrigamiRowCondition.ALWAYS || it.holds(context) }
+        return entries.filter { holds.getValue(it.shownWhen) && (it.page == null || holds.getValue(pageCondition(it.page))) }
+    }
 
     val entries: List<OrigamiSearchEntry> = listOf(
         // Home screen
@@ -178,9 +234,10 @@ object OrigamiSettingsIndex {
         e(R.string.glance_placement, OrigamiPageId.GLANCE, "glance_placement", "glance placement"),
         e(R.string.glance_height, OrigamiPageId.GLANCE, "glance_height", "glance height, two rows"),
         e(R.string.glance_bold_plate, OrigamiPageId.GLANCE, "glance_plate", "glance plate"),
-        e(R.string.what_to_show, OrigamiPageId.GLANCE, "glance/cards", "glance cards, weather, battery, now playing, torch"),
-        e(R.string.smartspace_date_and_time, OrigamiPageId.GLANCE, "glance/date-time", "date, time, calendar, time format"),
+        e(R.string.what_to_show, OrigamiPageId.GLANCE, "glance/cards", "glance cards, weather, battery, now playing, torch", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
+        e(R.string.smartspace_date_and_time, OrigamiPageId.GLANCE, "glance/date-time", "date, time, calendar, time format", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.minus_one_enable, OrigamiPageId.GLANCE, "feed", "feed, discover, minus one, enhanced feed"),
+        e(R.string.feed_provider, OrigamiPageId.GLANCE, "feed_provider", "feed provider, enhanced feed, google discover", shownWhen = OrigamiRowCondition.FEED_ON),
         e(R.string.origami_enhanced_glance_app, OrigamiPageId.GLANCE, "enhanced_glance", "enhanced glance"),
         e(R.string.origami_enhanced_feed_app, OrigamiPageId.GLANCE, "enhanced_feed", "enhanced feed"),
         // Look
@@ -222,12 +279,15 @@ object OrigamiSettingsIndex {
     )
 
     /** The page titles themselves (a search for "Dock" opens the Dock page). */
-    private val pages: List<OrigamiSearchEntry> = OrigamiPageId.entries.map { OrigamiSearchEntry(it.title, it, "") }
+    private val pages: List<OrigamiSearchEntry> = OrigamiPageId.entries.map { OrigamiSearchEntry(it.title, it, "", shownWhen = pageCondition(it)) }
 
     fun search(context: Context, query: String, max: Int = 30): List<OrigamiSearchEntry> {
         val q = query.trim().lowercase()
         if (q.length < 2) return emptyList()
+        val holds = OrigamiRowCondition.entries.associateWith { it == OrigamiRowCondition.ALWAYS || it.holds(context) }
         return (pages + entries)
+            // Rows (and pages) that aren't shown right now, e.g. What to show while Enhanced Glance supplies the cards
+            .filter { holds.getValue(it.shownWhen) && (it.page == null || holds.getValue(pageCondition(it.page))) }
             .mapNotNull { entry ->
                 val label = context.getString(entry.label).lowercase()
                 val words = entry.keywords.lowercase()

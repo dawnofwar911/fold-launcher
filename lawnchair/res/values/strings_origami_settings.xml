@@ -213,4 +213,8 @@
     <string name="origami_drawer_style" translatable="false">Drawer style</string>
     <string name="origami_drawer_style_list" translatable="false">List</string>
     <string name="origami_drawer_style_folders" translatable="false">Folders</string>
+    <string name="origami_glance_built_in_only_title" translatable="false">For Origami\'s built-in Glance</string>
+    <string name="origami_glance_built_in_only_eg" translatable="false">Enhanced Glance is showing its own cards, so its settings decide what they show. These apply only when Origami\'s built-in Glance is in use. Tap to open Enhanced Glance\'s settings.</string>
+    <string name="origami_glance_built_in_only_other" translatable="false">These apply only when Origami\'s built-in Glance is the provider.</string>
+    <string name="origami_enhanced_feed_off" translatable="false">Show feed is off</string>
 </resources>
