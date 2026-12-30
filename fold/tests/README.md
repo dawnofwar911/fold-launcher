@@ -7,6 +7,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   fall back to the built-in cards while Enhanced Glance can't supply them), a feed provider still
   saved as the removed built-in feed, what the one-time cleanup of the old Glance/feed data leaves
   alone, and the Enhanced Feed / Enhanced Glance release-key pins.
+- `EgGlanceGatingTest`: Origami's Enhanced Glance hosting settings (placement, Glance height,
+  2-row plate) apply only while Enhanced Glance is the Glance source (chosen and usable); with any
+  other source the upstream Lawnchair layout is used (pinned, 1 row, no plate) and the stored
+  values come back unchanged; a drop while Enhanced Glance is still chosen settles first
+  ([docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md)).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
