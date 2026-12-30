@@ -17,6 +17,17 @@
 package app.lawnchair.ui.preferences.destinations
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,6 +97,9 @@ object OrigamiPalette {
 /**
  * The crane header in place of the top app bar: the crane in its circle, "Settings" with
  * "Origami" under it, then the Cover | Inner pill (lit when any setting differs) and [actions].
+ * The title is never cut: where the row is too narrow for all of it (the inner screen's list
+ * pane, a large font) the pill moves to a row of its own under the title, end-aligned, and at
+ * the largest font scales the ⋮ goes with it ([OrigamiHeaderArrangement]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,40 +108,191 @@ fun OrigamiSettingsHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val differing = origamiDiffering()
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    OrigamiSettingsHeaderLayout(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(TopAppBarDefaults.windowInsets)
-            .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 14.dp),
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.ic_origami_about),
-            contentDescription = null,
-            modifier = Modifier
-                .size(52.dp)
-                .clip(CircleShape),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.settings),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            .windowInsetsPadding(TopAppBarDefaults.windowInsets),
+        pill = { PerScreenPill(differsOverride = differing.isNotEmpty()) },
+        actions = actions,
+    )
+}
+
+private val CraneSize = 52.dp
+private val CraneGap = 12.dp
+private val HeaderRowGap = 6.dp
+
+/**
+ * The crane header's layout without its state, so it can be previewed at the list pane's width
+ * and at a large font scale ([OrigamiSettingsHeaderPreviewPane] and the others below).
+ */
+@Composable
+internal fun OrigamiSettingsHeaderLayout(
+    pill: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.settings),
+    subtitle: String = stringResource(R.string.derived_app_name),
+) {
+    val titleStyle = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface)
+    val subtitleStyle = MaterialTheme.typography.bodyLarge
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    // The lead's full width: the crane, its gap and the wider of the two lines at full size
+    val leadPx = remember(title, subtitle, titleStyle, subtitleStyle, density, measurer) {
+        val t = measurer.measure(text = title, style = titleStyle, maxLines = 1, softWrap = false).size.width
+        val s = measurer.measure(text = subtitle, style = subtitleStyle, maxLines = 1, softWrap = false).size.width
+        with(density) { (CraneSize + CraneGap).roundToPx() } + maxOf(t, s) + 1
+    }
+    val lead: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_origami_about),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(CraneSize)
+                    .clip(CircleShape),
             )
-            Text(
-                text = stringResource(R.string.derived_app_name),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            Spacer(Modifier.width(CraneGap))
+            Column {
+                // Full size whenever it fits (always, but in a pane narrower than the word at an
+                // extreme font scale, where it steps down rather than cutting to "Settin…")
+                BasicText(
+                    text = title,
+                    style = titleStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 18.sp,
+                        maxFontSize = titleStyle.fontSize,
+                    ),
+                )
+                Text(
+                    text = subtitle,
+                    style = subtitleStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
-        PerScreenPill(differsOverride = differing.isNotEmpty())
-        actions()
+    }
+    val actionsRow: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+    }
+    Layout(
+        contents = listOf(lead, pill, actionsRow),
+        modifier = modifier.padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 14.dp),
+    ) { (leadMeasurables, pillMeasurables, actionMeasurables), constraints ->
+        val bounded = constraints.hasBoundedWidth
+        val maxW = if (bounded) constraints.maxWidth else Constraints.Infinity
+        val loose = if (bounded) Constraints(maxWidth = maxW) else Constraints()
+        val pills = pillMeasurables.map { it.measure(loose) }
+        val acts = actionMeasurables.map { it.measure(loose) }
+        val pillW = pills.maxOfOrNull { it.width } ?: 0
+        val pillH = pills.maxOfOrNull { it.height } ?: 0
+        val actW = acts.maxOfOrNull { it.width } ?: 0
+        val actH = acts.maxOfOrNull { it.height } ?: 0
+        val gap = HeaderRowGap.roundToPx()
+        val arrangement = if (bounded) {
+            OrigamiHeaderArrangement.choose(maxW, leadPx, pillW, actW)
+        } else {
+            OrigamiHeaderArrangement.ONE_ROW
+        }
+        val leadMax = when (arrangement) {
+            OrigamiHeaderArrangement.ONE_ROW -> maxW - pillW - actW
+            OrigamiHeaderArrangement.PILL_BELOW -> maxW - actW
+            OrigamiHeaderArrangement.PILL_AND_ACTIONS_BELOW -> maxW
+        }.coerceAtLeast(0)
+        val leads = leadMeasurables.map { it.measure(if (bounded) Constraints(maxWidth = leadMax) else Constraints()) }
+        val leadH = leads.maxOfOrNull { it.height } ?: 0
+        val width = if (bounded) maxW else (leads.maxOfOrNull { it.width } ?: 0) + pillW + actW
+        when (arrangement) {
+            OrigamiHeaderArrangement.ONE_ROW -> {
+                val h = maxOf(leadH, pillH, actH)
+                layout(width, h) {
+                    leads.forEach { it.placeRelative(0, (h - it.height) / 2) }
+                    pills.forEach { it.placeRelative(width - actW - it.width, (h - it.height) / 2) }
+                    acts.forEach { it.placeRelative(width - it.width, (h - it.height) / 2) }
+                }
+            }
+            OrigamiHeaderArrangement.PILL_BELOW -> {
+                val row1 = maxOf(leadH, actH)
+                val h = if (pillH > 0) row1 + gap + pillH else row1
+                layout(width, h) {
+                    leads.forEach { it.placeRelative(0, (row1 - it.height) / 2) }
+                    acts.forEach { it.placeRelative(width - it.width, (row1 - it.height) / 2) }
+                    pills.forEach { it.placeRelative(width - it.width, row1 + gap) }
+                }
+            }
+            OrigamiHeaderArrangement.PILL_AND_ACTIONS_BELOW -> {
+                val row2 = maxOf(pillH, actH)
+                val h = if (row2 > 0) leadH + gap + row2 else leadH
+                layout(width, h) {
+                    leads.forEach { it.placeRelative(0, 0) }
+                    pills.forEach { it.placeRelative(width - actW - it.width, leadH + gap + (row2 - it.height) / 2) }
+                    acts.forEach { it.placeRelative(width - it.width, leadH + gap + (row2 - it.height) / 2) }
+                }
+            }
+        }
     }
 }
+
+/** A stand-in for the Cover | Inner pill in previews (its real size, 120 × 48 dp, with the dot). */
+@Composable
+private fun PreviewPill() {
+    Box(Modifier.padding(horizontal = 4.dp)) {
+        Box(
+            Modifier
+                .size(width = 112.dp, height = 48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .size(11.dp)
+                .clip(CircleShape)
+                .background(app.lawnchair.ui.preferences.components.layout.origamiDotColor()),
+        )
+    }
+}
+
+@Composable
+private fun PreviewHeader() {
+    OrigamiSettingsHeaderLayout(
+        title = "Settings",
+        subtitle = "Origami",
+        pill = { PreviewPill() },
+        actions = {
+            IconButton(onClick = {}) {
+                Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = null)
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** The inner screen's list pane (Fold8: 728 px at 420 dpi ≈ 277 dp): the pill under the title. */
+@Preview(name = "Header · two-pane list pane", widthDp = 277, showBackground = true, backgroundColor = 0xFF1A1512)
+@Composable
+private fun OrigamiSettingsHeaderPreviewPane() = PreviewHeader()
+
+@Preview(name = "Header · list pane, font 1.3×", widthDp = 277, fontScale = 1.3f, showBackground = true, backgroundColor = 0xFF1A1512)
+@Composable
+private fun OrigamiSettingsHeaderPreviewPaneLarge() = PreviewHeader()
+
+@Preview(name = "Header · list pane, font 2×", widthDp = 277, fontScale = 2f, showBackground = true, backgroundColor = 0xFF1A1512)
+@Composable
+private fun OrigamiSettingsHeaderPreviewPaneHuge() = PreviewHeader()
+
+/** The cover screen (single pane): one row, as mockup 01. */
+@Preview(name = "Header · cover screen", widthDp = 411, showBackground = true, backgroundColor = 0xFF1A1512)
+@Composable
+private fun OrigamiSettingsHeaderPreviewCover() = PreviewHeader()
+
+@Preview(name = "Header · cover screen, font 1.3×", widthDp = 411, fontScale = 1.3f, showBackground = true, backgroundColor = 0xFF1A1512)
+@Composable
+private fun OrigamiSettingsHeaderPreviewCoverLarge() = PreviewHeader()
 
 /**
  * The Settings home's entries in three cards (One UI style): [Home screen, App drawer, Search,
@@ -302,14 +467,16 @@ fun OrigamiScreensCaption(modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
-        maxLines = 1,
+        // Origami: wraps to a second line in the inner screen's list pane at a large font
+        // instead of cutting "… 3 settings dif…"
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = openSheet)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     )
 }
 
@@ -351,7 +518,7 @@ private fun OrigamiEntryRow(
                 }
             }
         },
-        description = { Text(text = summary, color = subtle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        description = { Text(text = summary, color = subtle, maxLines = 3, overflow = TextOverflow.Ellipsis) },
         startWidget = {
             Icon(imageVector = icon, contentDescription = null, tint = subtle, modifier = Modifier.size(24.dp))
         },
