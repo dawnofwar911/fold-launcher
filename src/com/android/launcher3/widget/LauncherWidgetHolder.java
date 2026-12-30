@@ -290,9 +290,12 @@ public class LauncherWidgetHolder {
 
         try {
             TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "start: startConfigActivity");
+            Log.i("FoldWidget", "start widget set-up: id=" + widgetId + " request=" + requestCode
+                    + " retry=" + retryCount + " hasView=" + (mViews.get(widgetId) != null));
             mWidgetHost.startAppWidgetConfigureActivityForResult(activity, widgetId, 0, requestCode,
                     getConfigurationActivityOptions(activity, widgetId));
         } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w("FoldWidget", "widget set-up failed to start: id=" + widgetId, e);
             Toast.makeText(activity, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
             sendActionCancelled(activity, requestCode);
         } catch (IllegalArgumentException e) {
@@ -346,7 +349,12 @@ public class LauncherWidgetHolder {
             return activity.makeDefaultActivityOptions(
                     -1 /* SPLASH_SCREEN_STYLE_UNDEFINED */).toBundle();
         }
-        Bundle bundle = activity.getActivityLaunchOptions(view, (ItemInfo) tag).toBundle();
+        ActivityOptionsWrapper launchOptions = activity.getActivityLaunchOptions(view, (ItemInfo) tag);
+        // Origami: the set-up is started through an IntentSender the widget's app owns, so on
+        // Android 14+ the launcher must lend its own right to start activities (as
+        // makeDefaultActivityOptions does); the remote-animation options did not.
+        Utilities.allowBGLaunch(launchOptions.options);
+        Bundle bundle = launchOptions.toBundle();
         bundle.putInt(KEY_SPLASH_SCREEN_STYLE, SPLASH_SCREEN_STYLE_EMPTY);
         return bundle;
     }

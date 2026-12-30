@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Origami: a restored widget's "Tap to finish setup" could not open the widget's set-up -->
+    <string name="origami_widget_setup_failed">Couldn\'t open this widget\'s set-up</string>
+</resources>
