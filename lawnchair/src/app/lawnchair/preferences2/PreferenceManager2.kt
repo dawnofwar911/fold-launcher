@@ -159,6 +159,31 @@ class PreferenceManager2 @Inject constructor(
         }
     }
 
+    /**
+     * Origami: copies the per-screen values among [names] from one screen to the other (Settings'
+     * Match): to the inner screen's keys when [coverToInner], else to the cover's. A value that
+     * isn't set on the source is removed on the other screen, so it reads as the default there too.
+     */
+    internal suspend fun copyKeys(names: Collection<String>, coverToInner: Boolean) {
+        rawDataStore.edit { prefs ->
+            val byName = prefs.asMap().entries.associate { it.key.name to it }
+            with(ScreenScope) {
+                for (name in names) {
+                    if (!ScreenScope.isPerScreen(name)) continue
+                    val inner = name + ScreenScope.INNER_SUFFIX
+                    val source = if (coverToInner) name else inner
+                    val target = if (coverToInner) inner else name
+                    val value = byName[source]?.value
+                    if (value == null) {
+                        byName[target]?.let { prefs.remove(it.key) }
+                    } else {
+                        prefs.putRaw(target, value)
+                    }
+                }
+            }
+        }
+    }
+
     /** Origami: the inner screen's values become the cover's (Settings' per-screen sheet). */
     internal suspend fun copyInnerToCover() {
         rawDataStore.edit { prefs ->

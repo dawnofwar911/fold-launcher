@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.layout.ProvideDescriptionTextStyle
 import app.lawnchair.ui.preferences.components.reorderable.ReorderableDragHandle
 import app.lawnchair.ui.preferences.components.reorderable.ReorderablePreferenceGroup
+import app.lawnchair.ui.preferences.destinations.OrigamiAnchor
 import app.lawnchair.ui.util.addIf
 import app.lawnchair.util.Constants
 import app.lawnchair.util.getThemedIconPacksInstalled
@@ -164,7 +167,8 @@ fun ThemedIconsPreferences(
         label = stringResource(id = R.string.themed_icon_title),
         modifier = modifier,
     ) {
-        PreferenceGroup {
+        // Origami: the choice under its heading, as the mockup's Themed icons page
+        PreferenceGroup(heading = stringResource(id = R.string.origami_section_apply_to)) {
             ThemedIconsState.entries.forEach { state ->
                 PreferenceTemplate(
                     title = { Text(text = stringResource(id = state.labelResourceId)) },
@@ -246,15 +250,19 @@ fun ThemedIconsPreferences(
                     }
 
                     PreferenceGroup(heading = stringResource(id = R.string.style)) {
-                        SwitchPreference(
-                            adapter = forceMonochromeAdapter,
-                            label = stringResource(id = R.string.enforce_themed_icons_title),
-                            description = stringResource(id = R.string.enforce_themed_icons_description),
-                        )
-                        SwitchPreference(
-                            adapter = prefs.transparentIconBackground.getAdapter(),
-                            label = stringResource(id = R.string.transparent_background_icons_label),
-                        )
+                        OrigamiAnchor("themed_enforce", icon = Icons.Outlined.AutoFixHigh) {
+                            SwitchPreference(
+                                adapter = forceMonochromeAdapter,
+                                label = stringResource(id = R.string.enforce_themed_icons_title),
+                                description = stringResource(id = R.string.enforce_themed_icons_description),
+                            )
+                        }
+                        OrigamiAnchor("themed_transparent", icon = Icons.Outlined.Opacity) {
+                            SwitchPreference(
+                                adapter = prefs.transparentIconBackground.getAdapter(),
+                                label = stringResource(id = R.string.transparent_background_icons_label),
+                            )
+                        }
                     }
                 }
             }

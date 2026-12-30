@@ -18,6 +18,18 @@ package app.lawnchair.ui.preferences.destinations
 
 import android.os.Build
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.CallToAction
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Grain
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Texture
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,16 +117,18 @@ private fun GlassStyleGroup(prefs: PreferenceManager) {
         heading = stringResource(id = R.string.style),
         description = stringResource(id = R.string.glass_blur_max_opacity_description),
     ) {
-        ListPreference(
-            adapter = styleAdapter,
-            entries = glassStyleEntries,
-            label = stringResource(id = R.string.glass_blur_style_label),
-            description = if (styleAdapter.state.value == GLASS_STYLE_LIQUID) {
-                stringResource(id = R.string.glass_blur_style_liquid_note)
-            } else {
-                null
-            },
-        )
+        OrigamiAnchor("glass_style", segmented = true) {
+            ListPreference(
+                adapter = styleAdapter,
+                entries = glassStyleEntries,
+                label = stringResource(id = R.string.glass_blur_style_label),
+                description = if (styleAdapter.state.value == GLASS_STYLE_LIQUID) {
+                    stringResource(id = R.string.glass_blur_style_liquid_note)
+                } else {
+                    null
+                },
+            )
+        }
         SliderPreference(
             label = stringResource(id = R.string.glass_blur_radius),
             adapter = prefs.glassBlurRadius.getAdapter(),
@@ -129,17 +143,21 @@ private fun GlassStyleGroup(prefs: PreferenceManager) {
             valueRange = 5..100,
             showUnit = "%",
         )
-        SwitchPreference(
-            adapter = textureAdapter,
-            label = stringResource(id = R.string.glass_texture_enable),
-            description = stringResource(id = R.string.glass_texture_enable_description),
-        )
-        ExpandAndShrink(visible = textureAdapter.state.value) {
-            ListPreference(
-                adapter = prefs.glassTextureStyle.getAdapter(),
-                entries = glassTextureEntries,
-                label = stringResource(id = R.string.glass_texture_style_label),
+        OrigamiAnchor("glass_texture", icon = Icons.Outlined.Grain) {
+            SwitchPreference(
+                adapter = textureAdapter,
+                label = stringResource(id = R.string.glass_texture_enable),
+                description = stringResource(id = R.string.glass_texture_enable_description),
             )
+        }
+        ExpandAndShrink(visible = textureAdapter.state.value) {
+            OrigamiAnchor("glass_texture_style", icon = Icons.Outlined.Texture) {
+                ListPreference(
+                    adapter = prefs.glassTextureStyle.getAdapter(),
+                    entries = glassTextureEntries,
+                    label = stringResource(id = R.string.glass_texture_style_label),
+                )
+            }
         }
         ExpandAndShrink(visible = textureAdapter.state.value) {
             SliderPreference(
@@ -160,28 +178,36 @@ private fun GlassHomeScreenGroup(prefs: PreferenceManager) {
         heading = stringResource(id = R.string.home_screen_label),
         description = stringResource(id = R.string.glass_blur_system_note),
     ) {
-        SwitchPreference(
-            adapter = prefs.glassSurfaceWallpaper.getAdapter(),
-            label = stringResource(id = R.string.glass_surface_wallpaper),
-            description = stringResource(id = R.string.glass_surface_wallpaper_description),
-            enabled = isLauncherGlassSupported,
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceDock.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_dock),
-            description = stringResource(id = R.string.glass_surface_dock_description),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceSearch.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_search),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceFolders.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_folders),
-        )
+        OrigamiAnchor("glass_wallpaper", icon = Icons.Outlined.Wallpaper) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceWallpaper.getAdapter(),
+                label = stringResource(id = R.string.glass_surface_wallpaper),
+                description = stringResource(id = R.string.glass_surface_wallpaper_description),
+                enabled = isLauncherGlassSupported,
+            )
+        }
+        OrigamiAnchor("glass_dock", icon = Icons.Outlined.CallToAction) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceDock.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_dock),
+                description = stringResource(id = R.string.glass_surface_dock_description),
+            )
+        }
+        OrigamiAnchor("glass_search", icon = Icons.Outlined.Search) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceSearch.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_search),
+            )
+        }
+        OrigamiAnchor("glass_folders", icon = Icons.Outlined.Folder) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceFolders.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_folders),
+            )
+        }
     }
 }
 
@@ -189,26 +215,34 @@ private fun GlassHomeScreenGroup(prefs: PreferenceManager) {
 @Composable
 private fun GlassPanelsGroup(prefs: PreferenceManager) {
     PreferenceGroup(heading = stringResource(id = R.string.glass_panels_label)) {
-        SwitchPreference(
-            adapter = prefs.glassSurfacePopups.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_popups),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceWidgets.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_widgets),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceDrawer.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_drawer),
-            description = stringResource(id = R.string.glass_surface_drawer_description),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceSheets.getAdapter(),
-            label = stringResource(id = R.string.glass_surface_sheets),
-        )
+        OrigamiAnchor("glass_popups", icon = Icons.Outlined.Menu) {
+            SwitchPreference(
+                adapter = prefs.glassSurfacePopups.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_popups),
+            )
+        }
+        OrigamiAnchor("glass_widgets", icon = Icons.Outlined.Widgets) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceWidgets.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_widgets),
+            )
+        }
+        OrigamiAnchor("glass_drawer", icon = Icons.Outlined.Apps) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceDrawer.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_drawer),
+                description = stringResource(id = R.string.glass_surface_drawer_description),
+            )
+        }
+        OrigamiAnchor("glass_sheets", icon = Icons.Outlined.CallToAction) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceSheets.getAdapter(),
+                label = stringResource(id = R.string.glass_surface_sheets),
+            )
+        }
     }
 }
 
@@ -319,31 +353,33 @@ private fun LiveWallpaperCaptureSettings(
     ExpandAndShrink(visible = on && !shizukuRunning) {
         WarningPreference(text = stringResource(id = R.string.glass_live_wallpaper_shizuku_stopped))
     }
-    SwitchPreference(
-        checked = on,
-        onCheckedChange = { checked ->
-            when {
-                !checked -> {
-                    capture.onChange(false)
-                    LiveWallpaperCapture.disconnect()
+    OrigamiAnchor("glass_capture", icon = Icons.Outlined.PhotoLibrary) {
+        SwitchPreference(
+            checked = on,
+            onCheckedChange = { checked ->
+                when {
+                    !checked -> {
+                        capture.onChange(false)
+                        LiveWallpaperCapture.disconnect()
+                    }
+
+                    LiveWallpaperCapture.hasPermission() -> capture.onChange(true)
+
+                    // The result turns the setting on.
+                    else -> LiveWallpaperCapture.requestPermission()
                 }
-
-                LiveWallpaperCapture.hasPermission() -> capture.onChange(true)
-
-                // The result turns the setting on.
-                else -> LiveWallpaperCapture.requestPermission()
-            }
-        },
-        label = stringResource(id = R.string.glass_live_wallpaper_capture_label),
-        description = stringResource(
-            id = if (shizukuRunning || on) {
-                R.string.glass_live_wallpaper_capture_description
-            } else {
-                R.string.glass_live_wallpaper_capture_no_shizuku
             },
-        ),
-        enabled = shizukuRunning || on,
-    )
+            label = stringResource(id = R.string.glass_live_wallpaper_capture_label),
+            description = stringResource(
+                id = if (shizukuRunning || on) {
+                    R.string.glass_live_wallpaper_capture_description
+                } else {
+                    R.string.glass_live_wallpaper_capture_no_shizuku
+                },
+            ),
+            enabled = shizukuRunning || on,
+        )
+    }
     // Frame by frame needs API 31; below it the capture runs twice a second.
     ExpandAndShrink(visible = on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val entries = remember {
@@ -353,12 +389,14 @@ private fun LiveWallpaperCaptureSettings(
                 ListPreferenceEntry(fps) { stringResource(id = R.string.glass_live_wallpaper_fps_value, fps) }
             }
         }
-        ListPreference(
-            adapter = prefs.glassLiveWallpaperFps.getAdapter(),
-            entries = entries,
-            // No description, so the row shows the chosen rate.
-            label = stringResource(id = R.string.glass_live_wallpaper_fps_label),
-        )
+        OrigamiAnchor("glass_fps", icon = Icons.Outlined.Speed) {
+            ListPreference(
+                adapter = prefs.glassLiveWallpaperFps.getAdapter(),
+                entries = entries,
+                // No description, so the row shows the chosen rate.
+                label = stringResource(id = R.string.glass_live_wallpaper_fps_label),
+            )
+        }
     }
 }
 

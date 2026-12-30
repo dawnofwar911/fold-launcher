@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,22 +32,22 @@ import app.lawnchair.folderstyle.FoldFolderStyle.Effect
 import app.lawnchair.icons.shape.IconShape
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.customPreferenceAdapter
+import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.preferences2.preferenceManager2
+import app.lawnchair.ui.ModalBottomSheetContent
+import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
+import app.lawnchair.ui.preferences.components.controls.OrigamiTile
+import app.lawnchair.ui.preferences.components.controls.OrigamiTilePicker
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
-import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.navigation.GeneralIconShape
 import app.lawnchair.ui.util.bottomSheetHandler
-import app.lawnchair.ui.ModalBottomSheetContent
-import app.lawnchair.preferences.getAdapter
-import app.lawnchair.preferences2.preferenceManager2
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import com.android.launcher3.R
 
 /*
@@ -78,14 +80,19 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
             stringResource(R.string.fold_folder_preset_custom)
         },
     )
-    ListPreference(
-        entries = entries,
-        value = FoldFolderStyle.preset(),
-        onValueChange = { preset ->
+    // Origami: the four styles as thumbnail tiles (the mockup's Folders › Style); Custom is lit
+    // once an option was changed away from its style, and can't be picked itself
+    val current = FoldFolderStyle.preset()
+    OrigamiTilePicker(
+        label = stringResource(R.string.origami_folder_style_label),
+        tiles = entries.map { entry ->
+            OrigamiTile(label = entry.label(), enabled = entry.enabled) { selected -> FolderStyleThumb(entry.value, selected) }
+        },
+        selected = entries.indexOfFirst { it.value == current },
+        onSelect = { index ->
+            val preset = entries[index].value
             if (preset != FoldFolderStyle.PRESET_CUSTOM) onPreset(FoldFolderStyle.applyPreset(context, preset))
         },
-        label = stringResource(R.string.fold_folder_preset),
-        description = stringResource(R.string.fold_folder_preset_description),
     )
     // Fold: set every option back to the style's preset (the one it was made from when Custom)
     val base = FoldFolderStyle.basePreset()
@@ -593,6 +600,44 @@ private fun FolderColorSwatches(
                         Text(text = "A", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * A folder style's little picture for its tile: Pixel's round plate with four apps, One UI's
+ * rounded square with nine, Lawnchair's squarer plate with four, Custom's warm plate.
+ */
+@Composable
+private fun FolderStyleThumb(preset: String, selected: Boolean) {
+    val plate = when (preset) {
+        FoldFolderStyle.PRESET_PIXEL -> Color(0xFF58648C)
+        FoldFolderStyle.PRESET_ONE_UI -> Color(0xFF4E463E)
+        FoldFolderStyle.PRESET_LAWNCHAIR -> Color(0xFF46546E)
+        else -> Color(0xFF605042)
+    }.let { if (selected) it else it.copy(alpha = 0.9f) }
+    val apps = listOf(Color(0xFFE8785A), Color(0xFF78B4E6), Color(0xFF8CC88C), Color(0xFFF0C86E))
+    val n = if (preset == FoldFolderStyle.PRESET_ONE_UI) 3 else 2
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(48.dp)) {
+        val side = size.minDimension
+        if (preset == FoldFolderStyle.PRESET_PIXEL) {
+            drawCircle(plate, radius = side / 2f)
+        } else {
+            val r = side * (if (preset == FoldFolderStyle.PRESET_LAWNCHAIR) 0.25f else 0.33f)
+            drawRoundRect(plate, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r))
+        }
+        val inner = side * 0.7f
+        val step = inner / n
+        val start = (side - inner) / 2f
+        for (i in 0 until n) {
+            for (j in 0 until n) {
+                drawCircle(
+                    color = apps[(i * n + j) % apps.size],
+                    radius = step * 0.36f,
+                    center = androidx.compose.ui.geometry.Offset(start + step * (i + 0.5f), start + step * (j + 0.5f)),
+                )
             }
         }
     }

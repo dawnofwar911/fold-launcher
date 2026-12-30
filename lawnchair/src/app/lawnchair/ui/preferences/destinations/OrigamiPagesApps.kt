@@ -17,6 +17,46 @@
 package app.lawnchair.ui.preferences.destinations
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BorderColor
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CallToAction
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.DynamicFeed
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FormatColorFill
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Rectangle
+import androidx.compose.material.icons.outlined.Reorder
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Spellcheck
+import androidx.compose.material.icons.outlined.Splitscreen
+import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VerticalAlignTop
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,7 +121,7 @@ internal fun OrigamiAppsPage() {
     val drawerList = prefs.drawerList.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.layout)) {
         // App drawer, or apps on the home screen (Lawnchair's Deck layout, beta)
-        OrigamiAnchor("apps_screen") {
+        OrigamiAnchor("apps_screen", segmented = true) {
             HomeLayoutSettings(
                 label = stringResource(R.string.origami_apps_screen),
                 drawerLabel = stringResource(R.string.origami_card_app_drawer),
@@ -89,13 +129,13 @@ internal fun OrigamiAppsPage() {
             )
         }
         if (!deck) {
-            OrigamiAnchor("drawer_style") { DrawerLayoutPreference(drawerList) }
+            OrigamiAnchor("drawer_style", segmented = true) { DrawerLayoutPreference(drawerList) }
             if (!drawerList.state.value) {
-                OrigamiRouteRow(label = R.string.app_drawer_folder, destination = AppDrawerFolder, anchor = "drawer_folders")
+                OrigamiRouteRow(label = R.string.app_drawer_folder, destination = AppDrawerFolder, anchor = "drawer_folders", icon = Icons.Outlined.Folder)
             }
             if (isFoldableDevice) {
                 val foldAware = prefs2.foldAwareDrawer.getAdapter()
-                OrigamiAnchor("fold_aware") {
+                OrigamiAnchor("fold_aware", icon = Icons.Outlined.Splitscreen) {
                     Column {
                         SwitchPreference(
                             adapter = foldAware,
@@ -151,7 +191,7 @@ internal fun OrigamiAppsPage() {
                         showAsPercentage = true,
                     )
                 }
-                OrigamiAnchor("drawer_labels") {
+                OrigamiAnchor("drawer_labels", icon = Icons.AutoMirrored.Outlined.Label) {
                     Column {
                         SwitchPreference(adapter = labels, label = stringResource(id = R.string.show_labels))
                         ExpandAndShrink(visible = labels.state.value) {
@@ -176,11 +216,12 @@ internal fun OrigamiAppsPage() {
                     destination = AppDrawerHiddenApps,
                     anchor = "hidden_apps",
                     subtitle = context.resources.getQuantityString(R.plurals.apps_count, hiddenApps.size, hiddenApps.size),
+                    icon = Icons.Outlined.VisibilityOff,
                 )
-                OrigamiRouteRow(label = R.string.suggestion_pref_screen_title, destination = Predictions, anchor = "suggestions")
+                OrigamiRouteRow(label = R.string.suggestion_pref_screen_title, destination = Predictions, anchor = "suggestions", icon = Icons.Outlined.Lightbulb)
             }
             PreferenceGroup {
-                OrigamiNavRow(OrigamiPageId.APPS_ADVANCED, subtitle = stringResource(R.string.origami_apps_advanced_summary))
+                OrigamiNavRow(OrigamiPageId.APPS_ADVANCED, subtitle = stringResource(R.string.origami_apps_advanced_summary), icon = Icons.Outlined.Tune)
             }
         }
     }
@@ -192,7 +233,7 @@ internal fun OrigamiAppsAdvancedPage() {
     val prefs2 = preferenceManager2()
     val opacity = prefs.drawerOpacity.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.origami_section_look)) {
-        OrigamiAnchor("drawer_bg") {
+        OrigamiAnchor("drawer_bg", icon = Icons.Outlined.FormatColorFill) {
             OrigamiColorOpacityRow(
                 label = stringResource(R.string.origami_background),
                 colorPref = prefs2.appDrawerBackgroundColor,
@@ -208,7 +249,7 @@ internal fun OrigamiAppsAdvancedPage() {
             }
         }
         val tabBg = prefs2.workProfileTabContainerBackground.getAdapter()
-        OrigamiAnchor("tab_bg") {
+        OrigamiAnchor("tab_bg", icon = Icons.Outlined.Tab) {
             Column {
                 SwitchPreference(
                     label = stringResource(id = R.string.work_profile_tab_container_background_label),
@@ -217,7 +258,7 @@ internal fun OrigamiAppsAdvancedPage() {
                 ColorPreference(preference = prefs2.workProfileTabBackgroundColor)
             }
         }
-        OrigamiAnchor("drawer_search_bg") {
+        OrigamiAnchor("drawer_search_bg", icon = Icons.Outlined.Search) {
             SwitchPreference(
                 label = stringResource(id = R.string.pref_all_apps_search_bar_background),
                 adapter = prefs2.appDrawerSearchBarBackground.getAdapter(),
@@ -245,17 +286,17 @@ internal fun OrigamiAppsAdvancedPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_behaviour)) {
-        OrigamiAnchor("remember_position") {
+        OrigamiAnchor("remember_position", icon = Icons.Outlined.History) {
             SwitchPreference(
                 label = stringResource(id = R.string.pref_all_apps_remember_position_title),
                 description = stringResource(id = R.string.pref_all_apps_remember_position_description),
                 adapter = prefs2.rememberPosition.getAdapter(),
             )
         }
-        OrigamiAnchor("scrollbar") {
+        OrigamiAnchor("scrollbar", icon = Icons.Outlined.DragHandle) {
             SwitchPreference(label = stringResource(id = R.string.pref_all_apps_show_scrollbar_title), adapter = prefs2.showScrollbar.getAdapter())
         }
-        OrigamiAnchor("drawer_haptics") { AppDrawerHapticFeedbackPreference() }
+        OrigamiAnchor("drawer_haptics", icon = Icons.Outlined.Vibration) { AppDrawerHapticFeedbackPreference() }
     }
 }
 
@@ -272,34 +313,35 @@ internal fun OrigamiSearchPage() {
             label = R.string.search_bar_label,
             anchor = "dock_search_bar",
             subtitle = stringResource(mode.nameResourceId) + if (mode == LawnchairHotseat) " · " + stringResource(provider.name) else "",
+            icon = Icons.Outlined.Search,
         )
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_app_search)) {
-        OrigamiAnchor("drawer_search_bar") {
+        OrigamiAnchor("drawer_search_bar", icon = Icons.Outlined.ManageSearch) {
             SwitchPreference(adapter = !prefs2.hideAppDrawerSearchBar.getAdapter(), label = stringResource(id = R.string.show_app_search_bar))
         }
-        OrigamiAnchor("auto_keyboard") {
+        OrigamiAnchor("auto_keyboard", icon = Icons.Outlined.Keyboard) {
             SwitchPreference(
                 adapter = prefs2.autoShowKeyboardInDrawer.getAdapter(),
                 label = stringResource(id = R.string.pref_search_auto_show_keyboard),
                 description = stringResource(id = R.string.fold_search_auto_keyboard_description),
             )
         }
-        OrigamiAnchor("pixel_search") {
+        OrigamiAnchor("pixel_search", icon = Icons.Outlined.ViewAgenda) {
             SwitchPreference(
                 adapter = prefs2.foldPixelSearch.getAdapter(),
                 label = stringResource(id = R.string.fold_search_pixel_label),
                 description = stringResource(id = R.string.fold_search_pixel_description),
             )
         }
-        OrigamiAnchor("dock_opens_drawer") {
+        OrigamiAnchor("dock_opens_drawer", icon = Icons.Outlined.CallToAction) {
             SwitchPreference(
                 adapter = prefs2.dockSearchOpensDrawer.getAdapter(),
                 label = stringResource(id = R.string.fold_search_dock_opens_drawer_label),
                 description = stringResource(id = R.string.fold_search_dock_opens_drawer_description),
             )
         }
-        OrigamiAnchor("match_dock_bar") {
+        OrigamiAnchor("match_dock_bar", icon = Icons.Outlined.Mic) {
             SwitchPreference(
                 label = stringResource(R.string.allapps_match_qsb_style_label),
                 description = stringResource(R.string.allapps_match_qsb_style_description),
@@ -308,9 +350,9 @@ internal fun OrigamiSearchPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_results)) {
-        OrigamiNavRow(OrigamiPageId.SEARCH_RESULTS, subtitle = stringResource(R.string.origami_what_to_search_summary))
-        OrigamiAnchor("search_algorithm") { SearchAlgorithmPreference() }
-        OrigamiAnchor("fuzzy_search") {
+        OrigamiNavRow(OrigamiPageId.SEARCH_RESULTS, subtitle = stringResource(R.string.origami_what_to_search_summary), icon = Icons.Outlined.Checklist)
+        OrigamiAnchor("search_algorithm", icon = Icons.Outlined.ManageSearch) { SearchAlgorithmPreference() }
+        OrigamiAnchor("fuzzy_search", icon = Icons.Outlined.Spellcheck) {
             SwitchPreference(
                 adapter = prefs2.enableFuzzySearch.getAdapter(),
                 label = stringResource(id = R.string.fuzzy_search_title),
@@ -323,7 +365,7 @@ internal fun OrigamiSearchPage() {
     if (hasPrivateSpace || hiddenApps.isNotEmpty()) {
         PreferenceGroup(heading = stringResource(R.string.origami_section_privacy)) {
             if (hasPrivateSpace) {
-                OrigamiAnchor("hide_private_space") {
+                OrigamiAnchor("hide_private_space", icon = Icons.Outlined.Security) {
                     SwitchPreference(
                         adapter = prefs2.hidePrivateSpaceInSearch.getAdapter(),
                         label = stringResource(id = R.string.hide_private_space_in_search_results),
@@ -331,7 +373,7 @@ internal fun OrigamiSearchPage() {
                 }
             }
             if (hiddenApps.isNotEmpty()) {
-                OrigamiAnchor("hidden_in_search") { HiddenAppsInSearchPreference() }
+                OrigamiAnchor("hidden_in_search", icon = Icons.Outlined.VisibilityOff) { HiddenAppsInSearchPreference() }
             }
         }
     }
@@ -373,10 +415,11 @@ internal fun OrigamiSearchDockBarPage() {
             destination = DockSearchProvider,
             anchor = "search_provider",
             subtitle = stringResource(provider.name),
+            icon = Icons.Outlined.TravelExplore,
         )
     }
     PreferenceGroup(heading = stringResource(R.string.style)) {
-        OrigamiAnchor("qsb_accent") {
+        OrigamiAnchor("qsb_accent", icon = Icons.Outlined.Palette) {
             SwitchPreference(adapter = themed, label = stringResource(id = R.string.apply_accent_color_label))
         }
         OrigamiAnchor("qsb_radius") {
@@ -407,7 +450,7 @@ internal fun OrigamiSearchDockBarPage() {
             )
         }
         if (stroke.state.value > 0f) {
-            OrigamiAnchor("qsb_outline_color") { ColorPreference(preference = prefs2.strokeColorStyle) }
+            OrigamiAnchor("qsb_outline_color", icon = Icons.Outlined.BorderColor) { ColorPreference(preference = prefs2.strokeColorStyle) }
         }
     }
 }
@@ -416,22 +459,22 @@ internal fun OrigamiSearchDockBarPage() {
 internal fun OrigamiSearchResultsPage() {
     val algorithm = preferenceManager2().searchAlgorithm.getAdapter().state.value
     PreferenceGroup(heading = stringResource(R.string.origami_section_on_this_phone)) {
-        OrigamiAnchor("result_apps") { AppsSearchResultPreference() }
+        OrigamiAnchor("result_apps", icon = Icons.Outlined.Apps) { AppsSearchResultPreference() }
         when (algorithm) {
-            LawnchairSearchAlgorithm.ASI_SEARCH -> OrigamiAnchor("result_asi") { Column { AsiSearchResultPreferences() } }
+            LawnchairSearchAlgorithm.ASI_SEARCH -> OrigamiAnchor("result_asi", icon = Icons.Outlined.Apps) { Column { AsiSearchResultPreferences() } }
             LawnchairSearchAlgorithm.LOCAL_SEARCH -> {
-                OrigamiAnchor("result_people") { PeopleSearchResultPreference() }
-                OrigamiAnchor("result_files") { FilesSearchResultPreference() }
-                OrigamiAnchor("result_settings") { SettingsSearchResultPreference() }
-                OrigamiAnchor("result_calculator") { CalculatorSearchResultPreference() }
+                OrigamiAnchor("result_people", icon = Icons.Outlined.Person) { PeopleSearchResultPreference() }
+                OrigamiAnchor("result_files", icon = Icons.Outlined.InsertDriveFile) { FilesSearchResultPreference() }
+                OrigamiAnchor("result_settings", icon = Icons.Outlined.Settings) { SettingsSearchResultPreference() }
+                OrigamiAnchor("result_calculator", icon = Icons.Outlined.Calculate) { CalculatorSearchResultPreference() }
             }
             else -> Unit
         }
     }
     if (algorithm == LawnchairSearchAlgorithm.LOCAL_SEARCH) {
         PreferenceGroup(heading = stringResource(R.string.origami_section_history_web)) {
-            OrigamiAnchor("result_recent") { RecentSearchesResultPreference() }
-            OrigamiAnchor("result_web") { WebSuggestionsResultPreference() }
+            OrigamiAnchor("result_recent", icon = Icons.Outlined.History) { RecentSearchesResultPreference() }
+            OrigamiAnchor("result_web", icon = Icons.Outlined.Public) { WebSuggestionsResultPreference() }
         }
     }
 }
@@ -453,17 +496,17 @@ internal fun OrigamiGlancePage() {
         Column {
             if (modeIsLawnchair) SmartspacePreview()
             PreferenceGroup(heading = stringResource(R.string.origami_section_glance)) {
-                OrigamiAnchor("glance_provider") { SmartspaceProviderPreference(adapter = modeAdapter) }
-                OrigamiAnchor("glance_placement") { GlancePlacementPreference() }
-                OrigamiAnchor("glance_height") { GlanceHeightPreference() }
-                OrigamiAnchor("glance_plate") { GlanceBoldPlatePreference() }
+                OrigamiAnchor("glance_provider", icon = Icons.Outlined.AutoAwesome) { SmartspaceProviderPreference(adapter = modeAdapter) }
+                OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop) { GlancePlacementPreference() }
+                OrigamiAnchor("glance_height", segmented = true) { GlanceHeightPreference() }
+                OrigamiAnchor("glance_plate", icon = Icons.Outlined.Rectangle) { GlanceBoldPlatePreference() }
             }
             EnhancedGlanceAppOffer(adapter = modeAdapter)
             PreferenceGroup(heading = stringResource(R.string.origami_section_content)) {
-                if (modeIsLawnchair) OrigamiNavRow(OrigamiPageId.GLANCE_CARDS)
-                if (modeIsLawnchair) OrigamiNavRow(OrigamiPageId.GLANCE_DATE_TIME)
+                if (modeIsLawnchair) OrigamiNavRow(OrigamiPageId.GLANCE_CARDS, icon = Icons.Outlined.Checklist)
+                if (modeIsLawnchair) OrigamiNavRow(OrigamiPageId.GLANCE_DATE_TIME, icon = Icons.Outlined.Schedule)
                 if (mode == Smartspacer) {
-                    OrigamiAnchor("smartspacer") {
+                    OrigamiAnchor("smartspacer", icon = Icons.Outlined.Widgets) {
                         Column {
                             SliderPreference(
                                 label = stringResource(R.string.maximum_number_of_targets),
@@ -485,7 +528,7 @@ internal fun OrigamiGlancePage() {
     val feedAvailable = OverlayCallbackImpl.minusOneAvailable(context)
     val feed = prefs2.enableFeed.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.minus_one)) {
-        OrigamiAnchor("feed") {
+        OrigamiAnchor("feed", icon = Icons.Outlined.Newspaper) {
             SwitchPreference(
                 adapter = feed,
                 label = stringResource(id = R.string.minus_one_enable),
@@ -494,7 +537,7 @@ internal fun OrigamiGlancePage() {
             )
         }
         if (feedAvailable && feed.state.value) {
-            OrigamiAnchor("feed_provider") { FeedPreference() }
+            OrigamiAnchor("feed_provider", icon = Icons.Outlined.DynamicFeed) { FeedPreference() }
         }
     }
     OrigamiEnhancedAppsGroup()
@@ -520,7 +563,7 @@ private fun OrigamiEnhancedAppsGroup() {
     }
     val needsAllow = glance != null && (!permitted || status == EnhancedGlanceAppClient.Status.NO_PERMISSION)
     PreferenceGroup(heading = stringResource(R.string.origami_section_enhanced_apps)) {
-        OrigamiAnchor("enhanced_glance") {
+        OrigamiAnchor("enhanced_glance", icon = Icons.Outlined.AutoAwesome) {
             ClickablePreference(
                 label = stringResource(R.string.origami_enhanced_glance_app),
                 subtitle = if (glance != null) {
@@ -538,7 +581,7 @@ private fun OrigamiEnhancedAppsGroup() {
                 }
             }
         }
-        OrigamiAnchor("enhanced_feed") {
+        OrigamiAnchor("enhanced_feed", icon = Icons.Outlined.Newspaper) {
             ClickablePreference(
                 label = stringResource(R.string.origami_enhanced_feed_app),
                 subtitle = if (feed != null) {
@@ -570,7 +613,7 @@ internal fun OrigamiGlanceCardsPage() {
                     }
                 }
             }
-        if (appIsProvider) OrigamiAnchor("card_order") { EnhancedGlanceAppOrderLink() }
+        if (appIsProvider) OrigamiAnchor("card_order", icon = Icons.Outlined.Reorder) { EnhancedGlanceAppOrderLink() }
     }
 }
 
@@ -585,7 +628,7 @@ internal fun OrigamiGlanceDateTimePage() {
     val custom = calendar.formatCustomizationSupport
     PreferenceGroup(heading = stringResource(R.string.origami_section_date)) {
         if (custom) {
-            OrigamiAnchor("show_date") {
+            OrigamiAnchor("show_date", icon = Icons.Outlined.CalendarToday) {
                 SwitchPreference(
                     adapter = showDate,
                     label = stringResource(id = R.string.smartspace_date),
@@ -593,18 +636,18 @@ internal fun OrigamiGlanceDateTimePage() {
                 )
             }
         }
-        if (!custom || showDate.state.value) OrigamiAnchor("calendar") { SmartspaceCalendarPreference() }
+        if (!custom || showDate.state.value) OrigamiAnchor("calendar", icon = Icons.Outlined.Event) { SmartspaceCalendarPreference() }
     }
     if (custom) {
         PreferenceGroup(heading = stringResource(R.string.origami_section_time)) {
-            OrigamiAnchor("show_time") {
+            OrigamiAnchor("show_time", icon = Icons.Outlined.Schedule) {
                 SwitchPreference(
                     adapter = showTime,
                     label = stringResource(id = R.string.smartspace_time),
                     enabled = if (showTime.state.value) !minimum else true,
                 )
             }
-            if (showTime.state.value) OrigamiAnchor("time_format") { SmartspaceTimeFormatPreference() }
+            if (showTime.state.value) OrigamiAnchor("time_format", segmented = true) { SmartspaceTimeFormatPreference() }
         }
     }
 }

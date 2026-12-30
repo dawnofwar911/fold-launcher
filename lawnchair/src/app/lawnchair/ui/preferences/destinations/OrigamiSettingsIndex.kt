@@ -194,7 +194,7 @@ object OrigamiSettingsIndex {
         e(R.string.glass_blur_label, OrigamiPageId.LOOK, "glass", "glass, blur, liquid glass, transparency, texture, live wallpaper", route = GlassBlur),
         e(R.string.font_label, OrigamiPageId.LOOK, "look/fonts", "fonts, origami sans"),
         e(R.string.fold_animations_label, OrigamiPageId.LOOK, "fold_animations", "fold animations, unfold animation, paper unfold, motion"),
-        e(R.string.fold_unfold_animation_label, OrigamiPageId.LOOK, "fold_animations", "unfold animation, paper unfold"),
+        e(R.string.fold_unfold_animation_label, OrigamiPageId.LOOK, "look/unfold", "unfold animation, paper unfold"),
         e(R.string.folder_animation_speed_label, OrigamiPageId.LOOK, "folder_animation_speed", "folder animation speed"),
         e(R.string.app_closing_animation, OrigamiPageId.LOOK, "closing_animation", "app closing animation"),
         // Gestures

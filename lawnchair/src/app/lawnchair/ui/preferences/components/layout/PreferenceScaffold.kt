@@ -47,25 +47,31 @@ fun PreferenceScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = { BottomSpacer() },
     perScreen: Boolean = false,
+    // Origami: a header of the page's own instead of the top app bar (the Settings home's crane)
+    header: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scrollBehavior = if (isExpandedScreen) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopBar(
-                backArrowVisible = backArrowVisible,
-                label = label,
-                isExpandedScreen = isExpandedScreen,
-                subtitle = if (perScreen) perScreenSubtitle() else null,
-                actions = {
-                    // Fold: Cover / Inner pill (draws nothing unless separate settings are on)
-                    // Origami: on the inner screen's two panes the one pill is the list pane's
-                    if (perScreen && !isExpandedScreen) PerScreenPill(pageKeys = currentPerScreenPageKeys())
-                    actions()
-                },
-                scrollBehavior = scrollBehavior,
-            )
+            if (header != null) {
+                header()
+            } else {
+                TopBar(
+                    backArrowVisible = backArrowVisible,
+                    label = label,
+                    isExpandedScreen = isExpandedScreen,
+                    subtitle = if (perScreen) perScreenSubtitle() else null,
+                    actions = {
+                        // Fold: Cover / Inner pill (draws nothing unless separate settings are on)
+                        // Origami: on the inner screen's two panes the one pill is the list pane's
+                        if (perScreen && !isExpandedScreen) PerScreenPill(pageKeys = currentPerScreenPageKeys())
+                        actions()
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
         bottomBar = bottomBar,
         content = content,

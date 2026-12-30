@@ -17,7 +17,11 @@
 package app.lawnchair.ui.preferences.components.layout
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -31,6 +35,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /***
  * A template used to create most preference-related components in the Preference UI.
@@ -53,19 +58,66 @@ fun PreferenceTemplate(
         supportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ),
     interactionSource: MutableInteractionSource? = null,
+    // Origami: whether this row takes the icon of the Origami row around it (sliders and
+    // segmented rows don't), and whether its title gets the differs dot appended (a title with
+    // its own layout places it itself with OrigamiTitleDot)
+    takesRowIcon: Boolean = true,
+    appendsRowDot: Boolean = true,
 ) {
+    val claimed = claimOrigamiRowDecor(takesRowIcon && startWidget == null)
+    val rowIcon = claimed.icon
+    val rowDot = claimed.dot
+    val toneColor = when (claimed.tone) {
+        OrigamiRowDecor.Tone.ACTION -> MaterialTheme.colorScheme.primary
+        OrigamiRowDecor.Tone.DANGER -> MaterialTheme.colorScheme.error
+        else -> null
+    }
     val titleContent = @Composable {
-        ProvideTitleTextStyle {
-            title()
+        CompositionLocalProvider(
+            LocalOrigamiRowDecor provides null,
+            LocalOrigamiTitleDot provides rowDot,
+            LocalContentColor provides (toneColor ?: LocalContentColor.current),
+        ) {
+            ProvideTitleTextStyle {
+                if (rowDot != null && appendsRowDot) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f, fill = false)) { title() }
+                        OrigamiDifferDot(rowDot)
+                    }
+                } else {
+                    title()
+                }
+            }
         }
     }
 
     val descriptionContent = description?.let {
         @Composable {
-            ProvideDescriptionTextStyle {
-                description()
+            CompositionLocalProvider(LocalOrigamiRowDecor provides null) {
+                ProvideDescriptionTextStyle {
+                    description()
+                }
             }
         }
+    }
+    val startContent: (@Composable () -> Unit)? = when {
+        startWidget != null -> {
+            { CompositionLocalProvider(LocalOrigamiRowDecor provides null) { startWidget() } }
+        }
+        rowIcon != null -> {
+            {
+                Icon(
+                    imageVector = rowIcon,
+                    contentDescription = null,
+                    tint = toneColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        else -> null
+    }
+    val endContent: (@Composable () -> Unit)? = endWidget?.let {
+        { CompositionLocalProvider(LocalOrigamiRowDecor provides null) { it() } }
     }
 
     Column(modifier) {
@@ -75,8 +127,8 @@ fun PreferenceTemplate(
                 shapes = shapes,
                 modifier = contentModifier,
                 enabled = enabled,
-                leadingContent = startWidget,
-                trailingContent = endWidget,
+                leadingContent = startContent,
+                trailingContent = endContent,
                 supportingContent = descriptionContent,
                 verticalAlignment = verticalAlignment,
                 colors = colors,
@@ -88,8 +140,8 @@ fun PreferenceTemplate(
                 shapes = shapes,
                 modifier = contentModifier,
                 enabled = enabled,
-                leadingContent = startWidget,
-                trailingContent = endWidget,
+                leadingContent = startContent,
+                trailingContent = endContent,
                 supportingContent = descriptionContent,
                 verticalAlignment = verticalAlignment,
                 colors = colors,

@@ -19,6 +19,43 @@ package app.lawnchair.ui.preferences.destinations
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.Brightness6
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.CallToAction
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CloseFullscreen
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.FontDownload
+import androidx.compose.material.icons.outlined.Interests
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.RestorePage
+import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material.icons.outlined.RoundedCorner
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SwipeDown
+import androidx.compose.material.icons.outlined.SwipeDownAlt
+import androidx.compose.material.icons.outlined.SwipeUp
+import androidx.compose.material.icons.outlined.SwipeUpAlt
+import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.Tonality
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,9 +65,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.LawnchairApp
@@ -55,16 +95,21 @@ import app.lawnchair.ui.preferences.components.QuickActionsPreferences
 import app.lawnchair.ui.preferences.components.RecentsQuickAction
 import app.lawnchair.ui.preferences.components.ThemePreference
 import app.lawnchair.ui.preferences.components.colorpreference.ColorPreference
+import app.lawnchair.ui.preferences.components.colorpreference.accentDynamicColors
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
+import app.lawnchair.ui.preferences.components.controls.OrigamiRadioRow
+import app.lawnchair.ui.preferences.components.controls.OrigamiSwatchRow
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.controls.TwoTargetSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.WarningPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
+import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.destinations.icons.ThemedIconsState
+import app.lawnchair.ui.preferences.navigation.ColorSelection
 import app.lawnchair.ui.preferences.navigation.CreateBackup
 import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.GeneralIconPack
@@ -77,6 +122,7 @@ import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.google.android.msdl.data.model.FeedbackLevel
+import com.patrykmichalik.opto.domain.Preference
 import kotlinx.coroutines.launch
 
 // ---- Look ----
@@ -92,9 +138,9 @@ internal fun OrigamiLookPage() {
         !(Utilities.ATLEAST_S && accent.state.value == ColorOption.SystemAccent) || !Utilities.ATLEAST_S
         ) && accent.state.value != ColorOption.Origami
     PreferenceGroup(heading = stringResource(R.string.colors)) {
-        OrigamiAnchor("theme") { ThemePreference() }
-        OrigamiAnchor("accent") { ColorPreference(preference = prefs2.accentColor) }
-        if (showColorStyle) OrigamiAnchor("color_style") { ColorStylePreference(prefs2.colorStyle.getAdapter()) }
+        OrigamiAnchor("theme", segmented = true) { ThemePreference() }
+        OrigamiAnchor("accent") { OrigamiAccentSwatches(prefs2.accentColor) }
+        if (showColorStyle) OrigamiAnchor("color_style", icon = Icons.Outlined.Tonality) { ColorStylePreference(prefs2.colorStyle.getAdapter()) }
     }
     val iconPacks by LocalPreferenceInteractor.current.iconPacks.collectAsStateWithLifecycle()
     val iconPackName = iconPacks.find { it.packageName == prefs.iconPackPackage.get() }?.name
@@ -106,12 +152,13 @@ internal fun OrigamiLookPage() {
     val iconShapeName = iconShapeEntries(context).firstOrNull { it.value == iconShape.state.value }?.label?.invoke()
         ?: stringResource(id = R.string.custom)
     PreferenceGroup(heading = stringResource(R.string.icons)) {
-        OrigamiRouteRow(label = R.string.icon_pack, destination = GeneralIconPack, anchor = "icon_pack", subtitle = iconPackName)
+        OrigamiRouteRow(label = R.string.icon_pack, destination = GeneralIconPack, anchor = "icon_pack", subtitle = iconPackName, icon = Icons.Outlined.Category)
         OrigamiRouteRow(
             label = R.string.themed_icon_title,
             destination = GeneralThemedIcons,
             anchor = "themed_icons",
             subtitle = stringResource(themed.labelResourceId),
+            icon = Icons.Outlined.Brightness6,
         )
         OrigamiRouteRow(
             label = R.string.icon_shape_label,
@@ -119,8 +166,9 @@ internal fun OrigamiLookPage() {
             anchor = "icon_shape",
             subtitle = iconShapeName,
             endWidget = { IconShapePreview(iconShape = iconShape.state.value) },
+            icon = Icons.Outlined.Interests,
         )
-        OrigamiNavRow(OrigamiPageId.LOOK_ICON_DETAILS)
+        OrigamiNavRow(OrigamiPageId.LOOK_ICON_DETAILS, icon = Icons.Outlined.Tune)
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_surfaces)) {
         OrigamiRouteRow(
@@ -128,31 +176,32 @@ internal fun OrigamiLookPage() {
             destination = GlassBlur,
             anchor = "glass",
             subtitle = stringResource(if (prefs.glassBlurEnabled.getAdapter().state.value) R.string.origami_on else R.string.origami_off),
+            icon = Icons.Outlined.BlurOn,
         )
-        OrigamiNavRow(OrigamiPageId.LOOK_FONTS, subtitle = prefs.fontWorkspace.getAdapter().state.value.fullDisplayName)
+        OrigamiNavRow(OrigamiPageId.LOOK_FONTS, subtitle = prefs.fontWorkspace.getAdapter().state.value.fullDisplayName, icon = Icons.Outlined.FontDownload)
     }
     val foldAnimations = prefs.foldAnimations.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.fold_motion_heading)) {
-        OrigamiAnchor("fold_animations") {
-            Column {
-                SwitchPreference(
-                    adapter = foldAnimations,
-                    label = stringResource(id = R.string.fold_animations_label),
-                    description = stringResource(id = R.string.fold_animations_description),
-                )
-                ExpandAndShrink(visible = foldAnimations.state.value) {
-                    UnfoldAnimationPreference()
-                }
-            }
+        OrigamiAnchor("fold_animations", icon = Icons.Outlined.Animation) {
+            SwitchPreference(
+                adapter = foldAnimations,
+                label = stringResource(id = R.string.fold_animations_label),
+                description = stringResource(id = R.string.fold_animations_description),
+            )
         }
-        OrigamiAnchor("folder_animation_speed") {
+        // Unfold animation: its own page of choices (Paper unfold, Off), while fold animations are on
+        if (foldAnimations.state.value) {
+            val unfold = UnfoldStyle.fromId(prefs.foldUnfoldAnimation.getAdapter().state.value)
+            OrigamiNavRow(OrigamiPageId.LOOK_UNFOLD, subtitle = stringResource(unfold.label), icon = Icons.Outlined.AutoStories)
+        }
+        OrigamiAnchor("folder_animation_speed", icon = Icons.Outlined.Speed) {
             ListPreference(
                 adapter = prefs2.folderAnimationSpeed.getAdapter(),
                 entries = FolderAnimationSpeed.entries(),
                 label = stringResource(R.string.folder_animation_speed_label),
             )
         }
-        OrigamiAnchor("closing_animation") {
+        OrigamiAnchor("closing_animation", icon = Icons.Outlined.CloseFullscreen) {
             OverlayHandlerPreference(
                 adapter = prefs2.closingAppOverlay.getAdapter(),
                 label = stringResource(id = R.string.app_closing_animation),
@@ -188,6 +237,63 @@ internal fun UnfoldAnimationPreference() {
     )
 }
 
+/** Look › Unfold animation: one radio row per [UnfoldStyle], with what it does. */
+@Composable
+internal fun OrigamiLookUnfoldPage() {
+    val adapter = preferenceManager().foldUnfoldAnimation.getAdapter()
+    val current = UnfoldStyle.fromId(adapter.state.value)
+    PreferenceGroup {
+        UnfoldStyle.entries.forEach { style ->
+            OrigamiAnchor("unfold_" + style.id) {
+                OrigamiRadioRow(
+                    label = stringResource(style.label),
+                    description = stringResource(style.description),
+                    selected = style == current,
+                    onClick = { adapter.onChange(style.id) },
+                )
+            }
+        }
+    }
+    Text(
+        text = stringResource(R.string.origami_unfold_page_note),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
+    )
+}
+
+/**
+ * Look › Accent colour as swatches (the mockup's row): Origami's palette, the system's and the
+ * wallpaper's colours, a few presets, and the current custom colour; the row itself opens the
+ * full colour picker.
+ */
+@Composable
+private fun OrigamiAccentSwatches(pref: Preference<ColorOption, String, Preferences.Key<String>>) {
+    val context = LocalContext.current
+    val navController = LocalNavController.current
+    val adapter = pref.getAdapter()
+    val current = adapter.state.value
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val presets = listOf(ColorOption.LawnchairBlue, ColorOption.CustomColor(0xFF47B84F), ColorOption.CustomColor(0xFFFFBB00))
+    val options = remember(current) {
+        val base = accentDynamicColors.map { it.value } + presets
+        if (current in base || current == ColorOption.Default) base else base + current
+    }
+    val labels = options.map { it.colorPreferenceEntry.label() }
+    OrigamiSwatchRow(
+        label = stringResource(R.string.accent_color),
+        summary = current.colorPreferenceEntry.label(),
+        swatches = options.map { option ->
+            val entry = option.colorPreferenceEntry
+            Color(if (dark) entry.darkColor(context) else entry.lightColor(context))
+        },
+        selected = options.indexOf(current),
+        onSelect = { adapter.onChange(options[it]) },
+        swatchDescription = { labels[it] },
+        onClick = { navController.navigate(ColorSelection(pref.key.name)) },
+    )
+}
+
 @Composable
 internal fun OrigamiLookIconDetailsPage() {
     val prefs = preferenceManager()
@@ -195,7 +301,7 @@ internal fun OrigamiLookIconDetailsPage() {
     val wrap = prefs.wrapAdaptiveIcons.getAdapter()
     val reload = prefs2.alwaysReloadIcons.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.icons)) {
-        OrigamiAnchor("reshape_icons") {
+        OrigamiAnchor("reshape_icons", icon = Icons.Outlined.Interests) {
             Column {
                 SwitchPreference(
                     adapter = wrap,
@@ -213,10 +319,10 @@ internal fun OrigamiLookIconDetailsPage() {
                 }
             }
         }
-        OrigamiAnchor("icon_shadow") {
+        OrigamiAnchor("icon_shadow", icon = Icons.Outlined.Contrast) {
             SwitchPreference(adapter = prefs.shadowBGIcons.getAdapter(), label = stringResource(id = R.string.shadow_bg_icons_label))
         }
-        OrigamiAnchor("reload_icons") {
+        OrigamiAnchor("reload_icons", icon = Icons.Outlined.Refresh) {
             Column {
                 SwitchPreference(
                     adapter = reload,
@@ -235,11 +341,11 @@ internal fun OrigamiLookIconDetailsPage() {
 internal fun OrigamiLookFontsPage() {
     val prefs = preferenceManager()
     PreferenceGroup(heading = stringResource(R.string.font_label)) {
-        OrigamiAnchor("font_general") { FontPreference(fontPref = prefs.fontWorkspace, label = stringResource(R.string.fontWorkspace)) }
-        OrigamiAnchor("font_heading") { FontPreference(fontPref = prefs.fontHeading, label = stringResource(R.string.fontHeading)) }
-        OrigamiAnchor("font_heading_medium") { FontPreference(fontPref = prefs.fontHeadingMedium, label = stringResource(R.string.fontHeadingMedium)) }
-        OrigamiAnchor("font_body") { FontPreference(fontPref = prefs.fontBody, label = stringResource(R.string.fontBody)) }
-        OrigamiAnchor("font_body_medium") { FontPreference(fontPref = prefs.fontBodyMedium, label = stringResource(R.string.fontBodyMedium)) }
+        OrigamiAnchor("font_general", icon = Icons.Outlined.FontDownload) { FontPreference(fontPref = prefs.fontWorkspace, label = stringResource(R.string.fontWorkspace)) }
+        OrigamiAnchor("font_heading", icon = Icons.Outlined.Title) { FontPreference(fontPref = prefs.fontHeading, label = stringResource(R.string.fontHeading)) }
+        OrigamiAnchor("font_heading_medium", icon = Icons.Outlined.Title) { FontPreference(fontPref = prefs.fontHeadingMedium, label = stringResource(R.string.fontHeadingMedium)) }
+        OrigamiAnchor("font_body", icon = Icons.AutoMirrored.Outlined.Notes) { FontPreference(fontPref = prefs.fontBody, label = stringResource(R.string.fontBody)) }
+        OrigamiAnchor("font_body_medium", icon = Icons.AutoMirrored.Outlined.Notes) { FontPreference(fontPref = prefs.fontBodyMedium, label = stringResource(R.string.fontBodyMedium)) }
     }
 }
 
@@ -250,22 +356,22 @@ internal fun OrigamiGesturesPage() {
     val prefs = preferenceManager()
     val prefs2 = preferenceManager2()
     PreferenceGroup(heading = stringResource(R.string.origami_section_on_home)) {
-        OrigamiAnchor("double_tap") {
+        OrigamiAnchor("double_tap", icon = Icons.Outlined.TouchApp) {
             GestureHandlerPreference(adapter = prefs2.doubleTapGestureHandler.getAdapter(), label = stringResource(id = R.string.gesture_double_tap))
         }
-        OrigamiAnchor("swipe_up") {
+        OrigamiAnchor("swipe_up", icon = Icons.Outlined.SwipeUp) {
             GestureHandlerPreference(adapter = prefs2.swipeUpGestureHandler.getAdapter(), label = stringResource(id = R.string.gesture_swipe_up))
         }
-        OrigamiAnchor("swipe_down") {
+        OrigamiAnchor("swipe_down", icon = Icons.Outlined.SwipeDown) {
             GestureHandlerPreference(adapter = prefs2.swipeDownGestureHandler.getAdapter(), label = stringResource(id = R.string.gesture_swipe_down))
         }
-        OrigamiAnchor("two_finger_up") {
+        OrigamiAnchor("two_finger_up", icon = Icons.Outlined.SwipeUpAlt) {
             GestureHandlerPreference(
                 adapter = prefs2.twoFingerSwipeUpGestureHandler.getAdapter(),
                 label = stringResource(id = R.string.gesture_two_finger_swipe_up),
             )
         }
-        OrigamiAnchor("two_finger_down") {
+        OrigamiAnchor("two_finger_down", icon = Icons.Outlined.SwipeDownAlt) {
             GestureHandlerPreference(
                 adapter = prefs2.twoFingerSwipeDownGestureHandler.getAdapter(),
                 label = stringResource(id = R.string.gesture_two_finger_swipe_down),
@@ -273,18 +379,18 @@ internal fun OrigamiGesturesPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_buttons_sleep)) {
-        OrigamiAnchor("home_button") {
+        OrigamiAnchor("home_button", icon = Icons.Outlined.RadioButtonUnchecked) {
             GestureHandlerPreference(adapter = prefs2.homePressGestureHandler.getAdapter(), label = stringResource(id = R.string.gesture_home_tap))
         }
-        OrigamiAnchor("back_button") {
+        OrigamiAnchor("back_button", icon = Icons.AutoMirrored.Outlined.ArrowBack) {
             GestureHandlerPreference(adapter = prefs2.backPressGestureHandler.getAdapter(), label = stringResource(id = R.string.gesture_back_tap))
         }
-        OrigamiAnchor("sleep") {
+        OrigamiAnchor("sleep", icon = Icons.Outlined.Bedtime) {
             ListPreference(adapter = prefs2.sleepMode.getAdapter(), entries = SleepMode.entries(), label = stringResource(id = R.string.sleep_mode_label))
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_feedback)) {
-        OrigamiAnchor("vibration") {
+        OrigamiAnchor("vibration", icon = Icons.Outlined.Vibration) {
             ListPreference(
                 adapter = prefs.vibrationFeedbackLevel.getAdapter(),
                 entries = listOf(
@@ -299,7 +405,7 @@ internal fun OrigamiGesturesPage() {
     }
     if (LawnchairApp.isRecentsEnabled || BuildConfig.DEBUG) {
         PreferenceGroup {
-            OrigamiNavRow(OrigamiPageId.GESTURES_RECENTS)
+            OrigamiNavRow(OrigamiPageId.GESTURES_RECENTS, icon = Icons.Outlined.ViewCarousel)
         }
     }
 }
@@ -338,7 +444,7 @@ internal fun OrigamiGesturesRecentsPage() {
     val translucent by prefs.recentsTranslucentBackground.observeAsState()
     val corner by prefs.overrideWindowCornerRadius.observeAsState()
     PreferenceGroup(heading = stringResource(R.string.origami_section_look)) {
-        OrigamiAnchor("recents_opacity") {
+        OrigamiAnchor("recents_opacity", icon = Icons.Outlined.Opacity) {
             Column {
                 SwitchPreference(
                     adapter = prefs.recentsTranslucentBackground.getAdapter(),
@@ -355,7 +461,7 @@ internal fun OrigamiGesturesRecentsPage() {
                 }
             }
         }
-        OrigamiAnchor("recents_corner") {
+        OrigamiAnchor("recents_corner", icon = Icons.Outlined.RoundedCorner) {
             Column {
                 SwitchPreference(
                     adapter = prefs.overrideWindowCornerRadius.getAdapter(),
@@ -375,7 +481,7 @@ internal fun OrigamiGesturesRecentsPage() {
     }
     if (Utilities.ATLEAST_S_V2) {
         PreferenceGroup(heading = stringResource(id = R.string.taskbar_label)) {
-            OrigamiAnchor("taskbar") {
+            OrigamiAnchor("taskbar", icon = Icons.Outlined.CallToAction) {
                 SwitchPreference(adapter = prefs2.enableTaskbarOnPhone.getAdapter(), label = stringResource(id = R.string.enable_taskbar_experimental))
             }
         }
@@ -395,15 +501,15 @@ internal fun OrigamiSystemPage() {
         onPauseOrDispose { }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_backup)) {
-        OrigamiRouteRow(label = R.string.create_backup, destination = CreateBackup, anchor = "create_backup", subtitle = stringResource(R.string.create_backup_description))
-        OrigamiAnchor("restore_backup") {
+        OrigamiRouteRow(label = R.string.create_backup, destination = CreateBackup, anchor = "create_backup", subtitle = stringResource(R.string.create_backup_description), icon = Icons.Outlined.Backup, tone = OrigamiRowDecor.Tone.ACTION)
+        OrigamiAnchor("restore_backup", icon = Icons.Outlined.Restore, tone = OrigamiRowDecor.Tone.ACTION) {
             ClickablePreference(
                 label = stringResource(R.string.restore_backup),
                 subtitle = stringResource(R.string.restore_backup_description),
                 onClick = restoreBackupOpener(),
             )
         }
-        OrigamiAnchor("import_layout") {
+        OrigamiAnchor("import_layout", icon = Icons.Outlined.UploadFile, tone = OrigamiRowDecor.Tone.ACTION) {
             Column {
                 ClickablePreference(
                     label = stringResource(R.string.fold_import_layout),
@@ -430,7 +536,7 @@ internal fun OrigamiSystemPage() {
                 }
             }
         }
-        OrigamiAnchor("restore_nova") {
+        OrigamiAnchor("restore_nova", icon = Icons.Outlined.RestorePage, tone = OrigamiRowDecor.Tone.ACTION) {
             ClickablePreference(
                 label = stringResource(R.string.restore_nova_backup),
                 subtitle = stringResource(R.string.restore_nova_backup_description),
@@ -443,7 +549,7 @@ internal fun OrigamiSystemPage() {
     val origamiUpdater = app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
     if (origamiUpdater || BuildConfig.APPLICATION_ID.contains("nightly")) {
         PreferenceGroup(heading = stringResource(R.string.updater)) {
-            OrigamiAnchor("auto_update") {
+            OrigamiAnchor("auto_update", icon = Icons.Outlined.Update) {
                 SwitchPreference(
                     adapter = prefs2.autoUpdaterNightly.getAdapter(),
                     label = stringResource(id = if (origamiUpdater) R.string.origami_auto_update_label else R.string.auto_updater_label),
@@ -453,7 +559,7 @@ internal fun OrigamiSystemPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_origami)) {
-        OrigamiAnchor("setup_again") {
+        OrigamiAnchor("setup_again", icon = Icons.Outlined.RocketLaunch) {
             ClickablePreference(
                 label = stringResource(R.string.origami_setup_again),
                 subtitle = stringResource(R.string.origami_setup_again_summary),
@@ -463,7 +569,7 @@ internal fun OrigamiSystemPage() {
         }
     }
     PreferenceGroup {
-        OrigamiNavRow(OrigamiPageId.SYSTEM_ADVANCED, subtitle = stringResource(R.string.origami_system_advanced_summary))
+        OrigamiNavRow(OrigamiPageId.SYSTEM_ADVANCED, subtitle = stringResource(R.string.origami_system_advanced_summary), icon = Icons.Outlined.Tune)
     }
 }
 
@@ -473,7 +579,7 @@ internal fun OrigamiSystemAdvancedPage() {
     val navController = LocalNavController.current
     val gnc = prefs.enableGnc.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.origami_section_experimental)) {
-        OrigamiAnchor("gnc") {
+        OrigamiAnchor("gnc", icon = Icons.Outlined.Science) {
             Column {
                 SwitchPreference(
                     adapter = gnc,
@@ -488,7 +594,7 @@ internal fun OrigamiSystemAdvancedPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_developer)) {
-        OrigamiAnchor("debug_menu") {
+        OrigamiAnchor("debug_menu", icon = Icons.Outlined.BugReport) {
             TwoTargetSwitchPreference(
                 adapter = prefs.enableDebugMenu.getAdapter(),
                 label = stringResource(R.string.origami_debug_menu),

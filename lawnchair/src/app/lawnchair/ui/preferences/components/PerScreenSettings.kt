@@ -75,6 +75,8 @@ import com.google.android.msdl.data.model.MSDLToken
 fun PerScreenPill(
     modifier: Modifier = Modifier,
     pageKeys: PerScreenPageKeys? = null,
+    // Origami: the Settings home's pill lights its dot when any setting differs
+    differsOverride: Boolean? = null,
     // Origami: long-press opens "Separate settings for each screen" (the sheet); there is no row for it
     onLongClick: (() -> Unit)? = rememberPerScreenSheet(),
 ) {
@@ -83,7 +85,7 @@ fun PerScreenPill(
     val context = LocalContext.current
     val msdl = remember(context) { MSDLPlayerWrapper.INSTANCE.get(context) }
     val cover = ui.editing == ScreenScope.Screen.COVER
-    val differs = rememberPageDiffers(pageKeys)
+    val differs = differsOverride ?: rememberPageDiffers(pageKeys)
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
         if (ui.peeking) colors.tertiaryContainer else colors.surfaceContainerHighest,
@@ -181,13 +183,14 @@ fun PerScreenPill(
             exit = scaleOut() + fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 2.dp, y = (-2).dp),
+                .offset(x = 0.dp, y = 0.dp),
         ) {
+            // Origami: the persimmon differs dot (as on the rows)
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(11.dp)
                     .clip(CircleShape)
-                    .background(colors.primary),
+                    .background(app.lawnchair.ui.preferences.components.layout.origamiDotColor()),
             )
         }
     }
@@ -256,12 +259,12 @@ private fun rememberPageDiffers(pageKeys: PerScreenPageKeys?): Boolean {
     return remember(keys, version, raw) { ScreenScope.differsBetweenScreens(keys, raw) }
 }
 
-private val PillHeight = 40.dp
+private val PillHeight = 48.dp
 private val PillPadding = 4.dp
-private val PillSegmentWidth = 48.dp
+private val PillSegmentWidth = 52.dp
 
 /** A closed phone: one tall rounded screen. */
-private val closedPhoneIcon: ImageVector by lazy {
+internal val closedPhoneIcon: ImageVector by lazy {
     ImageVector.Builder("FoldClosedPhone", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f) {
             moveTo(9.5f, 3f)
@@ -279,7 +282,7 @@ private val closedPhoneIcon: ImageVector by lazy {
 }
 
 /** An open phone: a near-square screen with the hinge down the middle. */
-private val openPhoneIcon: ImageVector by lazy {
+internal val openPhoneIcon: ImageVector by lazy {
     ImageVector.Builder("FoldOpenPhone", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f) {
             moveTo(5.5f, 3.5f)
@@ -300,9 +303,13 @@ private val openPhoneIcon: ImageVector by lazy {
     }.build()
 }
 
-/** Fold: the "Separate settings for cover and inner screen" switch (General). */
+/** Fold: the "Separate settings for cover and inner screen" switch (the per-screen sheet). */
 @Composable
-fun PerScreenSwitchPreference(modifier: Modifier = Modifier) {
+fun PerScreenSwitchPreference(
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    description: String? = null,
+) {
     val context = LocalContext.current
     val ui by ScreenScope.uiState.collectAsState()
     val busy = remember { mutableStateOf(false) }
@@ -314,8 +321,8 @@ fun PerScreenSwitchPreference(modifier: Modifier = Modifier) {
                 ScreenScope.setEnabled(context, on) { busy.value = false }
             }
         },
-        label = stringResource(R.string.fold_per_screen_label),
-        description = stringResource(
+        label = label ?: stringResource(R.string.fold_per_screen_label),
+        description = description ?: stringResource(
             if (ui.enabled) R.string.fold_per_screen_description_on else R.string.fold_per_screen_description_off,
         ),
         enabled = !busy.value,
@@ -324,63 +331,21 @@ fun PerScreenSwitchPreference(modifier: Modifier = Modifier) {
 }
 
 /**
- * Origami: the "Separate settings for each screen" sheet (from a long-press on the Cover | Inner
- * pill, or a tap on the caption under Settings' search): the switch with its explanation, and
- * copying one screen's settings to the other. Returns the lambda that opens it.
+ * Origami: the per-screen sheet, "Cover & Inner" (from a long-press on the Cover | Inner pill, a
+ * tap on the caption under Settings' search, or a differs dot's Compare all): the switch, what
+ * differs with both values and Match, and copying one screen's settings to the other
+ * ([app.lawnchair.ui.preferences.destinations.OrigamiPerScreenSheetContent]). Returns the lambda
+ * that opens it.
  */
 @Composable
 fun rememberPerScreenSheet(): () -> Unit {
     val sheet = app.lawnchair.ui.util.bottomSheetHandler
+    val navController = app.lawnchair.ui.preferences.LocalNavController.current
     return {
         sheet.show {
-            app.lawnchair.ui.ModalBottomSheetContent(
-                title = { Text(stringResource(R.string.fold_per_screen_label)) },
-                buttons = {
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { sheet.hide() },
-                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-                    ) {
-                        Text(text = stringResource(id = android.R.string.ok))
-                    }
-                },
-            ) {
-                PerScreenSheetContent()
-            }
-        }
-    }
-}
-
-@Composable
-private fun PerScreenSheetContent() {
-    val context = LocalContext.current
-    val ui by ScreenScope.uiState.collectAsState()
-    val busy = remember { mutableStateOf(false) }
-    androidx.compose.foundation.layout.Column(
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
-        modifier = Modifier.clip(MaterialTheme.shapes.large),
-    ) {
-        PerScreenSwitchPreference()
-        if (ui.enabled) {
-            val done = stringResource(R.string.origami_per_screen_copied)
-            val failed = stringResource(R.string.origami_per_screen_copy_failed)
-            val copy: (ScreenScope.Screen) -> Unit = { from ->
-                if (!busy.value) {
-                    busy.value = true
-                    ScreenScope.copyScreen(context, from) { ok ->
-                        busy.value = false
-                        android.widget.Toast.makeText(context, if (ok) done else failed, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-            app.lawnchair.ui.preferences.components.controls.ClickablePreference(
-                label = stringResource(R.string.origami_per_screen_copy_cover_to_inner),
-                confirmationText = stringResource(R.string.origami_per_screen_copy_cover_to_inner_confirm),
-                onClick = { copy(ScreenScope.Screen.COVER) },
-            )
-            app.lawnchair.ui.preferences.components.controls.ClickablePreference(
-                label = stringResource(R.string.origami_per_screen_copy_inner_to_cover),
-                confirmationText = stringResource(R.string.origami_per_screen_copy_inner_to_cover_confirm),
-                onClick = { copy(ScreenScope.Screen.INNER) },
+            app.lawnchair.ui.preferences.destinations.OrigamiPerScreenSheetContent(
+                navController = navController,
+                onDone = { sheet.hide() },
             )
         }
     }

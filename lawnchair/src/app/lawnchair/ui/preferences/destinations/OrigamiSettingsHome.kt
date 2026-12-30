@@ -17,55 +17,60 @@
 package app.lawnchair.ui.preferences.destinations
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import app.lawnchair.preferences.ScreenScope
-import app.lawnchair.ui.preferences.components.rememberPerScreenSheet
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.ui.preferences.components.PerScreenPill
+import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
+import app.lawnchair.ui.preferences.components.rememberPerScreenSheet
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 
 /**
- * Origami: the Settings home. The crane header, the Cover | Inner pill in the bar, a search field
- * that finds every row, the per-screen caption, and the seven entries in three cards; each entry
- * opens its Origami page ([OrigamiPageScreen]). Lawnchair's page tree is not reachable from here.
+ * Origami: the Settings home, as the approved mockups (work/settings-design/v2, 01 and 02): the
+ * crane header with "Settings · Origami" and the Cover | Inner pill, the search field that finds
+ * every row, the "Editing Cover screen · N settings differ" caption, and the seven entries in
+ * three cards of segmented rows (an outlined icon, the name, a summary), then About Origami on a
+ * card of its own with the version. Each entry opens its Origami page ([OrigamiPageScreen]).
  */
 object OrigamiPalette {
     /** The crane icon's navy (colors_origami.xml origami_icon_background). */
@@ -76,44 +81,56 @@ object OrigamiPalette {
     val PaperShade = Color(0xFFE6E0D4)
 }
 
+/**
+ * The crane header in place of the top app bar: the crane in its circle, "Settings" with
+ * "Origami" under it, then the Cover | Inner pill (lit when any setting differs) and [actions].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OrigamiSettingsHeader(modifier: Modifier = Modifier) {
+fun OrigamiSettingsHeader(
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val differing = origamiDiffering()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 2.dp),
+            .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+            .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 14.dp),
     ) {
         Image(
             painter = painterResource(id = R.drawable.ic_origami_about),
             contentDescription = null,
             modifier = Modifier
-                .size(36.dp)
+                .size(52.dp)
                 .clip(CircleShape),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.derived_app_name),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                text = stringResource(R.string.settings),
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.origami_tagline),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                text = stringResource(R.string.derived_app_name),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
+        PerScreenPill(differsOverride = differing.isNotEmpty())
+        actions()
     }
 }
 
 /**
  * The Settings home's entries in three cards (One UI style): [Home screen, App drawer, Search,
- * Glance & Feed] [Look, Gestures] [System], then About Origami on its own at the bottom. On the
- * inner screen's list pane the open entry is highlighted.
+ * Glance & Feed] [Look, Gestures] [System], then About Origami on its own at the bottom with the
+ * version. On the inner screen's list pane the open entry is lit.
  */
 @Composable
 fun OrigamiSettingsCards(
@@ -123,46 +140,46 @@ fun OrigamiSettingsCards(
     aboutSelected: Boolean = false,
     onOpenAbout: () -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.padding(horizontal = 16.dp),
     ) {
         OrigamiEntry.entries.groupBy { it.card }.toSortedMap().values.forEach { group ->
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    group.forEach { entry ->
-                        OrigamiEntryRow(
-                            title = stringResource(entry.page.title),
-                            summary = stringResource(entry.summary),
-                            icon = entry.icon,
-                            selected = entry == selected,
-                            onClick = { onOpen(entry) },
-                        )
-                    }
+            EntryCard {
+                group.forEach { entry ->
+                    OrigamiEntryRow(
+                        title = stringResource(entry.page.title),
+                        summary = stringResource(entry.summary),
+                        icon = entry.icon,
+                        selected = entry == selected,
+                        onClick = { onOpen(entry) },
+                    )
                 }
             }
         }
         // About Origami: its own card, last (below System), with the version as its summary
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = colors.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                OrigamiEntryRow(
-                    title = stringResource(R.string.origami_about_entry),
-                    summary = origamiVersionSummary(),
-                    icon = R.drawable.ic_about,
-                    selected = aboutSelected,
-                    onClick = onOpenAbout,
-                )
-            }
+        EntryCard {
+            OrigamiEntryRow(
+                title = stringResource(R.string.origami_about_entry),
+                summary = origamiVersionSummary(),
+                icon = Icons.Outlined.Info,
+                selected = aboutSelected,
+                onClick = onOpenAbout,
+            )
         }
+    }
+}
+
+/** One card of entries: segmented rows with the small gap between them, as PreferenceGroup. */
+@Composable
+private fun EntryCard(content: @Composable () -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large),
+    ) {
+        content()
     }
 }
 
@@ -172,8 +189,9 @@ fun origamiVersionSummary(): String =
     stringResource(R.string.origami_about_entry_version, BuildConfig.VERSION_NAME, BuildConfig.BUILD_NUMBER)
 
 /**
- * The search field on the Settings home. While it has a query, the results ("Label — Page ›
- * Section") replace the cards; a result opens its page scrolled to the row, which pulses.
+ * The search field on the Settings home (a 56 dp pill). While it has a query, the results
+ * ("Label — Page › Section") replace the cards; a result opens its page scrolled to the row,
+ * which pulses.
  */
 @Composable
 fun OrigamiSettingsSearch(
@@ -189,8 +207,17 @@ fun OrigamiSettingsSearch(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            placeholder = { Text(stringResource(R.string.origami_search_settings)) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            textStyle = MaterialTheme.typography.bodyLarge,
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.origami_search_settings),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurfaceVariant,
+                )
+            },
+            leadingIcon = {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.onSurfaceVariant)
+            },
             trailingIcon = if (query.isNotEmpty()) {
                 {
                     IconButton(onClick = { onQueryChange("") }) {
@@ -204,49 +231,36 @@ fun OrigamiSettingsSearch(
             colors = TextFieldDefaults.colors(
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
                 focusedContainerColor = colors.surfaceContainerHigh,
                 unfocusedContainerColor = colors.surfaceContainerHigh,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
         )
         if (query.isNotBlank()) {
             val results = remember(query) { OrigamiSettingsIndex.search(context, query) }
-            Spacer(Modifier.height(10.dp))
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    if (results.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.origami_search_no_results),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        )
-                    }
-                    results.forEach { result ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpen(result) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        ) {
+            Spacer(Modifier.height(12.dp))
+            EntryCard {
+                if (results.isEmpty()) {
+                    PreferenceTemplate(
+                        title = {
                             Text(
-                                text = stringResource(result.label),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.onSurface,
-                            )
-                            Text(
-                                text = result.path(context),
-                                style = MaterialTheme.typography.bodySmall,
+                                text = stringResource(R.string.origami_search_no_results),
                                 color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    }
+                        },
+                    )
+                }
+                results.forEach { result ->
+                    PreferenceTemplate(
+                        title = { Text(text = stringResource(result.label)) },
+                        description = {
+                            Text(text = result.path(context), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
+                        onClick = { onOpen(result) },
+                    )
                 }
             }
         }
@@ -254,15 +268,16 @@ fun OrigamiSettingsSearch(
 }
 
 /**
- * "Editing Cover screen · 3 settings differ" / "Both screens share settings" under the search;
- * a tap opens the per-screen sheet (the switch and copying between screens). Foldables only.
+ * "Editing Cover screen · 3 settings differ" / "Both screens share settings" under the search,
+ * centred; a tap opens the per-screen sheet (the switch, what differs, copying between screens).
+ * Foldables only.
  */
 @Composable
 fun OrigamiScreensCaption(modifier: Modifier = Modifier) {
     if (!isFoldableDevice) return
     val ui by ScreenScope.uiState.collectAsState()
     val openSheet = rememberPerScreenSheet()
-    val differ = remember(ui) { if (ui.enabled) ScreenScope.differingKeys().size else 0 }
+    val differ = origamiDiffering().size
     val text = when {
         !ui.enabled -> stringResource(R.string.origami_screens_shared)
         else -> {
@@ -270,98 +285,53 @@ fun OrigamiScreensCaption(modifier: Modifier = Modifier) {
                 if (ui.editing == ScreenScope.Screen.COVER) R.string.fold_per_screen_editing_cover else R.string.fold_per_screen_editing_inner,
             )
             if (differ > 0) {
-                editing + " · " + LocalContext.current.resources.getQuantityString(R.plurals.origami_settings_differ, differ, differ)
+                editing + "  ·  " + LocalContext.current.resources.getQuantityString(R.plurals.origami_settings_differ, differ, differ)
             } else {
                 editing
             }
         }
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(CircleShape)
             .clickable(onClick = openSheet)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        if (ui.enabled && differ > 0) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(OrigamiPersimmon),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-    }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    )
 }
 
+/**
+ * One entry: a segmented row with the entry's outlined icon, its name and summary; the open one
+ * (inner screen) in primaryContainer.
+ */
 @Composable
 private fun OrigamiEntryRow(
     title: String,
     summary: String,
-    @androidx.annotation.DrawableRes icon: Int,
+    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
-    // Navy / paper accents: a navy badge with a paper glyph by day, the reverse at night
-    val badge = if (dark) OrigamiPalette.PaperShade else OrigamiPalette.Navy
-    val glyph = if (dark) OrigamiPalette.Navy else OrigamiPalette.Paper
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.secondaryContainer else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(badge),
-        ) {
-            Icon(painter = painterResource(icon), contentDescription = null, tint = glyph, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
-            )
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+    val content = if (selected) colors.onPrimaryContainer else colors.onSurface
+    val subtle = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    PreferenceTemplate(
+        title = { Text(text = title, color = content) },
+        description = { Text(text = summary, color = subtle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        startWidget = {
+            Icon(imageVector = icon, contentDescription = null, tint = subtle, modifier = Modifier.size(24.dp))
+        },
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = if (selected) colors.primaryContainer else colors.surfaceContainer,
+            supportingContentColor = subtle,
+        ),
+        onClick = onClick,
+    )
 }

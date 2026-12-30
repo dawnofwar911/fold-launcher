@@ -23,6 +23,48 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.AllInclusive
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.CallToAction
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FilterNone
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FormatColorFill
+import androidx.compose.material.icons.outlined.FormatColorText
+import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Interests
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LooksOne
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.Padding
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.RoundedCorner
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.ScreenRotationAlt
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SignalCellularAlt
+import androidx.compose.material.icons.outlined.SpaceBar
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewColumn
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.WidthNormal
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +102,7 @@ import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
+import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.notificationDotsEnabled
@@ -104,6 +147,7 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.LOOK -> OrigamiLookPage()
         OrigamiPageId.LOOK_ICON_DETAILS -> OrigamiLookIconDetailsPage()
         OrigamiPageId.LOOK_FONTS -> OrigamiLookFontsPage()
+        OrigamiPageId.LOOK_UNFOLD -> OrigamiLookUnfoldPage()
         OrigamiPageId.GESTURES -> OrigamiGesturesPage()
         OrigamiPageId.GESTURES_RECENTS -> OrigamiGesturesRecentsPage()
         OrigamiPageId.SYSTEM -> OrigamiSystemPage()
@@ -202,6 +246,7 @@ private fun OrigamiHomePage() {
             destination = OrigamiPageId.HOME_GRID.route,
             anchor = OrigamiPageId.HOME_GRID.id,
             subtitle = stringResource(R.string.x_by_y, columns, rows),
+            icon = Icons.Outlined.GridView,
         )
         OrigamiNavRow(
             OrigamiPageId.HOME_DOCK,
@@ -213,9 +258,10 @@ private fun OrigamiHomePage() {
                     dockIcons,
                 )
             },
+            icon = Icons.Outlined.CallToAction,
         )
-        OrigamiNavRow(OrigamiPageId.HOME_FOLDERS, subtitle = folderPresetName(FoldFolderStyle.preset()))
-        OrigamiNavRow(OrigamiPageId.HOME_WIDGETS)
+        OrigamiNavRow(OrigamiPageId.HOME_FOLDERS, subtitle = folderPresetName(FoldFolderStyle.preset()), icon = Icons.Outlined.Folder)
+        OrigamiNavRow(OrigamiPageId.HOME_WIDGETS, icon = Icons.Outlined.Widgets)
     }
     val labels = prefs2.showIconLabelsOnHomeScreen.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.icons)) {
@@ -228,7 +274,7 @@ private fun OrigamiHomePage() {
                 showAsPercentage = true,
             )
         }
-        OrigamiAnchor("home_labels") {
+        OrigamiAnchor("home_labels", icon = Icons.AutoMirrored.Outlined.Label) {
             Column {
                 SwitchPreference(adapter = labels, label = stringResource(id = R.string.show_labels))
                 ExpandAndShrink(visible = labels.state.value) {
@@ -242,7 +288,7 @@ private fun OrigamiHomePage() {
                 }
             }
         }
-        OrigamiNavRow(OrigamiPageId.HOME_DOTS)
+        OrigamiNavRow(OrigamiPageId.HOME_DOTS, icon = Icons.Outlined.Notifications)
     }
     val lock = prefs2.lockHomeScreen.getAdapter()
     val deck = prefs2.deckLayout.getAdapter().state.value
@@ -255,7 +301,7 @@ private fun OrigamiHomePage() {
     val tilt = prefs.panToMoveEnabled.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.origami_section_behaviour)) {
         if (!deck) {
-            OrigamiAnchor("add_to_home") {
+            OrigamiAnchor("add_to_home", icon = Icons.Outlined.AddCircleOutline) {
                 val addIconToHome = prefs.addIconToHome.getAdapter()
                 SwitchPreference(
                     checked = !lock.state.value && addIconToHome.state.value,
@@ -266,14 +312,14 @@ private fun OrigamiHomePage() {
                 )
             }
         }
-        OrigamiAnchor("lock_layout") {
+        OrigamiAnchor("lock_layout", icon = Icons.Outlined.Lock) {
             SwitchPreference(
                 adapter = lock,
                 label = stringResource(id = R.string.origami_lock_layout),
                 description = stringResource(id = R.string.home_screen_lock_description),
             )
         }
-        OrigamiAnchor("infinite_scrolling") {
+        OrigamiAnchor("infinite_scrolling", icon = Icons.Outlined.AllInclusive) {
             SwitchPreference(
                 prefs.infiniteScrolling.getAdapter(),
                 label = stringResource(id = R.string.infinite_scrolling_label),
@@ -281,7 +327,7 @@ private fun OrigamiHomePage() {
             )
         }
         if (hasMotionSensor) {
-            OrigamiAnchor("tilt") {
+            OrigamiAnchor("tilt", icon = Icons.Outlined.ScreenRotationAlt) {
                 Column {
                     SwitchPreference(
                         adapter = tilt,
@@ -302,7 +348,7 @@ private fun OrigamiHomePage() {
         }
     }
     PreferenceGroup {
-        OrigamiNavRow(OrigamiPageId.HOME_ADVANCED, subtitle = stringResource(R.string.origami_home_advanced_summary))
+        OrigamiNavRow(OrigamiPageId.HOME_ADVANCED, subtitle = stringResource(R.string.origami_home_advanced_summary), icon = Icons.Outlined.Tune)
     }
 }
 
@@ -328,6 +374,7 @@ private fun OrigamiHomeGridPage() {
             destination = HomeScreenGrid,
             anchor = "grid_size",
             subtitle = stringResource(R.string.x_by_y, columns, rows),
+            icon = Icons.Outlined.GridView,
         )
         OrigamiAnchor("padding_h") {
             SliderPreference(
@@ -350,10 +397,10 @@ private fun OrigamiHomeGridPage() {
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_fine_grid)) {
         // Fine grid (with its precision), Animate overlapping items, Restore layout from before DIY
-        OrigamiAnchor("fine_grid") { Column { FineGridPreference() } }
+        OrigamiAnchor("fine_grid", icon = Icons.Outlined.GridOn) { Column { FineGridPreference() } }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_page_dots)) {
-        OrigamiAnchor("paper_dots") {
+        OrigamiAnchor("paper_dots", icon = Icons.Outlined.MoreHoriz) {
             SwitchPreference(
                 adapter = prefs2.foldPaperPageDots.getAdapter(),
                 label = stringResource(id = R.string.fold_paper_page_dots_label),
@@ -410,7 +457,7 @@ private fun OrigamiHomeDockPage() {
                         valueRange = 1..5,
                     )
                 }
-                OrigamiAnchor("dock_labels") {
+                OrigamiAnchor("dock_labels", icon = Icons.AutoMirrored.Outlined.Label) {
                     SwitchPreference(
                         adapter = prefs2.enableLabelInDock.getAdapter(),
                         label = stringResource(id = R.string.show_labels),
@@ -419,21 +466,21 @@ private fun OrigamiHomeDockPage() {
                 OrigamiAnchor("dock_width") { DockWidthPreference() }
             }
             PreferenceGroup(heading = stringResource(R.string.search_bar_label)) {
-                OrigamiAnchor("dock_search_mode") {
+                OrigamiAnchor("dock_search_mode", segmented = true) {
                     app.lawnchair.ui.preferences.components.search.HotseatModePreference(adapter = prefs2.hotseatMode.getAdapter())
                 }
-                OrigamiAnchor("dock_search_position") { DockSearchPositionPreference() }
-                OrigamiAnchor("dock_search_width") { DockSearchWidthPreference() }
-                OrigamiNavRow(OrigamiPageId.SEARCH_DOCK_BAR, label = R.string.origami_look_and_provider, anchor = "dock_search_look")
+                OrigamiAnchor("dock_search_position", segmented = true) { DockSearchPositionPreference() }
+                OrigamiAnchor("dock_search_width", icon = Icons.Outlined.WidthNormal) { DockSearchWidthPreference() }
+                OrigamiNavRow(OrigamiPageId.SEARCH_DOCK_BAR, label = R.string.origami_look_and_provider, anchor = "dock_search_look", icon = Icons.Outlined.Search)
             }
             val bg = prefs.hotseatBG.getAdapter()
             PreferenceGroup(heading = stringResource(R.string.origami_section_background)) {
-                OrigamiAnchor("dock_bg") {
+                OrigamiAnchor("dock_bg", icon = Icons.Outlined.FormatColorFill) {
                     SwitchPreference(adapter = bg, label = stringResource(id = R.string.hotseat_background))
                 }
                 if (bg.state.value) {
                     val alpha = prefs.hotseatBGAlpha.getAdapter()
-                    OrigamiAnchor("dock_bg_color") {
+                    OrigamiAnchor("dock_bg_color", icon = Icons.Outlined.Opacity) {
                         OrigamiColorOpacityRow(
                             label = stringResource(R.string.origami_colour_and_opacity),
                             colorPref = prefs2.hotseatBackgroundColor,
@@ -458,7 +505,7 @@ private fun OrigamiHomeDockPage() {
                         )
                     }
                 }
-                OrigamiNavRow(OrigamiPageId.HOME_DOCK_SPACING)
+                OrigamiNavRow(OrigamiPageId.HOME_DOCK_SPACING, icon = Icons.Outlined.Padding)
             }
         }
     }
@@ -538,19 +585,19 @@ private fun OrigamiHomeFoldersPage() {
                 }
             }
         }
-        OrigamiAnchor("folder_opens") { FolderOpenPositionRow() }
+        OrigamiAnchor("folder_opens", segmented = true) { FolderOpenPositionRow() }
     }
     PreferenceGroup(heading = stringResource(R.string.fold_folder_closed_heading)) {
-        OrigamiAnchor("folder_shape") { FolderShapeChoice() }
-        OrigamiAnchor("folder_plate_color") { FolderPlateColorRow() }
-        OrigamiAnchor("folder_preview") { FolderPreviewGridRow() }
-        OrigamiAnchor("folder_name") { FolderShowLabelRow() }
-        OrigamiNavRow(OrigamiPageId.HOME_FOLDERS_CLOSED, label = R.string.origami_more)
+        OrigamiAnchor("folder_shape", icon = Icons.Outlined.Interests) { FolderShapeChoice() }
+        OrigamiAnchor("folder_plate_color", icon = Icons.Outlined.FormatColorFill) { FolderPlateColorRow() }
+        OrigamiAnchor("folder_preview", segmented = true) { FolderPreviewGridRow() }
+        OrigamiAnchor("folder_name", icon = Icons.AutoMirrored.Outlined.Label) { FolderShowLabelRow() }
+        OrigamiNavRow(OrigamiPageId.HOME_FOLDERS_CLOSED, label = R.string.origami_more, icon = Icons.Outlined.Tune)
     }
     val folderLabels = prefs2.showIconLabelsOnHomeScreenFolder.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.fold_folder_open_heading)) {
-        OrigamiAnchor("folder_panel_color") { FolderPanelColorRow() }
-        OrigamiAnchor("folder_grid") {
+        OrigamiAnchor("folder_panel_color", icon = Icons.Outlined.FormatColorFill) { FolderPanelColorRow() }
+        OrigamiAnchor("folder_grid", icon = Icons.Outlined.ViewColumn) {
             PreferenceTemplate(
                 title = { Text(stringResource(R.string.origami_columns_by_rows)) },
                 description = { Text(stringResource(R.string.x_by_y, folderColumns.state.value, folderRows.state.value)) },
@@ -563,7 +610,7 @@ private fun OrigamiHomeFoldersPage() {
                 },
             )
         }
-        OrigamiAnchor("folder_labels") {
+        OrigamiAnchor("folder_labels", icon = Icons.AutoMirrored.Outlined.Label) {
             Column {
                 SwitchPreference(adapter = folderLabels, label = stringResource(id = R.string.origami_app_labels))
                 ExpandAndShrink(visible = folderLabels.state.value) {
@@ -577,7 +624,7 @@ private fun OrigamiHomeFoldersPage() {
                 }
             }
         }
-        OrigamiNavRow(OrigamiPageId.HOME_FOLDERS_OPEN, label = R.string.origami_more)
+        OrigamiNavRow(OrigamiPageId.HOME_FOLDERS_OPEN, label = R.string.origami_more, icon = Icons.Outlined.Tune)
     }
 }
 
@@ -589,7 +636,7 @@ private fun OrigamiHomeFoldersClosedPage() {
         OrigamiAnchor("folder_mini_spacing") { FolderMiniIconSpacingRow() }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_plate)) {
-        OrigamiAnchor("folder_plate_blur") { FolderPlateBlurRow() }
+        OrigamiAnchor("folder_plate_blur", icon = Icons.Outlined.BlurOn) { FolderPlateBlurRow() }
     }
 }
 
@@ -597,23 +644,23 @@ private fun OrigamiHomeFoldersClosedPage() {
 private fun OrigamiHomeFoldersOpenPage() {
     RegisterPerScreenKeys(FoldFolderStyle.ALL_KEYS)
     PreferenceGroup(heading = stringResource(R.string.origami_section_panel)) {
-        OrigamiAnchor("folder_radius") { FolderPanelRadiusRow() }
-        OrigamiAnchor("folder_panel_blur") { FolderPanelBlurRow() }
-        OrigamiAnchor("folder_solid") { FolderSolidPlateRow() }
-        OrigamiAnchor("folder_width") { FolderPanelWidthRow() }
-        OrigamiAnchor("folder_fit") { FolderFitContentsRow() }
+        OrigamiAnchor("folder_radius", icon = Icons.Outlined.RoundedCorner) { FolderPanelRadiusRow() }
+        OrigamiAnchor("folder_panel_blur", icon = Icons.Outlined.BlurOn) { FolderPanelBlurRow() }
+        OrigamiAnchor("folder_solid", icon = Icons.Outlined.Layers) { FolderSolidPlateRow() }
+        OrigamiAnchor("folder_width", icon = Icons.Outlined.WidthNormal) { FolderPanelWidthRow() }
+        OrigamiAnchor("folder_fit", icon = Icons.Outlined.FitScreen) { FolderFitContentsRow() }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_title)) {
-        OrigamiAnchor("folder_title_position") { FolderTitlePositionRow() }
+        OrigamiAnchor("folder_title_position", segmented = true) { FolderTitlePositionRow() }
         OrigamiAnchor("folder_title_size") { FolderTitleSizeRow() }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_apps)) {
         OrigamiAnchor("folder_icon_size") { FolderIconSizeRow() }
-        OrigamiAnchor("folder_spacing") { FolderIconSpacingRow() }
+        OrigamiAnchor("folder_spacing", icon = Icons.Outlined.SpaceBar) { FolderIconSpacingRow() }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_header_buttons)) {
-        OrigamiAnchor("folder_add_button") { FolderAddButtonRow() }
-        OrigamiAnchor("folder_color_button") { FolderColorButtonRow() }
+        OrigamiAnchor("folder_add_button", icon = Icons.Outlined.Add) { FolderAddButtonRow() }
+        OrigamiAnchor("folder_color_button", icon = Icons.Outlined.Palette) { FolderColorButtonRow() }
     }
 }
 
@@ -621,7 +668,7 @@ private fun OrigamiHomeFoldersOpenPage() {
 private fun OrigamiHomeWidgetsPage() {
     val prefs2 = preferenceManager2()
     PreferenceGroup(heading = stringResource(R.string.widget_button_text)) {
-        OrigamiAnchor("widgets_rounded") {
+        OrigamiAnchor("widgets_rounded", icon = Icons.Outlined.RoundedCorner) {
             SwitchPreference(adapter = prefs2.roundedWidgets.getAdapter(), label = stringResource(id = R.string.force_rounded_widgets))
         }
         OrigamiAnchor("widgets_padding") {
@@ -633,17 +680,17 @@ private fun OrigamiHomeWidgetsPage() {
                 showAsPercentage = true,
             )
         }
-        OrigamiAnchor("widgets_overlap") {
+        OrigamiAnchor("widgets_overlap", icon = Icons.Outlined.FilterNone) {
             SwitchPreference(adapter = prefs2.allowWidgetOverlap.getAdapter(), label = stringResource(id = R.string.allow_widget_overlap))
         }
-        OrigamiAnchor("widgets_unlimited") {
+        OrigamiAnchor("widgets_unlimited", icon = Icons.Outlined.OpenInFull) {
             SwitchPreference(
                 adapter = prefs2.widgetUnlimitedSize.getAdapter(),
                 label = stringResource(id = R.string.widget_unlimited_size_label),
                 description = stringResource(id = R.string.widget_unlimited_size_description),
             )
         }
-        OrigamiAnchor("widgets_resize") {
+        OrigamiAnchor("widgets_resize", icon = Icons.Outlined.AspectRatio) {
             SwitchPreference(
                 adapter = prefs2.forceWidgetResize.getAdapter(),
                 label = stringResource(id = R.string.force_widget_resize_label),
@@ -662,16 +709,16 @@ private fun OrigamiHomeDotsPage() {
     val showCount = prefs2.showNotificationCount.getAdapter()
     val canDisplay = notificationEnabled && serviceEnabled
     PreferenceGroup {
-        OrigamiAnchor("dots_system") { NotificationDotsPreference(enabled = notificationEnabled, serviceEnabled = serviceEnabled) }
+        OrigamiAnchor("dots_system", icon = Icons.Outlined.Notifications) { NotificationDotsPreference(enabled = notificationEnabled, serviceEnabled = serviceEnabled) }
     }
     ExpandAndShrink(visible = canDisplay) {
         PreferenceGroup(heading = stringResource(R.string.origami_section_dot)) {
-            OrigamiAnchor("dot_color") { ColorPreference(preference = prefs2.notificationDotColor) }
-            OrigamiAnchor("dot_count") {
+            OrigamiAnchor("dot_color", icon = Icons.Outlined.Circle) { ColorPreference(preference = prefs2.notificationDotColor) }
+            OrigamiAnchor("dot_count", icon = Icons.Outlined.LooksOne) {
                 SwitchPreference(adapter = showCount, label = stringResource(id = R.string.show_notification_count))
             }
             if (showCount.state.value) {
-                OrigamiAnchor("dot_count_color") {
+                OrigamiAnchor("dot_count_color", icon = Icons.Outlined.FormatColorText) {
                     Column {
                         ColorPreference(preference = prefs2.notificationDotTextColor)
                         NotificationDotColorContrastWarnings(
@@ -692,11 +739,11 @@ private fun OrigamiHomeAdvancedPage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     PreferenceGroup(heading = stringResource(R.string.wallpaper)) {
-        OrigamiAnchor("wallpaper_scrolling") {
+        OrigamiAnchor("wallpaper_scrolling", icon = Icons.Outlined.Wallpaper) {
             SwitchPreference(prefs.wallpaperScrolling.getAdapter(), label = stringResource(id = R.string.wallpaper_scrolling_label))
         }
         if (Utilities.ATLEAST_R) {
-            OrigamiAnchor("wallpaper_depth") {
+            OrigamiAnchor("wallpaper_depth", icon = Icons.Outlined.Layers) {
                 SwitchPreference(
                     prefs2.wallpaperDepthEffect.getAdapter(),
                     label = stringResource(id = R.string.wallpaper_depth_effect_label),
@@ -704,21 +751,21 @@ private fun OrigamiHomeAdvancedPage() {
                 )
             }
         }
-        OrigamiAnchor("top_shadow") {
+        OrigamiAnchor("top_shadow", icon = Icons.Outlined.Gradient) {
             SwitchPreference(adapter = prefs2.showTopShadow.getAdapter(), label = stringResource(id = R.string.show_sys_ui_scrim))
         }
     }
     val statusBar = prefs2.showStatusBar.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.status_bar_label)) {
-        OrigamiAnchor("status_bar") {
+        OrigamiAnchor("status_bar", icon = Icons.Outlined.SignalCellularAlt) {
             SwitchPreference(adapter = statusBar, label = stringResource(id = R.string.show_status_bar))
         }
         if (statusBar.state.value) {
-            OrigamiAnchor("status_bar_dark") {
+            OrigamiAnchor("status_bar_dark", icon = Icons.Outlined.Contrast) {
                 SwitchPreference(adapter = prefs2.darkStatusBar.getAdapter(), label = stringResource(id = R.string.dark_status_bar_label))
             }
             if (LawnchairApp.isRecentsEnabled) {
-                OrigamiAnchor("status_bar_clock") {
+                OrigamiAnchor("status_bar_clock", icon = Icons.Outlined.Schedule) {
                     SwitchPreference(
                         adapter = prefs2.statusBarClock.getAdapter(),
                         label = stringResource(id = R.string.status_bar_clock_label),
@@ -729,23 +776,23 @@ private fun OrigamiHomeAdvancedPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.home_screen_label)) {
-        OrigamiAnchor("text_color") { HomeScreenTextColorPreference() }
-        OrigamiRouteRow(label = R.string.popup_menu, destination = HomeScreenPopupEditor, anchor = "popup_menu")
-        OrigamiAnchor("rotation") {
+        OrigamiAnchor("text_color", icon = Icons.Outlined.FormatColorText) { HomeScreenTextColorPreference() }
+        OrigamiRouteRow(label = R.string.popup_menu, destination = HomeScreenPopupEditor, anchor = "popup_menu", icon = Icons.Outlined.Menu)
+        OrigamiAnchor("rotation", icon = Icons.Outlined.ScreenRotation) {
             SwitchPreference(
                 adapter = prefs.allowRotation.getAdapter(),
                 label = stringResource(id = R.string.home_screen_rotation_label),
                 description = stringResource(id = R.string.home_screen_rotation_description),
             )
         }
-        OrigamiAnchor("default_page") {
+        OrigamiAnchor("default_page", icon = Icons.Outlined.Home) {
             SwitchPreference(
                 adapter = prefs2.alwaysUseDefaultHomePage.getAdapter(),
                 label = stringResource(id = R.string.always_use_default_home_page_label),
                 description = stringResource(id = R.string.always_use_default_home_page_description),
             )
         }
-        OrigamiAnchor("larger_grids") {
+        OrigamiAnchor("larger_grids", icon = Icons.Outlined.GridOn) {
             SwitchPreference(
                 adapter = prefs.workspaceIncreaseMaxGridSize.getAdapter(),
                 label = stringResource(id = R.string.workspace_increase_max_grid_size_label),
@@ -756,7 +803,7 @@ private fun OrigamiHomeAdvancedPage() {
     val overrideRepo = IconOverrideRepository.INSTANCE.get(context)
     val customIconsCount by remember { overrideRepo.observeCount() }.collectAsStateBlocking()
     PreferenceGroup(heading = stringResource(R.string.origami_section_reset)) {
-        OrigamiAnchor("clear_home") {
+        OrigamiAnchor("clear_home", icon = Icons.Outlined.DeleteOutline, tone = OrigamiRowDecor.Tone.DANGER) {
             ClickablePreference(
                 label = stringResource(id = R.string.remove_all_views_from_home_screen),
                 confirmationText = stringResource(id = R.string.remove_all_views_from_home_screen_desc),
@@ -766,7 +813,7 @@ private fun OrigamiHomeAdvancedPage() {
             )
         }
         if (customIconsCount > 0) {
-            OrigamiAnchor("reset_icons") {
+            OrigamiAnchor("reset_icons", icon = Icons.Outlined.RestartAlt, tone = OrigamiRowDecor.Tone.ACTION) {
                 ClickablePreference(
                     label = stringResource(id = R.string.reset_custom_icons),
                     confirmationText = stringResource(id = R.string.reset_custom_icons_confirmation),

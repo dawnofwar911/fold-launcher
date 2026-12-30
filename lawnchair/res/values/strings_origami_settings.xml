@@ -85,7 +85,7 @@
     <string name="origami_entry_look_summary" translatable="false">Theme, icons, glass, motion</string>
     <string name="origami_entry_gestures_summary" translatable="false">Swipes, buttons, recents</string>
     <string name="origami_entry_system" translatable="false">System</string>
-    <string name="origami_entry_system_summary" translatable="false">Backup, updates, about</string>
+    <string name="origami_entry_system_summary" translatable="false">Backup, updates, advanced</string>
     <string name="origami_search_settings" translatable="false">Search settings</string>
     <string name="origami_search_clear" translatable="false">Clear search</string>
     <string name="origami_search_no_results" translatable="false">No settings match</string>
@@ -165,8 +165,48 @@
     <string name="origami_what_to_search_summary" translatable="false">Apps, people, files, web…</string>
     <string name="origami_dock_search_unavailable" translatable="false">The dock search bar is off</string>
     <string name="origami_dock_search_unavailable_summary" translatable="false">Turn on the dock and choose the Origami search bar in Home screen › Dock to style it here</string>
-    <string name="origami_look_both_screens" translatable="false">Look applies to both screens</string>
+    <string name="origami_look_both_screens" translatable="false">Look applies to both screens.</string>
     <string name="origami_system_advanced_summary" translatable="false">Experimental and developer options</string>
     <string name="origami_debug_menu" translatable="false">Debug menu</string>
     <string name="origami_debug_menu_summary" translatable="false">Feature flags and debug tools</string>
+
+    <!-- Settings v2 (work/settings-design/v2): differs dots, the per-screen sheet, choice rows -->
+    <string name="origami_value_default" translatable="false">Default</string>
+    <string name="origami_value_custom" translatable="false">Custom</string>
+    <string name="origami_cover_screen" translatable="false">Cover screen</string>
+    <string name="origami_inner_screen" translatable="false">Inner screen</string>
+    <string name="origami_differs_use_on_both" translatable="false">Use %1$s on both</string>
+    <string name="origami_differs_compare_all" translatable="false">Compare all</string>
+    <string name="origami_sheet_title" translatable="false">Cover &amp; Inner</string>
+    <string name="origami_sheet_editing_cover" translatable="false">Editing Cover</string>
+    <string name="origami_sheet_editing_inner" translatable="false">Editing Inner</string>
+    <string name="origami_sheet_separate" translatable="false">Separate settings per screen</string>
+    <string name="origami_sheet_separate_summary" translatable="false">Each screen keeps its own layout</string>
+    <string name="origami_sheet_review" translatable="false">Review</string>
+    <string name="origami_sheet_hide" translatable="false">Hide</string>
+    <string name="origami_sheet_match" translatable="false">Match</string>
+    <string name="origami_sheet_match_all" translatable="false">Match all</string>
+    <string name="origami_sheet_match_cover" translatable="false">Match copies the Cover value to Inner.</string>
+    <string name="origami_sheet_match_inner" translatable="false">Match copies the Inner value to Cover.</string>
+    <string name="origami_sheet_always_per_screen" translatable="false">always per screen</string>
+    <string name="origami_sheet_shared_note" translatable="false">Look, icons, fonts and accounts are always shared.</string>
+    <string name="origami_sheet_none_differ" translatable="false">Both screens have the same settings</string>
+    <string name="origami_sheet_done" translatable="false">Done</string>
+    <plurals name="origami_sheet_on_pages">
+        <item quantity="one">on %1$d page</item>
+        <item quantity="other">on %1$d pages</item>
+    </plurals>
+    <plurals name="origami_sheet_more_below">
+        <item quantity="one">%1$d more below</item>
+        <item quantity="other">%1$d more below</item>
+    </plurals>
+    <string name="origami_editing_cover_screen" translatable="false">Editing Cover screen</string>
+    <string name="origami_editing_inner_screen" translatable="false">Editing Inner screen</string>
+    <string name="origami_accent_system" translatable="false">System colours</string>
+    <string name="origami_accent_origami" translatable="false">Origami persimmon</string>
+    <string name="origami_accent_custom" translatable="false">Custom colour</string>
+    <string name="origami_accent_more" translatable="false">More colours</string>
+    <string name="origami_folder_style_label" translatable="false">Style</string>
+    <string name="origami_section_apply_to" translatable="false">Apply to</string>
+    <string name="origami_unfold_page_note" translatable="false">Shown under Look › Motion while Fold animations is on.</string>
 </resources>

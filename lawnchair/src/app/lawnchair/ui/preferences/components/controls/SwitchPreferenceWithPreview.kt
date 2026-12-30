@@ -67,6 +67,18 @@ fun SwitchPreferenceWithPreview(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    // Origami: in an Origami row the two choices are connected buttons in the row
+    if (wantsSegmented()) {
+        OrigamiSegmentedRow(
+            label = label,
+            options = listOf(disabledLabel, enabledLabel),
+            selected = if (checked) 1 else 0,
+            onSelect = { onCheckedChange(it == 1) },
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
     Column(modifier) {
         PreferenceGroupHeading(label)
         Row(

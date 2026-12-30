@@ -60,7 +60,6 @@ import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.OverflowMenuGrouped
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.AnnouncementPreference
-import app.lawnchair.ui.preferences.components.PerScreenPill
 import app.lawnchair.ui.preferences.components.controls.WarningPreference
 import app.lawnchair.ui.preferences.components.layout.ClickableIcon
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
@@ -97,48 +96,52 @@ fun PreferencesDashboard(
     val context = LocalContext.current
     SyncLiveInformation()
 
-    PreferenceLayout(
-        label = stringResource(id = R.string.settings),
-        modifier = modifier,
-        verticalArrangement = Arrangement.Top,
-        backArrowVisible = false,
-        actions = {
-            // Fold: the Cover / Inner pill (shown while separate settings are on)
-            PerScreenPill()
-            PreferencesOverflowMenu(currentRoute = currentRoute, onNavigate = onNavigate)
-        },
-    ) {
-        AnnouncementPreference()
+    // Origami: what differs between the screens, for the pill's dot and the caption
+    val differing = rememberOrigamiDiffering()
+    androidx.compose.runtime.CompositionLocalProvider(LocalOrigamiDiffering provides differing) {
+        PreferenceLayout(
+            label = stringResource(id = R.string.settings),
+            modifier = modifier,
+            verticalArrangement = Arrangement.Top,
+            backArrowVisible = false,
+            // Origami: the crane header (crane, Settings · Origami, the Cover | Inner pill)
+            header = {
+                OrigamiSettingsHeader {
+                    PreferencesOverflowMenu(currentRoute = currentRoute, onNavigate = onNavigate)
+                }
+            },
+        ) {
+            AnnouncementPreference()
 
-        if (BuildConfig.APPLICATION_ID.contains("nightly") || BuildConfig.DEBUG) {
-            PreferencesDebugWarning()
-            Spacer(modifier = Modifier.height(8.dp))
-        }
+            if (BuildConfig.APPLICATION_ID.contains("nightly") || BuildConfig.DEBUG) {
+                PreferencesDebugWarning()
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
-        if (!context.isDefaultLauncher()) {
-            PreferencesSetDefaultLauncherWarning()
-            Spacer(modifier = Modifier.height(8.dp))
-        }
+            if (!context.isDefaultLauncher()) {
+                PreferencesSetDefaultLauncherWarning()
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
-        // Origami: the crane header, search, the per-screen caption and the seven entries
-        OrigamiSettingsHeader()
-        Spacer(modifier = Modifier.height(6.dp))
-        var query by rememberSaveable { mutableStateOf("") }
-        OrigamiSettingsSearch(
-            query = query,
-            onQueryChange = { query = it },
-            onOpen = { result -> onNavigateTo(result.destination()) },
-        )
-        OrigamiScreensCaption()
-        val expanded = LocalIsExpandedScreen.current
-        if (query.isBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            OrigamiSettingsCards(
-                selected = if (expanded) origamiEntryOf(currentRoute) else null,
-                onOpen = { entry -> onNavigate(entry.rootRoute) },
-                aboutSelected = expanded && currentRoute == About,
-                onOpenAbout = { onNavigate(About) },
+            // Origami: search, the per-screen caption and the seven entries
+            var query by rememberSaveable { mutableStateOf("") }
+            OrigamiSettingsSearch(
+                query = query,
+                onQueryChange = { query = it },
+                onOpen = { result -> onNavigateTo(result.destination()) },
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            OrigamiScreensCaption()
+            val expanded = LocalIsExpandedScreen.current
+            if (query.isBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OrigamiSettingsCards(
+                    selected = if (expanded) origamiEntryOf(currentRoute) else null,
+                    onOpen = { entry -> onNavigate(entry.rootRoute) },
+                    aboutSelected = expanded && currentRoute == About,
+                    onOpenAbout = { onNavigate(About) },
+                )
+            }
         }
     }
 }

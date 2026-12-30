@@ -770,6 +770,49 @@ object ScreenScope {
         }
     }
 
+    /**
+     * Origami: copies the per-screen settings [keys] (stored keys, as [differingKeys] gives them)
+     * from [from] to the other screen (Settings' Match on one setting or one page), then rebuilds
+     * the launcher with the screen it is on. [onDone] runs on the main thread with whether it worked.
+     */
+    fun copyKeys(context: Context, keys: Collection<String>, from: Screen, onDone: ((Boolean) -> Unit)? = null) {
+        init(context)
+        val app = context.applicationContext
+        val perScreen = keys.filter(::isPerScreen)
+        scope.launch {
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    copyBetween(LauncherPrefs.getPrefs(app), perScreen, from)
+                    copyBetween(FoldFolderStyle.rawPrefs(app), perScreen.filter { it in FoldFolderStyle.ALL_KEYS }, from)
+                }
+                PreferenceManager2.getInstance(app).copyKeys(perScreen, coverToInner = from == Screen.COVER)
+                Log.d(TAG, "copied ${perScreen.size} settings from $from")
+            }.onFailure { Log.e(TAG, "copyKeys($from) failed", it) }.isSuccess
+            if (ok && enabled) {
+                publish()
+                scheduleReapply()
+            }
+            onDone?.invoke(ok)
+        }
+    }
+
+    /** Copies each of [keys] that [sp] holds from [from]'s key to the other screen's. */
+    private fun copyBetween(sp: SharedPreferences, keys: Collection<String>, from: Screen) {
+        val all = sp.all
+        val editor = sp.edit()
+        var changed = false
+        for (key in keys) {
+            val inner = key + INNER_SUFFIX
+            if (!all.containsKey(key) && !all.containsKey(inner)) continue
+            val source = if (from == Screen.COVER) key else inner
+            val target = if (from == Screen.COVER) inner else key
+            val value = all[source]
+            if (value == null) editor.remove(target) else putAny(editor, target, value)
+            changed = true
+        }
+        if (changed) editor.commit()
+    }
+
     /** Copies each per-screen key's inner value in [keys] to the key itself (or removes it when unset). */
     private fun copyInnerToBase(sp: SharedPreferences, keys: Collection<String>) {
         val all = sp.all

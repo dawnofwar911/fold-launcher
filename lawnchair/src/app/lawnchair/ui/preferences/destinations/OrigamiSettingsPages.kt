@@ -17,33 +17,64 @@
 package app.lawnchair.ui.preferences.destinations
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search as OutlinedSearch
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Swipe
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RichTooltip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.NavigationActionPreference
+import app.lawnchair.ui.preferences.components.closedPhoneIcon
+import app.lawnchair.ui.preferences.components.layout.LocalOrigamiRowDecor
+import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
+import app.lawnchair.ui.preferences.components.openPhoneIcon
+import app.lawnchair.ui.preferences.components.rememberPerScreenSheet
 import app.lawnchair.ui.preferences.navigation.AppDrawer
 import app.lawnchair.ui.preferences.navigation.AppDrawerFolder
 import app.lawnchair.ui.preferences.navigation.AppDrawerHiddenApps
@@ -114,6 +145,7 @@ enum class OrigamiPageId(
 
     LOOK("look", R.string.origami_card_look, perScreen = false),
     LOOK_ICON_DETAILS("look/icon-details", R.string.origami_page_icon_details, LOOK, perScreen = false),
+    LOOK_UNFOLD("look/unfold", R.string.fold_unfold_animation_label, LOOK, perScreen = false),
     LOOK_FONTS("look/fonts", R.string.font_label, LOOK, perScreen = false),
 
     GESTURES("gestures", R.string.origami_card_gestures),
@@ -136,16 +168,16 @@ enum class OrigamiPageId(
 enum class OrigamiEntry(
     val page: OrigamiPageId,
     @StringRes val summary: Int,
-    @DrawableRes val icon: Int,
+    val icon: ImageVector,
     val card: Int,
 ) {
-    HOME(OrigamiPageId.HOME, R.string.origami_entry_home_summary, R.drawable.ic_home_screen, 0),
-    APPS(OrigamiPageId.APPS, R.string.origami_entry_apps_summary, R.drawable.ic_apps, 0),
-    SEARCH(OrigamiPageId.SEARCH, R.string.origami_entry_search_summary, R.drawable.ic_search, 0),
-    GLANCE(OrigamiPageId.GLANCE, R.string.origami_entry_glance_summary, R.drawable.ic_smartspace, 0),
-    LOOK(OrigamiPageId.LOOK, R.string.origami_entry_look_summary, R.drawable.ic_general, 1),
-    GESTURES(OrigamiPageId.GESTURES, R.string.origami_entry_gestures_summary, R.drawable.ic_gestures, 1),
-    SYSTEM(OrigamiPageId.SYSTEM, R.string.origami_entry_system_summary, R.drawable.backup_restore, 2),
+    HOME(OrigamiPageId.HOME, R.string.origami_entry_home_summary, Icons.Outlined.Home, 0),
+    APPS(OrigamiPageId.APPS, R.string.origami_entry_apps_summary, Icons.Outlined.Apps, 0),
+    SEARCH(OrigamiPageId.SEARCH, R.string.origami_entry_search_summary, Icons.Outlined.OutlinedSearch, 0),
+    GLANCE(OrigamiPageId.GLANCE, R.string.origami_entry_glance_summary, Icons.Outlined.AutoAwesome, 0),
+    LOOK(OrigamiPageId.LOOK, R.string.origami_entry_look_summary, Icons.Outlined.Palette, 1),
+    GESTURES(OrigamiPageId.GESTURES, R.string.origami_entry_gestures_summary, Icons.Outlined.Swipe, 1),
+    SYSTEM(OrigamiPageId.SYSTEM, R.string.origami_entry_system_summary, Icons.Outlined.Settings, 2),
 }
 
 /**
@@ -196,12 +228,42 @@ internal class OrigamiAnchors(val target: String) {
 
 internal val LocalOrigamiAnchors = staticCompositionLocalOf<OrigamiAnchors?> { null }
 
+/** The Origami page being drawn (its rows look up their settings by it). */
+internal val LocalOrigamiPage = compositionLocalOf<OrigamiPageId?> { null }
+
 /**
- * One row (or group) a search result can land on: records where it is, and pulses (persimmon,
- * 10%, 1 s) when it is the row the search opened.
+ * One row (or group) of an Origami page, as the settings mockups draw it: its [icon] (outlined,
+ * at the start of the first row that takes one), the persimmon dot after its title when one of
+ * its per-screen settings differs on the other screen (with a tooltip: the other value, Match,
+ * Compare all), and its choices as connected buttons when [segmented]. It also records where the
+ * row is, and pulses (persimmon, 10%, 1 s) when it is the row a search opened.
+ *
+ * [keys] are the stored settings the row shows (by default the ones [OrigamiSettingsKeys] has
+ * for it on this page), for the dot.
  */
 @Composable
-fun OrigamiAnchor(key: String, content: @Composable () -> Unit) {
+fun OrigamiAnchor(
+    key: String,
+    icon: ImageVector? = null,
+    segmented: Boolean = false,
+    keys: List<String>? = null,
+    tone: OrigamiRowDecor.Tone = OrigamiRowDecor.Tone.NORMAL,
+    content: @Composable () -> Unit,
+) {
+    val page = LocalOrigamiPage.current
+    val rowKeys = remember(page, key, keys) {
+        keys ?: page?.let { OrigamiSettingsKeys.keysOf(it, key) }.orEmpty()
+    }
+    val differing = if (rowKeys.isEmpty()) emptyList() else origamiDiffering().filter { it in rowKeys }
+    val decor = remember(icon, differing.isNotEmpty(), segmented, tone) { OrigamiRowDecor(icon, differing.isNotEmpty(), segmented, tone) }
+    if (differing.isNotEmpty()) decor.tooltip = origamiDotTooltip(differing)
+    CompositionLocalProvider(LocalOrigamiRowDecor provides decor) {
+        AnchorBox(key, content)
+    }
+}
+
+@Composable
+private fun AnchorBox(key: String, content: @Composable () -> Unit) {
     val anchors = LocalOrigamiAnchors.current
     if (anchors == null) {
         content()
@@ -226,6 +288,70 @@ fun OrigamiAnchor(key: String, content: @Composable () -> Unit) {
         content()
     }
 }
+
+/**
+ * The differs dot's tooltip for [keys] (settings that differ): the other screen's value, "Use …
+ * on both" (Match: the value on the screen being edited goes to the other one too) and Compare
+ * all (the per-screen sheet). On paper, in navy, like the mockup.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun origamiDotTooltip(keys: List<String>): @Composable androidx.compose.material3.TooltipScope.(dismiss: () -> Unit) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val openSheet = rememberPerScreenSheet()
+    return { dismiss ->
+        val ui = ScreenScope.uiState.value
+        val editing = ui.editing
+        val key = keys.first()
+        val (here, there) = OrigamiDiffers.values(context, key, editing)
+        val otherIsInner = editing == ScreenScope.Screen.COVER
+        RichTooltip(
+            colors = TooltipDefaults.richTooltipColors(
+                containerColor = OrigamiPaper,
+                contentColor = OrigamiNavy,
+                titleContentColor = OrigamiNavy,
+                actionContentColor = OrigamiPersimmon,
+            ),
+            action = {
+                Row {
+                    TextButton(onClick = {
+                        OrigamiDiffers.match(context, scope, keys, editing)
+                        dismiss()
+                    }) {
+                        Text(stringResource(R.string.origami_differs_use_on_both, here), color = OrigamiPersimmon)
+                    }
+                    TextButton(onClick = {
+                        dismiss()
+                        openSheet()
+                    }) {
+                        Text(stringResource(R.string.origami_differs_compare_all), color = OrigamiNavy.copy(alpha = 0.8f))
+                    }
+                }
+            },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                Icon(
+                    imageVector = if (otherIsInner) openPhoneIcon else closedPhoneIcon,
+                    contentDescription = null,
+                    tint = OrigamiNavy.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(end = 10.dp),
+                )
+                Text(
+                    text = stringResource(if (otherIsInner) R.string.origami_inner_screen else R.string.origami_cover_screen),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(text = there, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** The crane's paper and navy (Origami's tooltip and per-screen colours). */
+internal val OrigamiPaper = Color(0xFFECE4D6)
+internal val OrigamiNavy = Color(0xFF1C2A50)
 
 internal val OrigamiPersimmon = Color(0xFFE8643C)
 
@@ -254,7 +380,12 @@ fun OrigamiPageScreen(page: OrigamiPageId, anchor: String = "") {
         perScreen = page.perScreen,
         scrollState = scrollState,
     ) {
-        CompositionLocalProvider(LocalOrigamiAnchors provides anchors) {
+        val differing = rememberOrigamiDiffering()
+        CompositionLocalProvider(
+            LocalOrigamiAnchors provides anchors,
+            LocalOrigamiPage provides page,
+            LocalOrigamiDiffering provides differing,
+        ) {
             Column(modifier = Modifier.onGloballyPositioned { anchors.content = it }) {
                 OrigamiPageContent(page)
             }
@@ -283,8 +414,10 @@ fun OrigamiNavRow(
     subtitle: String? = null,
     @StringRes label: Int = page.title,
     anchor: String = page.id,
+    icon: ImageVector? = null,
 ) {
-    OrigamiAnchor(anchor) {
+    // Its dot: a setting on the page it opens (or under it) differs
+    OrigamiAnchor(anchor, icon = icon, keys = remember(page) { OrigamiSettingsKeys.keysUnder(page) }) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = page.route,
@@ -301,8 +434,11 @@ fun OrigamiRouteRow(
     anchor: String,
     subtitle: String? = null,
     endWidget: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
 ) {
-    OrigamiAnchor(anchor) {
+    val opens = (destination as? OrigamiPage)?.let { OrigamiPageId.of(it.id) }
+    val opensKeys = remember(opens) { opens?.let { OrigamiSettingsKeys.keysUnder(it) } }
+    OrigamiAnchor(anchor, icon = icon, keys = opensKeys) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = destination,

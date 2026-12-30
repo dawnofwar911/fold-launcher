@@ -76,6 +76,23 @@ fun <T> ListPreference(
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
 ) {
+    // Origami: two or three short choices in an Origami row are connected buttons in the row
+    if (wantsSegmented()) {
+        val labels = entries.map { it.label() }
+        if (fitsSegmented(labels)) {
+            OrigamiSegmentedRow(
+                label = label,
+                options = labels,
+                selected = entries.indexOfFirst { it.value == value },
+                onSelect = { onValueChange(entries[it].value) },
+                modifier = modifier,
+                enabled = enabled,
+                enabledOptions = entries.map { it.enabled },
+                note = description,
+            )
+            return
+        }
+    }
     val bottomSheetHandler = bottomSheetHandler
     val currentDescription = description ?: entries
         .firstOrNull { it.value == value }

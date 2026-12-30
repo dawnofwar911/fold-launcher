@@ -60,6 +60,7 @@ fun PreferenceLayout(
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = { BottomSpacer() },
     perScreen: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PreferenceScaffold(
@@ -70,6 +71,7 @@ fun PreferenceLayout(
         actions = actions,
         bottomBar = bottomBar,
         perScreen = perScreen,
+        header = header,
     ) {
         PreferenceColumn(
             contentPadding = it,
