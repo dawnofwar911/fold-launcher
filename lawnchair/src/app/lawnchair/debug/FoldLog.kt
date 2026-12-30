@@ -35,6 +35,7 @@ object FoldLog {
     val TAGS = listOf(
         "FoldFeed", "FoldGlance", "FoldDiy", "FoldScreenScope", "FoldGlass", "FoldFolder",
         "FoldLog", "FoldHome", "OrigamiCleanup", "FoldTheme", "FoldMotion",
+        "FoldWidget", "OrigamiRestore", "OrigamiSafetyBackup",
     )
 
     private const val MAX_FILE_BYTES = 1024L * 1024L

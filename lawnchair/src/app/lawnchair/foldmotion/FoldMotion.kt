@@ -45,6 +45,11 @@ import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
+import com.android.launcher3.Reorderable
+import com.android.launcher3.ShortcutAndWidgetContainer
+import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.util.MultiTranslateDelegate
+import com.android.launcher3.widget.NavigableAppWidgetHostView
 import com.android.launcher3.statemanager.StateManager
 import java.lang.ref.WeakReference
 
@@ -61,7 +66,10 @@ import java.lang.ref.WeakReference
  * Stability rules (Alex uses the launcher daily):
  * - Nothing here hides home. No launcher view's alpha or visibility is touched; the shading is
  *   drawn in the root view's overlay (no layout, no touches), and the only changes are transforms
- *   (rotationY, pivots, camera distance, translation, scale), each saved first and put back.
+ *   (rotationY, pivots, camera distance, translation, scale). At the end each one it wrote is set
+ *   to the value Launcher's own state gives (rotationY 0, the item's translate-delegate sum and
+ *   own scale), never a stale start value; a relayout mid-run snaps to rest; and a rest check
+ *   (end and +500 ms) logs any view or property still not at rest.
  * - Any touch down or launcher state change snaps everything to rest in the same frame, so a tap
  *   never lands on a moved target; so does a bind (it can add or replace views mid-animation).
  * - It never runs while a per-screen rebuild has home hidden ([ScreenScope.isHiddenForRebuild]),
@@ -105,6 +113,9 @@ object FoldMotion {
      * runs it holds the glass, so a copy that lands meanwhile is applied after the last frame.
      */
     private const val GLASS_SETTLE_MAX_MS = 900L
+
+    /** The second rest check, after the end's layout pass and the held glass have landed. */
+    private const val REST_RECHECK_MS = 500L
 
     /** Restores everything even if the animator never ends (e.g. the window went away). */
     private const val HARD_TIMEOUT_MS = 1800L
@@ -167,6 +178,8 @@ object FoldMotion {
     @JvmStatic
     fun onDeviceProfile(launcher: Launcher) {
         safely("profile") {
+            // A new device profile relays home out: a running reveal snaps to rest first
+            running?.let { if (it.launcher.get() === launcher) it.finish("profile") }
             init(launcher)
             noteScreen(launcher, launcher.deviceProfile?.deviceProperties?.isTablet)
             schedule(launcher)
@@ -458,9 +471,14 @@ object FoldMotion {
         abstract fun finish(reason: String)
     }
 
-    /** A view's transform (and layer type) before the unfold, put back once. */
+    /**
+     * A view the unfold moves: what it was at the start, which properties the unfold writes, and
+     * how it is put back. At the end every property it wrote is set to the value Launcher's own
+     * state gives now ([LauncherRest]: the item's translate delegate and reorder/fit/DIY scale),
+     * not to a value saved at the start, which can be stale (an animation of Launcher's still
+     * running when it was taken, or a relayout since). A property it never wrote is left alone.
+     */
     private class Saved(val view: View) {
-        private val rotationY = view.rotationY
         private val pivotX = view.pivotX
         private val pivotY = view.pivotY
         private val camera = view.cameraDistance
@@ -471,12 +489,41 @@ object FoldMotion {
         private val pivotSet = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || view.isPivotSet
         private val layerType = view.layerType
 
+        /**
+         * Launcher's own translation for the item at the start: the base the cascade moves from
+         * (worked out once, so a frame allocates nothing).
+         */
+        val baseTranslationX = LauncherRest.translationX(view, translationX)
+        val baseTranslationY = LauncherRest.translationY(view, translationY)
+
+        /** Launcher's own scale for the item at the start (a widget's fit, a DIY folder's size). */
+        val baseScaleX = LauncherRest.scaleX(view, scaleX)
+        val baseScaleY = LauncherRest.scaleY(view, scaleY)
+
+        /** The pose at the start, and the rest Launcher's state gave then (for the start check). */
+        val startPose: UnfoldPose = LauncherRest.pose(view, layered = false, highRate = false)
+        val startRest: UnfoldPose = UnfoldPose(
+            rotation = view.rotation,
+            rotationX = view.rotationX,
+            rotationY = 0f,
+            scaleX = baseScaleX,
+            scaleY = baseScaleY,
+            translationX = baseTranslationX,
+            translationY = baseTranslationY,
+        )
+
+        /** Properties the unfold writes on this view (only these are reset at the end). */
+        var writesRotation = false
+        var writesTranslation = false
+        var writesScale = false
+        var writesPivot = false
+
         /** Whether the unfold gave this view a hardware layer (taken off again in [restore]). */
         var layered = false
             private set
 
-        val baseTranslationX get() = translationX
-        val baseTranslationY get() = translationY
+        /** Whether the unfold ever gave it one (a layer still on after the end is reported). */
+        private var gaveLayer = false
 
         /**
          * Renders the view once into a GPU texture for the animation, so each frame only moves
@@ -488,29 +535,122 @@ object FoldMotion {
             return runCatching {
                 view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 layered = true
+                gaveLayer = true
                 true
             }.getOrDefault(false)
         }
 
+        /** Where this view should be at rest now (rotationY 0, Launcher's scale and translation). */
+        fun rest(): UnfoldPose = UnfoldPose(
+            rotation = view.rotation,
+            rotationX = view.rotationX,
+            rotationY = if (writesRotation) 0f else view.rotationY,
+            scaleX = if (writesScale) LauncherRest.scaleX(view, scaleX) else view.scaleX,
+            scaleY = if (writesScale) LauncherRest.scaleY(view, scaleY) else view.scaleY,
+            translationX = if (writesTranslation) LauncherRest.translationX(view, translationX) else view.translationX,
+            translationY = if (writesTranslation) LauncherRest.translationY(view, translationY) else view.translationY,
+        )
+
+        fun pose(highRate: Boolean): UnfoldPose = LauncherRest.pose(view, gaveLayer, highRate)
+
+        /** Puts the view at its true rest (idempotent). */
         fun restore() {
-            runCatching {
-                view.rotationY = rotationY
-                view.translationX = translationX
-                view.translationY = translationY
-                view.scaleX = scaleX
-                view.scaleY = scaleY
-                view.cameraDistance = camera
-                if (pivotSet) {
-                    view.pivotX = pivotX
-                    view.pivotY = pivotY
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    view.resetPivot()
+            if (writesRotation) runCatching { view.rotationY = 0f }
+            if (writesScale) runCatching { LauncherRest.applyScale(view, scaleX, scaleY) }
+            if (writesTranslation) runCatching { LauncherRest.applyTranslation(view, translationX, translationY) }
+            if (writesPivot) {
+                runCatching {
+                    view.cameraDistance = camera
+                    if (pivotSet) {
+                        view.pivotX = pivotX
+                        view.pivotY = pivotY
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        view.resetPivot()
+                    }
                 }
             }
             if (layered) {
                 layered = false
                 runCatching { view.setLayerType(View.LAYER_TYPE_NONE, null) }
             }
+        }
+    }
+
+    /**
+     * The transform Launcher's own state gives an item: its translation is the sum of its
+     * [MultiTranslateDelegate] parts and its scale the reorder bounce scale times the item's own
+     * fit / DIY size. Anything else (the Glance container, a sticker) keeps the value it had
+     * when the run started, which Launcher doesn't own.
+     */
+    private object LauncherRest {
+        private fun parts(d: MultiTranslateDelegate, x: Boolean): FloatArray {
+            val out = FloatArray(MultiTranslateDelegate.COUNT) { Float.NaN }
+            for (i in 0 until MultiTranslateDelegate.COUNT) {
+                out[i] = try {
+                    (if (x) d.getTranslationX(i) else d.getTranslationY(i)).value
+                } catch (t: Throwable) {
+                    Float.NaN // a delegate with fewer parts
+                }
+            }
+            return out
+        }
+
+        fun translationX(v: View, fallback: Float): Float = (v as? Reorderable)?.translateDelegate
+            ?.let { UnfoldRest.translationRest(parts(it, true)) } ?: fallback
+
+        fun translationY(v: View, fallback: Float): Float = (v as? Reorderable)?.translateDelegate
+            ?.let { UnfoldRest.translationRest(parts(it, false)) } ?: fallback
+
+        private fun ownScale(v: View): Float? = when (v) {
+            is FolderIcon -> v.reorderBounceScale * v.foldScale
+            is NavigableAppWidgetHostView -> v.scaleToFit * v.reorderBounceScale
+            is Reorderable -> v.reorderBounceScale
+            else -> null
+        }
+
+        fun scaleX(v: View, fallback: Float): Float = ownScale(v) ?: fallback
+        fun scaleY(v: View, fallback: Float): Float = ownScale(v) ?: fallback
+
+        /** Re-applies the item's own scale through its setter (so its composition is kept). */
+        fun applyScale(v: View, fallbackX: Float, fallbackY: Float) {
+            if (v is Reorderable) {
+                v.setReorderBounceScale(v.reorderBounceScale)
+            } else {
+                v.scaleX = fallbackX
+                v.scaleY = fallbackY
+            }
+        }
+
+        /** Re-applies the delegate's sum to the view (the unfold wrote the view directly). */
+        fun applyTranslation(v: View, fallbackX: Float, fallbackY: Float) {
+            val d = (v as? Reorderable)?.translateDelegate
+            if (d != null) {
+                d.getTranslationX(0).let { it.setValue(it.value) }
+                d.getTranslationY(0).let { it.setValue(it.value) }
+            } else {
+                v.translationX = fallbackX
+                v.translationY = fallbackY
+            }
+        }
+
+        fun pose(v: View, layered: Boolean, highRate: Boolean) = UnfoldPose(
+            rotation = v.rotation,
+            rotationX = v.rotationX,
+            rotationY = v.rotationY,
+            scaleX = v.scaleX,
+            scaleY = v.scaleY,
+            translationX = v.translationX,
+            translationY = v.translationY,
+            hardwareLayer = layered && v.layerType == View.LAYER_TYPE_HARDWARE,
+            highFrameRate = highRate,
+        )
+
+        /** "Kind[index] Class@id" for a rest-check line. */
+        fun name(v: View, label: String): String {
+            val id = runCatching {
+                if (v.id != View.NO_ID) v.resources.getResourceEntryName(v.id) else null
+            }.getOrNull() ?: Integer.toHexString(System.identityHashCode(v))
+            return "$label ${v.javaClass.simpleName}@$id"
         }
     }
 
@@ -536,6 +676,28 @@ object FoldMotion {
          */
         val pivotDx = saved.view.pivotX - saved.view.width / 2f
         val pivotDy = saved.view.pivotY - saved.view.height / 2f
+
+        init {
+            // What apply() writes, so finish() resets exactly those (pivots: see start())
+            when (kind) {
+                Kind.PAGE -> {
+                    saved.writesRotation = true
+                    saved.writesPivot = true
+                }
+                Kind.ICON, Kind.GLANCE -> {
+                    if (foldSign != 0f) saved.writesRotation = true
+                    saved.writesTranslation = true
+                    saved.writesScale = true
+                }
+                Kind.DOCK -> {
+                    saved.writesTranslation = true
+                    saved.writesScale = true
+                }
+                Kind.STILL -> Unit
+            }
+        }
+
+        val label: String get() = kind.name.lowercase()
 
         enum class Kind { PAGE, ICON, GLANCE, DOCK, STILL }
     }
@@ -573,9 +735,29 @@ object FoldMotion {
         private val stateManager: StateManager<LauncherState, Launcher>?,
         private val backdrop: HomeBackdrop?,
         private val probe: FrameProbe?,
+        /**
+         * Home's frame: root, drag layer, workspace, hotseat, the pages and their item containers
+         * (watched for a relayout mid-run, laid out again at the end, and rest-checked).
+         */
+        private val structure: List<Pair<View, String>>,
     ) : Running(launcher) {
         private var animator: ValueAnimator? = null
         private var done = false
+        private var layoutSnapPosted = false
+
+        /**
+         * A layout pass that moves or resizes home's frame or a moving item mid-run (inner-screen
+         * relayout, a bind or the Glance landing) would leave the start-of-run pivots and bases
+         * wrong: everything snaps to its rest at once instead.
+         */
+        private val layoutListener = View.OnLayoutChangeListener { v, l, t, r, b, ol, ot, or_, ob ->
+            if (!done && !layoutSnapPosted && UnfoldRest.boundsChanged(l, t, r, b, ol, ot, or_, ob)) {
+                layoutSnapPosted = true
+                val why = "layout: ${LauncherRest.name(v, "relaid out")} ${or_ - ol}x${ob - ot}@$ol,$ot -> ${r - l}x${b - t}@$l,$t"
+                handler.post { finish(why) }
+            }
+        }
+        private val watched = ArrayList<View>()
         /** Views asked for the high refresh rate while it runs, with what they asked before. */
         private val rateViews = ArrayList<View>()
         private var savedRates = FloatArray(0)
@@ -598,28 +780,32 @@ object FoldMotion {
                         val c = FoldMotionTimeline.iconCascade(t, p.ring, p.row)
                         if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
                         val s = FoldMotionTimeline.scaleFor(c, FoldMotionTimeline.ICON_START_SCALE)
+                        val sx = p.saved.baseScaleX
+                        val sy = p.saved.baseScaleY
                         v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.iconPullDp(p.ring) * density * c -
-                            (1f - s) * p.pivotDx
-                        v.translationY = p.saved.baseTranslationY - (1f - s) * p.pivotDy
-                        v.scaleX = s
-                        v.scaleY = s
+                            (1f - s) * sx * p.pivotDx
+                        v.translationY = p.saved.baseTranslationY - (1f - s) * sy * p.pivotDy
+                        v.scaleX = s * sx
+                        v.scaleY = s * sy
                     }
                     Piece.Kind.GLANCE -> {
                         val g = FoldMotionTimeline.glance(t)
                         if (p.foldSign != 0f) v.rotationY = p.foldSign * angle
                         val s = FoldMotionTimeline.scaleFor(g, FoldMotionTimeline.GLANCE_START_SCALE)
+                        val sx = p.saved.baseScaleX
+                        val sy = p.saved.baseScaleY
                         v.translationX = p.saved.baseTranslationX + p.towardHinge * FoldMotionTimeline.GLANCE_PULL_DP * density * g -
-                            (1f - s) * p.pivotDx
-                        v.translationY = p.saved.baseTranslationY - (1f - s) * p.pivotDy
-                        v.scaleX = s
-                        v.scaleY = s
+                            (1f - s) * sx * p.pivotDx
+                        v.translationY = p.saved.baseTranslationY - (1f - s) * sy * p.pivotDy
+                        v.scaleX = s * sx
+                        v.scaleY = s * sy
                     }
                     Piece.Kind.DOCK -> {
                         val d = FoldMotionTimeline.dock(t, p.ring)
                         v.translationY = p.saved.baseTranslationY + FoldMotionTimeline.DOCK_DROP_DP * density * d
                         val s = FoldMotionTimeline.scaleFor(d, FoldMotionTimeline.DOCK_START_SCALE)
-                        v.scaleX = s
-                        v.scaleY = s
+                        v.scaleX = s * p.saved.baseScaleX
+                        v.scaleY = s * p.saved.baseScaleY
                     }
                     Piece.Kind.STILL -> Unit
                 }
@@ -639,15 +825,61 @@ object FoldMotion {
                 it.removeAllUpdateListeners()
                 runCatching { it.cancel() }
             }
+            for (v in watched) runCatching { v.removeOnLayoutChangeListener(layoutListener) }
+            watched.clear()
+            // Every property it wrote goes to Launcher's own rest value now, not a start value
             for (p in pieces) p.saved.restore()
             runCatching { root.overlay.remove(drawable) }
             runCatching { stateManager?.removeStateListener(stateListener) }
+            val rated = rateViews.zip(savedRates.asList())
             restoreFrameRate()
+            // One layout pass of home's item containers, so anything Launcher sets at layout time
+            // (the dock's bubble adjustment, widget centring) is applied over the final pose
+            for ((v, _) in structure) {
+                if (v is ShortcutAndWidgetContainer) runCatching { v.requestLayout() }
+            }
             // After the views are back at rest, so held glass redraws land on the final layout
             runCatching { backdrop?.releaseHold() }
             runCatching { probe?.stop(reason) }
             if (running === this) running = null
             if (reason != "end") Log.d(TAG, "unfold snapped to rest ($reason)")
+            // Proof for the next log: anything not at rest now, and again once layout and the
+            // held glass have landed (something of Launcher's moving it after the end shows there)
+            logRestCheck("end", rated)
+            handler.postDelayed({ logRestCheck("+500 ms", rated) }, REST_RECHECK_MS)
+        }
+
+        private fun logRestCheck(stage: String, rated: List<Pair<View, Float>>) {
+            try {
+                Log.d(TAG, restCheck(stage, rated))
+            } catch (t: Throwable) {
+                Log.w(TAG, "unfold rest check ($stage) failed", t)
+            }
+        }
+
+        /** Every moving item against its rest, home's frame against identity (see [UnfoldRest]). */
+        private fun restCheck(stage: String, rated: List<Pair<View, Float>>): String {
+            val off = ArrayList<String>()
+            var checked = 0
+            val high = HashSet<View>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                for ((v, before) in rated) {
+                    val now = runCatching { v.requestedFrameRate }.getOrDefault(before)
+                    if (now == View.REQUESTED_FRAME_RATE_CATEGORY_HIGH && before != now) high += v
+                }
+            }
+            for (i in pieces.indices) {
+                val p = pieces[i]
+                val v = p.saved.view
+                checked++
+                off += UnfoldRest.deviations(LauncherRest.name(v, "${p.label}[$i]"), p.saved.pose(v in high), p.saved.rest())
+            }
+            for ((v, label) in structure) {
+                checked++
+                val rest = UnfoldPose(rotation = v.rotation)
+                off += UnfoldRest.deviations(LauncherRest.name(v, label), LauncherRest.pose(v, false, v in high), rest)
+            }
+            return UnfoldRest.summary(stage, checked, off)
         }
 
         /**
@@ -688,6 +920,15 @@ object FoldMotion {
         /** Sets everything up at the start pose; the clock starts on the next frame. */
         fun prepare(containers: List<View?>) {
             runCatching { stateManager?.addStateListener(stateListener) }
+            val watch = LinkedHashSet<View>()
+            structure.forEach { watch += it.first }
+            pieces.forEach { watch += it.saved.view }
+            for (v in watch) {
+                runCatching {
+                    v.addOnLayoutChangeListener(layoutListener)
+                    watched += v
+                }
+            }
             handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS)
             runCatching { requestHighFrameRate(containers) }
             root.overlay.add(drawable)
@@ -733,6 +974,7 @@ object FoldMotion {
                 val rootLoc = IntArray(2).also { root.getLocationInWindow(it) }
                 val hinge = root.width / 2f
                 val pieces = ArrayList<Piece>()
+                val structure = ArrayList<Pair<View, String>>()
                 var layers = 0
                 var unlayered = 0
                 fun layer(saved: Saved) {
@@ -749,6 +991,8 @@ object FoldMotion {
                         val cl = ws.getPageAt(i) as? CellLayout ?: continue
                         val container = cl.shortcutsAndWidgets ?: continue
                         if (cl.width <= 0 || container.width <= 0) continue
+                        structure += cl to "page$i"
+                        structure += container to "page$i items"
                         val loc = IntArray(2).also { container.getLocationInWindow(it) }
                         // The hinge in the container's own coordinates
                         val hingeX = hinge - (loc[0] - rootLoc[0])
@@ -758,6 +1002,7 @@ object FoldMotion {
                             val clLoc = IntArray(2).also { cl.getLocationInWindow(it) }
                             val left = (clLoc[0] - rootLoc[0]) + cl.width / 2f < hinge
                             val saved = Saved(cl)
+                            saved.writesPivot = true
                             cl.pivotX = if (left) cl.width.toFloat() else 0f
                             cl.pivotY = cl.height / 2f
                             cl.cameraDistance = camera
@@ -782,6 +1027,7 @@ object FoldMotion {
                             }
                             val sign = if (twoPanel) 0f else if (onLeft) leftSign else rightSign
                             if (!twoPanel) {
+                                saved.writesPivot = true
                                 child.pivotX = hingeX - child.left
                                 child.pivotY = container.height / 2f - child.top
                                 child.cameraDistance = camera
@@ -796,6 +1042,7 @@ object FoldMotion {
                     }
                     // The dock is the spine: it doesn't fold, its icons settle last
                     launcher.hotseat?.shortcutsAndWidgets?.let { dock ->
+                        structure += dock to "dock items"
                         val loc = IntArray(2).also { dock.getLocationInWindow(it) }
                         val hingeX = hinge - (loc[0] - rootLoc[0])
                         val half = (dock.width / 2f).coerceAtLeast(1f)
@@ -814,6 +1061,21 @@ object FoldMotion {
                     return null
                 }
 
+                structure += root to "root"
+                launcher.dragLayer?.let { structure += it to "dragLayer" }
+                structure += ws to "workspace"
+                launcher.hotseat?.let { structure += it to "hotseat" }
+                // A piece not at Launcher's own rest when the run starts (an animation of
+                // Launcher's still running) shows here; the end puts it at rest regardless
+                runCatching {
+                    val off = ArrayList<String>()
+                    for (i in pieces.indices) {
+                        val p = pieces[i]
+                        off += UnfoldRest.deviations(LauncherRest.name(p.saved.view, "${p.label}[$i]"), p.saved.startPose, p.saved.startRest)
+                    }
+                    Log.d(TAG, UnfoldRest.summary("start", pieces.size, off))
+                }
+
                 val drawable = UnfoldShadeDrawable(creaseX = hinge, reduced = false)
                 drawable.setBounds(0, 0, root.width, root.height)
                 val stateManager = runCatching { launcher.stateManager }.getOrNull()
@@ -823,7 +1085,7 @@ object FoldMotion {
                     "$layers layers" + (if (unlayered > 0) ", $unlayered without (compositor blur)" else "") +
                     (if (backdrop != null) ", glass held" else "")
                 val probe = runCatching { FrameProbe.start(launcher, root, label) }.getOrNull()
-                val r = PaperUnfold(WeakReference(launcher), root, pieces, density, drawable, stateManager, backdrop, probe)
+                val r = PaperUnfold(WeakReference(launcher), root, pieces, density, drawable, stateManager, backdrop, probe, structure)
                 try {
                     r.prepare(listOf(ws, launcher.hotseat, launcher.dragLayer))
                     Log.d(TAG, "unfold: $label (setup ${SystemClock.uptimeMillis() - setupStart} ms)")
