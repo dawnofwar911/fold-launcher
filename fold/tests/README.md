@@ -24,6 +24,12 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   reverses it, an unfold plays once, only after a cover-to-inner move, within its window, and
   (`UnfoldHome`) it plays on the launcher showing home even when per-screen settings are applied
   live with no recreate (still resumed, no onResume) and a second launcher Activity sits stopped.
+- `RestoreLogicTest`: restoring a backup or importing a layout without losing widgets, folders or
+  per-screen settings (`RestoreLogic`): widget minimum sizes in whole cells during a grid
+  migration with the DIY fine grid (and never deleted for being too big), the backup's own grid
+  preferences winning over its grid state (no database rename on the Fold), widgets still bound to
+  the launcher keeping their id (and their settings), a work profile still on the phone keeping its
+  apps, the inner screen's settings kept when the backup has none, and the safety backups kept.
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 - `SystemColorSchemeTest`: accent System reads the system palettes with shade = 1000 - 10 x tone
