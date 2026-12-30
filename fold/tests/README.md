@@ -31,7 +31,11 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   missing or unknown stored choice), which releases are stable (not draft, not pre-release, tag
   `v*`; never `fold-nightly`), Stable picks the highest build, the build number comes from the
   APK name or the release notes, "No stable release yet", and no downgrade (on Stable with a
-  newer build installed it is "ahead of the latest stable release").
+  newer build installed it is "ahead of the latest stable release"), and a stable release's APK
+  name without a commit (`Origami-1.0.0-270.apk`, commit from the release's target).
+- `OrigamiVersionTest`: a stable release names itself by its version only ("1.0.0", release
+  link, no commit hash), nightlies keep "0.1.0-<sha> (build)", and "Latest build" follows the
+  update channel (Stable: newest stable release or `/releases/latest`, Nightly: `fold-nightly`).
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'

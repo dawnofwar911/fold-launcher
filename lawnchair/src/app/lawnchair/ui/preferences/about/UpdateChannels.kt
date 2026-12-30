@@ -10,7 +10,9 @@ package app.lawnchair.ui.preferences.about
  *
  * Builds are ordered by their build number: the CI run number of the Origami build workflow,
  * which is in the APK's name (Origami-main-253-1acb462.apk is build 253 of commit 1acb462) and in
- * the app as BuildConfig.BUILD_NUMBER. The Android versionCode can't order them: it stays at
+ * the app as BuildConfig.BUILD_NUMBER. A stable release (fold-release.yml) carries no commit in
+ * its name: Origami-1.0.0-270.apk is version 1.0.0, build 270 (the build number of the nightly
+ * of the tagged commit, so it orders with the nightlies); its commit is the release's target. The Android versionCode can't order them: it stays at
  * Lawnchair's fixed value so every build installs over the last one.
  *
  * Nothing older than the installed build is ever offered. On Stable with a newer nightly
@@ -41,6 +43,10 @@ object UpdateChannels {
     // Origami-main-253-1acb462.apk, Origami-16-dev-152-a8d8a44.apk, older FoldLauncher-16-dev-151-f70b574.apk
     private val ASSET_RE = Regex("""^(?:Origami|FoldLauncher)-.*-(\d+)-([0-9a-fA-F]{7,40})\.apk$""")
 
+    // A stable release (fold-release.yml): Origami-1.0.0-270.apk, Origami-1.2.0-rc1-301.apk.
+    // The version starts with digits and a dot, which no branch name ("main", "55-merge") does.
+    private val STABLE_ASSET_RE = Regex("""^Origami-(\d+\.\d+(?:\.\d+)*(?:-[0-9A-Za-z.]+)?)-(\d+)\.apk$""")
+
     // The fold workflow's release notes: "Build 253 from 1acb462. ..."
     private val BODY_RE = Regex("""\bBuild #?(\d+)(?: from ([0-9a-fA-F]{7,40}))?""")
 
@@ -70,9 +76,14 @@ object UpdateChannels {
         data object NoApk : Decision
     }
 
-    fun isOrigamiApk(name: String) = ASSET_RE.matches(name)
+    fun isOrigamiApk(name: String) = STABLE_ASSET_RE.matches(name) || ASSET_RE.matches(name)
 
+    /** The build in an APK's name; a stable release's name has no commit (sha ""). */
     fun parseAssetName(name: String): BuildId? {
+        STABLE_ASSET_RE.matchEntire(name)?.let { stable ->
+            val build = stable.groupValues[2].toIntOrNull() ?: return null
+            return BuildId(build, "")
+        }
         val match = ASSET_RE.matchEntire(name) ?: return null
         val build = match.groupValues[1].toIntOrNull() ?: return null
         return BuildId(build, match.groupValues[2].lowercase())
@@ -88,9 +99,11 @@ object UpdateChannels {
      * commit from the notes or the release's target commit.
      */
     fun candidateOf(release: GitHubRelease): Candidate? {
+        val target = release.targetCommitish.takeIf { HEX_RE.matches(it) }?.lowercase() ?: ""
         release.assets.firstOrNull { isOrigamiApk(it.name) }?.let { asset ->
             val id = parseAssetName(asset.name) ?: return@let
-            return Candidate(release.tagName, id, asset)
+            // A stable APK name has no commit: the release's target commit stands in for it
+            return Candidate(release.tagName, if (id.sha.isEmpty()) id.copy(sha = target) else id, asset)
         }
         val apk = release.assets.firstOrNull {
             it.name.endsWith(".apk", ignoreCase = true) &&
@@ -98,8 +111,7 @@ object UpdateChannels {
         } ?: return null
         val match = BODY_RE.find(release.body.orEmpty()) ?: return null
         val build = match.groupValues[1].toIntOrNull() ?: return null
-        val sha = match.groupValues[2].ifEmpty { release.targetCommitish }
-            .takeIf { HEX_RE.matches(it) }?.lowercase() ?: ""
+        val sha = match.groupValues[2].takeIf { HEX_RE.matches(it) }?.lowercase() ?: target
         return Candidate(release.tagName, BuildId(build, sha), apk)
     }
 

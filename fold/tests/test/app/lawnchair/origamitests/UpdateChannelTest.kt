@@ -161,4 +161,34 @@ class UpdateChannelTest {
         assertTrue(UpdateChannels.decide(UpdateChannel.NIGHTLY, n, 0, "fffffff") is Decision.Offer)
         println("tests: nightly channel 5 cases")
     }
+
+    @Test fun stableReleaseApkHasNoCommitInItsName() {
+        // fold-release.yml names a stable APK Origami-<version>-<build>.apk (no commit).
+        val id = UpdateChannels.parseAssetName("Origami-1.0.0-270.apk")!!
+        assertEquals(270, id.build)
+        assertEquals("", id.sha)
+        assertEquals(301, UpdateChannels.parseAssetName("Origami-1.2.0-rc1-301.apk")!!.build)
+        assertTrue(UpdateChannels.isOrigamiApk("Origami-1.0.0-270.apk"))
+        // Nightly / PR names still parse the old way, commit included.
+        assertEquals("6a2f580", UpdateChannels.parseAssetName("Origami-main-268-6a2f580.apk")!!.sha)
+        assertEquals(242, UpdateChannels.parseAssetName("Origami-55-merge-242-215e701.apk")!!.build)
+        // The release's target commit (fold-release.yml sets it to the tagged commit) stands in
+        // for the missing commit, so the installed build of that commit is up to date.
+        val full = "6a2f580b30a5990a0f7c9689785cdf2fe78f0738"
+        val v100 = UpdateChannels.candidateOf(release("v1.0.0", "Origami-1.0.0-270.apk", target = full))!!
+        assertEquals("v1.0.0", v100.tag)
+        assertEquals(270, v100.build.build)
+        assertEquals(full, v100.build.sha)
+        assertEquals(Decision.UpToDate, UpdateChannels.decide(UpdateChannel.STABLE, v100, 270, "6a2f580"))
+        // Target left as a branch name: no commit, ordered by build only (same build: up to date).
+        val noSha = UpdateChannels.candidateOf(release("v1.0.0", "Origami-1.0.0-270.apk", target = "main"))!!
+        assertEquals("", noSha.build.sha)
+        assertEquals(Decision.UpToDate, UpdateChannels.decide(UpdateChannel.STABLE, noSha, 270, "6a2f580"))
+        assertTrue(UpdateChannels.decide(UpdateChannel.STABLE, noSha, 268, "1234567") is Decision.Offer)
+        assertEquals(Decision.AheadOfStable("v1.0.0", 270), UpdateChannels.decide(UpdateChannel.STABLE, noSha, 280, "1234567"))
+        // newestStable picks it up among the others.
+        val releases = listOf(nightly, release("v1.0.0", "Origami-1.0.0-270.apk", target = full), release("v0.9.0", "Origami-main-260-aaaaaaa.apk"))
+        assertEquals("v1.0.0", UpdateChannels.newestStable(releases)!!.tag)
+        println("tests: stable release APK name 15 cases")
+    }
 }
