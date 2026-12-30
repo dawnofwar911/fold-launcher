@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Origami: the once-a-day update check. The launcher calls [maybeAutoCheck] when it comes to the
- * front; at most one check runs per day (one an hour after a failed one), only while
+ * Origami: the once-a-day update check on the chosen update channel ([UpdateChannel]: Stable by
+ * default, or Nightly). The launcher calls [maybeAutoCheck] when it comes to the front; at most one check runs per day (one an hour after a failed one), only while
  * "Check for updates automatically" is on. A new build posts one notification; tapping it opens
  * Settings > About, which downloads the build and opens the installer.
  * Log tag: FoldUpdate.
@@ -47,7 +47,7 @@ object OrigamiUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val running = AtomicBoolean(false)
 
-    /** The updater works for the Origami (fold) build, which the fold-nightly release carries. */
+    /** The updater works for the Origami (fold) build, which Origami's releases carry. */
     val isSupported: Boolean
         get() = BuildConfig.APPLICATION_ID == "dev.dawnofwar911.foldlauncher"
 
@@ -83,6 +83,26 @@ object OrigamiUpdater {
             }
         } catch (t: Throwable) {
             Log.w(TAG, "daily check not started", t)
+        }
+    }
+
+    /**
+     * Settings › Update channel changed: drop the other channel's notification and pending
+     * download, and check the new channel now (About shows the result).
+     */
+    fun onChannelChanged(context: Context, channel: UpdateChannel) {
+        try {
+            if (!isSupported) return
+            val app = context.applicationContext
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                // the next daily check (when the launcher is back in front) reads the new channel
+                .remove(KEY_NEXT_CHECK)
+                .remove(KEY_NOTIFIED_SHA)
+                .apply()
+            app.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            NightlyBuildsRepository.getInstance(app).onChannelChanged(channel)
+        } catch (t: Throwable) {
+            Log.w(TAG, "channel change check not started", t)
         }
     }
 

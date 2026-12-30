@@ -20,7 +20,7 @@
     <string name="origami_credits_licences" translatable="false">Open-source licences</string>
     <string name="origami_privacy_policy" translatable="false">Privacy policy</string>
 
-    <!-- Updater: checks the fold-nightly release on GitHub -->
+    <!-- Updater: checks the chosen update channel's release on GitHub (stable v* or fold-nightly) -->
     <string name="origami_check_updates" translatable="false">Check for updates</string>
     <string name="origami_update_available" translatable="false">Update available: build %1$d</string>
     <string name="origami_update_downloading" translatable="false">Downloading… %1$d%%</string>
@@ -29,4 +29,13 @@
     <string name="origami_update_channel" translatable="false">Origami updates</string>
     <string name="origami_update_notification_title" translatable="false">Origami build %1$d is out</string>
     <string name="origami_update_notification_text" translatable="false">Tap to download and install it</string>
+    <!-- Update channel (Settings › System › Updates): which releases the updater offers -->
+    <string name="origami_update_channel_label" translatable="false">Update channel</string>
+    <string name="origami_update_channel_stable" translatable="false">Stable</string>
+    <string name="origami_update_channel_stable_desc" translatable="false">Tested releases (v1.0.0 and on)</string>
+    <string name="origami_update_channel_nightly" translatable="false">Nightly</string>
+    <string name="origami_update_channel_nightly_desc" translatable="false">The newest build of every change, as soon as it\'s merged</string>
+    <string name="origami_update_available_stable" translatable="false">Update available: %1$s (build %2$d)</string>
+    <string name="origami_update_ahead_of_stable" translatable="false">You\'re ahead of the latest stable release</string>
+    <string name="origami_update_no_stable" translatable="false">No stable release yet</string>
 </resources>

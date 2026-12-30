@@ -63,8 +63,35 @@ fun UpdateSection(
                 )
             }
 
+            is UpdateState.AheadOfStable -> {
+                Text(
+                    text = stringResource(R.string.origami_update_ahead_of_stable),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp).padding(horizontal = 12.dp),
+                )
+            }
+
+            UpdateState.NoStableRelease -> {
+                Text(
+                    text = stringResource(R.string.origami_update_no_stable),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp).padding(horizontal = 12.dp),
+                )
+            }
+
             is UpdateState.Available -> {
-                if (updateState.buildNumber > 0) {
+                if (updateState.channel == UpdateChannel.STABLE && updateState.tag.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.origami_update_available_stable, updateState.tag, updateState.buildNumber),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    )
+                } else if (updateState.buildNumber > 0) {
                     Text(
                         text = stringResource(R.string.origami_update_available, updateState.buildNumber),
                         style = MaterialTheme.typography.bodyMedium,
@@ -166,7 +193,9 @@ fun UpdateSection(
         val idle = updateState is UpdateState.Hidden ||
             updateState is UpdateState.UpToDate ||
             updateState is UpdateState.Failed ||
-            updateState is UpdateState.Disabled
+            updateState is UpdateState.Disabled ||
+            updateState is UpdateState.AheadOfStable ||
+            updateState is UpdateState.NoStableRelease
         if (onCheck != null && idle) {
             TextButton(
                 onClick = onCheck,
