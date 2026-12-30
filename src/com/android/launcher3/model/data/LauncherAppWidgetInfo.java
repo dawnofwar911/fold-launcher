@@ -81,6 +81,23 @@ public class LauncherAppWidgetInfo extends ItemInfo {
      */
     public static final int FLAG_DIRECT_CONFIG = 32;
 
+    /** Origami: the restore flags as names, for the debug log ("ID_NOT_VALID|UI_NOT_READY"). */
+    public static String restoreFlagsToString(int flags) {
+        if (flags == RESTORE_COMPLETED) return "COMPLETED";
+        StringBuilder sb = new StringBuilder();
+        String[] names = {"ID_NOT_VALID", "PROVIDER_NOT_READY", "UI_NOT_READY",
+                "RESTORE_STARTED", "ID_ALLOCATED", "DIRECT_CONFIG"};
+        for (int i = 0; i < names.length; i++) {
+            if ((flags & (1 << i)) != 0) {
+                if (sb.length() > 0) sb.append('|');
+                sb.append(names[i]);
+            }
+        }
+        int rest = flags & ~0x3f;
+        if (rest != 0) sb.append(sb.length() > 0 ? "|" : "").append("0x").append(Integer.toHexString(rest));
+        return sb.toString();
+    }
+
     /**
      * Indicates that the widget hasn't been instantiated yet.
      */

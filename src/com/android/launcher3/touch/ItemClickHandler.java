@@ -88,6 +88,9 @@ import app.lawnchair.gestures.folder.FolderCoverMode;
  */
 public class ItemClickHandler {
 
+    /** Origami: pending-widget taps go to the debug log under this tag. */
+    private static final String FOLD_WIDGET_TAG = "FoldWidget";
+
     private static final String TAG = "ItemClickHandler";
     private static final boolean DEBUG = true;
 
@@ -209,40 +212,75 @@ public class ItemClickHandler {
      * Event handler for the app widget view which has not fully restored.
      */
     private static void onClickPendingWidget(PendingAppWidgetHostView v, Launcher launcher) {
+        final LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) v.getTag();
+        // Origami: say what a "Tap to finish setup" tap did (debug report, FoldWidget tag)
+        String what = "pending widget tap: id=" + info.appWidgetId
+                + " provider=" + info.providerName
+                + " user=" + info.user
+                + " flags=" + LauncherAppWidgetInfo.restoreFlagsToString(info.restoreStatus)
+                + " readyForSetup=" + v.isReadyForClickSetup();
         if (launcher.getPackageManager().isSafeMode()) {
+            Log.w(FOLD_WIDGET_TAG, what + " -> safe mode, nothing to do");
             Toast.makeText(launcher, R.string.safemode_widget_error, Toast.LENGTH_SHORT).show();
             return;
         }
 
-        final LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) v.getTag();
-        if (v.isReadyForClickSetup()) {
-            LauncherAppWidgetProviderInfo appWidgetInfo = new WidgetManagerHelper(launcher)
-                    .findProvider(info.providerName, info.user);
-            if (appWidgetInfo == null) {
-                Log.e(TAG, "onClickPendingWidget: Pending widget ready for click setup,"
-                        + " but LauncherAppWidgetProviderInfo was null. Returning."
-                        + " component=" + info.getTargetComponent());
-                return;
-            }
-            WidgetAddFlowHandler addFlowHandler = new WidgetAddFlowHandler(appWidgetInfo);
-
-            if (info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID)) {
-                if (!info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_ALLOCATED)) {
-                    // This should not happen, as we make sure that an Id is allocated during bind.
+        try {
+            if (v.isReadyForClickSetup()) {
+                WidgetManagerHelper widgets = new WidgetManagerHelper(launcher);
+                LauncherAppWidgetProviderInfo appWidgetInfo =
+                        widgets.findProvider(info.providerName, info.user);
+                if (appWidgetInfo == null) {
                     Log.e(TAG, "onClickPendingWidget: Pending widget ready for click setup,"
-                            + " and LauncherAppWidgetProviderInfo was found. However,"
-                            + " no appWidgetId was allocated. Returning."
+                            + " but LauncherAppWidgetProviderInfo was null. Returning."
                             + " component=" + info.getTargetComponent());
+                    Log.w(FOLD_WIDGET_TAG, what + " -> provider not found, nothing to do");
                     return;
                 }
-                addFlowHandler.startBindFlow(launcher, info.appWidgetId, info,
-                        REQUEST_BIND_PENDING_APPWIDGET);
+                WidgetAddFlowHandler addFlowHandler = new WidgetAddFlowHandler(appWidgetInfo);
+                what += " configure=" + appWidgetInfo.configure
+                        + " needsConfigure=" + addFlowHandler.needsConfigure();
+
+                if (info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID)) {
+                    if (!info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_ALLOCATED)) {
+                        // This should not happen, as we make sure that an Id is allocated
+                        // during bind.
+                        Log.e(TAG, "onClickPendingWidget: Pending widget ready for click setup,"
+                                + " and LauncherAppWidgetProviderInfo was found. However,"
+                                + " no appWidgetId was allocated. Returning."
+                                + " component=" + info.getTargetComponent());
+                        Log.w(FOLD_WIDGET_TAG, what + " -> no id allocated, nothing to do");
+                        return;
+                    }
+                    Log.i(FOLD_WIDGET_TAG, what + " -> bind flow (ask to allow the widget)");
+                    addFlowHandler.startBindFlow(launcher, info.appWidgetId, info,
+                            REQUEST_BIND_PENDING_APPWIDGET);
+                } else {
+                    // Origami: the id is bound and only the UI step is left. Upstream calls
+                    // startConfigActivity, which does nothing when the provider's set-up is
+                    // optional (or it has none), so the tap was a silent no-op and the widget
+                    // stayed "Tap to finish setup" for ever (seen after an in-app restore with
+                    // Samsung Weather and FotMob). Open the set-up when there is one, and
+                    // otherwise just finish the restore.
+                    what += " bound=" + (widgets.getLauncherAppWidgetInfo(
+                            info.appWidgetId, info.getTargetComponent()) != null);
+                    if (addFlowHandler.startConfigActivityForRestore(launcher, info,
+                            REQUEST_RECONFIGURE_APPWIDGET)) {
+                        Log.i(FOLD_WIDGET_TAG, what + " -> opened the widget's set-up");
+                    } else {
+                        Log.i(FOLD_WIDGET_TAG, what + " -> no set-up activity, restore finished");
+                        launcher.finishPendingWidgetRestore(info.appWidgetId);
+                    }
+                }
             } else {
-                addFlowHandler.startConfigActivity(launcher, info, REQUEST_RECONFIGURE_APPWIDGET);
+                final String packageName = info.providerName.getPackageName();
+                Log.i(FOLD_WIDGET_TAG, what + " -> provider not ready, market/abandoned dialog"
+                        + " (installProgress=" + info.installProgress + ")");
+                onClickPendingAppItem(v, launcher, packageName, info.installProgress >= 0);
             }
-        } else {
-            final String packageName = info.providerName.getPackageName();
-            onClickPendingAppItem(v, launcher, packageName, info.installProgress >= 0);
+        } catch (RuntimeException e) {
+            Log.e(FOLD_WIDGET_TAG, what + " -> failed", e);
+            Toast.makeText(launcher, R.string.origami_widget_setup_failed, Toast.LENGTH_SHORT).show();
         }
     }
 

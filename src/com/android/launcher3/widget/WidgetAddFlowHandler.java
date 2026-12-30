@@ -83,6 +83,33 @@ public class WidgetAddFlowHandler implements Parcelable {
     }
 
     /**
+     * Origami: starts the configuration flow for a restored ("Tap to finish setup") widget.
+     *
+     * Unlike {@link #startConfigActivity}, this also opens a configuration activity that the
+     * provider marks optional: a restored widget usually has a new id and so has lost its
+     * settings, and the tap is the user asking to set it up. Before this, an optional
+     * configuration made the tap a silent no-op and the widget stayed pending for ever.
+     *
+     * @return true if a configuration activity was started; false when the provider has none,
+     *     in which case the caller should simply finish the restore.
+     */
+    public boolean startConfigActivityForRestore(Launcher launcher, LauncherAppWidgetInfo info,
+            int requestCode) {
+        if (mProviderInfo.configure == null) {
+            return false;
+        }
+        launcher.setWaitingForResult(
+                PendingRequestArgs.forWidgetInfo(info.appWidgetId, this, info));
+        launcher.getAppWidgetHolder().startConfigActivity(launcher, info.appWidgetId, requestCode);
+        return true;
+    }
+
+    /** Origami: the provider has a configuration activity (required or optional). */
+    public boolean hasConfigActivity() {
+        return mProviderInfo.configure != null;
+    }
+
+    /**
      * Checks whether the widget needs configuration.
      *
      * A widget needs configuration if (1) it has a configuration activity and (2)
