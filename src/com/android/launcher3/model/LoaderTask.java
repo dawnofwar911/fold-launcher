@@ -185,6 +185,7 @@ public class LoaderTask implements Runnable {
     private volatile boolean mAllAppsBound;
     private volatile boolean mDeepShortcutsBound;
     private volatile boolean mWidgetsBound;
+    private volatile boolean mEarlyWidgetsBound;
 
     private final Set<PackageUserKey> mPendingPackages = new HashSet<>();
     private String mDbName;
@@ -321,6 +322,11 @@ public class LoaderTask implements Runnable {
             return;
         }
 
+        // Fold: the widget list from the last load (this process) goes to the launcher now, so a
+        // picker opened while this load reads every app's icon isn't empty; this load's own list
+        // replaces it at its widget step (build 292, 23:16: picker empty for 7 s after a fold).
+        bindLastWidgetsEarly();
+
         mModelDelegate.workspaceLoadComplete();
         // Notify the installer packages of packages with active installs on the first screen.
         sendFirstScreenActiveInstallsBroadcast();
@@ -393,6 +399,12 @@ public class LoaderTask implements Runnable {
         mLauncherBinder.bindWidgets();
         mWidgetsBound = true;
         logASplit("bindWidgets finished");
+        if (mParams.getSanitizeData()) {
+            android.util.Log.d("FoldWidget", "widget list: " + widgetsModel.packageCount()
+                    + " apps read and bound "
+                    + (android.os.SystemClock.uptimeMillis() - mStartedAt) + " ms after the load"
+                    + " started" + (mEarlyWidgetsBound ? " (replaces the last load's list)" : ""));
+        }
         verifyNotStopped();
 
         logASplit("saving all widgets in icon cache");
@@ -477,6 +489,28 @@ public class LoaderTask implements Runnable {
     }
 
     /** Fold: whether this load has bound the widget list (see {@link #mAllAppsBound}). */
+    private void bindLastWidgetsEarly() {
+        WidgetsModel widgetsModel = mBgDataModel.widgetsModel;
+        if (mWidgetsBound || !widgetsModel.hasPickerWidgets()) {
+            if (mParams.getSanitizeData()) {
+                android.util.Log.d("FoldWidget", "widget list: none from an earlier load to bind"
+                        + " early; the picker shows \"Loading widgets\" until this load reads them");
+            }
+            return;
+        }
+        mLauncherBinder.bindWidgets();
+        mEarlyWidgetsBound = true;
+        android.util.Log.d("FoldWidget", "widget list: " + widgetsModel.packageCount()
+                + " apps bound from the last load "
+                + (android.os.SystemClock.uptimeMillis() - mStartedAt)
+                + " ms in (before apps and icons); this load's list follows");
+    }
+
+    /** Fold: whether the last load's widget list was bound before this load read its own. */
+    public boolean hasBoundEarlyWidgets() {
+        return mEarlyWidgetsBound;
+    }
+
     public boolean hasBoundWidgets() {
         return mWidgetsBound;
     }

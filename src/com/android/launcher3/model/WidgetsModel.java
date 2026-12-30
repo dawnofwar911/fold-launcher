@@ -158,6 +158,21 @@ public class WidgetsModel {
     }
 
     /**
+     * Origami: whether this model still holds a widget list from an earlier load (in this
+     * process), which a new load binds right after home instead of leaving the picker empty
+     * until its own widget step, behind the slow all-apps icon step (build 292, 23:16).
+     */
+    public synchronized boolean hasPickerWidgets() {
+        return WIDGETS_ENABLED && mWidgetValidityCheckForPicker != null
+                && !mWidgetsByPackageItem.isEmpty();
+    }
+
+    /** Origami: how many apps have widgets or shortcuts in this model (for the FoldWidget log). */
+    public synchronized int packageCount() {
+        return mWidgetsByPackageItem.size();
+    }
+
+    /**
      * @param packageUser If null, all widgets and shortcuts are updated and returned, otherwise
      *                    only widgets and shortcuts associated with the package/user are.
      */

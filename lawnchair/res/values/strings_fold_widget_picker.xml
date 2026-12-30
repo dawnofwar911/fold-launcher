@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Origami: the widget picker while the widget list is still being read (after a fold, a
+         settings change or a launcher restart), instead of "Widgets and shortcuts aren't
+         available". -->
+    <string name="origami_widgets_loading">Loading widgets…</string>
+</resources>
