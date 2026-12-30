@@ -37,4 +37,6 @@
          Enhanced Glance is the separate app, one more provider (smartspace_mode_enhanced_glance_app). -->
     <string name="smartspace_widget_toggle_description">At a Glance can be added to the home screen with the Origami widget</string>
     <string name="smartspace_mode_lawnchair" translatable="false">Built-in</string>
+    <!-- Fonts are a normal Look setting in Origami (Origami Sans first), not an experiment. -->
+    <string name="font_label" translatable="false">Font</string>
 </resources>
