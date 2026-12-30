@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CallToAction
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search as OutlinedSearch
 import androidx.compose.material.icons.outlined.Palette
@@ -154,6 +155,9 @@ enum class OrigamiPageId(
     GESTURES("gestures", R.string.origami_card_gestures),
     GESTURES_RECENTS("gestures/recents", R.string.quickstep_label, GESTURES),
 
+    /** Origami Dock (work/dock-design/DESIGN.md §9): inner screen only, so no Cover | Inner pill. */
+    DOCK("dock", R.string.origami_dock_title, perScreen = false),
+
     SYSTEM("system", R.string.origami_entry_system, perScreen = false),
     SYSTEM_ADVANCED("system/advanced", R.string.origami_section_advanced, SYSTEM, perScreen = false),
 
@@ -177,6 +181,8 @@ enum class OrigamiEntry(
     @StringRes val summary: Int,
     val icon: ImageVector,
     val card: Int,
+    /** A small tag after the name ("New"). */
+    @StringRes val badge: Int? = null,
 ) {
     HOME(OrigamiPageId.HOME, R.string.origami_entry_home_summary, Icons.Outlined.Home, 0),
     APPS(OrigamiPageId.APPS, R.string.origami_entry_apps_summary, Icons.Outlined.Apps, 0),
@@ -184,6 +190,7 @@ enum class OrigamiEntry(
     GLANCE(OrigamiPageId.GLANCE, R.string.origami_entry_glance_summary, Icons.Outlined.AutoAwesome, 0),
     LOOK(OrigamiPageId.LOOK, R.string.origami_entry_look_summary, Icons.Outlined.Palette, 1),
     GESTURES(OrigamiPageId.GESTURES, R.string.origami_entry_gestures_summary, Icons.Outlined.Swipe, 1),
+    DOCK(OrigamiPageId.DOCK, R.string.origami_dock_entry_summary, Icons.Outlined.CallToAction, 1, badge = R.string.origami_dock_new),
     SYSTEM(OrigamiPageId.SYSTEM, R.string.origami_entry_system_summary, Icons.Outlined.Settings, 2),
 }
 

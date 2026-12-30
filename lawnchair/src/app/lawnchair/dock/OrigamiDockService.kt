@@ -1,0 +1,643 @@
+/*
+ * Copyright (C) 2026 dawnofwar911
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package app.lawnchair.dock
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.InputMethodManager
+import androidx.core.content.ContextCompat
+import app.lawnchair.LawnchairLauncher
+import app.lawnchair.debug.FoldLog
+import app.lawnchair.gestures.config.GestureHandlerConfig
+import app.lawnchair.gestures.ui.LawnchairShortcutActivity
+import com.android.launcher3.util.Executors
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Origami Dock (work/dock-design/DESIGN.md, v1): a transient dock over apps on the inner screen,
+ * revealed by a short swipe up from a thin strip just above the gesture bar (or from an edge
+ * handle). One accessibility service, because only an accessibility service lets a launcher draw
+ * over other apps (TYPE_ACCESSIBILITY_OVERLAY, C4) and see app switches.
+ *
+ * What it uses, and nothing more (C5, C10, §10):
+ * - TYPE_WINDOW_STATE_CHANGED package names: the app in front, for Recents and the hide rules
+ *   (class names only to tell Origami's own home from its other screens and its overlays).
+ * - The window list (getWindows(), FLAG_RETRIEVE_INTERACTIVE_WINDOWS) for window types and bounds
+ *   only: keyboard, picture-in-picture, the shade. Never getRoot(), getSource() or
+ *   getRootInActiveWindow(): no screen content. Settings › Hide over the keyboard turns it off.
+ * No network, no polling, no foreground service, no wakelocks; the dock window exists only while
+ * it is open. Logs go to FoldLog under tag OrigamiDock.
+ *
+ * v2/v3 hooks (not built here): drag to split from the dock ([DockOverlay] long-press path),
+ * pop-up view through Shizuku ([onSplit] is where a windowing-mode launch would go), tap
+ * pass-through ([DockTriggerView.Callbacks.onTriggerTap]).
+ */
+class OrigamiDockService :
+    AccessibilityService(),
+    SharedPreferences.OnSharedPreferenceChangeListener,
+    DockTriggerView.Callbacks,
+    DockOverlay.Callbacks {
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var wm: WindowManager
+    private lateinit var sp: SharedPreferences
+    private lateinit var overlay: DockOverlay
+    private var settings: OrigamiDock.DockSettings? = null
+    private var connected = false
+
+    private var trigger: DockTriggerView? = null
+    private var triggerRect: DockRect? = null
+    private var triggerType: DockTrigger? = null
+
+    private var apps = DockAppsSnapshot.EMPTY
+    private var mru: List<MruEntry> = emptyList()
+    private var foregroundPkg: String? = null
+    private var foreground = DockForeground.UNKNOWN
+
+    private var innerScreen = false
+    private var screenOn = true
+    private var keyguardLocked = false
+    private var touchExploration = false
+    private var shadeOpen = false
+    private var keyboardUp = false
+    private var pipUp = false
+    private var lastReason: DockHideReason? = DockHideReason.DISABLED
+    private var imePackages: Set<String> = emptySet()
+    private val gameCache = HashMap<String, Boolean>()
+    private val launchableCache = HashMap<String, Boolean>()
+
+    private var pendingLaunch: String? = null
+    private var pendingLaunchAt = 0L
+    private val launchCheck = Runnable {
+        pendingLaunch?.let { log("launch not confirmed: $it hasn't come to the front after 1.5 s (background start refused?)") }
+        pendingLaunch = null
+    }
+    private val showTrigger = Runnable { ensureTrigger() }
+    private val windowRect = Rect()
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn = false
+                    overlay.removeNow("screen off")
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOn = true
+                    keyguardLocked = isKeyguardLocked()
+                }
+                Intent.ACTION_USER_PRESENT -> keyguardLocked = false
+            }
+            refresh(intent.action?.substringAfterLast('.')?.lowercase() ?: "screen")
+        }
+    }
+
+    private val touchExplorationListener = AccessibilityManager.TouchExplorationStateChangeListener { enabled ->
+        touchExploration = enabled
+        if (enabled) overlay.removeNow("TalkBack on")
+        refresh("TalkBack ${if (enabled) "on" else "off"}")
+    }
+
+    // ---- lifecycle ----
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        FoldLog.start(this)
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        sp = OrigamiDock.prefs(this)
+        overlay = DockOverlay(this, wm, this)
+        settings = OrigamiDock.settings(this)
+        sp.registerOnSharedPreferenceChangeListener(this)
+        mru = DockRecents.decode(getSharedPreferences(OrigamiDock.MRU_FILE, MODE_PRIVATE).getString(OrigamiDock.MRU_KEY, ""))
+        innerScreen = DockHideRules.isInnerScreen(resources.configuration.smallestScreenWidthDp)
+        keyguardLocked = isKeyguardLocked()
+        screenOn = (getSystemService(POWER_SERVICE) as? android.os.PowerManager)?.isInteractive ?: true
+        imePackages = runCatching {
+            getSystemService(InputMethodManager::class.java)?.inputMethodList?.map { it.packageName }?.toSet()
+        }.getOrNull().orEmpty()
+        val am = getSystemService(AccessibilityManager::class.java)
+        touchExploration = am?.isTouchExplorationEnabled == true
+        am?.addTouchExplorationStateChangeListener(touchExplorationListener)
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        connected = true
+        applyServiceInfo()
+        val s = settings
+        log(
+            "service connected: inner=$innerScreen sw=${resources.configuration.smallestScreenWidthDp}dp enabled=${s?.enabled} " +
+                "trigger=${s?.trigger?.id} strip=${s?.stripHeightDp}dp/${s?.stripWidthPercent}% windowList=${s?.useWindowList} " +
+                "recents=${s?.recents} autoHide=${s?.autoHideSeconds}s mru=${mru.size}",
+        )
+        if (s?.enabled == true) {
+            DockApps.load(this) { apps = it }
+            seedFromUsage()
+        }
+        refresh("connected")
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        teardown("service unbound")
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        teardown("service destroyed")
+        super.onDestroy()
+    }
+
+    private fun teardown(why: String) {
+        if (!connected) return
+        connected = false
+        log(why)
+        main.removeCallbacksAndMessages(null)
+        runCatching { overlay.removeNow(why) }
+        removeTrigger()
+        runCatching { sp.unregisterOnSharedPreferenceChangeListener(this) }
+        runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { getSystemService(AccessibilityManager::class.java)?.removeTouchExplorationStateChangeListener(touchExplorationListener) }
+    }
+
+    override fun onInterrupt() = Unit
+
+    /** Events only while the dock is on; the window list only while Hide over the keyboard is on. */
+    private fun applyServiceInfo() {
+        val s = settings ?: return
+        val info = serviceInfo ?: AccessibilityServiceInfo()
+        info.eventTypes = when {
+            !s.enabled -> 0
+            s.useWindowList -> AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            else -> AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        }
+        info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+        info.notificationTimeout = 100
+        info.flags = if (s.enabled && s.useWindowList) AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS else AccessibilityServiceInfo.DEFAULT
+        serviceInfo = info
+    }
+
+    // ---- settings ----
+
+    override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
+        if (key == null || !key.startsWith("pref_origamiDock") || key == OrigamiDock.KEY_CONSENT) return
+        val old = settings
+        val s = OrigamiDock.settings(this)
+        settings = s
+        if (old == null || old.enabled != s.enabled || old.useWindowList != s.useWindowList) {
+            applyServiceInfo()
+            if (!s.useWindowList || !s.enabled) {
+                keyboardUp = false
+                pipUp = false
+                shadeOpen = false
+            }
+        }
+        if (old?.enabled == true && !s.enabled) {
+            // Turned off: forget what it remembered (§10)
+            mru = emptyList()
+            OrigamiDock.clearRecents(this)
+            overlay.removeNow("dock turned off")
+            log("dock turned off: recents cleared")
+        } else if (old?.enabled != true && s.enabled) {
+            log("dock turned on")
+            DockApps.load(this) { apps = it }
+            seedFromUsage()
+        }
+        if (old == null || old.trigger != s.trigger || old.stripHeightDp != s.stripHeightDp || old.stripWidthPercent != s.stripWidthPercent) {
+            removeTrigger()
+        }
+        log("setting changed: ${key.removePrefix("pref_origamiDock")}")
+        refresh("settings")
+    }
+
+    // ---- events ----
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event ?: return
+        if (settings?.enabled != true) return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowState(event.packageName?.toString(), event.className?.toString())
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> if (settings?.useWindowList == true) {
+                scanWindows()
+                refresh("windows")
+            }
+        }
+    }
+
+    private fun onWindowState(pkg: String?, cls: String?) {
+        if (pkg.isNullOrEmpty()) return
+        val kind = when {
+            pkg == packageName -> {
+                // Origami's own overlays (this dock) and popups are not a screen
+                if (cls == null || cls.startsWith("android.widget.") || cls.startsWith("android.view.") || cls.startsWith("app.lawnchair.dock.")) return
+                if (isLauncherClass(cls)) DockForeground.ORIGAMI_HOME else DockForeground.ORIGAMI_OTHER
+            }
+            pkg in OrigamiDock.ONE_UI_HOME -> DockForeground.SYSTEM_RECENTS
+            pkg == OrigamiDock.SYSTEM_UI -> {
+                // The shade, the lock screen, volume…: with the window list the scan decides
+                if (settings?.useWindowList == true) scanWindows() else shadeOpen = true
+                keyguardLocked = isKeyguardLocked()
+                refresh("system ui")
+                return
+            }
+            pkg in imePackages -> return
+            else -> DockForeground.APP
+        }
+        if (settings?.useWindowList != true) shadeOpen = false
+        keyguardLocked = isKeyguardLocked()
+        val changed = pkg != foregroundPkg || kind != foreground
+        foregroundPkg = pkg
+        foreground = kind
+        if (pkg == pendingLaunch) {
+            log("launch confirmed: $pkg in front after ${SystemClock.uptimeMillis() - pendingLaunchAt} ms")
+            pendingLaunch = null
+            main.removeCallbacks(launchCheck)
+        }
+        if (kind == DockForeground.APP && pkg !in excluded() && isLaunchable(pkg) && mru.firstOrNull()?.pkg != pkg) {
+            mru = DockRecents.record(mru, pkg, System.currentTimeMillis())
+            saveMru()
+        }
+        if (changed) {
+            log("front: $pkg (${kind.name.lowercase()})")
+            if (overlay.isShowing) overlay.hide("app switch to $pkg")
+        }
+        refresh("app switch")
+        if (changed && kind == DockForeground.APP && settings?.handleHint == true) {
+            trigger?.flashHint(DockStyle.isReducedMotion(this))
+        }
+    }
+
+    /** Window types and bounds only (C5): keyboard, picture-in-picture, the shade. */
+    private fun scanWindows() {
+        val list: List<AccessibilityWindowInfo> = try {
+            windows
+        } catch (t: Throwable) {
+            emptyList()
+        }
+        val h = screen().height
+        var kb = false
+        var pip = false
+        var shade = false
+        for (w in list) {
+            when (w.type) {
+                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> kb = true
+                AccessibilityWindowInfo.TYPE_SYSTEM -> {
+                    w.getBoundsInScreen(windowRect)
+                    if (DockHideRules.looksLikeShade(true, windowRect.height(), h)) shade = true
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && w.isInPictureInPictureMode) pip = true
+        }
+        if (kb != keyboardUp) log("keyboard ${if (kb) "up" else "down"}")
+        if (pip != pipUp) log("picture-in-picture ${if (pip) "up" else "gone"}")
+        if (shade != shadeOpen) log("shade / full-height system window ${if (shade) "open" else "closed"} (${list.size} windows)")
+        if (kb && !keyboardUp && overlay.isShowing) overlay.hide("keyboard appeared")
+        keyboardUp = kb
+        pipUp = pip
+        shadeOpen = shade
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!connected) return
+        val inner = DockHideRules.isInnerScreen(newConfig.smallestScreenWidthDp)
+        if (inner != innerScreen) log("screen: ${if (inner) "inner" else "cover"} (sw=${newConfig.smallestScreenWidthDp}dp)")
+        innerScreen = inner
+        if (!inner) {
+            overlay.removeNow("folded")
+            removeTrigger()
+        } else {
+            // Rotation or a size change: place the trigger again, lay an open dock out again
+            removeTrigger()
+            if (overlay.isOpen) overlay.relayout(content(), screen(), DockStyle.from(this))
+        }
+        refresh("configuration")
+    }
+
+    // ---- hide rules and the trigger ----
+
+    private fun refresh(why: String) {
+        if (!connected) return
+        val s = settings ?: return
+        val game = foreground == DockForeground.APP && s.hideFullscreen && foregroundPkg?.let { isGame(it) } == true
+        val signals = DockSignals(
+            enabled = s.enabled,
+            innerScreen = innerScreen,
+            screenOn = screenOn,
+            keyguardLocked = keyguardLocked,
+            touchExploration = touchExploration,
+            foreground = foreground,
+            shadeOpen = shadeOpen,
+            keyboardUp = keyboardUp,
+            pipUp = pipUp,
+            useWindowList = s.useWindowList,
+            hideInGames = s.hideFullscreen,
+            foregroundIsGame = game,
+        )
+        val reason = DockHideRules.reason(signals)
+        if (reason == lastReason) {
+            if (reason == null && trigger == null) ensureTrigger()
+            return
+        }
+        val delay = DockHideRules.showDelayMs(lastReason, reason)
+        log(if (reason == null) "show strip ($why${if (delay > 0) ", in $delay ms" else ""})" else "hide strip: ${reason.log} ($why)")
+        lastReason = reason
+        main.removeCallbacks(showTrigger)
+        if (reason != null) {
+            removeTrigger()
+            if (overlay.isShowing) {
+                when (reason) {
+                    DockHideReason.DISABLED, DockHideReason.FOLDED, DockHideReason.SCREEN_OFF, DockHideReason.TALKBACK -> overlay.removeNow(reason.log)
+                    else -> overlay.hide(reason.log)
+                }
+            }
+        } else if (delay > 0) {
+            main.postDelayed(showTrigger, delay)
+        } else {
+            ensureTrigger()
+        }
+    }
+
+    /** The screen the trigger and dock are placed on, with the gesture inset read live (C1). */
+    private fun screen(): DockScreen {
+        val density = resources.displayMetrics.density
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val m = wm.currentWindowMetrics
+            val b = m.bounds
+            val insets = m.windowInsets
+            val gestures = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
+            val nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            return DockScreen(b.width(), b.height(), density, max(gestures, nav))
+        }
+        val dm = resources.displayMetrics
+        return DockScreen(dm.widthPixels, dm.heightPixels, density, (48 * density).roundToInt())
+    }
+
+    private fun ensureTrigger() {
+        val s = settings ?: return
+        if (!connected || DockHideRules.reason(currentSignalsForShow()) != null) return
+        val sc = screen()
+        val rect = DockGeometry.triggerRect(s.trigger, sc.width, sc.height, sc.density, sc.gestureInsetPx, s.stripHeightDp, s.stripWidthPercent)
+        val existing = trigger
+        if (existing != null && rect == triggerRect && s.trigger == triggerType) return
+        val view = existing ?: DockTriggerView(this, this)
+        view.trigger = s.trigger
+        view.hintColor = DockStyle.from(this).hint
+        val params = DockOverlay.overlayParams(rect.width, rect.height, touchable = true).apply {
+            // The trigger takes no outside touches: only the dock watches them
+            flags = flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            x = rect.left
+            y = rect.top
+            title = "OrigamiDockTrigger"
+        }
+        try {
+            if (existing == null) wm.addView(view, params) else wm.updateViewLayout(view, params)
+            trigger = view
+            triggerRect = rect
+            triggerType = s.trigger
+            val insetDp = sc.gestureInsetPx / sc.density
+            log(
+                "strip ${s.trigger.id}: [${rect.left},${rect.top}][${rect.right},${rect.bottom}] px (${rect.width}×${rect.height}), " +
+                    "gesture inset ${sc.gestureInsetPx} px = ${"%.1f".format(insetDp)} dp, screen ${sc.width}×${sc.height} px @${sc.density}",
+            )
+            view.post {
+                val loc = IntArray(2)
+                view.getLocationOnScreen(loc)
+                if (loc[0] != rect.left || loc[1] != rect.top) log("strip placed at ${loc[0]},${loc[1]} (asked ${rect.left},${rect.top})")
+            }
+        } catch (t: Throwable) {
+            Log.w(OrigamiDock.TAG, "trigger window not added", t)
+            trigger = null
+        }
+    }
+
+    /** The current signals (ensureTrigger re-checks them; the delayed keyboard return may be stale). */
+    private fun currentSignalsForShow(): DockSignals {
+        val s = settings!!
+        return DockSignals(
+            enabled = s.enabled, innerScreen = innerScreen, screenOn = screenOn, keyguardLocked = keyguardLocked,
+            touchExploration = touchExploration, foreground = foreground, shadeOpen = shadeOpen, keyboardUp = keyboardUp,
+            pipUp = pipUp, useWindowList = s.useWindowList, hideInGames = s.hideFullscreen,
+            foregroundIsGame = foreground == DockForeground.APP && s.hideFullscreen && foregroundPkg?.let { isGame(it) } == true,
+        )
+    }
+
+    private fun removeTrigger() {
+        val t = trigger ?: return
+        trigger = null
+        triggerRect = null
+        triggerType = null
+        runCatching { wm.removeViewImmediate(t) }
+    }
+
+    // ---- trigger callbacks ----
+
+    override fun onTriggerDown() {
+        // Read the dock's apps fresh for this reveal (model thread; the reveal uses the last copy
+        // if this one isn't back yet)
+        DockApps.load(this) { apps = it }
+    }
+
+    override fun onRevealStart() {
+        log("trigger: reveal (${settings?.trigger?.id})")
+        overlay.begin(content(), screen(), DockStyle.from(this))
+    }
+
+    override fun onRevealFollow(travelDp: Float) = overlay.follow(travelDp)
+
+    override fun onRevealEnd(commit: Boolean, velocityDpPerS: Float, travelDp: Float) {
+        log("trigger: release ${"%.0f".format(travelDp)} dp, ${"%.0f".format(velocityDpPerS)} dp/s -> ${if (commit) "open" else "cancel"}")
+        overlay.release(commit, velocityDpPerS)
+    }
+
+    override fun onTriggerTap(durationMs: Long) = log("trigger: tap swallowed (${durationMs} ms)")
+
+    override fun onTriggerAbandon() = log("trigger: horizontal move, ignored")
+
+    private fun excluded(): Set<String> = buildSet {
+        add(packageName)
+        addAll(OrigamiDock.ONE_UI_HOME)
+        add(OrigamiDock.SYSTEM_UI)
+        addAll(imePackages)
+    }
+
+    private fun content(): DockContent {
+        val s = settings!!
+        val sc = screen()
+        val snapshot = apps
+        val visible = DockRecents.visible(mru, currentPackage(), snapshot.pinnedPackages, excluded(), { it in snapshot.apps }, s.recents)
+        val layout = DockLayout.fit(sc.widthDp, s.drawerButton, snapshot.pinned.size, s.recents, visible.size)
+        if (layout.pinnedDropped > 0) log("${layout.pinnedDropped} pinned apps don't fit on a ${"%.0f".format(sc.widthDp)} dp screen")
+        return DockContent(
+            drawerButton = layout.drawerButton,
+            pinned = snapshot.pinned.take(layout.pinned),
+            recents = visible.take(layout.recents).mapNotNull { snapshot.apps[it] },
+            recentsPlaceholder = layout.recentsPlaceholder,
+            widthDp = layout.widthDp,
+        )
+    }
+
+    // ---- dock callbacks ----
+
+    override fun onLaunch(app: DockApp) {
+        val la = getSystemService(LauncherApps::class.java)
+        try {
+            checkNotNull(la) { "no LauncherApps" }
+            // NEW_TASK | RESET_TASK_IF_NEEDED: a running app's task comes to the front (§6.1)
+            la.startMainActivity(app.component, app.user, null, null)
+            log("launch ${app.pkg} (${if (app.user == Process.myUserHandle()) "main" else "other"} profile)")
+        } catch (t: Throwable) {
+            log("launch ${app.pkg} through LauncherApps failed (${t.javaClass.simpleName}), trying startActivity")
+            runCatching {
+                startActivity(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+                )
+            }.onFailure { log("launch ${app.pkg} refused: ${it.javaClass.simpleName}: ${it.message}") }
+        }
+        pendingLaunch = app.pkg
+        pendingLaunchAt = SystemClock.uptimeMillis()
+        main.removeCallbacks(launchCheck)
+        main.postDelayed(launchCheck, 1500)
+    }
+
+    override fun onOpenDrawer() {
+        // v1 (Q4): Origami's home comes to the front with its drawer open
+        runCatching {
+            startActivity(
+                Intent(this, LawnchairLauncher::class.java)
+                    .setAction(LawnchairShortcutActivity.START_ACTION)
+                    .putExtra(LawnchairShortcutActivity.EXTRA_HANDLER, GestureHandlerConfig.toString(GestureHandlerConfig.OpenAppDrawer))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }.onFailure { log("drawer button: launcher not started (${it.javaClass.simpleName})") }
+    }
+
+    override fun onSplit(app: DockApp) {
+        // Right half (C7). v2: did-it-split toast, left by swap-launch; v3: pop-up through Shizuku.
+        runCatching {
+            startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT),
+            )
+            log("split: ${app.pkg} launched adjacent")
+        }.onFailure { log("split: ${app.pkg} refused (${it.javaClass.simpleName})") }
+        if (settings?.useWindowList == true) {
+            main.postDelayed({
+                val count = runCatching { windows.count { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrDefault(-1)
+                log("split check: $count app windows 600 ms after the launch")
+            }, 600)
+        }
+    }
+
+    override fun onAppInfo(app: DockApp) {
+        runCatching { getSystemService(LauncherApps::class.java)!!.startAppDetailsActivity(app.component, app.user, null, null) }
+            .onFailure { log("app info: ${app.pkg} not opened (${it.javaClass.simpleName})") }
+    }
+
+    override fun currentPackage(): String? = foregroundPkg.takeIf { foreground == DockForeground.APP }
+
+    override fun hapticsOn(): Boolean = settings?.haptics != false
+
+    override fun autoHideMs(): Long? = DockAutoHide.delayMs(settings?.autoHideSeconds ?: DockAutoHide.DEFAULT_SECONDS)
+
+    override fun log(message: String) {
+        Log.d(OrigamiDock.TAG, message)
+    }
+
+    // ---- helpers ----
+
+    private fun isLauncherClass(cls: String): Boolean =
+        cls == LawnchairLauncher::class.java.name || cls.endsWith(".LauncherEntryActivity") || cls.endsWith("Launcher")
+
+    private fun isKeyguardLocked(): Boolean = runCatching { getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true }.getOrDefault(false)
+
+    private fun isGame(pkg: String): Boolean = gameCache.getOrPut(pkg) {
+        runCatching {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            @Suppress("DEPRECATION")
+            val flagged = info.flags and ApplicationInfo.FLAG_IS_GAME != 0
+            flagged || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.category == ApplicationInfo.CATEGORY_GAME)
+        }.getOrDefault(false)
+    }
+
+    private fun isLaunchable(pkg: String): Boolean = launchableCache.getOrPut(pkg) {
+        runCatching { getSystemService(LauncherApps::class.java)!!.getActivityList(pkg, Process.myUserHandle()).isNotEmpty() }.getOrDefault(false)
+    }
+
+    private fun saveMru() {
+        getSharedPreferences(OrigamiDock.MRU_FILE, MODE_PRIVATE).edit().putString(OrigamiDock.MRU_KEY, DockRecents.encode(mru)).apply()
+    }
+
+    /** Usage access (optional): the last 24 h of resumed apps, read once per connect (§10). */
+    private fun seedFromUsage() {
+        if (!OrigamiDock.hasUsageAccess(this)) return
+        val excluded = excluded()
+        Executors.THREAD_POOL_EXECUTOR.execute {
+            val found = runCatching {
+                val usm = getSystemService(UsageStatsManager::class.java) ?: return@runCatching emptyList<MruEntry>()
+                val now = System.currentTimeMillis()
+                val events = usm.queryEvents(now - 24L * 60 * 60 * 1000, now)
+                val e = UsageEvents.Event()
+                val last = HashMap<String, Long>()
+                val resumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) UsageEvents.Event.ACTIVITY_RESUMED else 1
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(e)
+                    if (e.eventType == resumed) last[e.packageName] = max(last[e.packageName] ?: 0L, e.timeStamp)
+                }
+                last.filterKeys { it !in excluded }.map { MruEntry(it.key, it.value) }
+            }.getOrDefault(emptyList())
+            main.post {
+                if (!connected || settings?.enabled != true) return@post
+                val launchable = found.filter { isLaunchable(it.pkg) }
+                mru = DockRecents.seed(mru, launchable)
+                saveMru()
+                log("recents seeded from Usage access: ${launchable.size} apps in 24 h, list now ${mru.size}")
+            }
+        }
+    }
+}

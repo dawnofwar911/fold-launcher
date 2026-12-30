@@ -161,6 +161,26 @@ class PreferenceManager @Inject constructor(
 
     // A toast with frames / janky / worst after an unfold or a feed swipe
     val debugFrameStatsToast = BoolPref("pref_debugFrameStatsToast", false)
+
+    // Origami Dock (work/dock-design/DESIGN.md §9): a dock over apps on the inner screen, drawn by
+    // OrigamiDockService (app.lawnchair.dock). "pref_origamiDock" keys are shared by both screens
+    // (ScreenScope); the service reads them straight from the shared preferences and listens for
+    // changes, nothing polls.
+    val origamiDockEnabled = BoolPref("pref_origamiDockEnabled", false)
+    val origamiDockTrigger = StringPref("pref_origamiDockTrigger", "bottom")
+    val origamiDockStripHeight = IntPref("pref_origamiDockStripHeight", 12)
+    val origamiDockStripWidth = IntPref("pref_origamiDockStripWidth", 40)
+    val origamiDockHandleHint = BoolPref("pref_origamiDockHandleHint", false)
+    val origamiDockPinned = StringPref("pref_origamiDockPinned", "home")
+    val origamiDockRecents = IntPref("pref_origamiDockRecents", 3)
+    val origamiDockDrawerButton = BoolPref("pref_origamiDockDrawerButton", true)
+    val origamiDockAutoHide = IntPref("pref_origamiDockAutoHide", 4)
+    val origamiDockHideKeyboard = BoolPref("pref_origamiDockHideKeyboard", true)
+    val origamiDockHideFullscreen = BoolPref("pref_origamiDockHideFullscreen", true)
+    val origamiDockHaptics = BoolPref("pref_origamiDockHaptics", true)
+
+    // The disclosure (board 07) agreed to: "<text version>@<yyyy-MM-dd>"; a new text version asks again
+    val origamiDockConsent = StringPref("pref_origamiDockConsent", "")
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)

@@ -151,6 +151,7 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.LOOK_UNFOLD -> OrigamiLookUnfoldPage()
         OrigamiPageId.GESTURES -> OrigamiGesturesPage()
         OrigamiPageId.GESTURES_RECENTS -> OrigamiGesturesRecentsPage()
+        OrigamiPageId.DOCK -> OrigamiDockPage()
         OrigamiPageId.SYSTEM -> OrigamiSystemPage()
         OrigamiPageId.SYSTEM_ADVANCED -> OrigamiSystemAdvancedPage()
         OrigamiPageId.SYSTEM_DEVELOPER -> OrigamiDeveloperPage()
