@@ -2418,7 +2418,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
 
         mStartupLatencyLogger = mStartupLatencyLogger.finishLogs(workspaceItemCount, isBindSync);
-
+        // Fold: a launcher hidden for a per-screen rebuild is shown once this bind is drawn
+        app.lawnchair.preferences.ScreenScope.onLauncherBound(this, getRootView());
 
     }
 

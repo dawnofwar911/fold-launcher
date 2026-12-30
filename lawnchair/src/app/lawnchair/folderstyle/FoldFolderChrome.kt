@@ -101,6 +101,7 @@ object FoldFolderChrome {
             val tuned = config.copy(
                 radiusDp = minOf(config.radiusDp, FoldFolderStyle.SOLID_PLATE_BLUR_DP),
                 maxOpacity = 1f,
+                followLiveOpacity = false,
                 liquidGlass = false,
                 textureIntensity = 0f,
             )
