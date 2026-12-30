@@ -1,61 +1,61 @@
-# Origami signing keys
+# Origami signing
 
-Origami (package `dev.dawnofwar911.foldlauncher`) is signed with two keys, using
+Origami (package `dev.dawnofwar911.foldlauncher`) is signed with
 [APK Signature Scheme v3 key rotation](https://source.android.com/docs/security/features/apksigning/v3#key-rotation),
-so the phone keeps updating in place (no uninstall, layout and settings kept) while the key that
-matters is a private one.
+so the phone keeps updating in place (no uninstall, layout and settings kept) while every key that
+was ever public is retired.
 
-| File | Alias | Password | Role | Certificate SHA-256 |
-|---|---|---|---|---|
-| `fold-ci.p12` | `fold` | `foldlauncher` (public) | **Retired.** Original Fold Launcher CI key. Still signs v1/v2 so older installs accept the APK, and is the first entry of the rotation lineage. | `C7:77:03:D6:AC:E6:DE:1F:3A:4D:9F:18:7D:47:64:98:70:20:54:F7:AC:03:49:F4:EB:3D:E2:6B:D9:EA:DB:2E` |
-| `origami-release.p12` | `origami` | private, see below | **Current** signing key (v3 signer, Android 9+). | `71:16:A6:5A:30:DD:2C:CF:3C:D3:69:6C:65:73:F3:73:C7:A5:B5:FF:46:4D:81:6F:58:47:68:92:A6:DE:0F:FF` |
+**No key file is in this repo.** The signing key, its password and the rotation lineage are
+GitHub Actions secrets.
 
-## Why
+| Key | Role | Certificate SHA-256 |
+|---|---|---|
+| `fold-ci` | **Retired**, rollback disabled. Original Fold Launcher CI key (its keystore and password were public). First entry of the lineage. | `C7:77:03:D6:AC:E6:DE:1F:3A:4D:9F:18:7D:47:64:98:70:20:54:F7:AC:03:49:F4:EB:3D:E2:6B:D9:EA:DB:2E` |
+| `origami-release` | **Retired**, rollback disabled. Its encrypted keystore was committed here. | `71:16:A6:5A:30:DD:2C:CF:3C:D3:69:6C:65:73:F3:73:C7:A5:B5:FF:46:4D:81:6F:58:47:68:92:A6:DE:0F:FF` |
+| `origami-release-2` | **Current** v3 signer (RSA 4096, alias `origami2`). Never committed. | `56:D4:D1:B3:33:6F:2C:F5:DB:43:7A:ED:DD:35:6D:E0:35:F0:2C:1C:1C:27:84:A7:4E:EF:6F:37:85:0E:B4:97` |
 
-`fold-ci.p12` and its password were committed to this public repo, so anyone could sign an APK
-that Android would accept as an Origami update. It cannot simply be replaced: a new key alone
-would force an uninstall and lose the home screen layout.
+## Secrets
+
+| Secret | What it holds |
+|---|---|
+| `ORIGAMI_SIGNING_KEYSTORE_B64` | `origami-release-2` PKCS12 keystore, base64 |
+| `ORIGAMI_SIGNING_KEY_PASSWORD` | Its store and key password (also kept in Alex's password vault) |
+| `ORIGAMI_SIGNING_LINEAGE_B64` | Proof-of-rotation lineage `fold-ci` → `origami-release` → `origami-release-2`, base64 (public data, kept as a secret for convenience) |
+
+Never put a key or password in the repo, a log or a command-line literal: the workflow passes the
+password with `--ks-pass env:...`. Losing the keystore or its password means losing the ability to
+ship updates that install in place, so keep the vault copy.
 
 ## How CI signs (`.github/workflows/fold.yml`)
 
-1. Gradle signs the release APK with `fold-ci.p12`.
-2. The "Rotate signing key" step builds a proof-of-rotation lineage with `apksigner rotate`
-   (`fold-ci` → `origami-release`, with **rollback disabled for `fold-ci`**), then re-signs the APK
-   with `apksigner sign ... --next-signer ... --lineage ... --rotation-min-sdk-version 28`.
-   Result: v1/v2 signed by `fold-ci`, v3 signed by `origami-release` carrying the lineage.
-3. `apksigner verify --print-certs` and `apksigner lineage --print-certs` run, and the build fails
-   unless v2 and v3 verify and both certificates appear, with the lineage starting at `fold-ci`.
+1. Gradle builds the release APK signed with the debug key (no `keystore.properties` in CI).
+2. "Sign APK" decodes the keystore and lineage into `RUNNER_TEMP` and re-signs the APK with
+   `apksigner sign --lineage ... --min-sdk-version 28 --rotation-min-sdk-version 28`, **v3 only**
+   (v1/v2 would be signed with the oldest key in the lineage, the public `fold-ci`). Android 9+ is
+   required.
+3. `apksigner verify --print-certs` and `apksigner lineage --print-certs` run; the build fails
+   unless there is exactly one v3 signer, `origami-release-2`, and the lineage is exactly
+   `fold-ci` → `origami-release` → `origami-release-2` with rollback disabled on both retired keys.
+4. The signing material is deleted when the job ends.
 
-The installed build (signed with `fold-ci` only) accepts the first rotated build because the
-lineage proves `fold-ci` handed over to `origami-release`. From then on the phone trusts
-`origami-release` as the app's current signer, and since `fold-ci` lost the rollback capability,
-**an APK signed only with `fold-ci` can no longer update Origami**, which is what closes the leak.
-A device that has never installed a rotated build is still exposed until it installs one.
+A phone with any earlier Origami build accepts the new one because the lineage proves each key handed
+over to the next. Since both retired keys lost rollback, **an APK signed with `fold-ci` or
+`origami-release` can no longer update Origami** once a build signed by `origami-release-2` is installed.
 
-## Where the secret lives
+## Builds without the secrets
 
-- The `origami-release.p12` file is committed; it is AES-256 encrypted and useless without its
-  password.
-- The password is the GitHub Actions secret `ORIGAMI_KEY_PASSWORD`, and is also kept in Alex's
-  password vault. Never put it in the repo, a log, or a command line literal (the workflow passes
-  it with `--ks-pass env:...`).
-- Losing the password means losing the ability to ship updates that install in place. Keep the
-  vault copy.
-
-## Builds without the secret
-
-Pull requests from forks don't get repository secrets. Those builds skip rotation and warn: the
-APK is signed with `fold-ci` only and will **not** install over a rotated Origami. That is expected.
+Pull requests from forks get no repository secrets. Those builds warn and stay debug-signed; the APK
+will **not** install over Origami. A local Gradle build is the same.
 
 ## Apps that trust Origami's signature
 
-Anything that pins Origami's certificate should check with `PackageManager.hasSigningCertificate(packageName, sha256, CERT_INPUT_SHA256)`
-or `SigningInfo.getSigningCertificateHistory()` (both honour the lineage) and accept the
-`origami-release` digest above, rather than comparing the APK's v1/v2 signature.
+Pin with `PackageManager.hasSigningCertificate(packageName, sha256, CERT_INPUT_SHA256)` or
+`SigningInfo.getSigningCertificateHistory()` (both honour the lineage) and accept the
+`origami-release-2` digest above.
 
 ## Rotating again
 
-Extract the lineage from a current build (`apksigner lineage --in Origami.apk --out lineage.bin`),
-then extend it (`apksigner rotate --in lineage.bin --old-signer origami-release
---new-signer <next key> --out lineage2.bin`), and keep signing with every key in order (`--next-signer` for each).
-Never start a fresh lineage from `fold-ci`.
+Extend the current lineage, never start a fresh one:
+`apksigner rotate --in lineage.bin --out lineage-next.bin --old-signer --ks origami-release-2.p12 ... --set-rollback false --new-signer --ks <next key> ...`,
+store the new keystore, password and lineage in the secrets above, update `KEY_ALIAS` and the digests
+in the workflow, and update the pins in apps that trust Origami.

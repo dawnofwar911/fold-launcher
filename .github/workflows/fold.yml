@@ -109,11 +109,6 @@ jobs:
           FOLD_CI_SHA256: c77703d6ace6de1f3a4d9f187d476498702054f7ac0349f4eb3de26bd9eadb2e
           RELEASE1_SHA256: 7116a65a30dd2ccf3cd3696c6573f373c7a5b5ff464d816f58476892a6de0fff
           SIGNER_SHA256: 56d4d1b3336f2cf5db437aeddd356de035f02c1c1c2784a74eef6f37850eb497
-          # TEMPORARY one-time bootstrap (removed in the next commit): extends the lineage with the
-          # retired origami-release key. BOOT_LINEAGE_V2_B64 is the public fold-ci -> origami-release
-          # lineage read from nightly build 201.
-          ORIGAMI_KEY_PASSWORD: ${{ secrets.ORIGAMI_KEY_PASSWORD }}
-          BOOT_LINEAGE_V2_B64: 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
         run: |
           set -euo pipefail
           APK="out/$APK_NAME"
@@ -130,16 +125,6 @@ jobs:
           (umask 077; mkdir -p "$KEYDIR")
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYDIR/release.p12"
           SIGNER=(--ks "$KEYDIR/release.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" --ks-pass env:ORIGAMI_SIGNING_KEY_PASSWORD --key-pass env:ORIGAMI_SIGNING_KEY_PASSWORD)
-          if [ -z "${LINEAGE_B64:-}" ]; then
-            echo "::warning title=Bootstrapping lineage::extending fold-ci -> origami-release with origami-release-2 (one time)"
-            printf '%s' "$BOOT_LINEAGE_V2_B64" | base64 -d > "$KEYDIR/lineage-v2.bin"
-            "$APKSIGNER" rotate --in "$KEYDIR/lineage-v2.bin" --out "$KEYDIR/lineage-v3.bin" \
-              --old-signer --ks fold/signing/origami-release.p12 --ks-type PKCS12 --ks-key-alias origami \
-                --ks-pass env:ORIGAMI_KEY_PASSWORD --key-pass env:ORIGAMI_KEY_PASSWORD --set-rollback false \
-              --new-signer "${SIGNER[@]}"
-            mkdir -p out-lineage && cp "$KEYDIR/lineage-v3.bin" out-lineage/origami-lineage-v3.bin
-            LINEAGE_B64="$(base64 -w0 "$KEYDIR/lineage-v3.bin")"
-          fi
           [ -n "${LINEAGE_B64:-}" ] || { echo "::error title=No lineage::secret ORIGAMI_SIGNING_LINEAGE_B64 is missing; without it the APK would not install over Origami"; exit 1; }
           printf '%s' "$LINEAGE_B64" | base64 -d > "$KEYDIR/lineage.bin"
 
@@ -164,7 +149,7 @@ jobs:
           fail() { echo "::error title=Signing check failed::$1"; exit 1; }
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/verify.txt" || fail "v3 signature missing"
           grep -q "^Number of signers: 1$" "$RUNNER_TEMP/verify.txt" || fail "expected exactly one signer"
-          grep -qi "^Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/verify.txt" || fail "APK signer is not origami-release-2"
+          grep -qiE "^(Signer #1|V3\.0 Signer:) certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/verify.txt" || fail "APK signer is not origami-release-2"
           grep -qi "Signer #1 in lineage certificate SHA-256 digest: $FOLD_CI_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage does not start from fold-ci"
           grep -qi "Signer #2 in lineage certificate SHA-256 digest: $RELEASE1_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage entry 2 is not origami-release"
           grep -qi "Signer #3 in lineage certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/lineage.txt" || fail "lineage does not hand over to origami-release-2"
@@ -174,14 +159,6 @@ jobs:
           awk '/Signer #2 in lineage/{f=1} /Signer #3 in lineage/{f=0} f' "$RUNNER_TEMP/lineage.txt" | grep -q "Has rollback capability *: false" || fail "origami-release still has rollback capability"
           "$BT/zipalign" -c -P 16 4 "$APK" >/dev/null || echo "::warning::Signed APK is not 16 KB page aligned"
           echo "Signing verified: v3 = origami-release-2, lineage fold-ci -> origami-release -> origami-release-2"
-
-      - name: Upload bootstrap lineage (temporary)
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: origami-lineage-v3
-          path: out-lineage/
-          if-no-files-found: ignore
 
       - name: Remove signing material
         if: always()
