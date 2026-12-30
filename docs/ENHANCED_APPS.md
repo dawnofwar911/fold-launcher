@@ -12,7 +12,7 @@ pins) is in [origami-core](https://github.com/dawnofwar911/origami-core), the `c
 
 Origami talks to an Enhanced app only when it is signed by one of that app's **release keys**: the
 current release-2 key (`SigningPins.ENHANCED_GLANCE_CERT_SHA256` / `ENHANCED_FEED_CERT_SHA256`) or the
-retired release-1 key (`*_RELEASE1_CERT_SHA256`), core v0.2.1+. Both apps rotated on 30 Dec 2026 to
+retired release-1 key (`*_RELEASE1_CERT_SHA256`), origami-core v0.2.1+ (Origami pins v0.3.0). Both apps rotated on 30 Dec 2026 to
 v3-only builds with lineage ci -> X-release -> X-release-2. The one helper for every check is
 `util/EnhancedAppPins.kt` (`Pin.accepted`, `firstMatch`) + `util/EnhancedAppIdentity.kt`; it backs the
 Glance provider trust (`EnhancedGlanceAppClient`), the feed picker and overlay bridge (`FeedBridge`
@@ -128,5 +128,5 @@ the old built-in feed moves to Enhanced Feed (or the stock default).
 `fold/tests/test` (`OrigamiLogicTest`, `GlanceWideTest`, CI step "Unit tests") covers Origami's side: the
 glance-wide decisions against origami-core's shared fixtures, the
 provider fallback and auto-select rules, the EG-only hosting settings (`EgGlanceGatingTest`), the old feed provider id, what the cleanup leaves alone,
-and the release-key pins. Glance and feed behaviour is tested in Enhanced Glance and Enhanced
+and the release-key pins (`EnhancedAppPinsTest`: current OR release-1, never CI). Glance and feed behaviour is tested in Enhanced Glance and Enhanced
 Feed, each with its own regression cases.
