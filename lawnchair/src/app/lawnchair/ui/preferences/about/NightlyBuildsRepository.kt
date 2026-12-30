@@ -142,6 +142,7 @@ class NightlyBuildsRepository(
                                     commits = it,
                                     currentBuildNumber = currentBuild,
                                     latestBuildNumber = latest.build.build,
+                                    latestVersion = OrigamiVersion.stableOfferVersion(channel, latest.tag).orEmpty(),
                                 )
                             }
                         } else {

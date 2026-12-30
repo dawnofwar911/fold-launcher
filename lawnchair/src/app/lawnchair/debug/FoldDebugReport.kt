@@ -14,6 +14,7 @@ import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.ui.preferences.about.OrigamiVersion
 import com.android.launcher3.BuildConfig
 import java.io.File
 import java.text.SimpleDateFormat
@@ -161,8 +162,10 @@ object FoldDebugReport {
             appendLine("$key: ${try { value() } catch (t: Throwable) { "? (${t.javaClass.simpleName})" }}")
         }
         appendLine("Origami debug report ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
-        line("version") { "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.VERSION_DISPLAY_NAME}" }
-        line("commit") { BuildConfig.COMMIT_HASH }
+        // Origami: a stable release shows its version and build only, no commit
+        val origamiBuild = OrigamiVersion.current
+        line("version") { "${OrigamiVersion.debugLine(origamiBuild)} (${BuildConfig.VERSION_CODE})" }
+        if (OrigamiVersion.showsCommit(origamiBuild)) line("commit") { BuildConfig.COMMIT_HASH }
         line("package") { context.packageName }
         line("device") { "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}) Android ${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT} ${Build.DISPLAY}" }
         line("display") {

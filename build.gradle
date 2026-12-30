@@ -147,10 +147,25 @@ final def majorVersion = versionDisplayName.split("\\.")[0]
 // Origami (fold flavor) versions the way the Enhanced apps do: versionName "0.1.0-<shortsha>",
 // with the CI run number beside it as the build number ("0.1.0-e8f61f7 (222)" in About).
 // versionCode stays at the Lawnchair value above so new builds keep installing in place.
+//
+// A stable release (.github/workflows/fold-release.yml, from a v* tag) sets its version with
+// -PorigamiVersionName=1.0.0 or ORIGAMI_RELEASE_VERSION=1.0.0: versionName is exactly that, About
+// shows "Version 1.0.0" with no commit, and BuildConfig.IS_STABLE_RELEASE is true. Its build
+// number comes from ORIGAMI_BUILD_NUMBER (the nightly build number of the tagged commit), so it
+// orders with the nightlies in the updater. Unset (nightlies, PR and local builds): as before.
 final def origamiVersion = "0.1.0"
-final def origamiVersionName = "${origamiVersion}-${buildCommit}"
-final def buildNumber = ciRunNumber.isInteger() ? ciRunNumber.toInteger() : 0
-final def origamiDisplayName = "${origamiVersionName} (${buildNumber > 0 ? buildNumber : "local"})"
+final def origamiReleaseVersion = (project.findProperty("origamiVersionName")
+        ?: System.getenv("ORIGAMI_RELEASE_VERSION") ?: "").toString().trim()
+final def isOrigamiStable = !origamiReleaseVersion.isEmpty()
+if (isOrigamiStable && !(origamiReleaseVersion ==~ /^\d+\.\d+(\.\d+)*(-[0-9A-Za-z.]+)?$/)) {
+    throw new GradleException("origamiVersionName / ORIGAMI_RELEASE_VERSION must look like 1.0.0 (no leading v), got '${origamiReleaseVersion}'")
+}
+final def origamiVersionName = isOrigamiStable ? origamiReleaseVersion : "${origamiVersion}-${buildCommit}"
+final def origamiBuildNumberOverride = System.getenv("ORIGAMI_BUILD_NUMBER") ?: ""
+final def buildNumber = origamiBuildNumberOverride.isInteger() ? origamiBuildNumberOverride.toInteger()
+        : (ciRunNumber.isInteger() ? ciRunNumber.toInteger() : 0)
+final def origamiDisplayName = isOrigamiStable ? origamiReleaseVersion
+        : "${origamiVersionName} (${buildNumber > 0 ? buildNumber : "local"})"
 
 final def quickstepMinSdk = "35"
 final def quickstepMaxSdk = "37"
@@ -169,6 +184,8 @@ android {
         buildConfigField "String", "COMMIT_HASH", "\"${buildCommit}\""
         // CI run number (GITHUB_RUN_NUMBER); 0 for a local build. The Origami updater compares it.
         buildConfigField "int", "BUILD_NUMBER", "${buildNumber}"
+        // Origami: a stable v* release (fold-release.yml); its version is shown without a commit
+        buildConfigField "boolean", "IS_STABLE_RELEASE", "${isOrigamiStable}"
         buildConfigField "boolean", "ENABLE_AUTO_INSTALLS_LAYOUT", "false"
 
         manifestPlaceholders.quickstepMinSdk = quickstepMinSdk

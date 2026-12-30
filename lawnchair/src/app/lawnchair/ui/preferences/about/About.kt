@@ -65,7 +65,6 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceGroupHeading
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayoutLazyColumn
 import app.lawnchair.ui.preferences.navigation.AboutLicenses
-import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import kotlinx.coroutines.launch
 
@@ -209,7 +208,7 @@ fun About(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = stringResource(R.string.origami_version, BuildConfig.VERSION_DISPLAY_NAME),
+                    text = stringResource(R.string.origami_version, OrigamiVersion.display(OrigamiVersion.current)),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -217,9 +216,9 @@ fun About(
                         .combinedClickable(
                             onClick = onVersionTap,
                             onLongClick = {
-                                val commitUrl =
-                                    "$ORIGAMI_REPO/commit/${BuildConfig.COMMIT_HASH}"
-                                context.startActivity(Intent(Intent.ACTION_VIEW, commitUrl.toUri()))
+                                // Stable: its release page; nightly: its commit
+                                val versionUrl = OrigamiVersion.versionLink(OrigamiVersion.current)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, versionUrl.toUri()))
                             },
                         ),
                 )
@@ -373,7 +372,5 @@ private fun Context.findActivity(): Activity? {
 }
 
 private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/origami/blob/main/docs/PRIVACY.md"
-private const val ORIGAMI_REPO = "https://github.com/dawnofwar911/origami"
-
 /** Origami: taps on the version that turn on Developer options. */
 private const val DEV_TAPS = 7
