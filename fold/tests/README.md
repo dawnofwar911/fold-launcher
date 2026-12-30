@@ -94,3 +94,9 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   handle, the slot rule (10 slots portrait = drawer + 6 + 3 at 599 dp, 12 landscape at 711 dp,
   recents shrink first), the reveal gesture (slop, abandon, rubber band, commit and fling) and the
   long-press menu kept off the crease and the edges.
+- `OrigamiDockSplitTest`: Origami Dock v2 (build 281 feedback): the keyboard side handle (the strip
+  stays, as a handle above the keyboard, instead of hiding; the dock's own drawer search never
+  hides it), overlay windows (Dynamic Island apps, the screen recorder toolbar) not counted as
+  the app in front, the board-04 drag targets and their hit test, the "did it split?" check on the
+  window list, the split plan (Shizuku's WMShell command, then launch adjacent, then a pop-up),
+  the shell commands and task-list parsing, and the dock drawer's A–Z order, search and panel.

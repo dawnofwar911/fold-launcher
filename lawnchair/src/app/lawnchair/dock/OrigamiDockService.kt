@@ -68,9 +68,12 @@ import kotlin.math.roundToInt
  * No network, no polling, no foreground service, no wakelocks; the dock window exists only while
  * it is open. Logs go to FoldLog under tag OrigamiDock.
  *
- * v2/v3 hooks (not built here): drag to split from the dock ([DockOverlay] long-press path),
- * pop-up view through Shizuku ([onSplit] is where a windowing-mode launch would go), tap
- * pass-through ([DockTriggerView.Callbacks.onTriggerTap]).
+ * v2 (build 282, Alex on 281): with the keyboard up the strip becomes a side handle above it
+ * (Settings › With the keyboard up); overlays other apps draw are not app switches; the drawer
+ * button opens the dock's own drawer ([DockDrawerPanel]); icons drag to board 04's targets
+ * ([DockDragView]); split view and pop-up windows go through [DockSplitter] (Shizuku's WMShell
+ * command when Origami has Shizuku, launch adjacent, a pop-up when no split appears), each
+ * checked on the window list. Tap pass-through ([DockTriggerView.Callbacks.onTriggerTap]) is v3.
  */
 class OrigamiDockService :
     AccessibilityService(),
