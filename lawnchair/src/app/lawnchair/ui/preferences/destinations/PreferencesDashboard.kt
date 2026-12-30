@@ -94,6 +94,7 @@ fun PreferencesDashboard(
     },
 ) {
     val context = LocalContext.current
+    // Origami: clears any live information an older build stored (never fetched now)
     SyncLiveInformation()
 
     // Origami: what differs between the screens, for the pill's dot and the caption
@@ -111,8 +112,6 @@ fun PreferencesDashboard(
                 }
             },
         ) {
-            AnnouncementPreference()
-
             if (BuildConfig.APPLICATION_ID.contains("nightly") || BuildConfig.DEBUG) {
                 PreferencesDebugWarning()
                 Spacer(modifier = Modifier.height(8.dp))
@@ -152,21 +151,10 @@ fun RowScope.PreferencesOverflowMenu(
     onNavigate: (PreferenceRootRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val enableDebug by preferenceManager().enableDebugMenu.observeAsState()
+    // Origami: no header wrench (Developer options is under System › Advanced, or tap the
+    // version 7 times in About Origami)
     val highlightColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
     val highlightShape = MaterialTheme.shapes.large
-
-    if (enableDebug) {
-        ClickableIcon(
-            imageVector = Icons.Rounded.Build,
-            onClick = { onNavigate(DebugMenu) },
-            modifier = Modifier.addIf(currentRoute == DebugMenu) {
-                Modifier
-                    .clip(highlightShape)
-                    .background(highlightColor)
-            },
-        )
-    }
     val context = LocalContext.current
 
     OverflowMenuGrouped(
@@ -213,22 +201,6 @@ fun RowScope.PreferencesOverflowMenu(
                 },
                 text = {
                     Text(text = stringResource(id = R.string.debug_restart_launcher))
-                },
-            )
-            DropdownMenuItem(
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Science,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                onClick = {
-                    onNavigate(ExperimentalFeatures)
-                    hideMenu()
-                },
-                text = {
-                    Text(text = stringResource(id = R.string.experimental_features_label))
                 },
             )
         }

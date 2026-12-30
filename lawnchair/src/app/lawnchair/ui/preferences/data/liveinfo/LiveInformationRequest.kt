@@ -22,7 +22,17 @@ private val retrofit = Retrofit.Builder()
 
 val liveInformationService: LiveInformationService = retrofit.create()
 
-suspend fun getLiveInformation(endpoint: String): LiveInformation? = withContext(Dispatchers.IO) {
+/**
+ * Origami: never fetched. Lawnchair's live information (announcements and remote defaults from
+ * lawnchair.app) has no use in Origami, so no request is ever made, whatever is stored
+ * (work/settings-design/developer-audit.md, items 12 to 14). [fetchLawnchairLiveInformation] is
+ * Lawnchair's request, kept unused for merges.
+ */
+@Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
+suspend fun getLiveInformation(endpoint: String): LiveInformation? = null
+
+@Suppress("unused")
+private suspend fun fetchLawnchairLiveInformation(endpoint: String): LiveInformation? = withContext(Dispatchers.IO) {
     try {
         val parsedEndpoint = endpoint.toHttpUrlOrNull()
         if (parsedEndpoint == null || parsedEndpoint.scheme !in setOf("http", "https")) {

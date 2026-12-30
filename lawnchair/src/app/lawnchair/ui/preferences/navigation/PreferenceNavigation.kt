@@ -28,10 +28,8 @@ import app.lawnchair.ui.preferences.components.search.SearchProviderId
 import app.lawnchair.ui.preferences.components.search.SearchProviderPreferenceScreen
 import app.lawnchair.ui.preferences.destinations.AppDrawerFoldersPreference
 import app.lawnchair.ui.preferences.destinations.CustomIconShapePreference
-import app.lawnchair.ui.preferences.destinations.DebugMenuPreferences
 import app.lawnchair.ui.preferences.destinations.DismissedPredictionAppsPreferences
 import app.lawnchair.ui.preferences.destinations.DummyPreference
-import app.lawnchair.ui.preferences.destinations.FeatureFlagsPreference
 import app.lawnchair.ui.preferences.destinations.FontSelection
 import app.lawnchair.ui.preferences.destinations.HiddenAppsPreferences
 import app.lawnchair.ui.preferences.destinations.HomeScreenGridPreferences
@@ -219,8 +217,8 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(AboutLicenses),
         ) { Acknowledgements() }
 
-        composable<DebugMenu> { DebugMenuPreferences() }
-        composable<FeatureFlags> { FeatureFlagsPreference() }
+        // Origami: the old debug menu route opens Developer options (System › Advanced)
+        composable<DebugMenu> { OrigamiPageScreen(OrigamiPageId.SYSTEM_DEVELOPER) }
 
         composable<SelectIcon> { backStackEntry ->
             val args: SelectIcon = backStackEntry.toRoute()

@@ -115,11 +115,9 @@ data object Predictions : PreferenceRoute, PreferenceDeepLink {
 @Serializable
 data object DismissedPredictionApps : PreferenceRoute
 
+// Origami: opens Developer options (System › Advanced › Developer options)
 @Serializable
 data object DebugMenu : PreferenceRootRoute
-
-@Serializable
-data object FeatureFlags : PreferenceRoute
 
 // General section routes
 @Serializable

@@ -65,7 +65,6 @@ import com.android.launcher3.DeviceProfile
 import com.android.launcher3.DeviceProfile.OnDeviceProfileChangeListener
 import com.android.launcher3.Insettable
 import com.android.launcher3.InvariantDeviceProfile.OnIDPChangeListener
-import com.android.launcher3.LauncherState
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.allapps.ActivityAllAppsContainerView
@@ -365,12 +364,6 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                 if (input.text.isNullOrEmpty() && input.hasFocus() && !input.isResetting) {
                     searchAlgorithm?.doZeroStateSearch(this)
                 }
-                if (input.text.toString() == "/lawnchairdebug") {
-                    val enableDebugMenu = prefs.enableDebugMenu
-                    enableDebugMenu.set(!enableDebugMenu.get())
-                    launcher.stateManager.goToState(LauncherState.NORMAL)
-                }
-
                 val isEmpty = it.isNullOrEmpty()
                 if (isEmpty && !input.hasFocus()) {
                     animatePadding(initialPaddingLeft, initialPaddingRight)

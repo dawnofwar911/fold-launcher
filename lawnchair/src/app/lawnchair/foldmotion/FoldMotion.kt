@@ -1181,6 +1181,11 @@ object FoldMotion {
                 val rest = UnfoldPose(rotation = v.rotation)
                 off += UnfoldRest.deviations(LauncherRest.name(v, label), LauncherRest.pose(v, false, v in high), rest)
             }
+            // Developer options › Rest check toast: the settled result (+500 ms), on screen
+            if (stage != "end") {
+                val ctx = (pieces.firstOrNull()?.saved?.view ?: structure.firstOrNull()?.first)?.context
+                if (ctx != null) app.lawnchair.debug.OrigamiDevTools.restCheck(ctx, checked, off.size)
+            }
             return UnfoldRest.summary(stage, checked, off)
         }
 
@@ -1792,6 +1797,10 @@ object FoldMotion {
                             "(${"%.1f".format(java.util.Locale.US, vsyncMs)} ms): ui $uiLine; render ${render.summary()}; " +
                             "layer build ${if (prepFrames > 0) "%.1f ms".format(java.util.Locale.US, prepWorstMs) else "n/a"}",
                     )
+                    // Developer options › Frame stats toast
+                    window?.context?.let {
+                        app.lawnchair.debug.OrigamiDevTools.frameStats(it, com.android.launcher3.R.string.origami_dev_frames_unfold, ui.frames, ui.janky, ui.worstMs)
+                    }
                 }
                 val h = if (listening) metricsHandler() else null
                 if (h != null) h.post(post) else post.run()

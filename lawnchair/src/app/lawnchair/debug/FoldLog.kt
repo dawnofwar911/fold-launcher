@@ -38,11 +38,51 @@ object FoldLog {
         "FoldWidget", "OrigamiRestore", "OrigamiSafetyBackup",
     )
 
+    /** Short names for Developer options › Fold log tags ("FoldMotion" is "Motion"). */
+    fun label(tag: String): String = when {
+        tag == "FoldLog" -> "Log"
+        tag.startsWith("Fold") -> tag.removePrefix("Fold")
+        tag.startsWith("Origami") -> tag.removePrefix("Origami")
+        else -> tag
+    }
+
+    /** Developer options › Fold log tags: the tags turned off (shared by both screens). */
+    const val KEY_TAGS_OFF = "pref_debugFoldLogTagsOff"
+
+    /** Developer options › Fold log tags: verbose lines too (off: debug and up). */
+    const val KEY_VERBOSE = "pref_debugFoldLogVerbose"
+
     private const val MAX_FILE_BYTES = 1024L * 1024L
     private const val MAX_CRASH_BYTES = 256L * 1024L
 
     @Volatile private var started = false
     private var appContext: Context? = null
+
+    @Volatile private var logcatProcess: java.lang.Process? = null
+
+    @Volatile private var reloadRequested = false
+
+    /** The tags kept and the level, as last read from the settings. */
+    private class Filter(val tags: List<String>, val verbose: Boolean)
+
+    private fun filter(context: Context): Filter = try {
+        val sp = com.android.launcher3.LauncherPrefs.getPrefs(context)
+        val off = sp.getStringSet(KEY_TAGS_OFF, emptySet()).orEmpty()
+        Filter(TAGS.filter { it !in off }, sp.getBoolean(KEY_VERBOSE, true))
+    } catch (t: Throwable) {
+        Filter(TAGS, true)
+    }
+
+    /**
+     * Developer options changed the tags or the level: the logcat reader restarts with the new
+     * filter (it carries on from now, nothing already in fold.log is removed).
+     */
+    @JvmStatic
+    fun reload() {
+        if (!started) return
+        reloadRequested = true
+        runCatching { logcatProcess?.destroy() }
+    }
 
     fun logsDir(context: Context): File = File(context.filesDir, "logs")
     fun logFile(context: Context): File = File(logsDir(context), "fold.log")
@@ -70,13 +110,14 @@ object FoldLog {
         }
     }
 
-    private fun logcatCommand(first: Boolean): List<String> {
+    private fun logcatCommand(first: Boolean, filter: Filter): List<String> {
         val cmd = mutableListOf("logcat", "-v", "threadtime", "--pid=${Process.myPid()}")
         // A restarted reader only needs what comes next; the first one also takes what this
         // process logged before it started.
         if (!first) cmd += listOf("-T", "1")
         cmd += "-s"
-        TAGS.forEach { cmd += "$it:V" }
+        val level = if (filter.verbose) "V" else "D"
+        filter.tags.forEach { cmd += "$it:$level" }
         cmd += listOf("AndroidRuntime:E", "System.err:W", "*:S")
         return cmd
     }
@@ -89,10 +130,14 @@ object FoldLog {
             var process: java.lang.Process? = null
             try {
                 logsDir(context).mkdirs()
+                val filter = filter(context)
+                val tagsNote = if (filter.tags.size == TAGS.size) "all tags" else "tags ${filter.tags.joinToString(",").ifEmpty { "none" }}"
                 appendLine(context, "===== FoldLog ${if (first) "start" else "restart"} ${now()} pid=${Process.myPid()} " +
                     "version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) commit=${BuildConfig.COMMIT_HASH} " +
-                    "device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT}")
-                process = ProcessBuilder(logcatCommand(first)).redirectErrorStream(true).start()
+                    "device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT} " +
+                    "($tagsNote, ${if (filter.verbose) "verbose" else "debug and up"})")
+                process = ProcessBuilder(logcatCommand(first, filter)).redirectErrorStream(true).start()
+                logcatProcess = process
                 first = false
                 BufferedReader(InputStreamReader(process.inputStream), 8192).use { reader ->
                     var writer = openWriter(context)
@@ -120,6 +165,13 @@ object FoldLog {
                 runCatching { Log.w(TAG, "log reader stopped", t) }
             } finally {
                 runCatching { process?.destroy() }
+            }
+            logcatProcess = null
+            // Developer options changed the filter: start again with it straight away
+            if (reloadRequested) {
+                reloadRequested = false
+                backoffMs = 2_000L
+                continue
             }
             // logcat ended: restart it, backing off if it keeps dying straight away.
             backoffMs = if (SystemClock.elapsedRealtime() - startedAt > 60_000L) 2_000L else (backoffMs * 2).coerceAtMost(5 * 60_000L)

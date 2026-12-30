@@ -222,6 +222,10 @@ class OverlayScrollFrames(private val launcher: Launcher) {
                         TAG,
                         "$line display ${"%.0f".format(Locale.US, refreshHz)} Hz: ui $uiLine; render ${render.summary()}",
                     )
+                    // Origami: Developer options › Frame stats toast
+                    (window?.context ?: dragLayer?.context)?.let {
+                        app.lawnchair.debug.OrigamiDevTools.frameStats(it, com.android.launcher3.R.string.origami_dev_frames_feed, ui.frames, ui.janky, ui.worstMs)
+                    }
                 }
                 val h = if (wasListening) metricsHandler() else null
                 if (h != null) h.post(post) else post.run()

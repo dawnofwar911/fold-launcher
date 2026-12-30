@@ -35,11 +35,8 @@ class AboutViewModel(
     init {
         uiState.update {
             it.copy(
-                versionName = if (prefs.hideVersionInfo.get()) {
-                    prefs.pseudonymVersion.get() + " (pseudonym)"
-                } else {
-                    BuildConfig.VERSION_NAME
-                },
+                // Origami: always the real version (no Lawnchair pseudonym)
+                versionName = BuildConfig.VERSION_NAME,
                 commitHash = BuildConfig.COMMIT_HASH,
                 topLinks = topLinks,
                 bottomLinks = bottomLinks,

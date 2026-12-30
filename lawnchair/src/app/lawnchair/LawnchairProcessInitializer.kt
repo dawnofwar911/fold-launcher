@@ -15,6 +15,8 @@ class LawnchairProcessInitializer(context: Context) : QuickstepProcessInitialize
         LawnchairBugReporter.INSTANCE.get(context)
         // Fold: persistent log of our tags and crashes for Settings > About > Share debug logs
         app.lawnchair.debug.FoldLog.start(context)
+        // Origami: release builds clear the debug-only "Trust any feed app" (Developer options)
+        app.lawnchair.debug.OrigamiDevTools.enforceReleaseDefaults(context)
         ThemedIconDrawable.COLORS_LOADER = {
             if (Utilities.isDarkTheme(it)) {
                 intArrayOf(

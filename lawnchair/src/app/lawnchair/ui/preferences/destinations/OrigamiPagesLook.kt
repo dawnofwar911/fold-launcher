@@ -43,7 +43,6 @@ import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.RoundedCorner
 import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SwipeDown
 import androidx.compose.material.icons.outlined.SwipeDownAlt
@@ -104,7 +103,6 @@ import app.lawnchair.ui.preferences.components.controls.OrigamiRadioRow
 import app.lawnchair.ui.preferences.components.controls.OrigamiSwatchRow
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
-import app.lawnchair.ui.preferences.components.controls.TwoTargetSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.WarningPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
@@ -112,7 +110,6 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.destinations.icons.ThemedIconsState
 import app.lawnchair.ui.preferences.navigation.ColorSelection
 import app.lawnchair.ui.preferences.navigation.CreateBackup
-import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.GeneralIconPack
 import app.lawnchair.ui.preferences.navigation.GeneralIconShape
 import app.lawnchair.ui.preferences.navigation.GeneralThemedIcons
@@ -546,7 +543,8 @@ internal fun OrigamiSystemPage() {
         }
     }
     // Origami: undo a restore or an import from the safety backup taken just before it
-    app.lawnchair.backup.ui.SafetyBackupsGroup()
+    // (anchored: Developer options › Safety backups opens it)
+    OrigamiAnchor("safety_backups") { app.lawnchair.backup.ui.SafetyBackupsGroup() }
     val origamiUpdater = app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
     if (origamiUpdater || BuildConfig.APPLICATION_ID.contains("nightly")) {
         PreferenceGroup(heading = stringResource(R.string.updater)) {
@@ -577,7 +575,6 @@ internal fun OrigamiSystemPage() {
 @Composable
 internal fun OrigamiSystemAdvancedPage() {
     val prefs = preferenceManager()
-    val navController = LocalNavController.current
     val gnc = prefs.enableGnc.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.origami_section_experimental)) {
         OrigamiAnchor("gnc", icon = Icons.Outlined.Science) {
@@ -594,21 +591,14 @@ internal fun OrigamiSystemAdvancedPage() {
             }
         }
     }
+    // Developer options: its own page (main switch on it); also opened by tapping the version
+    // 7 times in About Origami
+    val developer = prefs.enableDebugMenu.getAdapter().state.value
     PreferenceGroup(heading = stringResource(R.string.origami_section_developer)) {
-        OrigamiAnchor("debug_menu", icon = Icons.Outlined.BugReport) {
-            TwoTargetSwitchPreference(
-                adapter = prefs.enableDebugMenu.getAdapter(),
-                label = stringResource(R.string.origami_debug_menu),
-                description = stringResource(R.string.origami_debug_menu_summary),
-                onClick = { navController.navigate(DebugMenu) },
-            )
-        }
-        OrigamiAnchor("slow_unfold", icon = Icons.Outlined.SlowMotionVideo) {
-            SwitchPreference(
-                adapter = prefs.foldSlowUnfold.getAdapter(),
-                label = stringResource(R.string.origami_slow_unfold),
-                description = stringResource(R.string.origami_slow_unfold_summary),
-            )
-        }
+        OrigamiNavRow(
+            OrigamiPageId.SYSTEM_DEVELOPER,
+            subtitle = stringResource(if (developer) R.string.origami_dev_on else R.string.origami_dev_off),
+            icon = Icons.Outlined.BugReport,
+        )
     }
 }

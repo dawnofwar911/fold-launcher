@@ -18,15 +18,37 @@ class ScreenEditState {
     var peek: Screen? = null
         private set
 
+    /**
+     * Developer options › Force screen profile: the screen whose settings are edited and used
+     * whichever way the phone is, or null (Automatic). Kept in memory only, so a restart goes
+     * back to Automatic; a fold or Settings opened afresh doesn't end it.
+     */
+    var forced: Screen? = null
+        private set
+
     /** The screen whose settings Settings shows and changes. */
-    fun editing(physical: Screen): Screen = peek ?: physical
+    fun editing(physical: Screen): Screen = forced ?: peek ?: physical
 
     /** Whether Settings shows the screen that isn't in use. */
-    fun isPeeking(physical: Screen): Boolean = peek != null && peek != physical
+    fun isPeeking(physical: Screen): Boolean = editing(physical) != physical
 
-    /** The pill: picking the screen in use ends a peek, picking the other one starts it. */
+    /**
+     * The pill: picking the screen in use ends a peek, picking the other one starts it. While a
+     * profile is forced, the pill changes which one.
+     */
     fun pick(screen: Screen, physical: Screen) {
+        if (forced != null) {
+            forced = screen
+            peek = null
+            return
+        }
         peek = if (screen == physical) null else screen
+    }
+
+    /** Developer options: force [screen]'s profile, or null for Automatic (follows the hinge). */
+    fun force(screen: Screen?) {
+        forced = screen
+        peek = null
     }
 
     /** The phone folded or unfolded: back to the screen in use. Returns whether a peek ended. */
@@ -36,7 +58,7 @@ class ScreenEditState {
         return wasPeeking
     }
 
-    /** Settings opened afresh: back to the screen in use. */
+    /** Settings opened afresh: back to the screen in use (a forced profile stays). */
     fun reset() {
         peek = null
     }

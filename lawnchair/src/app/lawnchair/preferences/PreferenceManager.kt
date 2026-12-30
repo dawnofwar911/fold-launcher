@@ -142,13 +142,32 @@ class PreferenceManager @Inject constructor(
     // Origami: which unfold animation plays (app.lawnchair.foldmotion.UnfoldStyle id); more styles can be added
     val foldUnfoldAnimation = StringPref("pref_foldUnfoldAnimation", "paper")
 
-    // Origami (debug): plays the unfold animation 5x slower, to screenshot it mid-way (System > Advanced)
+    // Origami (debug): plays the unfold animation 5x slower, to screenshot it mid-way (Developer options)
     val foldSlowUnfold = BoolPref("pref_foldSlowUnfold", false)
+
+    // Origami: Developer options (System > Advanced > Developer options). "debug" in the key keeps
+    // each one shared by both screens (ScreenScope).
+    // FoldLog tags left out of fold.log (stored as the ones turned off, so a new tag starts on)
+    val debugFoldLogTagsOff = StringSetPref("pref_debugFoldLogTagsOff", emptySet())
+
+    // fold.log keeps verbose lines too (off: debug and up)
+    val debugFoldLogVerbose = BoolPref("pref_debugFoldLogVerbose", true)
+
+    // After a crash, the "Bug reports" notification with Share and Copy (the report is saved either way)
+    val debugCrashNotification = BoolPref("pref_debugCrashNotification", true)
+
+    // A toast after each unfold: did every moving item land at rest (FoldMotion's rest check)
+    val debugRestCheckToast = BoolPref("pref_debugRestCheckToast", false)
+
+    // A toast with frames / janky / worst after an unfold or a feed swipe
+    val debugFrameStatsToast = BoolPref("pref_debugFrameStatsToast", false)
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)
     val coloredBackgroundLightness = FloatPref("pref_coloredBackgroundLightness", 1F)
     val feedProvider = StringPref("pref_feedProvider", "")
+    // Origami: "Trust any feed app" (Developer options, debug builds only). Release builds never
+    // read it as on (FeedBridge) and clear it at start (OrigamiDevTools.enforceReleaseDefaults).
     val ignoreFeedWhitelist = BoolPref("pref_ignoreFeedWhitelist", false)
     val launcherTheme = StringPref("pref_launcherTheme", "system")
     val overrideWindowCornerRadius = BoolPref("pref_overrideWindowCornerRadius", false, recreate)

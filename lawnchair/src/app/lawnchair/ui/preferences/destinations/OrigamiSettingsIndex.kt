@@ -19,6 +19,7 @@ package app.lawnchair.ui.preferences.destinations
 import android.content.Context
 import androidx.annotation.StringRes
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
+import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
@@ -34,6 +35,7 @@ import app.lawnchair.ui.preferences.navigation.HomeScreenPopupEditor
 import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.preferences.navigation.Predictions
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
+import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.patrykmichalik.opto.core.firstBlocking
 
@@ -69,16 +71,21 @@ class OrigamiSearchEntry(
  * [GLANCE_BUILT_IN] is What to show and Date & time: they set up Origami's built-in Glance, so
  * they are hidden while Enhanced Glance supplies the cards (its own settings decide them) or
  * another provider (Google, Smartspacer) draws its own. [FEED_ON] is a feed row that only shows
- * while Show feed is on (and a feed is available).
+ * while Show feed is on (and a feed is available). [DEVELOPER] is Developer options' rows, there
+ * only while its main switch is on; [DEBUG_BUILD] is a row only debug builds show.
  */
 enum class OrigamiRowCondition {
     ALWAYS,
     GLANCE_BUILT_IN,
     FEED_ON,
+    DEVELOPER,
+    DEBUG_BUILD,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
         ALWAYS -> true
+        DEVELOPER -> runCatching { PreferenceManager.getInstance(context).enableDebugMenu.get() }.getOrDefault(false)
+        DEBUG_BUILD -> BuildConfig.DEBUG
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         FEED_ON -> runCatching {
             OverlayCallbackImpl.minusOneAvailable(context) && PreferenceManager2.getInstance(context).enableFeed.firstBlocking()
@@ -108,6 +115,7 @@ object OrigamiSettingsIndex {
     /** The condition a whole page needs (its row on the parent page has it too). */
     private fun pageCondition(page: OrigamiPageId): OrigamiRowCondition = when (page) {
         OrigamiPageId.GLANCE_CARDS, OrigamiPageId.GLANCE_DATE_TIME -> OrigamiRowCondition.GLANCE_BUILT_IN
+        OrigamiPageId.SYSTEM_DEVELOPER, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS -> OrigamiRowCondition.DEVELOPER
         else -> OrigamiRowCondition.ALWAYS
     }
 
@@ -275,8 +283,25 @@ object OrigamiSettingsIndex {
         // Settings home
         OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.SYSTEM_ADVANCED, "gnc", "gesture nav contract, experimental"),
-        e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM_ADVANCED, "debug_menu", "debug, developer, logs"),
-        e(R.string.origami_slow_unfold, OrigamiPageId.SYSTEM_ADVANCED, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion"),
+        e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM_ADVANCED, "system/advanced/developer", "debug, debug menu, developer, developer options, logs"),
+        // Developer options (searched only while its main switch is on)
+        e(R.string.fold_debug_share_logs, OrigamiPageId.SYSTEM_DEVELOPER, "share_logs", "logs, debug, bug report, zip"),
+        e(R.string.origami_dev_log_tags, OrigamiPageId.SYSTEM_DEVELOPER, "log_tags", "fold log, tags, verbose, logcat"),
+        e(R.string.origami_dev_crash_notification, OrigamiPageId.SYSTEM_DEVELOPER, "crash_notification", "crash, bug report, notification"),
+        e(R.string.origami_dev_test_crash, OrigamiPageId.SYSTEM_DEVELOPER, "test_crash", "crash, test"),
+        e(R.string.origami_slow_unfold, OrigamiPageId.SYSTEM_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion"),
+        e(R.string.origami_dev_rest_toast, OrigamiPageId.SYSTEM_DEVELOPER, "rest_toast", "rest, unfold, landing, toast"),
+        e(R.string.origami_dev_frames_toast, OrigamiPageId.SYSTEM_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
+        e(R.string.origami_dev_force_profile, OrigamiPageId.SYSTEM_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
+        e(R.string.origami_dev_feed_status, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
+        e(R.string.fold_debug_copy_feed, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),
+        e(R.string.origami_dev_colours, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "colours_provider", "colours, colors, launcher colours, provider"),
+        e(R.string.origami_dev_capabilities, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "capabilities", "blur, suggestions, recents, shizuku"),
+        e(R.string.origami_dev_component_names, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "component_names", "component, package, activity, icon pack"),
+        e(R.string.origami_dev_reimport, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "reimport", "import, layout, nova, one ui"),
+        e(R.string.origami_dev_safety_backups, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "safety_backups", "safety backup, undo"),
+        e(R.string.origami_dev_reset_tips, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "reset_tips", "tips, onboarding, bounce"),
+        e(R.string.origami_dev_trust_feed, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "trust_feed", "feed, whitelist, signature", shownWhen = OrigamiRowCondition.DEBUG_BUILD),
     )
 
     /** The page titles themselves (a search for "Dock" opens the Dock page). */

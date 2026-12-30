@@ -167,10 +167,10 @@
     <string name="origami_dock_search_unavailable_summary" translatable="false">Turn on the dock and choose the Origami search bar in Home screen › Dock to style it here</string>
     <string name="origami_look_both_screens" translatable="false">Look applies to both screens.</string>
     <string name="origami_system_advanced_summary" translatable="false">Experimental and developer options</string>
-    <string name="origami_debug_menu" translatable="false">Debug menu</string>
-    <string name="origami_debug_menu_summary" translatable="false">Feature flags and debug tools</string>
+    <string name="origami_debug_menu" translatable="false">Developer options</string>
+    <string name="origami_debug_menu_summary" translatable="false">Logs, unfold motion and diagnostics for testing Origami</string>
     <string name="origami_slow_unfold" translatable="false">Slow unfold animation (5×)</string>
-    <string name="origami_slow_unfold_summary" translatable="false">Plays the unfold animation five times slower, so you can screenshot it mid-way</string>
+    <string name="origami_slow_unfold_summary" translatable="false">Plays the unfold five times slower, so you can screenshot it mid-way</string>
 
     <!-- Settings v2 (work/settings-design/v2): differs dots, the per-screen sheet, choice rows -->
     <string name="origami_value_default" translatable="false">Default</string>
