@@ -16,6 +16,8 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
   alone when nothing changed (`FineGridPlan`: no whole-cell rounding without a real grid
   migration, no conversion or backup at the same precision).
+- `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
+  backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'

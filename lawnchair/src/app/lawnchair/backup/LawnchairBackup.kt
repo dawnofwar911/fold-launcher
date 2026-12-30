@@ -32,8 +32,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -172,10 +170,9 @@ class LawnchairBackup(
             INCLUDE_WALLPAPER to R.string.backup_content_wallpaper,
         )
 
-        fun generateBackupFileName(): String {
-            val fileName = "Origami_Backup ${SimpleDateFormat.getDateTimeInstance().format(Date())}"
-            return "$fileName.lawnchairbackup"
-        }
+        // Origami: new backups end in .origamibackup; old .lawnchairbackup files still restore
+        // (see BackupFileNames).
+        fun generateBackupFileName(): String = BackupFileNames.generate()
 
         fun getFiles(context: Context, forRestore: Boolean): Map<String, File> {
             return mapOf(
