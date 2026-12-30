@@ -73,7 +73,8 @@ import kotlin.math.roundToInt
  * button opens the dock's own drawer ([DockDrawerPanel]); icons drag to board 04's targets
  * ([DockDragView]); split view and pop-up windows go through [DockSplitter] (Shizuku's WMShell
  * command when Origami has Shizuku, launch adjacent, a pop-up when no split appears), each
- * checked on the window list. Tap pass-through ([DockTriggerView.Callbacks.onTriggerTap]) is v3.
+ * checked on the window list. A touch on the strip that isn't the dock's is replayed in the app
+ * underneath ([onTriggerPassThrough], dispatchGesture: the one gesture capability, own touches only).
  */
 class OrigamiDockService :
     AccessibilityService(),
@@ -92,6 +93,11 @@ class OrigamiDockService :
     private var trigger: DockTriggerView? = null
     private var triggerRect: DockRect? = null
     private var triggerType: DockTrigger? = null
+    private var triggerParams: WindowManager.LayoutParams? = null
+
+    /** A pass-through replay is running: the strip is untouchable until it ends. */
+    private var replaying = 0
+    private val restoreTrigger = Runnable { setTriggerTouchable(true, "timeout") }
 
     private var apps = DockAppsSnapshot.EMPTY
     private var mru: List<MruEntry> = emptyList()
@@ -275,7 +281,7 @@ class OrigamiDockService :
             // A new place or size, or the debug strip (its window watches outside touches): add it again
             removeTrigger()
         }
-        trigger?.holdToOpen = s.holdToOpen
+        trigger?.holdToOpen = DockGesture.holdToOpen(triggerType ?: s.trigger, s.holdToOpen)
         log("setting changed: ${key.removePrefix("pref_origamiDock")}")
         refresh("settings")
     }
@@ -502,13 +508,15 @@ class OrigamiDockService :
         val view = existing ?: DockTriggerView(this, this)
         view.trigger = type
         view.hintColor = DockStyle.from(this).hint
-        view.holdToOpen = s.holdToOpen
+        view.holdToOpen = DockGesture.holdToOpen(type, s.holdToOpen)
         view.debugTint = s.debugStrip
         val params = DockOverlay.overlayParams(rect.width, rect.height, touchable = true).apply {
             // The trigger takes no outside touches (only the dock watches them), except with
             // Developer options › Show trigger strip: then it counts them, to tell a finger that
             // missed the strip from a strip that gets nothing
             if (!s.debugStrip) flags = flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
+            // A pass-through replay is landing on the app: stay untouchable until it ends
+            if (replaying > 0) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
             x = rect.left
             y = rect.top
@@ -519,11 +527,12 @@ class OrigamiDockService :
             trigger = view
             triggerRect = rect
             triggerType = type
+            triggerParams = params
             val insetDp = sc.gestureInsetPx / sc.density
             log(
                 "strip ${type.id}${if (overKeyboard) " (side handle above the keyboard, top at $keyboardTop px)" else ""}: [${rect.left},${rect.top}][${rect.right},${rect.bottom}] px (${rect.width}×${rect.height}), " +
                     "gesture inset ${sc.gestureInsetPx} px = ${"%.1f".format(insetDp)} dp, screen ${sc.width}×${sc.height} px @${sc.density}, " +
-                    "flags=0x${Integer.toHexString(params.flags)} hold=${s.holdToOpen} debug=${s.debugStrip}",
+                    "flags=0x${Integer.toHexString(params.flags)} hold=${view.holdToOpen} debug=${s.debugStrip}",
             )
             view.post {
                 val loc = IntArray(2)
@@ -557,6 +566,9 @@ class OrigamiDockService :
         trigger = null
         triggerRect = null
         triggerType = null
+        triggerParams = null
+        replaying = 0
+        main.removeCallbacks(restoreTrigger)
         log("strip removed: touches ${t.touchSummary()}${if (settings?.debugStrip == true) "" else " (outside touches counted only with Show trigger strip)"}")
         runCatching { wm.removeViewImmediate(t) }
     }
@@ -587,8 +599,83 @@ class OrigamiDockService :
         overlay.release(true, 0f)
     }
 
-    override fun onTriggerTap(durationMs: Long) =
-        log("trigger: tap swallowed (${durationMs} ms${if (settings?.holdToOpen == true) "; hold ${DockGesture.HOLD_MS} ms to open" else ""})")
+    /**
+     * Tap pass-through (Alex, build 281: the strip sat over Hark's "Message Hark" box and swallowed
+     * taps). The touch is replayed in the app with dispatchGesture at the same place, for the same
+     * time (a long-press when the finger stayed still that long), or along the same path (a
+     * sideways or downward move). The strip is made untouchable while the replay runs so the
+     * injected touch lands on the app, then made touchable again.
+     */
+    override fun onTriggerPassThrough(kind: DockTriggerGesture.PassKind, path: FloatArray, durationMs: Long) {
+        if (path.size < 2) return
+        val t = trigger ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val longPress = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+        val ms = DockPassThrough.replayMs(kind, durationMs, longPress)
+        val x = path[0]
+        val y = path[1]
+        val stroke = android.graphics.Path().apply {
+            moveTo(x, y)
+            if (kind == DockTriggerGesture.PassKind.STROKE) {
+                val pts = DockPassThrough.thin((0 until path.size / 2).toList())
+                pts.drop(1).forEach { i -> lineTo(path[2 * i], path[2 * i + 1]) }
+            }
+        }
+        setTriggerTouchable(false, "replay")
+        // One frame or two for the window change to reach input before the replayed touch
+        main.postDelayed({
+            if (trigger !== t) return@postDelayed
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(stroke, 0L, ms))
+                .build()
+            val ok = runCatching {
+                dispatchGesture(
+                    gesture,
+                    object : AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                            setTriggerTouchable(true, "done")
+                        }
+
+                        override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                            log("pass-through ${kind.name.lowercase()} at ${x.roundToInt()},${y.roundToInt()} cancelled by the system")
+                            setTriggerTouchable(true, "cancelled")
+                        }
+                    },
+                    main,
+                )
+            }.getOrElse {
+                log("pass-through refused: ${it.javaClass.simpleName}: ${it.message}")
+                false
+            }
+            if (ok) {
+                val what = when (kind) {
+                    DockTriggerGesture.PassKind.TAP -> "tap"
+                    DockTriggerGesture.PassKind.LONG_PRESS -> "long-press"
+                    DockTriggerGesture.PassKind.STROKE -> "swipe (${path.size / 2} points)"
+                }
+                log("$what passed through at ${x.roundToInt()},${y.roundToInt()} px (${ms} ms, finger ${durationMs} ms)")
+            } else {
+                log("pass-through not dispatched (no gesture capability? turn Origami Dock off and on in Accessibility once)")
+                setTriggerTouchable(true, "not dispatched")
+            }
+        }, 34L)
+        // Never leave the strip untouchable
+        main.removeCallbacks(restoreTrigger)
+        main.postDelayed(restoreTrigger, ms + 1500L)
+    }
+
+    /** The strip's FLAG_NOT_TOUCHABLE while a pass-through replays (counted: replays can overlap). */
+    private fun setTriggerTouchable(touchable: Boolean, why: String) {
+        replaying = if (touchable) 0 else replaying + 1
+        val t = trigger ?: return
+        val p = triggerParams ?: return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val want = if (touchable) p.flags and flag.inv() else p.flags or flag
+        if (want == p.flags) return
+        p.flags = want
+        runCatching { wm.updateViewLayout(t, p) }.onFailure { log("strip touchable=$touchable not applied ($why): ${it.javaClass.simpleName}") }
+        if (touchable) main.removeCallbacks(restoreTrigger)
+    }
 
     override fun onTriggerAbandon(why: String) = log("trigger: not the reveal: $why")
 

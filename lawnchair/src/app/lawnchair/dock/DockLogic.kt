@@ -47,9 +47,11 @@ data class DockRect(val left: Int, val top: Int, val right: Int, val bottom: Int
 
 /** The geometry of §5: trigger strip / edge handle, dock slots and width, menu placement. */
 object DockGeometry {
-    // 20 dp × 60 % since the Fold8 test (Dec 2026): 12 dp × 40 % (32 px on the inner screen, just
-    // above One UI's 65 px gesture inset) never got a finger down on it
-    const val STRIP_HEIGHT_DEFAULT_DP = 20
+    // 14 dp × 60 % since build 282: 12 dp × 40 % (build 280) never got a finger down; 20 dp
+    // (build 281) did, but sat over apps' bottom input bars (Hark's "Message Hark"). Taps on the
+    // strip now pass through to the app ([DockTriggerGesture.Out.PassThrough]), and a swipe is
+    // followed after it leaves the strip, so the strip can be thinner
+    const val STRIP_HEIGHT_DEFAULT_DP = 14
     const val STRIP_HEIGHT_MIN_DP = 8
     const val STRIP_HEIGHT_MAX_DP = 32
     const val STRIP_WIDTH_DEFAULT_PERCENT = 60
@@ -338,9 +340,24 @@ object DockGesture {
     const val CANCEL_BACK_DP = 8f
     const val TAP_MS = 300L
 
-    /** A finger held still (under [HOLD_SLOP_DP]) on the trigger this long opens the dock. */
+    /** A finger held still (under [HOLD_SLOP_DP]) on an edge handle this long opens the dock. */
     const val HOLD_MS = 400L
+
+    /**
+     * On the bottom strip a hold is off by default (apps use long-press there) and, when turned
+     * on, takes 600 ms; a release before that replays as a long-press in the app.
+     */
+    const val HOLD_BOTTOM_MS = 600L
     const val HOLD_SLOP_DP = 8f
+
+    /** Android's long-press timeout (ViewConfiguration's default); the view passes the real one. */
+    const val LONG_PRESS_MS = 400L
+
+    /** How long a hold takes to open the dock from [trigger]. */
+    fun holdMs(trigger: DockTrigger): Long = if (trigger == DockTrigger.BOTTOM) HOLD_BOTTOM_MS else HOLD_MS
+
+    /** Hold to open: always on an edge handle; on the bottom strip only when Settings turns it on. */
+    fun holdToOpen(trigger: DockTrigger, setting: Boolean): Boolean = trigger != DockTrigger.BOTTOM || setting
 
     /** Dock swipe-down dismiss: 16 dp or 400 dp/s. */
     const val DISMISS_DP = 16f
@@ -422,16 +439,21 @@ object DockAutoHide {
  * - down: armed (nothing shows yet).
  * - move while armed: ≥ 8 dp toward the screen within 0.8 of straight starts the reveal; a
  *   sideways move (|across| > travel + 16 dp) or 8 dp away from the screen rejects it.
- * - still for [DockGesture.HOLD_MS] while armed ([holdCheck], when [holdToOpen]): opens the dock.
+ * - still for [DockGesture.holdMs] while armed ([holdCheck], when [holdToOpen]): opens the dock.
  *   A hold needs no swipe, so One UI's home gesture can't take it.
  * - move while revealing: follows; moving back 8 dp cancels.
- * - up: revealing → open when [DockGesture.commits]; armed → a tap (swallowed in v1).
+ * - up: revealing → open when [DockGesture.commits]; armed → passed through to the app as a tap or
+ *   a long-press; after a rejected move → passed through as a stroke along the finger's path.
  * - cancel (another window took the gesture, such as One UI's home gesture): never opens.
  */
 class DockTriggerGesture(
     var trigger: DockTrigger = DockTrigger.BOTTOM,
     var holdToOpen: Boolean = true,
+    var longPressMs: Long = DockGesture.LONG_PRESS_MS,
 ) {
+    /** What a touch that wasn't the dock's is replayed as in the app underneath. */
+    enum class PassKind { TAP, LONG_PRESS, STROKE }
+
     enum class State { IDLE, ARMED, REVEALING, HELD, DONE }
 
     sealed interface Out {
@@ -441,7 +463,12 @@ class DockTriggerGesture(
         data class Follow(val travelDp: Float) : Out
         data class End(val commit: Boolean, val travelDp: Float, val velocityDpPerS: Float, val why: String) : Out
         data class Hold(val heldMs: Long) : Out
-        data class Tap(val durationMs: Long) : Out
+        /**
+         * Not a dock gesture: replay it in the app under the strip (tap pass-through). TAP / LONG_PRESS
+         * at the down point for [durationMs]; STROKE along the finger's path (a sideways or downward
+         * move, such as a horizontal scroll that started on the strip).
+         */
+        data class PassThrough(val kind: PassKind, val durationMs: Long) : Out
         data class Rejected(val why: String) : Out
     }
 
@@ -452,6 +479,7 @@ class DockTriggerGesture(
     private var downAt = 0L
     private var maxTravel = 0f
     private var maxMoveDp = 0f
+    private var rejected = false
     var lastTravel = 0f
         private set
 
@@ -462,6 +490,7 @@ class DockTriggerGesture(
         maxTravel = 0f
         maxMoveDp = 0f
         lastTravel = 0f
+        rejected = false
         state = State.ARMED
         return Out.Down
     }
@@ -479,6 +508,7 @@ class DockTriggerGesture(
                 }
                 DockGesture.Decision.ABANDON -> {
                     state = State.DONE
+                    rejected = true
                     Out.Rejected(rejectReason(dx, dy, travel))
                 }
                 DockGesture.Decision.PENDING -> if (holdToOpen && heldLongEnough(timeMs)) hold(timeMs) else Out.None
@@ -512,11 +542,27 @@ class DockTriggerGesture(
                 }
                 Out.End(commit, travel, velocityDpPerS, why)
             }
-            State.ARMED -> Out.Tap(timeMs - downAt)
+            State.ARMED -> passThroughOnRelease(timeMs - downAt)
+            // A move that wasn't the reveal (sideways, down): the app gets it, along its path
+            State.DONE -> if (rejected) Out.PassThrough(PassKind.STROKE, timeMs - downAt) else Out.None
             else -> Out.None
         }
         state = State.IDLE
+        rejected = false
         return out
+    }
+
+    /**
+     * A release while still armed: a tap, or a long-press when the finger stayed still for the
+     * long-press timeout (hold to open off, or released before the bottom strip's 600 ms hold).
+     */
+    private fun passThroughOnRelease(durationMs: Long): Out {
+        val still = maxMoveDp < DockGesture.HOLD_SLOP_DP
+        return if (still && durationMs >= longPressMs) {
+            Out.PassThrough(PassKind.LONG_PRESS, durationMs)
+        } else {
+            Out.PassThrough(PassKind.TAP, durationMs)
+        }
     }
 
     fun cancel(): Out {
@@ -526,10 +572,11 @@ class DockTriggerGesture(
             else -> Out.None
         }
         state = State.IDLE
+        rejected = false
         return out
     }
 
-    private fun heldLongEnough(timeMs: Long) = maxMoveDp < DockGesture.HOLD_SLOP_DP && timeMs - downAt >= DockGesture.HOLD_MS
+    private fun heldLongEnough(timeMs: Long) = maxMoveDp < DockGesture.HOLD_SLOP_DP && timeMs - downAt >= DockGesture.holdMs(trigger)
 
     private fun hold(timeMs: Long): Out {
         state = State.HELD
@@ -619,4 +666,25 @@ object DockKeyboardPlacement {
  */
 object DockInsets {
     fun effective(readPx: Int, rememberedPx: Int): Int = if (readPx > 0) readPx else max(0, rememberedPx)
+}
+
+/** Tap pass-through (Alex, build 281: the strip swallowed taps on apps' bottom input bars). */
+object DockPassThrough {
+    const val MIN_TAP_MS = 40L
+    const val MAX_STROKE_MS = 5000L
+    const val LONG_PRESS_EXTRA_MS = 150L
+
+    /** How long the replayed gesture lasts: the finger's own time, within what reads as that gesture. */
+    fun replayMs(kind: DockTriggerGesture.PassKind, durationMs: Long, longPressMs: Long): Long = when (kind) {
+        DockTriggerGesture.PassKind.TAP -> durationMs.coerceIn(MIN_TAP_MS, maxOf(MIN_TAP_MS, longPressMs - 100))
+        DockTriggerGesture.PassKind.LONG_PRESS -> durationMs.coerceIn(longPressMs + LONG_PRESS_EXTRA_MS, 3000L)
+        DockTriggerGesture.PassKind.STROKE -> durationMs.coerceIn(MIN_TAP_MS, MAX_STROKE_MS)
+    }
+
+    /** At most [max] points of a stroke's path, first and last kept, evenly picked between. */
+    fun <T> thin(points: List<T>, max: Int = 40): List<T> {
+        if (points.size <= max || max < 2) return points
+        val step = (points.size - 1).toFloat() / (max - 1)
+        return (0 until max).map { points[(it * step).roundToInt().coerceAtMost(points.size - 1)] }
+    }
 }

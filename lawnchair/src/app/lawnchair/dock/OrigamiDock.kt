@@ -101,7 +101,7 @@ object OrigamiDock {
             stripHeightDp = DockGeometry.clampHeightDp(intOf(sp, KEY_STRIP_HEIGHT, DockGeometry.STRIP_HEIGHT_DEFAULT_DP)),
             stripWidthPercent = DockGeometry.clampWidthPercent(intOf(sp, KEY_STRIP_WIDTH, DockGeometry.STRIP_WIDTH_DEFAULT_PERCENT)),
             handleHint = sp.getBoolean(KEY_HANDLE_HINT, false),
-            holdToOpen = sp.getBoolean(KEY_HOLD_TO_OPEN, true),
+            holdToOpen = sp.getBoolean(KEY_HOLD_TO_OPEN, false),
             debugStrip = sp.getBoolean(KEY_DEBUG_STRIP, false),
             recents = intOf(sp, KEY_RECENTS, 3).coerceIn(0, 5),
             drawerButton = sp.getBoolean(KEY_DRAWER_BUTTON, true),

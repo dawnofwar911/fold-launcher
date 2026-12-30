@@ -99,6 +99,11 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   handle, the slot rule (10 slots portrait = drawer + 6 + 3 at 599 dp, 12 landscape at 711 dp,
   recents shrink first), the reveal gesture (slop, abandon, rubber band, commit and fling) and the
   long-press menu kept off the crease and the edges.
+- `OrigamiDockPassThroughTest`: tap pass-through on the dock's trigger strip (build 282, the strip
+  sat over Hark's message box): a tap, a still finger (long-press) and a sideways or downward move
+  are replayed in the app underneath; a swipe up is the dock's even when it doesn't open; hold to
+  open is off on the bottom strip by default (600 ms when on, earlier releases are long-presses)
+  and always on for edge handles; replay durations and path thinning.
 - `OrigamiDockSplitTest`: Origami Dock v2 (build 281 feedback): the keyboard side handle (the strip
   stays, as a handle above the keyboard, instead of hiding; the dock's own drawer search never
   hides it), overlay windows (Dynamic Island apps, the screen recorder toolbar) not counted as
