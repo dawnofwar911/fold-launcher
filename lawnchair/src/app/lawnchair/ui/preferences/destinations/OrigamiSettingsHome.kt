@@ -59,10 +59,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.ui.preferences.about.OrigamiVersion
 import app.lawnchair.ui.preferences.components.PerScreenPill
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.rememberPerScreenSheet
-import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 
 /**
@@ -183,10 +183,13 @@ private fun EntryCard(content: @Composable () -> Unit) {
     }
 }
 
-/** "Version 0.1.0-215e701 (242)": the version name and the CI build number. */
+/**
+ * "Version 0.1.0-215e701 (242)" on a nightly (version name and CI build number); a stable release
+ * shows only "Version 1.0.0", no commit ([OrigamiVersion]).
+ */
 @Composable
 fun origamiVersionSummary(): String =
-    stringResource(R.string.origami_about_entry_version, BuildConfig.VERSION_NAME, BuildConfig.BUILD_NUMBER)
+    stringResource(R.string.origami_version, OrigamiVersion.display(OrigamiVersion.current))
 
 /**
  * The search field on the Settings home (a 56 dp pill). While it has a query, the results
