@@ -233,6 +233,44 @@ constructor(
         }
     }
 
+    /**
+     * Fold: home bound again for a new device profile (a fold or unfold; Launcher's configuration
+     * change). Like [rebindCallbacks], except that a running load is never stopped: stopping it
+     * meant reading home from the database again, and as a load runs 5-6 s on Alex's phone
+     * (apps, shortcuts and widgets after home), folding every few seconds reloaded home on every
+     * fold and the load never finished. See [app.lawnchair.foldmotion.FoldHomeReload].
+     * Writes nothing: only binds what is in memory, or leaves it to the running load.
+     */
+    fun rebindForDeviceProfileChange(cause: String) {
+        if (!hasCallbacks()) return
+        val decision = synchronized(mLock) {
+            val task = mLoaderTask
+            app.lawnchair.foldmotion.FoldHomeReload.decide(
+                hasLoader = task != null,
+                loaderBoundHome = task?.hasStartedWorkspaceBind() == true,
+                modelLoaded = mModelLoaded,
+            )
+        }
+        android.util.Log.d("FoldHome", decision.logLine(cause))
+        when (decision.action) {
+            app.lawnchair.foldmotion.FoldHomeReload.Action.BIND_KEEP_LOADING -> {
+                // Same as Launcher3's bind from memory (startLoader's bindDirectly), workspace
+                // only: the running load binds apps, shortcuts and widgets itself. The bind id
+                // isn't incremented, so the load's later binds aren't dropped as obsolete; this
+                // bind replaces the load's own workspace bind if that is still being applied.
+                installQueue.pauseModelPush(ItemInstallQueue.FLAG_LOADER_RUNNING)
+                val cbs = callbacks
+                if (cbs.isNotEmpty()) {
+                    binderFactory.createBinder(cbs)
+                        .bindWorkspace(/* incrementBindId= */ false, /* isBindSync= */ true)
+                }
+            }
+            app.lawnchair.foldmotion.FoldHomeReload.Action.LET_LOAD_BIND -> Unit
+            app.lawnchair.foldmotion.FoldHomeReload.Action.BIND_LOADED,
+            app.lawnchair.foldmotion.FoldHomeReload.Action.LOAD -> rebindCallbacks()
+        }
+    }
+
     /** Removes an existing callback */
     fun removeCallbacks(callbacks: BgDataModel.Callbacks) {
         synchronized(mCallbacksList) {

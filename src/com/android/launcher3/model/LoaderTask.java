@@ -167,6 +167,16 @@ public class LoaderTask implements Runnable {
 
     private boolean mStopped;
 
+    /**
+     * Fold: this load has bound home (its workspace is in memory and its bind is posted). A fold
+     * after that binds home again from memory and leaves this load running instead of stopping
+     * it and reading the database again (see FoldHomeReload, LauncherModel).
+     */
+    private volatile boolean mWorkspaceBindStarted;
+
+    /** Fold: when this load started (uptime), for the FoldHome log. */
+    private volatile long mStartedAt;
+
     private final Set<PackageUserKey> mPendingPackages = new HashSet<>();
     private String mDbName;
     private final Provider<FolderNameProvider> mFolderNameProviderFactory;
@@ -288,8 +298,14 @@ public class LoaderTask implements Runnable {
         }
 
         verifyNotStopped();
+        mWorkspaceBindStarted = true;
         mLauncherBinder.bindWorkspace(true /* incrementBindId */, /* isBindSync= */ false);
         logASplit("bindWorkspace finished");
+        if (mParams.getSanitizeData()) {
+            android.util.Log.d("FoldHome", "home load: home bound "
+                    + (android.os.SystemClock.uptimeMillis() - mStartedAt)
+                    + " ms after the load started; apps, shortcuts and widgets next");
+        }
 
         if (!mParams.getLoadNonWorkspaceItems()) {
             logASplit("Skipping remaining items");
@@ -399,10 +415,16 @@ public class LoaderTask implements Runnable {
         if (enableLauncherBrMetricsFixed()) {
             restoreEventLogger = mRestoreEventLoggerProvider.get();
         }
+        mStartedAt = android.os.SystemClock.uptimeMillis();
         try (LauncherModel.LoaderTransaction transaction = mModel.beginLoader(this)) {
             loadAllSurfacesOrdered(memoryLogger, restoreEventLogger);
 
             transaction.commit();
+            if (mParams.getSanitizeData()) {
+                android.util.Log.d("FoldHome", "home load: finished in "
+                        + (android.os.SystemClock.uptimeMillis() - mStartedAt)
+                        + " ms; folds now bind home from memory");
+            }
             memoryLogger.clearLogs();
             if (mIsRestoreFromBackup) {
                 mIsRestoreFromBackup = false;
@@ -414,12 +436,22 @@ public class LoaderTask implements Runnable {
         } catch (CancellationException e) {
             // Loader stopped, ignore
             FileLog.w(TAG, "LoaderTask cancelled");
+            if (mParams.getSanitizeData()) {
+                android.util.Log.d("FoldHome", "home load: stopped after "
+                        + (android.os.SystemClock.uptimeMillis() - mStartedAt) + " ms (home bound: "
+                        + mWorkspaceBindStarted + "); a new load reads the database again");
+            }
         } catch (Exception e) {
             memoryLogger.printLogs();
             throw e;
         }
         MODEL_EXECUTOR.restorePriority(CALLER_LOADER_TASK);
         TraceHelper.INSTANCE.endSection();
+    }
+
+    /** Fold: whether this load has bound home (see {@link #mWorkspaceBindStarted}). */
+    public boolean hasStartedWorkspaceBind() {
+        return mWorkspaceBindStarted;
     }
 
     public synchronized void stopLocked() {

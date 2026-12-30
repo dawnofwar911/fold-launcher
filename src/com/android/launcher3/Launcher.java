@@ -679,9 +679,18 @@ public class Launcher extends StatefulActivity<LauncherState>
         mDragController = new LauncherDragController(this);
     }
 
+    /** Fold: why home is bound again in {@link #onHandleConfigurationChanged} (FoldHome log). */
+    private String mRebindCause = null;
+
     @Override
     public void onIdpChanged(boolean modelPropertiesChanged) {
-        onHandleConfigurationChanged();
+        mRebindCause = modelPropertiesChanged
+                ? "grid / icon model changed" : "device profile settings changed";
+        try {
+            onHandleConfigurationChanged();
+        } finally {
+            mRebindCause = null;
+        }
     }
 
     @Override
@@ -698,7 +707,12 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Calling onSaveInstanceState ensures that static cache used by listWidgets is
             // initialized properly.
             onSaveInstanceState(new Bundle());
-            mModel.rebindCallbacks();
+            // Fold: never stops a running load (that read home from the database again on every
+            // fold); binds from memory or leaves it to the load (LauncherModel, FoldHomeReload)
+            mModel.rebindForDeviceProfileChange(mRebindCause != null ? mRebindCause
+                    : (mDeviceProfile.getDeviceProperties().isTablet()
+                            ? "configuration change, now on the inner screen"
+                            : "configuration change, now on the cover screen"));
             updateDisallowBack();
         } finally {
             Trace.endSection();
