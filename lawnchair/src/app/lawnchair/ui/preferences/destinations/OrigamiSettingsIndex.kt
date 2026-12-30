@@ -250,6 +250,7 @@ object OrigamiSettingsIndex {
         e(R.string.glance_placement, OrigamiPageId.GLANCE, "glance_placement", "glance placement", shownWhen = OrigamiRowCondition.EG_GLANCE),
         e(R.string.glance_height, OrigamiPageId.GLANCE, "glance_height", "glance height, two rows", shownWhen = OrigamiRowCondition.EG_GLANCE),
         e(R.string.glance_bold_plate, OrigamiPageId.GLANCE, "glance_plate", "glance plate", shownWhen = OrigamiRowCondition.EG_GLANCE),
+        e(R.string.glance_wide_inner, OrigamiPageId.GLANCE, "glance_wide", "glance wide full width unfolded inner screen tiles dashboard", shownWhen = OrigamiRowCondition.EG_GLANCE),
         e(R.string.what_to_show, OrigamiPageId.GLANCE, "glance/cards", "glance cards, weather, battery, now playing, torch", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.smartspace_date_and_time, OrigamiPageId.GLANCE, "glance/date-time", "date, time, calendar, time format", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.minus_one_enable, OrigamiPageId.GLANCE, "feed", "feed, discover, minus one, enhanced feed"),

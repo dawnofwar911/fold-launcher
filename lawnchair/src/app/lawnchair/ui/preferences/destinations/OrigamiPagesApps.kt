@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Rectangle
 import androidx.compose.material.icons.outlined.Reorder
 import androidx.compose.material.icons.outlined.Schedule
@@ -517,6 +518,8 @@ internal fun OrigamiGlancePage() {
                 if (egGlance) OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop) { GlancePlacementPreference() }
                 if (egGlance) OrigamiAnchor("glance_height", segmented = true) { GlanceHeightPreference() }
                 if (egGlance) OrigamiAnchor("glance_plate", icon = Icons.Outlined.Rectangle) { GlanceBoldPlatePreference() }
+                // glance-wide v1: full width on the unfolded inner screen, in Enhanced Glance's wide layout
+                if (egGlance) OrigamiAnchor("glance_wide", icon = Icons.Outlined.OpenInFull) { GlanceWidePreference() }
             }
             EnhancedGlanceAppOffer(adapter = modeAdapter)
             if (builtInContent || appSupplying || mode == Smartspacer) {

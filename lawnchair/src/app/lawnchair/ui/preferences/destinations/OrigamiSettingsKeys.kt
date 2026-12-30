@@ -152,6 +152,7 @@ internal object OrigamiSettingsKeys {
         Row("glance_placement", OrigamiPageId.GLANCE, "glance_placement", R.string.glance_placement, Kind.TEXT),
         Row("glance_height_rows", OrigamiPageId.GLANCE, "glance_height", R.string.glance_height, Kind.NUMBER),
         Row("pref_foldGlanceBoldPlate", OrigamiPageId.GLANCE, "glance_plate", R.string.glance_bold_plate, Kind.BOOL),
+        Row("glance_wide_inner", OrigamiPageId.GLANCE, "glance_wide", R.string.glance_wide_inner, Kind.BOOL),
         Row("smartspace_max_count", OrigamiPageId.GLANCE, "smartspacer", R.string.maximum_number_of_targets, Kind.NUMBER),
         Row("pref_feedProvider", OrigamiPageId.GLANCE, "feed_provider", R.string.feed_provider, Kind.TEXT),
         Row("smartspace_calendar", OrigamiPageId.GLANCE_DATE_TIME, "calendar", R.string.smartspace_calendar, Kind.TEXT),
