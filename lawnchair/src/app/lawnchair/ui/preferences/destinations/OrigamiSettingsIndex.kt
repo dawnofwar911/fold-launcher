@@ -279,6 +279,7 @@ object OrigamiSettingsIndex {
         e(R.string.fold_import_layout, OrigamiPageId.SYSTEM, "import_layout", "import layout, one ui, nova"),
         e(R.string.restore_nova_backup, OrigamiPageId.SYSTEM, "restore_nova", "nova"),
         e(R.string.origami_auto_update_label, OrigamiPageId.SYSTEM, "auto_update", "updates, update, nightly"),
+        e(R.string.origami_update_channel_label, OrigamiPageId.SYSTEM, "update_channel", "update channel, updates, update, stable, nightly, beta, release, version"),
         e(R.string.origami_setup_again, OrigamiPageId.SYSTEM, "setup_again", "setup, welcome"),
         // Settings home
         OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),

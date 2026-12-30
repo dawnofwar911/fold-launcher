@@ -182,6 +182,7 @@ internal object OrigamiSettingsKeys {
         Row("pref_windowCornerRadius", OrigamiPageId.GESTURES_RECENTS, "recents_corner", R.string.window_corner_radius_label, Kind.NUMBER),
         Row("enable_taskbar_on_phone", OrigamiPageId.GESTURES_RECENTS, "taskbar", R.string.enable_taskbar_experimental, Kind.BOOL),
         Row("enable_nightly_auto_updater", OrigamiPageId.SYSTEM, "auto_update", R.string.origami_auto_update_label, Kind.BOOL),
+        Row("pref_updateChannel", OrigamiPageId.SYSTEM, "update_channel", R.string.origami_update_channel_label, Kind.TEXT),
         Row("pref_glassBlurEnabled", OrigamiPageId.LOOK, "glass", R.string.glass_blur_enable, Kind.BOOL),
         Row("pref_glassBlurStyle", OrigamiPageId.LOOK, "glass", R.string.glass_blur_style_label, Kind.TEXT),
         Row("pref_glassTextureEnabled", OrigamiPageId.LOOK, "glass", R.string.glass_blur_style_label, Kind.BOOL),
