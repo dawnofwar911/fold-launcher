@@ -82,7 +82,7 @@ object DockApps {
                 model.enqueueModelUpdateTask { _, dataModel, apps ->
                     val snapshot = try {
                         val items = synchronized(dataModel) { dataModel.itemsIdMap.copy() }
-                        val pinned = items
+                        val homePinned = items
                             .filter { it.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT }
                             .filterIsInstance<WorkspaceItemInfo>()
                             .filter { it.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION }
@@ -94,12 +94,16 @@ object DockApps {
                             .distinctBy { it.pkg to it.user }
                         val me = Process.myUserHandle()
                         val byPkg = LinkedHashMap<String, DockApp>()
+                        val byComponent = HashMap<String, DockApp>()
                         apps.data.filter { it.user == me && it.componentName != null }.forEach { info: AppInfo ->
                             val cn = info.componentName ?: return@forEach
-                            if (cn.packageName !in byPkg) {
-                                byPkg[cn.packageName] = DockApp(cn.packageName, cn, info.user, info.title ?: cn.packageName, runCatching { info.newIcon(app) }.getOrNull())
-                            }
+                            val d = DockApp(cn.packageName, cn, info.user, info.title ?: cn.packageName, runCatching { info.newIcon(app) }.getOrNull())
+                            if (cn.packageName !in byPkg) byPkg[cn.packageName] = d
+                            byComponent[cn.flattenToString()] = d
                         }
+                        // Pinned apps: the Home dock, or Settings › Origami Dock › Pinned apps › Custom
+                        val mode = OrigamiDock.settings(app).pinnedMode
+                        val pinned = DockCustomPins.resolve(mode, homePinned, OrigamiDock.customApps(app), byComponent)
                         // The drawer: Origami's all-apps list (its icon pack, themed icons and
                         // shapes), less Settings › Hidden apps, sorted A–Z
                         val hidden = runCatching {

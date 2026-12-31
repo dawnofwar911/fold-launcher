@@ -171,6 +171,9 @@ enum class OrigamiPageId(
     /** Origami Dock (work/dock-design/DESIGN.md §9): inner screen only, so no Cover | Inner pill. */
     DOCK("dock", R.string.origami_dock_title, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
 
+    /** Origami Dock › Pinned apps › Custom: choose and order the dock's own list (stage 1). */
+    DOCK_PINNED("dock/pinned", R.string.origami_dock_pinned_choose, DOCK, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
+
     SYSTEM("system", R.string.origami_entry_system, perScreen = false),
     SYSTEM_ADVANCED("system/advanced", R.string.origami_section_advanced, SYSTEM, perScreen = false),
 

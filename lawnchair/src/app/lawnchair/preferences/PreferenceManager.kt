@@ -133,6 +133,15 @@ class PreferenceManager @Inject constructor(
     // Origami: Dock style on the inner screen (app.lawnchair.hotseat.HomeDockStyle): standard,
     // extended (one full-width row), two_rows (two rows + pages). Inner screen only (ScreenOnly).
     val foldHomeDockStyle = StringPref("pref_foldHomeDockStyle", "standard", reloadGrid)
+
+    // Origami: each Dock style's own options (inner screen only, HomeDockStyle.Options; their
+    // defaults are what the style did before the option existed, docs/HOME_DOCK.md)
+    val foldHomeDockInlineSearch = BoolPref("pref_foldHomeDockInlineSearch", false, reloadGrid)
+    val foldHomeDockRestOneRow = BoolPref("pref_foldHomeDockRestOneRow", false, reloadGrid)
+    val foldHomeDockTrayApps = IntPref("pref_foldHomeDockTrayApps", 10, reloadGrid)
+    val foldHomeDockTrayRecents = BoolPref("pref_foldHomeDockTrayRecents", true)
+    val foldHomeDockTrayFolders = BoolPref("pref_foldHomeDockTrayFolders", true)
+    val foldHomeDockSplitRecents = IntPref("pref_foldHomeDockSplitRecents", 3, reloadGrid)
     val workspaceColumns = IntPref("pref_workspaceColumns", calculatedGridSpec.workspaceColumns)
     val workspaceRows = IntPref("pref_workspaceRows", calculatedGridSpec.workspaceRows)
     val workspaceIncreaseMaxGridSize = BoolPref("pref_workspace_increase_max_grid_size", false)
@@ -187,6 +196,12 @@ class PreferenceManager @Inject constructor(
     val origamiDockShellSplit = BoolPref("pref_origamiDockShellSplit", true)
     val origamiDockSplitCover = BoolPref("pref_origamiDockSplitCover", true)
     val origamiDockPinned = StringPref("pref_origamiDockPinned", "home")
+
+    /** Pinned apps › Custom: the dock's own list (app.lawnchair.dock.DockCustomPins), the Home dock untouched. */
+    val origamiDockCustomApps = StringPref("pref_origamiDockCustomApps", "")
+
+    /** Saved app pairs (app.lawnchair.dock.DockPairs). */
+    val origamiDockPairs = StringPref("pref_origamiDockPairs", "")
     val origamiDockRecents = IntPref("pref_origamiDockRecents", 3)
     val origamiDockDrawerButton = BoolPref("pref_origamiDockDrawerButton", true)
     val origamiDockAutoHide = IntPref("pref_origamiDockAutoHide", 4)

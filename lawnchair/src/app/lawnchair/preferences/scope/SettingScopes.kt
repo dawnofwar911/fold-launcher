@@ -107,7 +107,7 @@ object SettingScopes {
         "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
         // Debug, updater, migrations and other state
         "show_component_names", "pref_enableDebugMenu", "enable_nightly_auto_updater", "pref_updateChannel",
-        "legacy_popup_options_migrated", "pref_hideVersionInfo", "pref_pseudonymVersion",
+        "legacy_popup_options_migrated", "fold_taskbar_off_migrated", "pref_hideVersionInfo", "pref_pseudonymVersion",
         "pref_enableGnc", "pref_hasOpenedSettings", "pref_lawnchairMajorVersion",
         "workspace_screen_order",
         // Look applies to both screens: its motion rows were per-screen by mistake (ScreenOnly.NOW_SHARED)
@@ -184,6 +184,9 @@ object SettingScopes {
         "glance_width",
         // Home screen › Dock › Dock style (app.lawnchair.hotseat.HomeDockStyle)
         "pref_foldHomeDockStyle",
+        // and each style's options (Search bar in the row, Rest at one row, the tray, Split dock's recents)
+        "pref_foldHomeDockInlineSearch", "pref_foldHomeDockRestOneRow", "pref_foldHomeDockTrayApps",
+        "pref_foldHomeDockTrayRecents", "pref_foldHomeDockTrayFolders", "pref_foldHomeDockSplitRecents",
         // Origami Dock, every setting (also matched by [INNER_ONLY_PREFIXES], listed by name too)
         "pref_origamiDockEnabled", "pref_origamiDockTrigger", "pref_origamiDockStripHeight",
         "pref_origamiDockStripWidth", "pref_origamiDockHandleHint", "pref_origamiDockPinned",
@@ -191,6 +194,7 @@ object SettingScopes {
         "pref_origamiDockHideKeyboard", "pref_origamiDockHideFullscreen", "pref_origamiDockHaptics",
         "pref_origamiDockConsent", "pref_origamiDockHoldToOpen", "pref_origamiDockKeyboardMode",
         "pref_origamiDockShellSplit", "pref_origamiDockSplitCover", "pref_origamiDockDebugStrip",
+        "pref_origamiDockCustomApps", "pref_origamiDockPairs",
     )
 
     /** Key prefixes (lower case) used on the inner screen only: the whole of Origami Dock. */

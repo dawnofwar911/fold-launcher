@@ -26,9 +26,21 @@ object HomeDockStyle {
         /** A: one row across the whole inner screen; at least [EXTENDED_MIN_ICONS] icons. */
         EXTENDED("extended"),
 
+        /**
+         * B: today's dock (Dock icons, one row) at rest; swipe up on it (or tap its handle) for a
+         * tray with the dock items that don't fit the row, recent apps and the home folders.
+         */
+        TRAY("tray"),
+
+        /** C: pinned apps | search bar | recent apps, one full-width row. */
+        SPLIT("split"),
+
         /** D: two rows, and pages to swipe between (at least [TWO_ROWS_MIN_PAGES]). */
         TWO_ROWS("two_rows"),
         ;
+
+        /** Whether this style opens a tray from the dock (B, or D resting at one row). */
+        fun hasTray(options: Options): Boolean = this == TRAY || (this == TWO_ROWS && options.restOneRow)
 
         companion object {
             @JvmStatic
@@ -43,14 +55,65 @@ object HomeDockStyle {
     const val MAX_ROWS = 2
     const val MAX_PAGES = 5
 
+    /** B: dock items the tray holds past the row (Tray apps; the mockup's "up to 10 pinned"). */
+    const val TRAY_MAX_APPS = 10
+    const val TRAY_DEFAULT_APPS = 10
+
+    /** C: recent apps after the divider (the same 0–5 as Origami Dock's Recents). */
+    const val SPLIT_MAX_RECENTS = 5
+    const val SPLIT_DEFAULT_RECENTS = 3
+
+    /**
+     * The per-style options (each its own inner-only setting, docs/HOME_DOCK.md). The defaults are
+     * what each style did before it had the option, so a stored dock never changes by itself.
+     */
+    data class Options(
+        /** A: the search bar inline at the start of the extended row instead of above/below it. */
+        val inlineSearch: Boolean = false,
+        /** D: rest at one row; swipe up on the dock (or tap its handle) for both rows and the pages. */
+        val restOneRow: Boolean = false,
+        /** B: how many dock items the tray holds past the row (0–[TRAY_MAX_APPS]). */
+        val trayApps: Int = TRAY_DEFAULT_APPS,
+        /** C: recent apps after the divider (0–[SPLIT_MAX_RECENTS]); 0 = no recents side. */
+        val splitRecents: Int = SPLIT_DEFAULT_RECENTS,
+    ) {
+        companion object {
+            @JvmField
+            val DEFAULT = Options()
+        }
+    }
+
     /** What a dock setting is on this screen, and whether the style sets it. */
     enum class Setting { ICONS, ROWS, PAGES, WIDTH }
 
-    /** The dock as this screen lays it out. */
-    data class Layout(val icons: Int, val rows: Int, val pages: Int, val fullWidth: Boolean) {
-        /** Items this screen can show (every page). */
+    /**
+     * The dock as this screen lays it out. [icons] × [rows] × [pages] is what the dock itself draws;
+     * [trayRanks] more ranks after those are held by the tray (B, D resting at one row), so the
+     * database keeps them ([reach]). [inlineSearch]: the search bar sits in the row (A inline, C);
+     * [splitRecents]: C's recent-app slots after the divider (not dock items, never stored).
+     */
+    data class Layout(
+        val icons: Int,
+        val rows: Int,
+        val pages: Int,
+        val fullWidth: Boolean,
+        val trayRanks: Int = 0,
+        val inlineSearch: Boolean = false,
+        val splitRecents: Int = 0,
+        val split: Boolean = false,
+    ) {
+        /** Items the dock itself shows (every page). */
         val capacity: Int get() = icons * rows * pages
         val slotsPerPage: Int get() = icons * rows
+
+        /** Every rank this screen shows, the dock's and the tray's (what the database must hold). */
+        val reach: Int get() = capacity + trayRanks
+
+        /** Whether this layout opens a tray (it holds ranks the dock doesn't draw). */
+        val hasTray: Boolean get() = trayRanks > 0
+
+        /** A with the search bar in the row: Launcher3's inline search bar at the row's start. */
+        val isInlineRow: Boolean get() = inlineSearch && !split
     }
 
     /**
@@ -60,20 +123,71 @@ object HomeDockStyle {
      * one row, whose items past the row move to the next pages when Dock pages allows).
      */
     @JvmStatic
-    fun inner(style: Style, icons: Int, rows: Int, pages: Int): Layout {
+    @JvmOverloads
+    fun inner(style: Style, icons: Int, rows: Int, pages: Int, options: Options = Options.DEFAULT): Layout {
         val i = icons.coerceIn(1, MAX_ICONS)
         val r = rows.coerceIn(1, MAX_ROWS)
         val p = pages.coerceIn(1, MAX_PAGES)
         return when (style) {
             Style.STANDARD -> Layout(i, r, p, fullWidth = false)
-            Style.EXTENDED -> Layout(maxOf(i, EXTENDED_MIN_ICONS), 1, p, fullWidth = true)
-            Style.TWO_ROWS -> Layout(i, 2, maxOf(p, TWO_ROWS_MIN_PAGES), fullWidth = false)
+            Style.EXTENDED -> Layout(maxOf(i, EXTENDED_MIN_ICONS), 1, p, fullWidth = true, inlineSearch = options.inlineSearch)
+            // B: the row is Dock icons; the tray holds Tray apps more ranks after it
+            Style.TRAY -> Layout(i, 1, 1, fullWidth = false, trayRanks = options.trayApps.coerceIn(0, TRAY_MAX_APPS))
+            // C: the pinned side is Dock icons, one row and page; search inline in the centre
+            Style.SPLIT -> Layout(
+                i, 1, 1, fullWidth = false, inlineSearch = true,
+                splitRecents = options.splitRecents.coerceIn(0, SPLIT_MAX_RECENTS), split = true,
+            )
+            Style.TWO_ROWS -> {
+                val open = Layout(i, 2, maxOf(p, TWO_ROWS_MIN_PAGES), fullWidth = false)
+                if (!options.restOneRow) {
+                    open
+                } else {
+                    // D at rest: the first row of the first page; the rest are in the tray, in the
+                    // same reading order as the open dock ([expanded])
+                    Layout(i, 1, 1, fullWidth = false, trayRanks = open.capacity - i)
+                }
+            }
         }
     }
 
     /** [inner] by the stored key. */
     @JvmStatic
-    fun inner(styleKey: String?, icons: Int, rows: Int, pages: Int): Layout = inner(Style.of(styleKey), icons, rows, pages)
+    @JvmOverloads
+    fun inner(styleKey: String?, icons: Int, rows: Int, pages: Int, options: Options = Options.DEFAULT): Layout =
+        inner(Style.of(styleKey), icons, rows, pages, options)
+
+    /**
+     * The dock the tray shows: D resting at one row opens to both rows and every page (the same
+     * ranks in the same places as without Rest at one row); B is one row of Dock icons followed by
+     * the tray's ranks, wrapped at Dock icons per row.
+     */
+    @JvmStatic
+    fun expanded(style: Style, icons: Int, rows: Int, pages: Int, options: Options): Layout {
+        val rest = inner(style, icons, rows, pages, options)
+        return when (style) {
+            Style.TWO_ROWS -> inner(style, icons, rows, pages, options.copy(restOneRow = false))
+            Style.TRAY -> {
+                val totalRows = (rest.reach + rest.icons - 1) / maxOf(1, rest.icons)
+                Layout(rest.icons, maxOf(1, totalRows), 1, fullWidth = false)
+            }
+            else -> rest
+        }
+    }
+
+    /** The tray's ranks for [rest] (the ones the dock doesn't draw), in order. */
+    @JvmStatic
+    fun trayRanks(rest: Layout): IntRange = rest.capacity until rest.reach
+
+    /**
+     * The first free rank the tray can take a new item at, from the [used] ranks, or -1 when the
+     * tray is full. Only the tray's own ranks: a free slot in the row is filled by dropping on it.
+     */
+    @JvmStatic
+    fun firstFreeTrayRank(rest: Layout, used: Collection<Int>): Int {
+        val taken = used.toHashSet()
+        return trayRanks(rest).firstOrNull { it !in taken } ?: -1
+    }
 
     /**
      * Whether [style] sets [setting] (Settings shows the derived value with the reason, instead of
@@ -84,6 +198,8 @@ object HomeDockStyle {
     fun fixes(style: Style, setting: Setting): Boolean = when (style) {
         Style.STANDARD -> false
         Style.EXTENDED -> setting == Setting.ROWS || setting == Setting.WIDTH
+        // B and C: one row and one page (the tray / recents use the space instead)
+        Style.TRAY, Style.SPLIT -> setting == Setting.ROWS || setting == Setting.PAGES || setting == Setting.WIDTH
         Style.TWO_ROWS -> setting == Setting.ROWS
     }
 
@@ -103,7 +219,7 @@ object HomeDockStyle {
      */
     @JvmStatic
     fun databaseSlots(cover: Layout, inner: Layout?, innerIcons: Int): Int =
-        maxOf(cover.capacity, inner?.capacity ?: 0, innerIcons)
+        maxOf(cover.reach, inner?.reach ?: 0, innerIcons)
 
     /** Whether the item at [rank] is drawn on a screen laid out as [layout]. */
     @JvmStatic
