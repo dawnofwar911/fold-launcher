@@ -165,6 +165,7 @@ object OrigamiSettingsIndex {
         e(R.string.fold_paper_page_dots_label, OrigamiPageId.HOME_GRID, "paper_dots", "page dots, page indicator"),
         e(R.string.page_indicator_height, OrigamiPageId.HOME_GRID, "page_indicator_height", "page dots, indicator height"),
         e(R.string.show_hotseat_title, OrigamiPageId.HOME_DOCK, "", "show dock, hotseat"),
+        e(R.string.fold_home_dock_style, OrigamiPageId.HOME_DOCK, "dock_style", "dock style, extended row, two rows, pages, full width dock, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.dock_icons, OrigamiPageId.HOME_DOCK, "dock_icons", "dock icons, dock columns"),
         e(R.string.dock_rows, OrigamiPageId.HOME_DOCK, "dock_rows", "dock rows"),
         e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages"),

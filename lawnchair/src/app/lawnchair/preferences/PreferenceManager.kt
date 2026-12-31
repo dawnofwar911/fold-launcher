@@ -122,6 +122,10 @@ class PreferenceManager @Inject constructor(
     val hotseatColumnsUnfolded = IntPref("pref_hotseatColumnsUnfolded", calculatedGridSpec.hotseatColumnsUnfolded, reloadGrid)
     val hotseatRows = IntPref("pref_hotseatRows", 1, reloadGrid)
     val dockPages = IntPref("pref_dockPages", 1, reloadGrid)
+
+    // Origami: Dock style on the inner screen (app.lawnchair.hotseat.HomeDockStyle): standard,
+    // extended (one full-width row), two_rows (two rows + pages). Inner screen only (ScreenOnly).
+    val foldHomeDockStyle = StringPref("pref_foldHomeDockStyle", "standard", reloadGrid)
     val workspaceColumns = IntPref("pref_workspaceColumns", calculatedGridSpec.workspaceColumns)
     val workspaceRows = IntPref("pref_workspaceRows", calculatedGridSpec.workspaceRows)
     val workspaceIncreaseMaxGridSize = BoolPref("pref_workspace_increase_max_grid_size", false)
