@@ -8,6 +8,10 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - The switch moved from Home screen to the top of Settings (it changes six pages); its summary is
   "One layout for the cover and inner screen". The grey caption under the search is gone.
 - Settings search finds it ("same settings", "mirroring").
+- Folder style rows and colour rows (folder plate and panel colour, dock and drawer background,
+  dot colours, search bar outline) now open the same two-value dialog as every other split row,
+  instead of "Fold or unfold to change the other screen" (P20). Colour swatches sit in the dialog;
+  a colour page opens for the screen of that half. Nothing is migrated (same keys).
 
 ### Settings: dock icons and drawer columns follow Same settings (stage B)
 - With "Same settings on both screens" on, dock icons and drawer columns are one value used on

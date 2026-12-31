@@ -188,6 +188,20 @@ internal fun OrigamiColorOpacityRow(
     val sheet = bottomSheetHandler
     val navController = LocalNavController.current
     val color = colorPref.getAdapter().state.value
+    // B+ (P20): inside a split row's dialog (one half per screen) the colour and opacity are drawn
+    // in place, and the colour page opens for that half's screen; a sheet would open behind the dialog
+    val pinned = app.lawnchair.preferences.LocalSettingsScreen.current
+    if (pinned != null) {
+        Column {
+            ColorPreference(
+                label = label,
+                selectedColor = color,
+                onClick = { navController.navigate(ColorSelection(colorPref.key.name, pinned.name)) },
+            )
+            opacity()
+        }
+        return
+    }
     PreferenceTemplate(
         title = { Text(text = label) },
         description = { Text(text = color.colorPreferenceEntry.label() + " · " + opacitySummary) },
@@ -622,6 +636,9 @@ private fun OrigamiHomeFoldersPage() {
     PreferenceGroup(heading = stringResource(R.string.style)) {
         OrigamiAnchor("folder_style") {
             Column {
+                // Read here, so in a split row's dialog each half writes its own screen's grid (P20)
+                val folderColumns = prefs2.folderColumns.getAdapter()
+                val folderRows = prefs.folderRows.getAdapter()
                 FolderStylePresetPreference { preset ->
                     val grid = InvariantDeviceProfile.INSTANCE.get(context).closestProfile
                     folderColumns.onChange(preset.columns ?: grid.numFolderColumns[InvariantDeviceProfile.INDEX_DEFAULT])

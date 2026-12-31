@@ -34,7 +34,8 @@ How a row is drawn (`SplitRowRule`, `OrigamiAnchor` → `SplitScreenRow` in `Ori
 | Row | Same on both | Separate |
 |---|---|---|
 | Per-screen setting with its own control | the control | label + "Cover x · Inner y"; tap → two-value dialog |
-| Also holds a shared setting, a colour (its own page) or a Folder style value | the control | the control for the screen you're holding, with "Cover x · Inner y · Fold or unfold to change the other screen" under it |
+| Per-screen Folder style or colour row (P20) | the control | label + "Cover x · Inner y"; tap → two-value dialog (swatches in place; a colour page opens for that screen) |
+| Also holds a shared setting | the control | the control for the screen you're holding, with "Cover x · Inner y · Fold or unfold to change the other screen" under it |
 | Dock icons, drawer columns (`ScreenPairRow`) | one value for both screens | "Cover x · Inner y"; tap → a slider per screen |
 | Shared setting | the control | the control |
 | Used on one screen only | shown on its screen, hidden on the other | the same |

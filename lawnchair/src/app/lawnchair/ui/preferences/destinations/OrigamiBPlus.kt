@@ -216,9 +216,10 @@ internal fun splitKeysOf(rowKeys: List<String>): List<String> =
 /**
  * A row whose settings are per screen, while the screens are separate: its label and
  * "Cover x · Inner y" (always, even when equal); a tap opens [SplitValuesDialog] with the row's
- * own control for each screen. A row that also holds shared settings, a colour (its own page) or
- * a Folder style value (read by Folder style itself) keeps its control for the screen you're
- * holding, with the two values in a grey line under it.
+ * own control for each screen, Folder style and colour rows included (P20: they draw their
+ * swatches in place and their colour page opens for that half's screen). Only a row that also
+ * holds shared settings keeps its control for the screen you're holding, with the two values in
+ * a grey line under it.
  */
 @Composable
 internal fun SplitScreenRow(rowKeys: List<String>, splitKeys: List<String>, content: @Composable () -> Unit) {
@@ -234,8 +235,9 @@ internal fun SplitScreenRow(rowKeys: List<String>, splitKeys: List<String>, cont
         rowKeys = rowKeys,
         isPerScreen = ScreenScope::isPerScreen,
         isPair = OrigamiDiffers::isPair,
-        // Folder style reads its own file, a colour opens its own page: neither can be drawn for the other screen
-        ownControl = { it in FoldFolderStyle.ALL_KEYS || OrigamiSettingsKeys.byKey[it]?.kind == OrigamiSettingsKeys.Kind.COLOR },
+        // P20: Folder style rows and colour rows are drawn for either screen too (their reads and
+        // writes follow LocalSettingsScreen), so every split row opens the two-value dialog
+        ownControl = SplitRowRule.DRAWN_FOR_EITHER_SCREEN,
         hasLabel = row != null,
     )
     if (mode != SplitRowRule.Mode.DIALOG || row == null) {

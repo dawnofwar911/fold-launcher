@@ -63,6 +63,22 @@ class SettingsBPlusRowsTest {
         assertEquals(Mode.OWN_CONTROL, mode(listOf("home_icon_size_factor"), hasLabel = false))
     }
 
+    @Test fun folderStyleAndColourRowsOpenTheTwoValueDialog() {
+        // P20: with the production rule, Folder style and colour rows split like any other row
+        fun prod(keys: List<String>) = SplitRowRule.mode(
+            separate = true, splittable = true, screenOnly = false, rowKeys = keys,
+            isPerScreen = SettingScopes::isPerScreen, isPair = { it in pairs },
+            ownControl = SplitRowRule.DRAWN_FOR_EITHER_SCREEN, hasLabel = true,
+        )
+        assertEquals(Mode.DIALOG, prod(listOf("panel_width")))
+        assertEquals(Mode.DIALOG, prod(listOf("plate_color", "folder_preview_background_opacity")))
+        assertEquals(Mode.DIALOG, prod(listOf("panel_color", "folder_background_opacity")))
+        assertEquals(Mode.DIALOG, prod(listOf("hotseat_bg_color", "pref_hotseatBGTransparency")))
+        assertEquals(Mode.DIALOG, prod(listOf("notification_dot_color")))
+        // Mixed with a shared setting still keeps its control
+        assertEquals(Mode.OWN_CONTROL, prod(listOf("pref_foldFineGrid", "pref_foldDiyOverlapAnimation")))
+    }
+
     @Test fun splitKeysLeavePairsOut() {
         assertEquals(listOf("home_icon_size_factor"), SplitRowRule.splitKeys(listOf("pref_hotseatColumns", "home_icon_size_factor", "icon_shape"), SettingScopes::isPerScreen) { it in pairs })
     }

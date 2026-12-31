@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -30,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyle.Effect
 import app.lawnchair.icons.shape.IconShape
+import app.lawnchair.preferences.LocalSettingsScreen
 import app.lawnchair.preferences.PreferenceAdapter
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.customPreferenceAdapter
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.firstCached
@@ -55,6 +58,24 @@ import com.android.launcher3.R
  * the preset, then the closed folder and open folder options. Values live in FoldFolderStyle.
  */
 
+/**
+ * Settings B+ (P20): the screen a Folder style row reads and writes inside a split row's
+ * two-value dialog ("Cover screen" / "Inner screen"), or null for the screen you're holding.
+ * Folder style keeps both screens' values in its own file, so the row's reads and writes run
+ * as if that screen's profile were being built ([onScreen]); nothing the launcher reads changes.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun folderScreen(): ScreenScope.Screen? {
+    val screen = LocalSettingsScreen.current ?: return null
+    if (!ScreenScope.isEnabled()) return null
+    return if (screen == ScreenScope.effective()) null else screen
+}
+
+/** [block] reading and writing [screen]'s Folder style values (null: the screen in use). */
+internal inline fun <T> onScreen(screen: ScreenScope.Screen?, block: () -> T): T =
+    if (screen == null) block() else ScreenScope.building(screen, block)
+
 /** Recomposes when any Folder style value changes. */
 @Composable
 internal fun rememberFolderStyleVersion(): Int {
@@ -66,6 +87,7 @@ internal fun rememberFolderStyleVersion(): Int {
 internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> Unit) {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     val entries = listOf(
         ListPreferenceEntry(FoldFolderStyle.PRESET_PIXEL, description = { stringResource(R.string.fold_folder_preset_pixel_desc) }) {
             stringResource(R.string.fold_folder_preset_pixel)
@@ -82,7 +104,7 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
     )
     // Origami: the four styles as thumbnail tiles (the mockup's Folders › Style); Custom is lit
     // once an option was changed away from its style, and can't be picked itself
-    val current = FoldFolderStyle.preset()
+    val current = onScreen(folderOn) { FoldFolderStyle.preset() }
     OrigamiTilePicker(
         label = stringResource(R.string.origami_folder_style_label),
         tiles = entries.map { entry ->
@@ -91,11 +113,11 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
         selected = entries.indexOfFirst { it.value == current },
         onSelect = { index ->
             val preset = entries[index].value
-            if (preset != FoldFolderStyle.PRESET_CUSTOM) onPreset(FoldFolderStyle.applyPreset(context, preset))
+            if (preset != FoldFolderStyle.PRESET_CUSTOM) onPreset(onScreen(folderOn) { FoldFolderStyle.applyPreset(context, preset) })
         },
     )
     // Fold: set every option back to the style's preset (the one it was made from when Custom)
-    val base = FoldFolderStyle.basePreset()
+    val base = onScreen(folderOn) { FoldFolderStyle.basePreset() }
     val baseName = when (base) {
         FoldFolderStyle.PRESET_PIXEL -> stringResource(R.string.fold_folder_preset_pixel)
         FoldFolderStyle.PRESET_ONE_UI -> stringResource(R.string.fold_folder_preset_oneui)
@@ -103,11 +125,11 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
         else -> null
     }
     // Origami: shown only once the style was changed away from its preset (Custom)
-    if (baseName != null && FoldFolderStyle.preset() == FoldFolderStyle.PRESET_CUSTOM) {
+    if (baseName != null && onScreen(folderOn) { FoldFolderStyle.preset() } == FoldFolderStyle.PRESET_CUSTOM) {
         ClickablePreference(
             label = stringResource(R.string.fold_folder_reapply_preset),
             subtitle = stringResource(R.string.fold_folder_reapply_preset_desc, baseName),
-            onClick = { onPreset(FoldFolderStyle.applyPreset(context, base)) },
+            onClick = { onPreset(onScreen(folderOn) { FoldFolderStyle.applyPreset(context, base) }) },
         )
     }
 }
@@ -116,7 +138,8 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
 internal fun FolderShapeChoice() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
-    val follow = FoldFolderStyle.shapeFollowsIcon(context)
+    val folderOn = folderScreen()
+    val follow = onScreen(folderOn) { FoldFolderStyle.shapeFollowsIcon(context) }
     val current = if (follow) {
         "follow"
     } else {
@@ -145,10 +168,10 @@ internal fun FolderShapeChoice() {
         value = current,
         onValueChange = { choice ->
             when (choice) {
-                "follow" -> FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SHAPE_FOLLOWS_ICON, true, Effect.SHAPE)
-                "circle" -> FoldFolderStyle.setFolderShape(context, IconShape.Circle)
-                "squircle" -> FoldFolderStyle.setFolderShape(context, IconShape.Squircle)
-                "rounded" -> FoldFolderStyle.setFolderShape(context, IconShape.RoundedSquare)
+                "follow" -> onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SHAPE_FOLLOWS_ICON, true, Effect.SHAPE) }
+                "circle" -> onScreen(folderOn) { FoldFolderStyle.setFolderShape(context, IconShape.Circle) }
+                "squircle" -> onScreen(folderOn) { FoldFolderStyle.setFolderShape(context, IconShape.Squircle) }
+                "rounded" -> onScreen(folderOn) { FoldFolderStyle.setFolderShape(context, IconShape.RoundedSquare) }
                 "other" -> navController.navigate(GeneralIconShape(ShapeRoute.FOLDER_SHAPE))
             }
         },
@@ -164,13 +187,14 @@ internal fun FolderShapeChoice() {
 internal fun FolderOpenPositionRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     ListPreference(
         entries = listOf(
             ListPreferenceEntry(FoldFolderStyle.OPEN_ANCHORED) { stringResource(R.string.fold_folder_open_anchored) },
             ListPreferenceEntry(FoldFolderStyle.OPEN_CENTERED) { stringResource(R.string.fold_folder_open_centered) },
         ),
-        value = if (FoldFolderStyle.openCentered()) FoldFolderStyle.OPEN_CENTERED else FoldFolderStyle.OPEN_ANCHORED,
-        onValueChange = { FoldFolderStyle.setString(context, FoldFolderStyle.KEY_OPEN_POSITION, it) },
+        value = if (onScreen(folderOn) { FoldFolderStyle.openCentered() }) FoldFolderStyle.OPEN_CENTERED else FoldFolderStyle.OPEN_ANCHORED,
+        onValueChange = { onScreen(folderOn) { FoldFolderStyle.setString(context, FoldFolderStyle.KEY_OPEN_POSITION, it) } },
         label = stringResource(R.string.fold_folder_open_position),
         description = stringResource(R.string.fold_folder_open_description),
     )
@@ -184,15 +208,16 @@ internal fun FolderOpenPositionRow() {
 internal fun FolderPlateColorRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     val opacity = preferenceManager2().folderPreviewBackgroundOpacity.getAdapter()
     FolderColorSheetRow(
         label = stringResource(R.string.fold_folder_plate_color),
-        selected = FoldFolderStyle.plateColor(),
-        current = { FoldFolderStyle.plateColor() },
+        selected = onScreen(folderOn) { FoldFolderStyle.plateColor() },
+        current = { onScreen(folderOn) { FoldFolderStyle.plateColor() } },
         followText = null,
         opacityLabel = stringResource(R.string.folder_preview_bg_opacity_label),
         opacity = opacity,
-        onSelect = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PLATE_COLOR, it) },
+        onSelect = { onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PLATE_COLOR, it) } },
     )
 }
 
@@ -201,16 +226,17 @@ internal fun FolderPlateColorRow() {
 internal fun FolderPanelColorRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     val opacity = preferenceManager2().folderBackgroundOpacity.getAdapter()
     FolderColorSheetRow(
         label = stringResource(R.string.fold_folder_panel_color),
-        selected = FoldFolderStyle.panelColor(),
-        current = { FoldFolderStyle.panelColor() },
+        selected = onScreen(folderOn) { FoldFolderStyle.panelColor() },
+        current = { onScreen(folderOn) { FoldFolderStyle.panelColor() } },
         // Fold: with One UI's style, "follow" keeps One UI's dark plate rather than the theme's
-        followText = if (FoldFolderStyle.isOneUiLook()) stringResource(R.string.fold_folder_color_oneui_default) else null,
+        followText = if (onScreen(folderOn) { FoldFolderStyle.isOneUiLook() }) stringResource(R.string.fold_folder_color_oneui_default) else null,
         opacityLabel = stringResource(R.string.folder_bg_opacity_label),
         opacity = opacity,
-        onSelect = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_COLOR, it) },
+        onSelect = { onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_COLOR, it) } },
     )
 }
 
@@ -224,6 +250,16 @@ private fun FolderColorSheetRow(
     opacity: PreferenceAdapter<Float>,
     onSelect: (Int) -> Unit,
 ) {
+    // B+ (P20): inside a split row's dialog (one half per screen) the swatches and opacity are
+    // drawn in place; a sheet would open behind the dialog
+    if (LocalSettingsScreen.current != null) {
+        Column {
+            rememberFolderStyleVersion()
+            FolderColorSwatches(label = label, selected = current(), onSelect = onSelect, followText = followText)
+            SliderPreference(label = opacityLabel, adapter = opacity, step = 0.05F, valueRange = 0F..1F, showAsPercentage = true)
+        }
+        return
+    }
     val sheet = bottomSheetHandler
     val followLabel = followText ?: stringResource(R.string.fold_folder_color_follow)
     val percent = (opacity.state.value * 100).toInt()
@@ -280,14 +316,15 @@ private fun FolderColorSheetRow(
 internal fun FolderPreviewGridRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     ListPreference(
         entries = listOf(
             ListPreferenceEntry(FoldFolderStyle.PREVIEW_PIXEL) { stringResource(R.string.fold_folder_preview_pixel) },
             ListPreferenceEntry(FoldFolderStyle.PREVIEW_GRID_2) { stringResource(R.string.fold_folder_preview_grid2) },
             ListPreferenceEntry(FoldFolderStyle.PREVIEW_GRID_3) { stringResource(R.string.fold_folder_preview_grid3) },
         ),
-        value = FoldFolderStyle.previewGrid(),
-        onValueChange = { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PREVIEW_GRID, it, Effect.GRID) },
+        value = onScreen(folderOn) { FoldFolderStyle.previewGrid() },
+        onValueChange = { onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PREVIEW_GRID, it, Effect.GRID) } },
         label = stringResource(R.string.fold_folder_preview_layout),
     )
 }
@@ -296,9 +333,10 @@ internal fun FolderPreviewGridRow() {
 internal fun FolderShowLabelRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SwitchPreference(
-        checked = FoldFolderStyle.showLabel(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SHOW_LABEL, it) },
+        checked = onScreen(folderOn) { FoldFolderStyle.showLabel() },
+        onCheckedChange = { onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SHOW_LABEL, it) } },
         label = stringResource(R.string.fold_folder_show_label),
     )
 }
@@ -307,10 +345,11 @@ internal fun FolderShowLabelRow() {
 internal fun FolderMiniIconSizeRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SliderPreference(
         label = stringResource(R.string.fold_folder_mini_icon_size),
-        adapter = floatAdapter(FoldFolderStyle.miniIconScale()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SCALE, it)
+        adapter = floatAdapter(onScreen(folderOn) { FoldFolderStyle.miniIconScale() }) {
+            onScreen(folderOn) { FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SCALE, it) }
         },
         valueRange = 0.6f..1.3f,
         step = 0.05f,
@@ -322,10 +361,11 @@ internal fun FolderMiniIconSizeRow() {
 internal fun FolderMiniIconSpacingRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SliderPreference(
         label = stringResource(R.string.fold_folder_mini_icon_spacing),
-        adapter = floatAdapter(FoldFolderStyle.miniIconSpacing()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SPACING, it)
+        adapter = floatAdapter(onScreen(folderOn) { FoldFolderStyle.miniIconSpacing() }) {
+            onScreen(folderOn) { FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_MINI_ICON_SPACING, it) }
         },
         valueRange = 0.4f..1.8f,
         step = 0.1f,
@@ -337,9 +377,10 @@ internal fun FolderMiniIconSpacingRow() {
 internal fun FolderPlateBlurRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SwitchPreference(
-        checked = FoldFolderStyle.plateBlur(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PLATE_BLUR, it) },
+        checked = onScreen(folderOn) { FoldFolderStyle.plateBlur() },
+        onCheckedChange = { onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PLATE_BLUR, it) } },
         label = stringResource(R.string.fold_folder_plate_blur),
         description = stringResource(R.string.fold_folder_blur_description),
     )
@@ -349,12 +390,13 @@ internal fun FolderPlateBlurRow() {
 internal fun FolderPanelRadiusRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
-    val radius = FoldFolderStyle.panelRadiusDp()
+    val folderOn = folderScreen()
+    val radius = onScreen(folderOn) { FoldFolderStyle.panelRadiusDp() }
     Column {
         SwitchPreference(
             checked = radius < 0,
             onCheckedChange = { themeRadius ->
-                FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, if (themeRadius) -1 else 28)
+                onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, if (themeRadius) -1 else 28) }
             },
             label = stringResource(R.string.fold_folder_radius_theme),
         )
@@ -362,7 +404,7 @@ internal fun FolderPanelRadiusRow() {
             SliderPreference(
                 label = stringResource(R.string.fold_folder_radius),
                 adapter = intAdapter(radius.coerceAtLeast(0)) {
-                    FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, it)
+                    onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_PANEL_RADIUS_DP, it) }
                 },
                 valueRange = 0..48,
                 step = 2,
@@ -376,9 +418,10 @@ internal fun FolderPanelRadiusRow() {
 internal fun FolderPanelBlurRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SwitchPreference(
-        checked = FoldFolderStyle.panelBlur(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PANEL_BLUR, it) },
+        checked = onScreen(folderOn) { FoldFolderStyle.panelBlur() },
+        onCheckedChange = { onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_PANEL_BLUR, it) } },
         label = stringResource(R.string.fold_folder_panel_blur),
         description = stringResource(R.string.fold_folder_blur_description),
     )
@@ -388,9 +431,10 @@ internal fun FolderPanelBlurRow() {
 internal fun FolderSolidPlateRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SwitchPreference(
-        checked = FoldFolderStyle.solidPlate(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SOLID_PLATE, it) },
+        checked = onScreen(folderOn) { FoldFolderStyle.solidPlate() },
+        onCheckedChange = { onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_SOLID_PLATE, it) } },
         label = stringResource(R.string.fold_folder_solid_plate),
         description = stringResource(R.string.fold_folder_solid_plate_desc),
     )
@@ -401,12 +445,13 @@ internal fun FolderSolidPlateRow() {
 internal fun FolderPanelWidthRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
-    val panelWidth = FoldFolderStyle.panelWidthFactor()
+    val folderOn = folderScreen()
+    val panelWidth = onScreen(folderOn) { FoldFolderStyle.panelWidthFactor() }
     Column {
         SwitchPreference(
             checked = panelWidth <= 0f,
             onCheckedChange = { auto ->
-                FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, if (auto) 0f else FoldFolderStyle.ONE_UI_PANEL_WIDTH, Effect.GRID)
+                onScreen(folderOn) { FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, if (auto) 0f else FoldFolderStyle.ONE_UI_PANEL_WIDTH, Effect.GRID) }
             },
             label = stringResource(R.string.fold_folder_panel_width_auto),
             description = stringResource(R.string.fold_folder_panel_width_auto_desc),
@@ -415,7 +460,7 @@ internal fun FolderPanelWidthRow() {
             SliderPreference(
                 label = stringResource(R.string.fold_folder_panel_width),
                 adapter = floatAdapter(if (panelWidth > 0f) panelWidth else FoldFolderStyle.ONE_UI_PANEL_WIDTH) {
-                    FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, it, Effect.GRID)
+                    onScreen(folderOn) { FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_PANEL_WIDTH, it, Effect.GRID) }
                 },
                 valueRange = 0.6f..1f,
                 step = 0.01f,
@@ -429,9 +474,10 @@ internal fun FolderPanelWidthRow() {
 internal fun FolderFitContentsRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SwitchPreference(
-        checked = FoldFolderStyle.fitFolderToContents(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_FIT_CONTENTS, it, Effect.GRID) },
+        checked = onScreen(folderOn) { FoldFolderStyle.fitFolderToContents() },
+        onCheckedChange = { onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_FIT_CONTENTS, it, Effect.GRID) } },
         label = stringResource(R.string.fold_folder_fit_contents),
         description = stringResource(R.string.fold_folder_fit_contents_desc),
     )
@@ -441,13 +487,14 @@ internal fun FolderFitContentsRow() {
 internal fun FolderTitlePositionRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     ListPreference(
         entries = listOf(
             ListPreferenceEntry(FoldFolderStyle.TITLE_TOP) { stringResource(R.string.fold_folder_title_top) },
             ListPreferenceEntry(FoldFolderStyle.TITLE_BOTTOM) { stringResource(R.string.fold_folder_title_bottom) },
         ),
-        value = if (FoldFolderStyle.titleOnTop()) FoldFolderStyle.TITLE_TOP else FoldFolderStyle.TITLE_BOTTOM,
-        onValueChange = { FoldFolderStyle.setString(context, FoldFolderStyle.KEY_TITLE_POSITION, it) },
+        value = if (onScreen(folderOn) { FoldFolderStyle.titleOnTop() }) FoldFolderStyle.TITLE_TOP else FoldFolderStyle.TITLE_BOTTOM,
+        onValueChange = { onScreen(folderOn) { FoldFolderStyle.setString(context, FoldFolderStyle.KEY_TITLE_POSITION, it) } },
         label = stringResource(R.string.fold_folder_title_position),
     )
 }
@@ -456,10 +503,11 @@ internal fun FolderTitlePositionRow() {
 internal fun FolderTitleSizeRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SliderPreference(
         label = stringResource(R.string.fold_folder_title_size),
-        adapter = floatAdapter(FoldFolderStyle.titleScale()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_TITLE_SCALE, it)
+        adapter = floatAdapter(onScreen(folderOn) { FoldFolderStyle.titleScale() }) {
+            onScreen(folderOn) { FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_TITLE_SCALE, it) }
         },
         valueRange = 0.8f..2f,
         step = 0.05f,
@@ -471,10 +519,11 @@ internal fun FolderTitleSizeRow() {
 internal fun FolderIconSizeRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SliderPreference(
         label = stringResource(R.string.fold_folder_icon_size),
-        adapter = floatAdapter(FoldFolderStyle.folderIconScale()) {
-            FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_ICON_SCALE, it, Effect.GRID)
+        adapter = floatAdapter(onScreen(folderOn) { FoldFolderStyle.folderIconScale() }) {
+            onScreen(folderOn) { FoldFolderStyle.setFloat(context, FoldFolderStyle.KEY_ICON_SCALE, it, Effect.GRID) }
         },
         valueRange = 0.7f..1.2f,
         step = 0.05f,
@@ -487,15 +536,16 @@ internal fun FolderIconSizeRow() {
 internal fun FolderIconSpacingRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
-    val spacingH = FoldFolderStyle.iconSpacingHDp()
-    val spacingV = FoldFolderStyle.iconSpacingVDp()
+    val folderOn = folderScreen()
+    val spacingH = onScreen(folderOn) { FoldFolderStyle.iconSpacingHDp() }
+    val spacingV = onScreen(folderOn) { FoldFolderStyle.iconSpacingVDp() }
     val defaultSpacing = spacingH < 0 && spacingV < 0
     Column {
         SwitchPreference(
             checked = defaultSpacing,
             onCheckedChange = { useDefault ->
-                FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, if (useDefault) -1 else 8, Effect.GRID)
-                FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, if (useDefault) -1 else 20, Effect.GRID)
+                onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, if (useDefault) -1 else 8, Effect.GRID) }
+                onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, if (useDefault) -1 else 20, Effect.GRID) }
             },
             label = stringResource(R.string.fold_folder_spacing_default),
         )
@@ -504,7 +554,7 @@ internal fun FolderIconSpacingRow() {
                 SliderPreference(
                     label = stringResource(R.string.fold_folder_spacing_h),
                     adapter = intAdapter(spacingH.coerceAtLeast(0)) {
-                        FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, it, Effect.GRID)
+                        onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_H, it, Effect.GRID) }
                     },
                     valueRange = 0..48,
                     step = 2,
@@ -513,7 +563,7 @@ internal fun FolderIconSpacingRow() {
                 SliderPreference(
                     label = stringResource(R.string.fold_folder_spacing_v),
                     adapter = intAdapter(spacingV.coerceAtLeast(0)) {
-                        FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, it, Effect.GRID)
+                        onScreen(folderOn) { FoldFolderStyle.setInt(context, FoldFolderStyle.KEY_ICON_SPACING_V, it, Effect.GRID) }
                     },
                     valueRange = 0..48,
                     step = 2,
@@ -528,9 +578,10 @@ internal fun FolderIconSpacingRow() {
 internal fun FolderAddButtonRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SwitchPreference(
-        checked = FoldFolderStyle.addButton(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_ADD_BUTTON, it) },
+        checked = onScreen(folderOn) { FoldFolderStyle.addButton() },
+        onCheckedChange = { onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_ADD_BUTTON, it) } },
         label = stringResource(R.string.fold_folder_add_button_pref),
         description = stringResource(R.string.fold_folder_add_button_desc),
     )
@@ -540,9 +591,10 @@ internal fun FolderAddButtonRow() {
 internal fun FolderColorButtonRow() {
     val context = LocalContext.current
     rememberFolderStyleVersion()
+    val folderOn = folderScreen()
     SwitchPreference(
-        checked = FoldFolderStyle.colorButton(),
-        onCheckedChange = { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_COLOR_BUTTON, it) },
+        checked = onScreen(folderOn) { FoldFolderStyle.colorButton() },
+        onCheckedChange = { onScreen(folderOn) { FoldFolderStyle.setBoolean(context, FoldFolderStyle.KEY_COLOR_BUTTON, it) } },
         label = stringResource(R.string.fold_folder_color_button_pref),
         description = stringResource(R.string.fold_folder_color_button_desc),
     )
