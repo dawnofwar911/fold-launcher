@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lawnchair.ui.util.addIf
 import kotlinx.coroutines.awaitCancellation
@@ -29,6 +30,8 @@ fun PreferenceColumn(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     scrollState: ScrollState? = rememberScrollState(),
+    // Origami: 0 dp under a page's own header that scrolls in the list ([PreferenceLayout])
+    topPadding: Dp = 8.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     NestedScrollStretch(
@@ -44,7 +47,7 @@ fun PreferenceColumn(
                         .verticalScroll(scrollState!!)
                 }
                 .padding(contentPadding)
-                .padding(top = 8.dp, bottom = 16.dp),
+                .padding(top = topPadding, bottom = 16.dp),
             content = content,
         )
     }

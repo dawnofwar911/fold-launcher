@@ -4,6 +4,13 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings home header scrolls with the list (build 372)
+- The crane, "Settings · Origami" and the ⋮ were drawn over the list with no background, so the
+  search bar and rows slid under them once the page scrolled. The header is now the first item
+  of the list and scrolls away with it (One UI style); only an opaque strip stays behind the
+  status bar, so nothing passes under the clock either. On the inner screen the ⋮ stays in the
+  screen's top-right corner as before. No settings change.
+
 ### Settings home scrolls again (build 370)
 - On the cover the Settings home couldn't scroll, so About Origami was cut off once Same settings
   on both screens became its first row. The crane header has no app bar to collapse, but the
