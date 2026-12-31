@@ -539,7 +539,11 @@ private fun OrigamiHomeDockPage() {
                         label = stringResource(R.string.search_bar_label),
                     )
                 }
-                OrigamiAnchor("dock_search_position", segmented = true) { DockSearchPositionPreference() }
+                // On two panels the bar is always above the dock icons (DeviceProfile.isQsbOnTop):
+                // the choice is the cover's (SettingScopes.NO_EFFECT_ON_INNER)
+                if (!inner) {
+                    OrigamiAnchor("dock_search_position", segmented = true) { DockSearchPositionPreference() }
+                }
                 OrigamiAnchor("dock_search_width", segmented = true) { DockSearchWidthPreference(inner = inner) }
                 // What the bar does and how it looks: Search › Search bar (settings review P10)
                 val qsbProvider = prefs2.hotseatQsbProvider.getAdapter().state.value

@@ -22,6 +22,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.preferences.scope.FoldRecreate
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.preferences.scope.SettingScopes
@@ -81,7 +82,7 @@ object ScreenScope {
     private const val KEY_CRASHES = "fold_screen_scope_crashes_debug"
     private const val KEY_SUSPENDED = "fold_screen_scope_suspended_debug"
     private const val BLOCK_TOUCHES_MAX_MS = 2500L
-    private const val MIN_RECREATE_INTERVAL_MS = 2000L
+    private const val MIN_RECREATE_INTERVAL_MS = FoldRecreate.MIN_INTERVAL_MS
 
     /** The launcher hidden for a rebuild is always shown again after this, whatever happens. */
     private const val REVEAL_TIMEOUT_MS = 1500L
@@ -277,18 +278,8 @@ object ScreenScope {
      * ([markNeedsRecreate]); the DataStore ones are listed here.
      */
     private val recreateKeys: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply {
-        addAll(
-            listOf(
-                "hotseat_bg_corner_radius", "app_drawer_bg_color", "all_apps_search_bar_background",
-                "work_profile_tab_background_color", "work_profile_tab_container_background",
-                "all_apps_show_scrollbar", "hide_app_drawer_search_bar",
-                "show_suggested_apps_at_drawer_top", "fold_pixel_search", "workspace_text_color",
-                "use_drawer_search_icon", "smartspace_max_count", "enable_wallpaper_depth_effect",
-                "stroke_color", "color_style", "accent_color", "icon_shape", "folder_shape",
-                "hidden_apps_in_search", "search_algorithm", "web_suggestion_provider",
-                "smartspace_mode", "enable_lawn_deck",
-            ),
-        )
+        // Only keys that can be per screen (FoldRecreate.DATASTORE_KEYS, FoldRecreateTest)
+        addAll(FoldRecreate.DATASTORE_KEYS)
     }
 
     @JvmStatic
@@ -612,6 +603,7 @@ object ScreenScope {
     private fun fallBackToShared(reason: String, t: Throwable?) {
         Log.e(TAG, "$reason; using the cover's (shared) settings on both screens", t)
         handler.removeCallbacks(reapplyRunnable)
+        handler.removeCallbacks(deferredRecreate)
         reapplyPending = false
         blockTouchesUntil = 0L
         runCatching { reveal("fell back to shared settings") }
@@ -991,12 +983,24 @@ object ScreenScope {
      */
     private fun recreateHidden() {
         val now = SystemClock.uptimeMillis()
-        // At most one rebuild per fold: a second request soon after is a fold back (or a bounce)
-        // and the recreated launcher reads the screen in use anyway when it starts.
-        if (now - lastRecreateAt < MIN_RECREATE_INTERVAL_MS || reapplyPending) {
-            Log.d(TAG, "rebuild already done ${now - lastRecreateAt} ms ago; not again")
-            return
+        // At most one rebuild per MIN_RECREATE_INTERVAL_MS. A second request soon after is a fold
+        // back (or a bounce): it waits for the end of the window and is done then only if the
+        // launcher in front was created for the other screen (AI review 31 Dec 2026, item 4;
+        // before, it was dropped and the cover kept the inner screen's create-only settings).
+        when (val decision = FoldRecreate.decide(now, lastRecreateAt, reapplyPending, MIN_RECREATE_INTERVAL_MS)) {
+            FoldRecreate.Decision.AlreadyQueued -> {
+                Log.d(TAG, "rebuild already queued; not again")
+                return
+            }
+            is FoldRecreate.Decision.Defer -> {
+                Log.d(TAG, "rebuild done ${now - lastRecreateAt} ms ago; checking again in ${decision.delayMs} ms")
+                handler.removeCallbacks(deferredRecreate)
+                handler.postDelayed(deferredRecreate, decision.delayMs)
+                return
+            }
+            FoldRecreate.Decision.Now -> Unit
         }
+        handler.removeCallbacks(deferredRecreate)
         lastRecreateAt = now
         blockTouchesUntil = now + BLOCK_TOUCHES_MAX_MS
         val launcher = LawnchairLauncher.instance ?: return
@@ -1021,6 +1025,36 @@ object ScreenScope {
         } catch (t: Throwable) {
             reveal("hide failed")
             fallBackToShared("hidden recreate failed", t)
+        }
+    }
+
+    /** The screen whose settings the launcher in front was created with (null before the first). */
+    @Volatile private var launcherBuiltFor: Screen? = null
+
+    /**
+     * The launcher is being created: it reads its create-only settings ([recreateKeys]) for the
+     * screen in use now. Called first thing in LawnchairLauncher.onCreate.
+     */
+    @JvmStatic
+    fun onLauncherCreated(context: Context) {
+        init(context)
+        launcherBuiltFor = effective()
+    }
+
+    /** A rebuild that came inside the cooldown, checked again once it has passed. */
+    private val deferredRecreate = Runnable {
+        try {
+            if (!enabled || suspended || editing || LawnchairLauncher.instance == null) return@Runnable
+            val current = effective()
+            val differs = differingKeys().any { it in recreateKeys }
+            if (FoldRecreate.needsCatchUp(launcherBuiltFor, current, differs)) {
+                Log.d(TAG, "launcher was created for $launcherBuiltFor, now on $current; rebuilding hidden")
+                recreateHidden()
+            } else {
+                Log.d(TAG, "deferred rebuild not needed (created for $launcherBuiltFor, on $current)")
+            }
+        } catch (t: Throwable) {
+            fallBackToShared("deferred rebuild failed", t)
         }
     }
 

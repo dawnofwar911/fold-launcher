@@ -193,6 +193,8 @@ class LawnchairLauncher : QuickstepLauncher() {
     val gestureController by unsafeLazy { GestureController(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Fold: note which screen's create-only settings this launcher reads (ScreenScope)
+        runCatching { app.lawnchair.preferences.ScreenScope.onLauncherCreated(this) }
         // Origami: a feed provider still saved as the removed built-in feed moves to Enhanced Feed
         // (or the stock default) before the overlay client reads it; never throws
         app.lawnchair.util.LegacyGlanceFeedCleanup.fixFeedProvider(this)

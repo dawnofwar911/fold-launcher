@@ -83,9 +83,11 @@ class DeviceProfileOverrides @Inject constructor(
     }
 
     fun getTextFactors() = TextFactors(preferenceManager2)
-    override fun close() {
-        TODO("Not yet implemented")
-    }
+    /**
+     * Nothing to release: an app-wide singleton that only reads preferences. Was a TODO() that
+     * threw NotImplementedError if the app component was ever closed (AI review item 8).
+     */
+    override fun close() = Unit
 
     data class DBGridInfo(
         val numHotseatColumns: Int,
@@ -230,21 +232,18 @@ class DeviceProfileOverrides @Inject constructor(
             idp.numAllAppsColumns = numAllAppsColumns
             idp.numDatabaseAllAppsColumns = numAllAppsColumns
             // Fold: the folder grid set in Settings (Folders: columns / rows, the One UI preset's
-            // fixed 4 columns) is for every screen and orientation. Only the portrait phone index
-            // was set, so the inner screen (two-panel index) and landscape kept the grid's own
-            // 3 columns: One UI folders there had 3 columns in the 70% panel and the setting
-            // seemed to be ignored. A value equal to the grid's default leaves the other indices
-            // as the grid defines them.
-            val defaultRows = idp.numFolderRows[INDEX_DEFAULT]
-            val defaultColumns = idp.numFolderColumns[INDEX_DEFAULT]
-            idp.numFolderRows[INDEX_DEFAULT] = numFolderRows
-            idp.numFolderColumns[INDEX_DEFAULT] = numFolderColumns
-            for (index in intArrayOf(INDEX_LANDSCAPE, INDEX_TWO_PANEL_PORTRAIT, INDEX_TWO_PANEL_LANDSCAPE)) {
-                if (index >= idp.numFolderRows.size || index >= idp.numFolderColumns.size) continue
-                val screen = if (index == INDEX_LANDSCAPE) this else inner
-                if (screen.numFolderRows != defaultRows) idp.numFolderRows[index] = screen.numFolderRows
-                if (screen.numFolderColumns != defaultColumns) idp.numFolderColumns[index] = screen.numFolderColumns
-            }
+            // fixed 4 columns) on every display size: the cover's on the phone indices, the inner
+            // screen's on the two-panel ones (FoldFolderGrid; an inner value equal to the phone
+            // default is no longer dropped).
+            FoldFolderGrid.apply(
+                rows = idp.numFolderRows,
+                columns = idp.numFolderColumns,
+                cover = intArrayOf(numFolderRows, numFolderColumns),
+                inner = intArrayOf(inner.numFolderRows, inner.numFolderColumns),
+                defaultIndex = INDEX_DEFAULT,
+                landscapeIndex = INDEX_LANDSCAPE,
+                twoPanelIndices = intArrayOf(INDEX_TWO_PANEL_PORTRAIT, INDEX_TWO_PANEL_LANDSCAPE),
+            )
 
             // Foldable overrides for hotseat and allapps columns
             if (foldableShownHotseatIcons > 0) {

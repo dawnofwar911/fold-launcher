@@ -401,7 +401,8 @@ internal fun OrigamiSearchDockBarPage() {
         strokeColor = strokeColor.state.value,
     )
     // Where the bar sits is on the Dock page; this page is what it does and how it looks (P10)
-    val above = prefs2.dockSearchAboveDock.getAdapter().state.value
+    // The inner screen's two panels always put the bar above the dock icons (DeviceProfile.isQsbOnTop)
+    val above = prefs2.dockSearchAboveDock.getAdapter().state.value || (isFoldableDevice && editingInner())
     PreferenceGroup {
         OrigamiNavRow(
             OrigamiPageId.HOME_DOCK,

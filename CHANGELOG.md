@@ -4,6 +4,16 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Review fixes (AI review, 31 Dec 2026)
+- Folding straight back within 2 seconds of an unfold no longer leaves the cover with the inner
+  screen's start-up-only settings (dock corner radius and the like) until the next fold: the
+  rebuild is done once the 2 seconds are up, if the launcher was made for the other screen.
+- An inner-screen folder grid equal to the phone default is no longer ignored on a grid with its
+  own two-panel folder size (none of Origami's grids have one, so nothing changes on screen).
+- Dock › Search bar position is shown for the cover only, like Dock width: on the inner screen's
+  two pages the bar is always above the dock icons. Neither counts as a difference between screens.
+- A launcher shutdown path no longer throws (DeviceProfileOverrides.close).
+
 ### Build 380 fixes on the inner screen
 - The search bar's Customise opens Search › Search bar, with Search selected in the list on the
   left. Any page opened from outside Settings selects its own entry, a sub-page opens above its
