@@ -6,6 +6,7 @@ import android.os.Process
 import android.provider.BaseColumns
 import android.util.Log
 import androidx.annotation.WorkerThread
+import app.lawnchair.preferences2.firstCached
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.WorkspaceLayoutManager
@@ -23,10 +24,13 @@ import com.android.launcher3.widget.custom.CustomWidgetManager
  *   with "Glance height: 2 rows") to the first free cell on their page, or onto a new page when it
  *   is full.
  *
- * Switching the Glance height between 1 and 2 rows keeps the layout: going to 2 rows shifts a
- * page's items down one row when its bottom row is free (otherwise only row 1 is moved out), and
- * going back to 1 row shifts them up again. In "Move anywhere" the widget grows to / shrinks from
- * 2 rows instead.
+ * Changing the Glance size (height 1-3 rows, width normal / full) moves the home screen out of its
+ * way with [GlanceReflow]: a page shifts as a whole when it has room, otherwise the items in the
+ * way move to a free cell, then to the next page with room, then to new pages; nothing is deleted
+ * or resized, every move is logged (tag GlancePlacement, "reflow:") and the last reflow can be
+ * undone from the snackbar ([GlanceReflowUndo]). A size that can't fit is kept back
+ * ([GlancePlacement.held]) and the setting returns to the size the layout has. In "Move anywhere"
+ * the widget grows to / shrinks from the new height instead.
  *
  * Everything except adding the widget is idempotent and runs on every load, so a widget the user
  * removed in "Move anywhere" is not added back.
@@ -37,9 +41,12 @@ object GlancePlacementMigration {
     private const val PREFS_NAME = "fold_glance_placement"
     private const val KEY_APPLIED = "applied"
     private const val KEY_ROWS = "rows" // Fold: the Glance height (rows) last applied
+    private const val KEY_FULL = "full_width" // Origami: the Glance width (full across the inner screen) last applied
+    private const val KEY_STORED_ROWS = "stored_rows" // Origami: the Glance height setting last applied
+    private const val KEY_STORED_WIDTH = "stored_width" // Origami: the Glance width setting last applied
     private const val OFF = "off"
 
-    private class Item(
+    internal class Item(
         val id: Int,
         val screen: Int,
         val x: Int,
@@ -55,37 +62,114 @@ object GlancePlacementMigration {
         val placement = GlancePlacement.current(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
-        val rows = GlancePlacement.rows(context)
         // Fold: DIY fine grid; [rows] stays in whole rows (it is what's remembered), the grid
         // work below is in sub-cells.
         val m = idp.foldGridMultiplier.coerceAtLeast(1)
         val applied = prefs.getString(KEY_APPLIED, null)
-        val appliedRows = if (prefs.contains(KEY_ROWS)) prefs.getInt(KEY_ROWS, rows) else rows
         val samePlacement = applied == (placement?.toString() ?: OFF)
+        // A size the layout couldn't take earlier is held back; try the asked-for size again
+        GlancePlacement.held = null
+        var rows = GlancePlacement.rows(context)
+        var full = GlancePlacement.fullWidth(context)
+        val appliedRows = if (prefs.contains(KEY_ROWS)) prefs.getInt(KEY_ROWS, rows) else rows
+        val appliedFull = prefs.getBoolean(KEY_FULL, false)
+        // The stored settings (whatever the source), to tell the user's own size change apart
+        val prefs2 = app.lawnchair.preferences2.PreferenceManager2.INSTANCE.get(context)
+        val storedRows = prefs2.glanceHeight.firstCached(prefs2)
+        val storedWidth = prefs2.glanceWidth.firstCached(prefs2)
+        val lastStoredRows = prefs.getInt(KEY_STORED_ROWS, storedRows)
+        val lastStoredWidth = prefs.getString(KEY_STORED_WIDTH, storedWidth) ?: storedWidth
         try {
             if (placement == GlancePlacement.FREE) {
                 if (applied != placement.toString()) {
                     addWidgetIfMissing(context, db, idp, rows * m)
                 } else if (appliedRows != rows) {
-                    resizeWidget(db, idp, rows, m)
+                    resizeWidget(db, idp, appliedRows, rows, m)
                 }
+                full = false
             } else {
                 db.delete(
                     "${Favorites.ITEM_TYPE}=${Favorites.ITEM_TYPE_CUSTOM_APPWIDGET} AND ${Favorites.APPWIDGET_PROVIDER}=?",
                     arrayOf(GlanceWidget.COMPONENT.flattenToString()),
                 )
-                // Fold: keep the layout when only the Glance height changed
-                if (placement != null && samePlacement && appliedRows != rows) {
-                    shiftPages(context, db, idp, down = rows > appliedRows, m = m)
+                if (placement != null) {
+                    val sizeChanged = samePlacement && (appliedRows != rows || appliedFull != full)
+                    // Undo of the last reflow: items go back where they were first
+                    val undone = GlanceReflowUndo.restoreIfAsked(context, db, storedRows, storedWidth)
+                    val oldReserved: (Int) -> Int = { screen ->
+                        if (!samePlacement) 0 else reservedFor(placement, screen, appliedRows, appliedFull) * m
+                    }
+                    val newReserved: (Int) -> Int = { screen -> GlancePlacement.reservedRows(context, screen) * m }
+                    val items = readDesktopItems(db).filter { !it.isGlance }.map {
+                        GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY)
+                    }
+                    var plan = GlanceReflow.plan(
+                        items, idp.numColumns, idp.numRows, oldReserved, newReserved,
+                        allowShift = samePlacement && !undone, firstNewScreen = db.newScreenId,
+                    )
+                    if (!plan.ok && sizeChanged) {
+                        // Keep the size the layout has: nothing moves, the setting goes back
+                        Log.w(TAG, "reflow: can't fit the home screen around a ${rows}-row${if (full) " full-width" else ""} Glance (${plan.reason}); keeping $appliedRows rows${if (appliedFull) " full width" else ""}")
+                        GlancePlacement.held = GlancePlacement.Companion.Held(
+                            GlancePlacement.wantedRows(context), GlancePlacement.wantsFullWidth(context), appliedRows, appliedFull,
+                        )
+                        GlanceReflowUndo.refused(context, lastStoredRows, lastStoredWidth)
+                        rows = GlancePlacement.rows(context)
+                        full = GlancePlacement.fullWidth(context)
+                        plan = GlanceReflow.plan(
+                            items, idp.numColumns, idp.numRows, oldReserved,
+                            { screen -> GlancePlacement.reservedRows(context, screen) * m },
+                            allowShift = false, firstNewScreen = db.newScreenId,
+                        )
+                    }
+                    if (plan.ok) {
+                        applyPlan(db, plan)
+                        val userChanged = storedRows != lastStoredRows || storedWidth != lastStoredWidth
+                        if (sizeChanged && userChanged && !undone && plan.moved > 0) {
+                            GlanceReflowUndo.record(context, plan.moves, lastStoredRows, lastStoredWidth, storedRows, storedWidth)
+                        }
+                    } else {
+                        // Last resort (a placement switch only, never a size change): the old rules,
+                        // which may shorten a widget taller than the page below the Glance rather
+                        // than leave it where the loader would drop it.
+                        Log.e(TAG, "reflow: ${plan.reason}; falling back to moving items out of the Glance rows")
+                        moveItemsOutOfTopRow(context, db, idp, rows * m)
+                    }
                 }
-                moveItemsOutOfTopRow(context, db, idp, rows * m)
             }
             prefs.edit()
                 .putString(KEY_APPLIED, placement?.toString() ?: OFF)
                 .putInt(KEY_ROWS, rows)
+                .putBoolean(KEY_FULL, full)
+                .putInt(KEY_STORED_ROWS, if (GlancePlacement.held != null) lastStoredRows else storedRows)
+                .putString(KEY_STORED_WIDTH, if (GlancePlacement.held != null) lastStoredWidth else storedWidth)
                 .apply()
         } catch (e: RuntimeException) {
             Log.e(TAG, "Failed to apply Glance placement $placement", e)
+        }
+    }
+
+    /** The Glance rows page [screen] keeps for [placement] at [rows] rows and full width [full]. */
+    private fun reservedFor(placement: GlancePlacement, screen: Int, rows: Int, full: Boolean): Int = when (placement) {
+        GlancePlacement.PINNED ->
+            if (screen == WorkspaceLayoutManager.FIRST_SCREEN_ID || (full && screen == GlancePlacement.SECOND_SCREEN_ID)) rows else 0
+        GlancePlacement.EVERY_PAGE -> rows
+        else -> 0
+    }
+
+    /** Writes [plan]'s moves: only the page and cell change, never the size; each one logged. */
+    private fun applyPlan(db: ModelDbController, plan: GlanceReflow.Plan) {
+        for (move in plan.moves) {
+            val values = ContentValues().apply {
+                put(Favorites.SCREEN, move.toScreen)
+                put(Favorites.CELLX, move.toX)
+                put(Favorites.CELLY, move.toY)
+            }
+            db.update(values, "${BaseColumns._ID}=?", arrayOf(move.id.toString()))
+            Log.i(TAG, "reflow: $move")
+        }
+        if (plan.moves.isNotEmpty()) {
+            Log.i(TAG, "reflow: ${plan.moved} item(s) moved${if (plan.newScreens.isNotEmpty()) ", new pages ${plan.newScreens}" else ""}")
         }
     }
 
@@ -126,50 +210,24 @@ object GlancePlacementMigration {
     }
 
     /**
-     * Fold: "Move anywhere" with a new Glance height: grows a 1-row widget to 2 rows when the row
-     * below it is free, or shrinks a 2-row widget back to 1 row.
+     * Fold: "Move anywhere" with a new Glance height: a widget still at the old height grows to the
+     * new one when the rows below it are free, or shrinks to it. A widget the user resized keeps
+     * its size.
      */
-    private fun resizeWidget(db: ModelDbController, idp: InvariantDeviceProfile, rows: Int, m: Int) {
+    private fun resizeWidget(db: ModelDbController, idp: InvariantDeviceProfile, oldRows: Int, rows: Int, m: Int) {
         val items = readDesktopItems(db)
         val glance = items.firstOrNull { it.isGlance } ?: return
         // Fold: DIY fine grid, a "row" is m sub-cells
-        val newSpanY = when {
-            rows == 1 && glance.spanY == 2 * m -> m
-            rows == 2 && glance.spanY == m && glance.y + m < idp.numRows -> {
-                val others = occupancy(idp, items.filter { it.screen == glance.screen && it !== glance }, reservedRows = 0)
-                if (others.isRegionVacant(glance.x, glance.y + m, glance.spanX, m)) 2 * m else return
-            }
-            else -> return
+        if (glance.spanY != oldRows * m) return
+        val newSpanY = rows * m
+        if (newSpanY > glance.spanY) {
+            if (glance.y + newSpanY > idp.numRows) return
+            val others = occupancy(idp, items.filter { it.screen == glance.screen && it !== glance }, reservedRows = 0)
+            if (!others.isRegionVacant(glance.x, glance.y + glance.spanY, glance.spanX, newSpanY - glance.spanY)) return
         }
         val values = ContentValues().apply { put(Favorites.SPANY, newSpanY) }
         db.update(values, "${BaseColumns._ID}=?", arrayOf(glance.id.toString()))
         Log.d(TAG, "Resized the Glance widget to $newSpanY rows")
-    }
-
-    /**
-     * Fold: after a Glance height change, shifts each reserving page's items one row [down] (only
-     * when the page's bottom row is free) or back up (only when row 1 is free), so the page keeps
-     * its layout instead of having single items moved around.
-     */
-    private fun shiftPages(context: Context, db: ModelDbController, idp: InvariantDeviceProfile, down: Boolean, m: Int = 1) {
-        // Fold: DIY fine grid, a row is m sub-cells
-        for ((screen, items) in readDesktopItems(db).groupBy { it.screen }) {
-            if (!GlancePlacement.reservesTopRow(context, screen) || items.isEmpty()) continue
-            if (down) {
-                // Room below: nothing touches the bottom row.
-                if (items.any { it.y + it.spanY > idp.numRows - m }) continue
-                items.filter { it.y >= m }.forEach { shift(db, it, it.y + m) }
-            } else {
-                // Row 1 (the second Glance row) is free, so everything below can move up into it.
-                if (items.any { it.y < 2 * m && it.y + it.spanY > m }) continue
-                items.filter { it.y >= 2 * m }.forEach { shift(db, it, it.y - m) }
-            }
-        }
-    }
-
-    private fun shift(db: ModelDbController, item: Item, y: Int) {
-        val values = ContentValues().apply { put(Favorites.CELLY, y) }
-        db.update(values, "${BaseColumns._ID}=?", arrayOf(item.id.toString()))
     }
 
     private fun moveItemsOutOfTopRow(context: Context, db: ModelDbController, idp: InvariantDeviceProfile, rows: Int) {
@@ -246,7 +304,7 @@ object GlancePlacementMigration {
         return occupied
     }
 
-    private fun readDesktopItems(db: ModelDbController): List<Item> {
+    internal fun readDesktopItems(db: ModelDbController): List<Item> {
         val glance = GlanceWidget.COMPONENT.flattenToString()
         val items = mutableListOf<Item>()
         db.query(

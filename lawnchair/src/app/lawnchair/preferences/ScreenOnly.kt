@@ -52,6 +52,10 @@ object ScreenOnly {
         "pref_debugRestCheckToast",
         // Apps › Fold-aware layout: the drawer's two panes either side of the hinge
         "fold_drawer_fold_aware",
+        // Glance & Feed › Wide layouts on the inner screen (glance-wide v1)
+        "glance_wide_inner",
+        // Glance & Feed › Glance width on the inner screen (Normal / Full width)
+        "glance_width",
     )
 
     /** Key prefixes (lower case) used only on the inner screen: the whole of Origami Dock. */

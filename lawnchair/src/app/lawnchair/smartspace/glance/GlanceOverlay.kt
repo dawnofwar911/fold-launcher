@@ -30,6 +30,12 @@ import com.android.launcher3.views.BaseDragLayer
  * states. With a folder open it stays: the layer sits under the launcher scrim and copies the
  * workspace's scale, so it dims and shrinks (and blurs, as a depth target) exactly like the page
  * behind the folder, the same as the pinned and widget placements, which live in the page.
+ *
+ * Origami: full width ([setMode]): on the unfolded inner screen the Glance spans the slot of the
+ * left panel and the one beside it (the right panel keeps its Glance rows free too), so it is as
+ * wide as the home screen. A full-width Glance at the top of the first page uses this layer too,
+ * following the first page's slot as it scrolls instead of staying put. [release] gives the Glance
+ * back when it returns to the first page's grid.
  */
 class GlanceOverlay(private val workspace: Workspace<*>, private val glance: View) :
     ViewTreeObserver.OnPreDrawListener {
@@ -39,6 +45,10 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
 
     private val layer = FrameLayout(workspace.context)
     private val coord = FloatArray(2)
+    private val pairCoord = FloatArray(2)
+    private var followFirstPage = false
+    private var fullWidth = false
+    private var released = false
     private val launcher: Launcher = Launcher.getLauncher(workspace.context)
     private var blurRegistered = false
 
@@ -61,8 +71,38 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
     }
 
     override fun onPreDraw(): Boolean {
-        sync()
+        if (!released) sync()
         return true
+    }
+
+    /**
+     * Origami: [followFirstPage]: the Glance sits on the first page's slot and scrolls with it (top
+     * of the first page); otherwise on the slot of the page in view, kept still (every page).
+     * [fullWidth]: across the two panels of the unfolded inner screen.
+     */
+    fun setMode(followFirstPage: Boolean, fullWidth: Boolean) {
+        this.followFirstPage = followFirstPage
+        this.fullWidth = fullWidth
+    }
+
+    /** Origami: takes the layer away and gives the Glance back, reset, for the first page's grid. */
+    fun release(): View {
+        released = true
+        hideAnim?.cancel()
+        workspace.viewTreeObserver.removeOnPreDrawListener(this)
+        if (blurRegistered) {
+            launcher.removeDepthBlurTarget(layer)
+            blurRegistered = false
+        }
+        layer.removeView(glance)
+        (layer.parent as? ViewGroup)?.removeView(layer)
+        glance.translationX = 0f
+        glance.translationY = 0f
+        glance.scaleX = 1f
+        glance.scaleY = 1f
+        glance.alpha = 1f
+        glance.visibility = View.VISIBLE
+        return glance
     }
 
     private fun sync() {
@@ -72,18 +112,11 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
             blurRegistered = true
         }
         updateHideTarget()
-        val slot = workspace.currentGlanceSlot
+        val slot = if (followFirstPage) workspace.firstPageGlanceSlot else workspace.currentGlanceSlot
         val page = slot?.parent?.parent as? View
         if (slot == null || page == null || slot.width == 0) {
             glance.visibility = View.INVISIBLE
             return
-        }
-
-        val lp = glance.layoutParams
-        if (lp.width != slot.width || lp.height != slot.height) {
-            lp.width = slot.width
-            lp.height = slot.height
-            glance.layoutParams = lp
         }
 
         // Where the slot is drawn now, in the layer's coordinates (same origin as the workspace's
@@ -91,9 +124,30 @@ class GlanceOverlay(private val workspace: Workspace<*>, private val glance: Vie
         coord[0] = 0f
         coord[1] = 0f
         val scale = Utilities.getDescendantCoordRelativeToAncestor(slot, workspace.parent as View, coord, false)
-        // Take out how far the pages have scrolled away from the page in view.
+
+        // Origami: full width, from this slot's left edge to the right edge of the panel beside it
+        var width = slot.width
+        val pair = if (fullWidth) workspace.getPairedGlanceSlot(slot) else null
+        if (pair != null && pair.width > 0 && scale > 0f) {
+            pairCoord[0] = 0f
+            pairCoord[1] = 0f
+            val pairScale = Utilities.getDescendantCoordRelativeToAncestor(pair, workspace.parent as View, pairCoord, false)
+            val right = pairCoord[0] + pair.width * pairScale
+            val spanned = ((right - coord[0]) / scale).toInt()
+            if (spanned > width) width = spanned
+        }
+
+        val lp = glance.layoutParams
+        if (lp.width != width || lp.height != slot.height) {
+            lp.width = width
+            lp.height = slot.height
+            glance.layoutParams = lp
+        }
+
+        // Take out how far the pages have scrolled away from the page in view (every page only:
+        // the first page's Glance scrolls with its page).
         val pageIndex = workspace.indexOfChild(page)
-        val scrollOffset = (workspace.scrollX - workspace.getScrollForPage(pageIndex)) * workspace.scaleX
+        val scrollOffset = if (followFirstPage) 0f else (workspace.scrollX - workspace.getScrollForPage(pageIndex)) * workspace.scaleX
         glance.translationX = coord[0] + scrollOffset
         glance.translationY = coord[1]
         glance.scaleX = scale

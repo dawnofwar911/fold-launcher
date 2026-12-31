@@ -215,10 +215,22 @@ fun EnhancedGlanceAppOrderLink(
 fun GlanceWidePreference(
     modifier: Modifier = Modifier,
 ) {
-    SwitchPreference(
-        adapter = preferenceManager2().glanceWideInner.getAdapter(),
-        label = stringResource(id = R.string.glance_wide_inner),
-        description = stringResource(id = R.string.glance_wide_inner_description),
-        modifier = modifier,
-    )
+    // Inner screen only (ScreenOnly): one value, hidden while editing the cover screen
+    val screen by app.lawnchair.preferences.ScreenScope.uiState.collectAsState()
+    val shown = app.lawnchair.preferences.ScreenOnly.shown("glance_wide_inner", screen)
+    val on = preferenceManager2().glanceWideInner.getAdapter()
+    val width = preferenceManager2().glanceWidth.getAdapter().state.value
+    val placement = preferenceManager2().glancePlacement.getAdapter().state.value
+    // Wide needs a Glance at least 600 dp wide: say how while the built-in Glance is half width
+    val hint = on.state.value && placement != app.lawnchair.smartspace.glance.GlancePlacement.FREE &&
+        width != app.lawnchair.smartspace.glance.GlancePlacement.WIDTH_FULL
+    app.lawnchair.ui.preferences.components.layout.ExpandAndShrink(visible = shown) {
+        SwitchPreference(
+            adapter = on,
+            label = stringResource(id = R.string.glance_wide_inner),
+            description = stringResource(id = R.string.glance_wide_inner_description) +
+                if (hint) "\n" + stringResource(id = R.string.glance_wide_inner_hint) else "",
+            modifier = modifier,
+        )
+    }
 }

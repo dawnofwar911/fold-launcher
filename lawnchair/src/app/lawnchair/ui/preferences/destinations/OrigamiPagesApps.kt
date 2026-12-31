@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.SettingsEthernet
 import androidx.compose.material.icons.outlined.Rectangle
 import androidx.compose.material.icons.outlined.Reorder
 import androidx.compose.material.icons.outlined.Schedule
@@ -518,9 +519,11 @@ internal fun OrigamiGlancePage() {
                 // the Glance source; otherwise the Glance is laid out as upstream Lawnchair (EgGlanceState)
                 if (egGlance) OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop) { GlancePlacementPreference() }
                 if (egGlance) OrigamiAnchor("glance_height", segmented = true) { GlanceHeightPreference() }
+                // Origami: one panel or across the unfolded inner screen (inner screen only)
+                if (egGlance) OrigamiAnchor("glance_width", icon = Icons.Outlined.SettingsEthernet, screenOnly = ScreenScope.Screen.INNER) { GlanceWidthPreference() }
                 if (egGlance) OrigamiAnchor("glance_plate", icon = Icons.Outlined.Rectangle) { GlanceBoldPlatePreference() }
-                // glance-wide v1: full width on the unfolded inner screen, in Enhanced Glance's wide layout
-                if (egGlance) OrigamiAnchor("glance_wide", icon = Icons.Outlined.OpenInFull) { GlanceWidePreference() }
+                // glance-wide v1: Enhanced Glance's wide layout once the Glance is 600 dp+ (inner screen only)
+                if (egGlance) OrigamiAnchor("glance_wide", icon = Icons.Outlined.OpenInFull, screenOnly = ScreenScope.Screen.INNER) { GlanceWidePreference() }
             }
             EnhancedGlanceAppOffer(adapter = modeAdapter)
             if (builtInContent || appSupplying || mode == Smartspacer) {

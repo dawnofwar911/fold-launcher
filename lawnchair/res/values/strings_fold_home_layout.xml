@@ -5,6 +5,20 @@
     <string name="glance_height_one_row">1 row</string>
     <string name="glance_height_two_rows">2 rows</string>
     <string name="glance_height_two_rows_description">Bigger text, with the details on their own lines</string>
+    <string name="glance_height_three_rows">3 rows</string>
+    <string name="glance_height_three_rows_description">Room for Enhanced Glance\'s Dashboard on the inner screen. The cover screen keeps 3 rows free too (the home layout is shared)</string>
+    <!-- Origami: the built-in Glance's width on the unfolded inner screen -->
+    <string name="glance_width">Glance width on the inner screen</string>
+    <string name="glance_width_normal">Normal</string>
+    <string name="glance_width_normal_description">One half of the unfolded screen</string>
+    <string name="glance_width_full">Full width</string>
+    <string name="glance_width_full_description">Across the whole unfolded screen, for Enhanced Glance\'s wide layouts. The second page keeps its top rows free (on the cover screen too)</string>
+    <!-- Origami: moving the home screen out of the Glance's way -->
+    <plurals name="glance_reflow_moved">
+        <item quantity="one">Moved %1$d item to make room for the Glance</item>
+        <item quantity="other">Moved %1$d items to make room for the Glance</item>
+    </plurals>
+    <string name="glance_reflow_refused">Not enough room on the home screen for a bigger Glance, so it kept its size</string>
     <string name="dock_search_position">Search bar position</string>
     <string name="dock_search_position_below">Below dock (Pixel)</string>
     <string name="dock_search_position_above">Above dock (One UI)</string>

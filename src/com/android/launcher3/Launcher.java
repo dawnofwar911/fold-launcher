@@ -2487,6 +2487,8 @@ public class Launcher extends StatefulActivity<LauncherState>
     public void finishBindingItems(IntSet pagesBoundFirst) {
         TestEventEmitter.sendEvent(TestEvent.WORKSPACE_FINISH_LOADING);
         app.lawnchair.diy.FoldStickers.bind(this); // Fold: DIY Home stickers on their pages
+        // Origami: the Glance's new size moved items: say so, with Undo
+        app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this);
     }
 
     private boolean canAnimatePageChange() {
@@ -2893,6 +2895,13 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
         if (!mDepthBlurTargets.contains(target)) {
             mDepthBlurTargets.add(target);
+        }
+    }
+
+    /** Origami: undoes {@link #addDepthBlurTarget} (the floating Glance's layer going away). */
+    public void removeDepthBlurTarget(@NonNull View target) {
+        if (mDepthBlurTargets != null) {
+            mDepthBlurTargets.remove(target);
         }
     }
 

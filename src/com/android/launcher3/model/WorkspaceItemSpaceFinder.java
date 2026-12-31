@@ -110,8 +110,11 @@ public class WorkspaceItemSpaceFinder {
 
         for (int screen = 0; screen < screenCount; screen++) {
             screenId = workspaceScreens.get(screen);
+            // Origami: each page's own Glance rows (a full-width Glance keeps the second page's)
+            int reserveHere = Math.max(reserveTopRow, GlancePlacement.reservedRows(context, screenId)
+                    * Math.max(1, mIDP.foldGridMultiplier));
             if (!screensToExclude.contains(screenId) && findNextAvailableIconSpaceInScreen(
-                    screenItems.get(screenId), coordinates, spanX, spanY, reserveTopRow)) {
+                    screenItems.get(screenId), coordinates, spanX, spanY, reserveHere)) {
                 // We found a space for it
                 found = true;
                 break;

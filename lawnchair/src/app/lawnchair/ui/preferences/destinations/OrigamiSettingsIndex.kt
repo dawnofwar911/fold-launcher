@@ -90,6 +90,8 @@ enum class OrigamiRowCondition {
     DEBUG_BUILD,
     DOCK_ON,
     EG_GLANCE,
+    /** Enhanced Glance is the source and the row's screen (the inner one) is being edited. */
+    EG_GLANCE_INNER,
     INNER_SCREEN,
     COVER_SCREEN,
     ;
@@ -101,6 +103,8 @@ enum class OrigamiRowCondition {
         DOCK_ON -> runCatching { PreferenceManager.getInstance(context).origamiDockEnabled.get() }.getOrDefault(false)
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         EG_GLANCE -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false)
+        EG_GLANCE_INNER -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false) &&
+            ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         INNER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         COVER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.COVER, ScreenScope.uiState.value)
         FEED_ON -> runCatching {
@@ -257,9 +261,10 @@ object OrigamiSettingsIndex {
         e(R.string.smartspace_widget_toggle_label, OrigamiPageId.GLANCE, "", "at a glance, smartspace"),
         e(R.string.smartspace_mode_label, OrigamiPageId.GLANCE, "glance_provider", "glance provider, enhanced glance, smartspacer, google"),
         e(R.string.glance_placement, OrigamiPageId.GLANCE, "glance_placement", "glance placement", shownWhen = OrigamiRowCondition.EG_GLANCE),
-        e(R.string.glance_height, OrigamiPageId.GLANCE, "glance_height", "glance height, two rows", shownWhen = OrigamiRowCondition.EG_GLANCE),
+        e(R.string.glance_height, OrigamiPageId.GLANCE, "glance_height", "glance height, two rows, three rows, dashboard", shownWhen = OrigamiRowCondition.EG_GLANCE),
         e(R.string.glance_bold_plate, OrigamiPageId.GLANCE, "glance_plate", "glance plate", shownWhen = OrigamiRowCondition.EG_GLANCE),
-        e(R.string.glance_wide_inner, OrigamiPageId.GLANCE, "glance_wide", "glance wide full width unfolded inner screen tiles dashboard", shownWhen = OrigamiRowCondition.EG_GLANCE),
+        e(R.string.glance_width, OrigamiPageId.GLANCE, "glance_width", "glance width, full width, wide, inner screen, unfolded, both panels", shownWhen = OrigamiRowCondition.EG_GLANCE_INNER),
+        e(R.string.glance_wide_inner, OrigamiPageId.GLANCE, "glance_wide", "glance wide layouts inner screen unfolded tiles dashboard 600 dp", shownWhen = OrigamiRowCondition.EG_GLANCE_INNER),
         e(R.string.what_to_show, OrigamiPageId.GLANCE, "glance/cards", "glance cards, weather, battery, now playing, torch", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.smartspace_date_and_time, OrigamiPageId.GLANCE, "glance/date-time", "date, time, calendar, time format", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.minus_one_enable, OrigamiPageId.GLANCE, "feed", "feed, discover, minus one, enhanced feed"),

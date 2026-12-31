@@ -263,7 +263,7 @@ class BcSmartspaceView @JvmOverloads constructor(
         var view: View = this
         while (true) {
             val parent = view.parent as? View
-                ?: return if (GlancePlacement.isOnEveryPage(context)) GlancePlacement.rows(context) else 1
+                ?: return if (GlancePlacement.usesOverlay(context)) GlancePlacement.rows(context) else 1
             if (parent is ShortcutAndWidgetContainer) {
                 return (view.layoutParams as? CellLayoutLayoutParams)?.cellVSpan ?: 1
             }
@@ -353,7 +353,12 @@ class BcSmartspaceView @JvmOverloads constructor(
             widthDp = (width - 2 * paddingLeft).coerceAtLeast(0) / d,
             heightDp = (height - paddingTop - paddingBottom).coerceAtLeast(0) / d,
             rows = glanceRowSpan(),
-            columns = dp.inv.numColumns,
+            // Origami: the grid columns the Glance spans (both panels' when it is full width)
+            columns = if (dp.cellWidthPx > 0) {
+                maxOf(1, Math.round(width.toFloat() / dp.cellWidthPx))
+            } else {
+                dp.inv.numColumns
+            },
             cellWidthDp = dp.cellWidthPx / d,
             cellHeightDp = dp.cellHeightPx / d,
             densityDpi = metrics.densityDpi,
@@ -380,6 +385,8 @@ class BcSmartspaceView @JvmOverloads constructor(
     }
 
     private fun logWide(d: GlanceWideModel.Decision) {
+        // Settings' preview Glance never draws wide; its "none (preview)" says nothing about home
+        if (previewMode) return
         val line = "${d.kind.name.lowercase()} (${d.reason})" +
             if (d.kind != GlanceWideModel.Kind.NONE) ", ${wideTiles.size} tiles, panel ${wideDetail?.javaClass?.simpleName ?: "none"}" else ""
         if (line == wideLogged) return

@@ -133,6 +133,7 @@ of them (`app.lawnchair.preferences.ScreenOnly`):
 | Inner | Unfold animation (`pref_foldUnfoldAnimation`) | Look › Unfold animation (whole page, and its row on Look) |
 | Inner | Slow unfold animation (`pref_foldSlowUnfold`), Rest check toast (`pref_debugRestCheckToast`) | Developer options › Unfold motion |
 | Inner | Fold-aware layout: two panes either side of the hinge (`fold_drawer_fold_aware`) | Apps › Layout |
+| Inner | Wide layouts on the inner screen (`glance_wide_inner`) and Glance width on the inner screen (`glance_width`) | Glance & Feed › At a Glance (Enhanced Glance only) |
 | Cover | Compact rows on the cover screen (`fold_drawer_compact_cover`) | Apps › Layout |
 | Inner | Full width when unfolded (`glance_wide_inner`) | Glance & Feed. Being made inner-only by the wide-Glance work (with its Glance size options), which adds it to `ScreenOnly.INNER` and hides its row with `ScreenOnly.shown`; until then it is still per-screen |
 

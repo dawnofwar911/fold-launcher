@@ -1024,9 +1024,19 @@ class PreferenceManager2 @Inject constructor(
     // Origami: glance-wide v1. On the unfolded inner screen At a Glance follows Enhanced Glance's
     // wide layout (Wide card / Card + tiles / Dashboard, chosen in Enhanced Glance); off draws the
     // usual card. Only used while Enhanced Glance is the provider (docs/contracts/glance-wide-v1.md).
+    // Inner screen only (ScreenOnly): one value, never split per screen.
     val glanceWideInner = preference(
         key = booleanPreferencesKey("glance_wide_inner"),
         defaultValue = true,
+    )
+
+    // Origami: the built-in Glance's width (top of the first page / every page, Enhanced Glance
+    // only): "normal" one panel, "full" across both panels of the unfolded inner screen (the
+    // second page's Glance rows are kept free for it, also on the cover). Inner screen only.
+    val glanceWidth = preference(
+        key = stringPreferencesKey("glance_width"),
+        defaultValue = app.lawnchair.smartspace.glance.GlancePlacement.WIDTH_NORMAL,
+        onSet = { reloadHelper.reloadWorkspace() },
     )
 
     // Fold: the dock's search bar below the dock icons (Pixel) or above them (One UI)
