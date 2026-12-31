@@ -163,6 +163,7 @@ enum class OrigamiPageId(
     LOOK_ICON_DETAILS("look/icon-details", R.string.origami_page_icon_details, LOOK, perScreen = false),
     LOOK_UNFOLD("look/unfold", R.string.fold_unfold_animation_label, LOOK, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
     LOOK_FONTS("look/fonts", R.string.font_label, LOOK, perScreen = false),
+    LOOK_GLASS("look/glass", R.string.glass_blur_label, LOOK),
 
     GESTURES("gestures", R.string.origami_card_gestures),
     GESTURES_RECENTS("gestures/recents", R.string.quickstep_label, GESTURES),
@@ -220,7 +221,7 @@ fun origamiPageForOldRoute(route: PreferenceRoute): OrigamiPage? = when (route) 
     is Search -> OrigamiPageId.SEARCH.route
     is Smartspace -> OrigamiPageId.GLANCE.route
     is General -> OrigamiPageId.LOOK.route
-    is GlassBlur -> OrigamiPage("look", "glass")
+    is GlassBlur -> OrigamiPageId.LOOK_GLASS.route
     is GeneralAdvancedIcons -> OrigamiPageId.LOOK_ICON_DETAILS.route
     is Gestures -> OrigamiPageId.GESTURES.route
     is Quickstep -> OrigamiPageId.GESTURES_RECENTS.route

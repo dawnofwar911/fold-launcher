@@ -86,25 +86,37 @@ fun GlassBlurPreferences(
         backArrowVisible = true,
         modifier = modifier,
     ) {
-        if (!isGlassBlurSupported) {
-            WarningPreference(
-                text = stringResource(id = R.string.glass_blur_unsupported),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                standalone = true,
-            )
-        }
+        GlassBlurContent()
+    }
+}
 
-        MainSwitchPreference(
-            adapter = prefs.glassBlurEnabled.getAdapter(),
-            label = stringResource(id = R.string.glass_blur_enable),
-            enabled = isGlassBlurSupported,
-        ) {
-            // Origami: Style, Home screen, Menus & panels, then Live wallpaper (when it applies)
-            GlassStyleGroup(prefs)
-            GlassHomeScreenGroup(prefs)
-            GlassPanelsGroup(prefs)
-            GlassWallpaperGroup(prefs)
-        }
+/**
+ * The Glass and blur page's rows: Settings › Look › Glass and blur is an Origami page now
+ * (settings review P21, [OrigamiPageId.LOOK_GLASS]), so search lands on its rows and each row
+ * splits per screen like any other while Same settings on both screens is off. The old route
+ * (deep links) draws the same rows.
+ */
+@Composable
+internal fun GlassBlurContent() {
+    val prefs = preferenceManager()
+    if (!isGlassBlurSupported) {
+        WarningPreference(
+            text = stringResource(id = R.string.glass_blur_unsupported),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            standalone = true,
+        )
+    }
+
+    MainSwitchPreference(
+        adapter = prefs.glassBlurEnabled.getAdapter(),
+        label = stringResource(id = R.string.glass_blur_enable),
+        enabled = isGlassBlurSupported,
+    ) {
+        // Origami: Style, Home screen, Menus & panels, then Live wallpaper (when it applies)
+        GlassStyleGroup(prefs)
+        GlassHomeScreenGroup(prefs)
+        GlassPanelsGroup(prefs)
+        GlassWallpaperGroup(prefs)
     }
 }
 
@@ -129,20 +141,24 @@ private fun GlassStyleGroup(prefs: PreferenceManager) {
                 },
             )
         }
-        SliderPreference(
-            label = stringResource(id = R.string.glass_blur_radius),
-            adapter = prefs.glassBlurRadius.getAdapter(),
-            step = 2,
-            valueRange = 4..64,
-            showUnit = "dp",
-        )
-        SliderPreference(
-            label = stringResource(id = R.string.glass_blur_max_opacity),
-            adapter = prefs.glassMaxOpacity.getAdapter(),
-            step = 5,
-            valueRange = 5..100,
-            showUnit = "%",
-        )
+        OrigamiAnchor("glass_radius") {
+            SliderPreference(
+                label = stringResource(id = R.string.glass_blur_radius),
+                adapter = prefs.glassBlurRadius.getAdapter(),
+                step = 2,
+                valueRange = 4..64,
+                showUnit = "dp",
+            )
+        }
+        OrigamiAnchor("glass_opacity") {
+            SliderPreference(
+                label = stringResource(id = R.string.glass_blur_max_opacity),
+                adapter = prefs.glassMaxOpacity.getAdapter(),
+                step = 5,
+                valueRange = 5..100,
+                showUnit = "%",
+            )
+        }
         OrigamiAnchor("glass_texture", icon = Icons.Outlined.Grain) {
             SwitchPreference(
                 adapter = textureAdapter,
@@ -160,13 +176,15 @@ private fun GlassStyleGroup(prefs: PreferenceManager) {
             }
         }
         ExpandAndShrink(visible = textureAdapter.state.value) {
-            SliderPreference(
-                label = stringResource(id = R.string.glass_texture_intensity),
-                adapter = prefs.glassTextureIntensity.getAdapter(),
-                step = 5,
-                valueRange = 5..60,
-                showUnit = "%",
-            )
+            OrigamiAnchor("glass_texture_intensity") {
+                SliderPreference(
+                    label = stringResource(id = R.string.glass_texture_intensity),
+                    adapter = prefs.glassTextureIntensity.getAdapter(),
+                    step = 5,
+                    valueRange = 5..60,
+                    showUnit = "%",
+                )
+            }
         }
     }
 }

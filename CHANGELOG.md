@@ -12,6 +12,9 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - Gestures: Sleep mode is "Lock method"; Show taskbar moved to System › Advanced › Experimental
   ("Taskbar on the phone"). Origami Dock: "Cover the split switch" is "Split preview".
 - Same keys everywhere: nothing migrated, search finds every moved row on its new page.
+- Look › Glass and blur is an Origami page: search lands on each of its rows, and with Same
+  settings on both screens off its rows show "Cover x · Inner y" and open the two-value dialog
+  like every other page (P21). Same keys, nothing migrated.
 
 ### Settings: Glance › Size and position (stage E)
 - Glance & Feed: one "Size and position" row ("Every page · 3 rows · Full width") and one

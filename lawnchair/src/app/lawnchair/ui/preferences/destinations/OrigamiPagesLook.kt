@@ -179,9 +179,8 @@ internal fun OrigamiLookPage() {
         )
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_surfaces)) {
-        OrigamiRouteRow(
-            label = R.string.glass_blur_label,
-            destination = GlassBlur,
+        OrigamiNavRow(
+            OrigamiPageId.LOOK_GLASS,
             anchor = "glass",
             // Settings review P19: the value, "On · Frosted"
             subtitle = if (prefs.glassBlurEnabled.getAdapter().state.value) {
