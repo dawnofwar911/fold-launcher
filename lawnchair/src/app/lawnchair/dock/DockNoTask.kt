@@ -47,7 +47,8 @@ object DockNoTask {
 
     /** How long the launched-behind task has to be listed and not visible. */
     const val BEHIND_WAIT_MS = 2500L
-    const val BEHIND_POLL_MS = 160L
+    /** Build 390: 160 ms between polls (each poll's list read takes ~110–130 ms on its own). */
+    const val BEHIND_POLL_MS = 40L
 
     /** A `cmd -l` service name worth logging for the launch probe (multi-window, split, Samsung's window services). */
     fun interestingService(name: String): Boolean {
