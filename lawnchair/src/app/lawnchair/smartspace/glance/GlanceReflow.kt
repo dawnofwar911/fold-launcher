@@ -286,7 +286,14 @@ object GlanceReflow {
      * still there at its size, inside the grid, below its page's Glance rows, and on no other item
      * it wasn't already on before (DIY free canvas may already overlap; that is left alone).
      */
-    fun verify(items: List<Item>, plan: Plan, columns: Int, rows: Int, reserved: (Int) -> Int): List<String> {
+    fun verify(
+        items: List<Item>,
+        plan: Plan,
+        columns: Int,
+        rows: Int,
+        allowedPairs: Set<Pair<Int, Int>> = emptySet(),
+        reserved: (Int) -> Int,
+    ): List<String> {
         val problems = ArrayList<String>()
         val out = items.associateBy { it.id }.toMutableMap()
         for (m in plan.moves) {
@@ -304,12 +311,154 @@ object GlanceReflow {
             if (it.y < reserved(it.screen)) problems += "item ${it.id} under the Glance at ${it.screen}:(${it.x},${it.y})"
         }
         for (pair in overlappingPairs(out.values.toList())) {
-            if (pair !in before) problems += "items ${pair.first} and ${pair.second} would overlap"
+            if (pair !in before && pair !in allowedPairs) problems += "items ${pair.first} and ${pair.second} would overlap"
         }
         return problems
     }
 
-    private fun overlappingPairs(items: List<Item>): Set<Pair<Int, Int>> {
+    /**
+     * The items the launcher's loader would drop from [items] (LoaderCursor.checkItemPlacement):
+     * off the grid (deleted, always), or, when the grid doesn't allow overlaps ([allowOverlap] is
+     * false: no DIY fine grid and no overlap setting), under the Glance rows or on another item.
+     * Order-independent: of two overlapping items both are counted, as either may be read first.
+     * A layout write may never add to this set ([GlancePlacementMigration] reads it back).
+     */
+    fun loaderDrops(items: List<Item>, columns: Int, rows: Int, allowOverlap: Boolean, reserved: (Int) -> Int): Set<Int> {
+        val out = HashSet<Int>()
+        for (it in items) {
+            if (it.x < 0 || it.y < 0 || it.x + it.spanX > columns || it.y + it.spanY > rows) out += it.id
+            else if (!allowOverlap && it.y < reserved(it.screen).coerceIn(0, rows)) out += it.id
+        }
+        if (!allowOverlap) overlappingPairs(items).forEach { (a, b) -> out += a; out += b }
+        return out
+    }
+
+    /** One item the last reflow moved: where it was ([fromScreen] …) and where it went ([toScreen] …). */
+    data class UndoMove(
+        val id: Int,
+        val fromScreen: Int,
+        val fromX: Int,
+        val fromY: Int,
+        val toScreen: Int,
+        val toX: Int,
+        val toY: Int,
+    )
+
+    const val WHY_UNDO = "back where it was"
+    const val WHY_UNDO_STAYS = "stays (its old spot is taken)"
+    const val WHY_UNDO_FREE = "to a free spot (its old spot and its spot were taken)"
+
+    /**
+     * Undo of the last reflow, as a plan for [current] (the home screen now, laid out for the
+     * Glance size the reflow came from, i.e. after the settings went back):
+     * - only items still exactly where the reflow put them go back (the user's own moves since are
+     *   kept); they all leave first, so a page that moved down as a whole goes back as a whole;
+     * - each takes its old spot when it is inside the grid, below the Glance and not on anything
+     *   it wasn't already on before the reflow (DIY free canvas overlaps the user made, such as a
+     *   widget a few sub-cells over an icon, come back as they were, never new ones);
+     * - one whose old spot is taken stays where it is when that is still clear, else takes the
+     *   first free spot (in whole rows of [step]) on its page, a later page or a new page.
+     * Checked with [verify]: nothing deleted, resized, off the grid, under the Glance or newly on
+     * another item.
+     */
+    fun undoPlan(
+        current: List<Item>,
+        moves: List<UndoMove>,
+        columns: Int,
+        rows: Int,
+        reserved: (Int) -> Int,
+        firstNewScreen: Int,
+        step: Int = 1,
+    ): Plan {
+        if (columns <= 0 || rows <= 0) return Plan(false, emptyList(), emptyList(), "no grid")
+        val unit = step.coerceAtLeast(1)
+        fun res(screen: Int) = reserved(screen).coerceIn(0, rows - 1)
+        val byId = current.associateBy { it.id }
+        val back = moves.filter { m ->
+            val it = byId[m.id]
+            it != null && it.screen == m.toScreen && it.x == m.toX && it.y == m.toY
+        }
+        if (back.isEmpty()) return Plan(true, emptyList(), emptyList(), "nothing to put back")
+        val going = back.map { it.id }.toSet()
+        // Overlaps the user had before the reflow (between items going back) may come back
+        val original = current.map { c -> back.firstOrNull { it.id == c.id }?.let { m -> c.copy(screen = m.fromScreen, x = m.fromX, y = m.fromY) } ?: c }
+        val allowed = overlappingPairs(original.filter { it.id in going }) + overlappingPairs(current)
+        fun key(a: Int, b: Int) = if (a < b) a to b else b to a
+
+        val placed = HashMap<Int, MutableList<Pair<Int, IntArray>>>() // screen -> (id, rect)
+        current.filter { it.id !in going }.forEach { placed.getOrPut(it.screen) { ArrayList() } += it.id to intArrayOf(it.x, it.y, it.spanX, it.spanY) }
+        fun clear(id: Int, s: Int, x: Int, y: Int, w: Int, h: Int, allowExisting: Boolean): Boolean {
+            if (x < 0 || y < 0 || x + w > columns || y + h > rows || y < res(s)) return false
+            return placed[s].orEmpty().none { (other, r) -> hits(x, y, w, h, r) && !(allowExisting && key(id, other) in allowed) }
+        }
+        val final = HashMap<Int, Triple<Int, Int, Int>>()
+        val whyOf = HashMap<Int, String>()
+        val stuck = ArrayList<Item>()
+        for (m in back) {
+            val it = byId.getValue(m.id)
+            if (clear(it.id, m.fromScreen, m.fromX, m.fromY, it.spanX, it.spanY, allowExisting = true)) {
+                placed.getOrPut(m.fromScreen) { ArrayList() } += it.id to intArrayOf(m.fromX, m.fromY, it.spanX, it.spanY)
+                final[it.id] = Triple(m.fromScreen, m.fromX, m.fromY)
+                whyOf[it.id] = WHY_UNDO
+            } else {
+                stuck += it
+            }
+        }
+        val screens = current.map { it.screen }.distinct().sorted()
+        val newScreens = ArrayList<Int>()
+        var nextNew = maxOf(firstNewScreen, (screens.maxOrNull() ?: -1) + 1)
+        fun spot(id: Int, s: Int, w: Int, h: Int): IntArray? {
+            var y = roundUp(res(s), unit)
+            while (y + h <= rows) {
+                var x = 0
+                while (x + w <= columns) {
+                    if (clear(id, s, x, y, w, h, allowExisting = false)) return intArrayOf(x, y)
+                    x += unit
+                }
+                y += unit
+            }
+            return null
+        }
+        for (it in stuck) {
+            if (clear(it.id, it.screen, it.x, it.y, it.spanX, it.spanY, allowExisting = true)) {
+                placed.getOrPut(it.screen) { ArrayList() } += it.id to intArrayOf(it.x, it.y, it.spanX, it.spanY)
+                final[it.id] = Triple(it.screen, it.x, it.y)
+                whyOf[it.id] = WHY_UNDO_STAYS
+                continue
+            }
+            var target: Pair<Int, IntArray>? = null
+            for (s in (listOf(it.screen) + screens.filter { s -> s > it.screen } + newScreens).distinct()) {
+                val c = spot(it.id, s, it.spanX, it.spanY) ?: continue
+                target = s to c
+                break
+            }
+            while (target == null) {
+                if (newScreens.size >= MAX_NEW_PAGES) return Plan(false, emptyList(), emptyList(), "more than $MAX_NEW_PAGES new pages")
+                val s = nextNew++
+                newScreens += s
+                val c = spot(it.id, s, it.spanX, it.spanY) ?: return Plan(false, emptyList(), emptyList(), "item ${it.id} doesn't fit on an empty page")
+                target = s to c
+            }
+            val (s, c) = target
+            placed.getOrPut(s) { ArrayList() } += it.id to intArrayOf(c[0], c[1], it.spanX, it.spanY)
+            final[it.id] = Triple(s, c[0], c[1])
+            whyOf[it.id] = WHY_UNDO_FREE
+        }
+        val out = ArrayList<Move>()
+        for (m in back) {
+            val it = byId.getValue(m.id)
+            val (s, x, y) = final.getValue(it.id)
+            if (s == it.screen && x == it.x && y == it.y) continue
+            out += Move(it.id, it.screen, it.x, it.y, s, x, y, whyOf.getValue(it.id))
+        }
+        val plan = Plan(true, out, newScreens, "${out.size} put back")
+        val problems = verify(current, plan, columns, rows, allowed) { res(it) }
+        if (problems.isNotEmpty()) return Plan(false, emptyList(), emptyList(), "undo failed its checks: ${problems.first()}")
+        return plan
+    }
+
+    /** The pairs (smaller id first) of items on the same page that overlap. */
+    fun overlappingPairs(items: List<Item>): Set<Pair<Int, Int>> {
         val out = HashSet<Pair<Int, Int>>()
         for ((_, page) in items.groupBy { it.screen }) {
             val sorted = page.sortedBy { it.id }

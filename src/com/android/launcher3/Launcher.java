@@ -1057,6 +1057,8 @@ public class Launcher extends StatefulActivity<LauncherState>
             mOverlayManager.onActivityStopped();
         }
         hideKeyboard();
+        // Origami: an Undo snackbar the user hardly saw is offered again on the next resume
+        app.lawnchair.smartspace.glance.GlanceReflowUndo.onLauncherStopped(this);
         logStopAndResume(false /* isResume */);
         mAppWidgetHolder.setActivityStarted(false);
         NotificationListener.removeNotificationsChangedListener(getPopupDataProvider());
@@ -1093,6 +1095,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         NotificationListener.addNotificationsChangedListener(mPopupDataProvider);
 
         DiscoveryBounce.showForHomeIfNeeded(this);
+        // Origami: a Glance resize made while home was away offers its Undo now
+        app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this, "resume");
         mAppWidgetHolder.setActivityResumed(true);
 
         // Listen for IME changes to keep state up to date.
@@ -2488,7 +2492,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         TestEventEmitter.sendEvent(TestEvent.WORKSPACE_FINISH_LOADING);
         app.lawnchair.diy.FoldStickers.bind(this); // Fold: DIY Home stickers on their pages
         // Origami: the Glance's new size moved items: say so, with Undo
-        app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this);
+        // (waits for home to be in front when it isn't: GlanceUndoOffer)
+        app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this, "bind");
     }
 
     private boolean canAnimatePageChange() {
