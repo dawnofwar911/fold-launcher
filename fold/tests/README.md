@@ -12,6 +12,7 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   other source the upstream Lawnchair layout is used (pinned, 1 row, no plate) and the stored
   values come back unchanged; a drop while Enhanced Glance is still chosen settles first
   ([docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md)).
+- `BrandingStringsTest`: no Lawnchair name where it means this app (build 385: Search bar widget read "Cover Lawnchair"): the per-screen summary shows a mode's option label (`OrigamiDiffers.modeLabel`, "Origami") rather than its stored id, and every shown string naming Lawnchair has an Origami override in fold/res, English and each shipped locale, except the attribution ones (credits, sponsored search revenue share, importing a Lawnchair backup).
 - `GlanceReflowTest`: moving the home screen out of the built-in Glance's way when its size changes
   (`GlanceReflow`): a page moves down as a whole (back up when the Glance shrinks), only the items
   pushed past the bottom go to the top of the next page in the same columns, cascading page by page
