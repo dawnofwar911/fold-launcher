@@ -25,6 +25,7 @@ import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceButtons
 import app.lawnchair.smartspace.glance.GlanceCountdown
+import app.lawnchair.smartspace.glance.GlanceSubtitle
 import app.lawnchair.smartspace.glance.wide.GlanceWideBundles
 import app.lawnchair.smartspace.glance.wide.GlanceWideModel
 import app.lawnchair.smartspace.model.SmartspaceAction
@@ -63,6 +64,17 @@ internal object EnhancedGlanceAppCards {
     private const val KEY_SUBTITLE = "subtitle"
     private const val KEY_CONTENT_DESCRIPTION = "contentDescription"
     private const val KEY_PENDING_INTENT = "pendingIntent"
+
+    // Subtitle parts (EG 2026-12-31, additive, API stays 2): the subtitle / support line as whole
+    // parts, each {text, short?, priority}, that Origami fits to its own width (docs/ENHANCED_APPS.md).
+    const val KEY_SUBTITLE_PARTS = "subtitleParts"
+    const val KEY_SUPPORT_PARTS = "supportParts"
+    private const val KEY_PART_TEXT = "text"
+    private const val KEY_PART_SHORT = "short"
+    private const val KEY_PART_PRIORITY = "priority"
+
+    /** More than a line ever needs; anything past it is dropped. */
+    private const val MAX_PARTS = 8
 
     // Header action only: a running timer's title with the time left as %s, and when it ends
     // (keys from core's GlanceBundles).
@@ -196,11 +208,15 @@ internal object EnhancedGlanceAppCards {
         } else {
             null
         }
+        // With parts, the subtitle is the full line (every part in full) and the launcher fits it;
+        // the pre-fitted plain "subtitle" EG also sends is ignored. Without parts, as before.
+        val subtitleParts = parts(a, KEY_SUBTITLE_PARTS)
         return SmartspaceAction(
             id = actionId,
             icon = runCatching { BundleCompat.getParcelable(a, KEY_ICON, Icon::class.java) }.getOrNull(),
             title = a.charSequence(KEY_TITLE) ?: "",
-            subtitle = a.charSequence(KEY_SUBTITLE),
+            subtitle = subtitleParts?.let(GlanceSubtitle::join) ?: a.charSequence(KEY_SUBTITLE),
+            subtitleParts = subtitleParts,
             contentDescription = a.charSequence(KEY_CONTENT_DESCRIPTION),
             // The tap sends the app's PendingIntent from the launcher (we are in front) with the
             // background-activity-start opt-in, and asks the app to run it (performActionWithOptions,
@@ -213,7 +229,8 @@ internal object EnhancedGlanceAppCards {
     private fun toBold(b: Bundle): GlanceBold.Info = GlanceBold.Info(
         eyebrow = b.charSequence(KEY_EYEBROW),
         headline = b.charSequence(KEY_HEADLINE),
-        support = b.charSequence(KEY_SUPPORT),
+        support = parts(b, KEY_SUPPORT_PARTS)?.let(GlanceSubtitle::join) ?: b.charSequence(KEY_SUPPORT),
+        supportParts = parts(b, KEY_SUPPORT_PARTS),
         progress = if (b.containsKey(KEY_PROGRESS)) b.getFloat(KEY_PROGRESS, Float.NaN).takeIf { !it.isNaN() }?.coerceIn(0f, 1f) else null,
         visuals = runCatching { BundleCompat.getParcelableArrayList(b, KEY_VISUALS, Icon::class.java) }
             .getOrNull()
@@ -249,6 +266,26 @@ internal object EnhancedGlanceAppCards {
                 appButton = buttonId?.let { GlanceButton.AppButton(targetId = targetId, id = it) },
             )
         }.take(GlanceButtons.MAX_BUTTONS)
+    }
+
+    /** A subtitleParts / supportParts list, or null when absent, empty or unreadable (a blank part is skipped). */
+    private fun parts(b: Bundle, key: String): List<GlanceSubtitle.Part>? {
+        val raw = runCatching { BundleCompat.getParcelableArrayList(b, key, Bundle::class.java) }.getOrNull() ?: return null
+        return raw.asSequence()
+            .filterNotNull()
+            .mapNotNull { p ->
+                runCatching {
+                    p.classLoader = b.classLoader
+                    GlanceSubtitle.part(
+                        p.charSequence(KEY_PART_TEXT),
+                        p.charSequence(KEY_PART_SHORT),
+                        p.getInt(KEY_PART_PRIORITY, GlanceSubtitle.MEDIUM),
+                    )
+                }.getOrNull()
+            }
+            .take(MAX_PARTS)
+            .toList()
+            .takeIf { it.isNotEmpty() }
     }
 
     private fun Bundle.bundle(key: String, classLoader: ClassLoader): Bundle? =
