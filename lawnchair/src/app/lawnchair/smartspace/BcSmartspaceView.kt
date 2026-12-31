@@ -79,6 +79,8 @@ class BcSmartspaceView @JvmOverloads constructor(
     private val plateListener = app.lawnchair.preferences.PreferenceChangeListener {
         post {
             plateLook = null
+            // The small cards follow: a light tint on the frosted plate, their own glass otherwise
+            if (wideActive) bindWide()
             requestLayout()
         }
     }
@@ -469,10 +471,11 @@ class BcSmartspaceView @JvmOverloads constructor(
             wideTiles = idx.map { shownTargets[it] }
             ensureWideViews()
             val panel = panelView ?: return
-            panel.bind(wideDetail, wideTextColor)
+            val tintOnly = wideTintOnly()
+            panel.bind(wideDetail, wideTextColor, tintOnly)
             panel.isVisible = wideDetail != null
             val tiles = tilesView ?: return
-            tiles.setTiles(wideTiles, wideTextColor)
+            tiles.setTiles(wideTiles, wideTextColor, tintOnly)
             tiles.isVisible = wideTiles.isNotEmpty()
             logWide(d)
         } catch (e: RuntimeException) {
@@ -692,6 +695,14 @@ class BcSmartspaceView @JvmOverloads constructor(
     /** Whether the wide Glance draws its one plate: the plate setting on, the Glance 2+ rows. */
     private fun widePlateWanted(): Boolean = !previewMode && glanceRowSpan() >= 2 && runCatching {
         app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlate.get()
+    }.getOrDefault(false)
+
+    /**
+     * Origami: the one plate is frosted (blurred) glass: the small cards on it are a light tint
+     * only, so the wide Glance has exactly one blurred layer (build 332).
+     */
+    private fun wideTintOnly(): Boolean = widePlateWanted() && runCatching {
+        app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlateFrosted.get()
     }.getOrDefault(false)
 
     /** Lays the one plate behind every box of the wide Glance [g] (card, panel and tiles). */

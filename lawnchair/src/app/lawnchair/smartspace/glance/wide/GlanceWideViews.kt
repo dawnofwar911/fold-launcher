@@ -49,7 +49,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Origami: glance-wide colours and text, from the Glance's own text colour (so they read over the wallpaper). */
-internal class GlanceWideStyle(val context: Context, val text: Int) {
+/**
+ * [tintOnly]: the wide Glance's one plate behind is the frosted (blurred) layer, so the small cards
+ * on it are a light tint only, never a second blur.
+ */
+internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly: Boolean = false) {
     val light = ColorUtils.calculateLuminance(text) > 0.5
     val secondary = ColorUtils.setAlphaComponent(text, 0xC0)
     val faint = ColorUtils.setAlphaComponent(text, 0x40)
@@ -76,7 +80,11 @@ internal class GlanceWideStyle(val context: Context, val text: Int) {
             if (light) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         }
         val color = ColorUtils.setAlphaComponent(base, if (strong) 0x5C else 0x33)
-        val d = runCatching { BlurTokens.GlanceWideTileBackground.resolve(context) }.getOrNull() ?: GradientDrawable()
+        val d = if (tintOnly) {
+            GradientDrawable()
+        } else {
+            runCatching { BlurTokens.GlanceWideTileBackground.resolve(context) }.getOrNull() ?: GradientDrawable()
+        }
         d.cornerRadius = radiusDp * density
         d.setColor(color)
         return d
@@ -288,13 +296,16 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    fun bind(detail: Detail?, textColor: Int) {
-        if (detail == bound && textColor == boundColor && childCount > 0) return
+    private var boundTintOnly = false
+
+    fun bind(detail: Detail?, textColor: Int, tintOnly: Boolean = false) {
+        if (detail == bound && textColor == boundColor && tintOnly == boundTintOnly && childCount > 0) return
         bound = detail
         boundColor = textColor
+        boundTintOnly = tintOnly
         removeAllViews()
         detail ?: return
-        val s = GlanceWideStyle(context, textColor)
+        val s = GlanceWideStyle(context, textColor, tintOnly)
         detail.caption?.let { addView(s.text(12f, s.secondary).apply { text = it }, lp(bottom = s.dp(6f))) }
         when (detail) {
             is Detail.Rows -> addRows(detail, s)
@@ -485,11 +496,14 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
     private var color = 0
 
     /** The cards the tiles show, in order (rebuilt only when they or the text colour change). */
-    fun setTiles(tiles: List<SmartspaceTarget>, textColor: Int) {
-        if (tiles == this.tiles && textColor == color && childCount == tiles.size) return
+    private var tintOnly = false
+
+    fun setTiles(tiles: List<SmartspaceTarget>, textColor: Int, tintOnly: Boolean = false) {
+        if (tiles == this.tiles && textColor == color && tintOnly == this.tintOnly && childCount == tiles.size) return
         this.tiles = tiles
         color = textColor
-        val s = GlanceWideStyle(context, textColor)
+        this.tintOnly = tintOnly
+        val s = GlanceWideStyle(context, textColor, tintOnly)
         removeAllViews()
         for (target in tiles) addView(tile(target, s))
     }
