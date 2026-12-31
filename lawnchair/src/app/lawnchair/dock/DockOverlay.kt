@@ -123,7 +123,7 @@ class DockOverlay(
         fun onRemovePair(pair: DockPair)
 
         /** A short message (toast). */
-        fun notify(message: String)
+        fun showMessage(message: String)
 
         /** The keyboard's inset while it animates (WindowInsetsAnimation, when this window gets IME insets). */
         fun onImeProgress(imeBottomPx: Int)
@@ -550,13 +550,13 @@ class DockOverlay(
     private fun savePair(how: String) {
         if (!callbacks.canSavePair()) {
             callbacks.log("save pair ($how): no split with two known apps on screen")
-            callbacks.notify(context.getString(R.string.origami_dock_save_pair_none))
+            callbacks.showMessage(context.getString(R.string.origami_dock_save_pair_none))
             return
         }
         haptic(HapticFeedbackConstants.LONG_PRESS)
         val line = callbacks.onSavePair()
         callbacks.log("save pair ($how): $line")
-        callbacks.notify(line)
+        callbacks.showMessage(line)
     }
 
     /**

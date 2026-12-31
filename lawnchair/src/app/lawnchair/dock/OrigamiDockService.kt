@@ -932,7 +932,7 @@ class OrigamiDockService :
 
     // ---- stage 1: pairs, running dots, keyboard ----
 
-    override fun notify(message: String) = toast(message)
+    override fun showMessage(message: String) = toast(message)
 
     override fun onImeProgress(imeBottomPx: Int) {
         val s = settings ?: return
