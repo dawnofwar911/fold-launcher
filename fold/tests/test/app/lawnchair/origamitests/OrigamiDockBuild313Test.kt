@@ -87,16 +87,17 @@ class OrigamiDockBuild313Test {
 
     // ---- a drop on a split ----
 
-    @Test fun onOneUiClosingTheSplitTheKeptAppGoesBack() {
+    @Test fun aDropOnASplitNoLongerLaunchesAdjacentThenRejoins() {
+        // build 332: the rejoin (WMShell on the kept app after One UI closed the split) restarted
+        // SystemUI; a drop on a split now replaces the asked half in place, nothing else
         val plan = DockSplitPlan.forSplit(shellSplit = true, toggleListed = false, splitUp = true)
-        assertEquals(listOf(DockSplitMethod.ADJACENT, DockSplitMethod.SHELL_REJOIN), plan)
-        // adjacent ended full screen (03:52:25 Spotify): the next try is the rejoin
+        assertEquals(listOf(DockSplitMethod.SHELL_REPLACE), plan)
         assertEquals(DockSplitOutcome.NOTHING_WORKED, DockSplitSequence.replaceOutcome(DockWindowsResult.FULL_SCREEN, targetSeen = true, undecided = false))
-        assertEquals(DockSplitSequence.Next.Try(1), DockSplitSequence.afterCheck(plan, 0, DockWindowsResult.FULL_SCREEN, undecided = false))
-        // it runs only from one full-screen app, never while split or moving
-        assertNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REJOIN, 1, DockWindowsResult.FULL_SCREEN, splitAtStart = true).second)
-        assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REJOIN, 1, DockWindowsResult.SPLIT, splitAtStart = true).second)
-        assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REJOIN, 1, DockWindowsResult.SETTLING, splitAtStart = true).first)
+        assertEquals(DockSplitSequence.Next.Stop(DockSplitOutcome.NOTHING_WORKED), DockSplitSequence.afterCheck(plan, 0, DockWindowsResult.FULL_SCREEN, undecided = false))
+        // the replace runs only on a settled split
+        assertNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REPLACE, 0, DockWindowsResult.SPLIT, splitAtStart = true).second)
+        assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REPLACE, 0, DockWindowsResult.FULL_SCREEN, splitAtStart = true).second)
+        assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REPLACE, 0, DockWindowsResult.SETTLING, splitAtStart = true).second)
         assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_SPLIT, 0, DockWindowsResult.UNKNOWN).second)
     }
 

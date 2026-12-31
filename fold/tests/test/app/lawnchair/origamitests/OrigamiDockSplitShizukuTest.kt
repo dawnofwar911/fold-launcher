@@ -35,11 +35,11 @@ class OrigamiDockSplitShizukuTest {
         assertEquals(listOf(DockSplitMethod.SHELL_SPLIT, DockSplitMethod.ADJACENT), DockSplitPlan.forSplit(shellSplit = true, toggleListed = false))
     }
 
-    @Test fun onASplitOnlyTheAdjacentLaunchRuns() {
-        // never WMShell (the build 292 restart) and never the toggle (it would close the split)
+    @Test fun onASplitOnlyTheReplaceRuns() {
+        // never shell_split / adjacent with Shizuku, and never the toggle (it would close the split)
         val plan = DockSplitPlan.forSplit(shellSplit = true, toggleListed = true, splitUp = true)
-        // build 313: then, from full screen only, the kept app goes back beside it (SHELL_REJOIN)
-        assertEquals(listOf(DockSplitMethod.ADJACENT, DockSplitMethod.SHELL_REJOIN), plan)
+        // build 332: with Shizuku the asked half is replaced in place (no adjacent, no rejoin)
+        assertEquals(listOf(DockSplitMethod.SHELL_REPLACE), plan)
         assertEquals(listOf(DockSplitMethod.ADJACENT), DockSplitPlan.forSplit(shellSplit = false, toggleListed = true, splitUp = true))
         assertFalse(DockSplitMethod.SHELL_SPLIT in plan)
     }
