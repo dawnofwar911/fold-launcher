@@ -4,6 +4,11 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings: Same settings on both screens is the first row of Settings (stage C)
+- The switch moved from Home screen to the top of Settings (it changes six pages); its summary is
+  "One layout for the cover and inner screen". The grey caption under the search is gone.
+- Settings search finds it ("same settings", "mirroring").
+
 ### Settings: dock icons and drawer columns follow Same settings (stage B)
 - With "Same settings on both screens" on, dock icons and drawer columns are one value used on
   both screens (like One UI's Cover screen mirroring); off, they show "Cover x · Inner y" and open

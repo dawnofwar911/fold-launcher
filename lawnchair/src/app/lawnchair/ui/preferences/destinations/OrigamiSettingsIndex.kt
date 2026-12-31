@@ -38,6 +38,7 @@ import app.lawnchair.ui.preferences.navigation.HomeScreenPopupEditor
 import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.preferences.navigation.Predictions
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
+import app.lawnchair.ui.preferences.navigation.Root
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.patrykmichalik.opto.core.firstBlocking
@@ -99,6 +100,8 @@ enum class OrigamiRowCondition {
     /** Dock rows / pages: hidden on the inner screen when its Dock style sets them. */
     DOCK_ROWS_SHOWN,
     DOCK_PAGES_SHOWN,
+    /** A foldable (the Same settings on both screens switch). */
+    FOLDABLE,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
@@ -112,6 +115,7 @@ enum class OrigamiRowCondition {
             ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         INNER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         COVER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.COVER, ScreenScope.uiState.value)
+        FOLDABLE -> com.android.launcher3.InvariantDeviceProfile.deviceType == com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
         DOCK_BACKGROUND -> runCatching { PreferenceManager.getInstance(context).hotseatBG.get() }.getOrDefault(true)
         DOCK_ROWS_SHOWN, DOCK_PAGES_SHOWN -> runCatching {
             val innerHeld = ScreenScope.uiState.value.editing == ScreenScope.Screen.INNER
@@ -339,6 +343,8 @@ object OrigamiSettingsIndex {
         e(R.string.origami_update_channel_label, OrigamiPageId.SYSTEM, "update_channel", "update channel, updates, update, stable, nightly, beta, release, version"),
         e(R.string.origami_setup_again, OrigamiPageId.SYSTEM, "setup_again", "setup, welcome"),
         // Settings home
+        // The first row of Settings itself: the result clears the search, showing it on top
+        OrigamiSearchEntry(R.string.bplus_same_label, null, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen", route = Root, shownWhen = OrigamiRowCondition.FOLDABLE),
         OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.SYSTEM_ADVANCED, "gnc", "gesture nav contract, experimental"),
         e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM_ADVANCED, "system/advanced/developer", "debug, debug menu, developer, developer options, logs"),

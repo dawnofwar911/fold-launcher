@@ -154,7 +154,7 @@ internal fun OrigamiPerScreenSheetContent(navController: NavController?, onDone:
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
-                // B+: the master switch lives at the top of Settings › Home screen
+                // B+: the master switch is the first row of Settings itself
                 if (ui.enabled) {
                     if (count == 0) {
                         item(key = "none") {

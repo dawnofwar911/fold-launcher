@@ -73,7 +73,7 @@ import com.android.launcher3.R
  * - Settings follows the screen you're holding: no screen picker, no peek.
  */
 
-/** The master switch, at the top of Settings › Home screen (and in the Screens sheet). Foldables only. */
+/** The master switch, the first row of Settings itself (Settings home). Foldables only. */
 @Composable
 fun SameOnBothScreensSwitch(modifier: Modifier = Modifier) {
     if (!isFoldableDevice) return

@@ -253,12 +253,7 @@ private fun OrigamiHomePage() {
     val dockShown = prefs2.isHotseatEnabled.getAdapter().state.value
     val searchAbove = prefs2.dockSearchAboveDock.getAdapter().state.value
     rememberFolderStyleVersion()
-    // B+: "Same settings on both screens", first on the page (foldables only)
-    if (isFoldableDevice) {
-        PreferenceGroup {
-            OrigamiAnchor("same_on_both", splittable = false) { SameOnBothScreensSwitch() }
-        }
-    }
+    // "Same settings on both screens" is at the top of Settings itself (it changes every page)
     PreferenceGroup(heading = stringResource(R.string.layout)) {
         OrigamiRouteRow(
             label = R.string.grid,

@@ -5,6 +5,12 @@ Decided by Alex on 31 Dec 2026 (work/settings-redesign-v2/NOTES.md, "Decision").
 
 ## What it does
 
+The switch, **Same settings on both screens** ("One layout for the cover and inner screen"), is the
+first row of Settings itself (foldables only), above Home screen: it changes Home, Apps, Search,
+Gestures, Look and the dock, so it is not on one page (settings redesign, P1). The old caption
+under the search ("Both screens share settings") is gone. Settings search finds it ("mirroring",
+"same settings"); the result clears the search, showing the switch on top.
+
 - **On:** both screens use one set of settings. Every row shows one value.
 - **Off:** each screen keeps its own value of every per-screen setting (the registry's
   `PER_SCREEN` list: icon and label sizes, paddings, dock look, drawer, folders, glass, gestures,
@@ -41,9 +47,7 @@ build a screen's DeviceProfile), the DataStore through the stored key (`ScreenSc
 `PreferenceManager2.writeRawValue`). Writing the other screen's value never changes what the
 launcher reads now; it is used when you fold or unfold.
 
-No differs dots: a split row already shows both values. The caption under Settings' search says
-"Each screen has its own values · N settings differ" and opens the Screens sheet (what differs,
-Match, copy one screen to the other).
+No differs dots: a split row already shows both values.
 
 ## Settings follow the screen you're holding
 
