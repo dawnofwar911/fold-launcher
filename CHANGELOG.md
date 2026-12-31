@@ -4,6 +4,20 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Origami Dock stage 1 (31 Dec 2026)
+- Pinned apps › Custom: your own list for the dock, chosen and ordered in Settings › Origami
+  Dock › Choose pinned apps. The Home dock isn't changed; switching back shows it as before.
+- App pairs: with two apps side by side, long-press the dock's divider (or an app › Save pair).
+  The pair's icon opens both in split again; long-press it to remove it.
+- Dragging an app: the half it will land in lights up softly with the app's icon in it.
+- A small dot under apps that are open; brighter for the ones on screen (needs Shizuku for
+  apps not on screen).
+- A light tick when the dock opens and when a drag reaches a half (follows the system setting).
+- The dock no longer stays stuck mid-screen after the keyboard closes: it moves with the
+  keyboard and drops back down when it goes (also when the dock's drawer opens).
+- "Taskbar on the phone" is gone from System › Advanced: it fought the Origami Dock. If it was
+  on it is turned off once, after a settings backup (Developer options › Restore settings).
+
 ### Dock split after build 385 (31 Dec 2026)
 - Dropping an app on a split that was in it a moment ago works again: the dock read only the
   first 20 open apps (the task list was cut at 16 KB), so an app further down, such as one

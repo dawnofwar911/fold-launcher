@@ -86,8 +86,7 @@ import com.android.launcher3.R
 /**
  * Origami Dock: its main switch (the first switch-on shows the disclosure, board 07, then opens
  * Android's accessibility screen), then Show the dock, Apps, Behaviour and Permissions. Inner
- * screen only, so no Cover | Inner pill. v1: no Split & pop-up section (drag to split is v2,
- * Shizuku pop-up v3) and no custom pinned list yet (v2).
+ * screen only, so no Cover | Inner pill. Stage 1 (31 Dec): Custom pinned list and App pairs.
  */
 @Composable
 internal fun OrigamiDockPage() {
@@ -213,7 +212,7 @@ private fun OrigamiDockShowGroup() {
     }
 }
 
-/** Apps: Pinned apps (Origami dock; Custom is v2), Recent apps, App drawer button. */
+/** Apps: Pinned apps (Home dock or Custom), Recent apps, App drawer button; then App pairs. */
 @Composable
 private fun OrigamiDockAppsGroup() {
     val prefs = preferenceManager()
@@ -224,11 +223,12 @@ private fun OrigamiDockAppsGroup() {
                 label = stringResource(R.string.origami_dock_pinned),
                 options = listOf(stringResource(R.string.origami_dock_pinned_home), stringResource(R.string.origami_dock_pinned_custom)),
                 selected = if (pinned.state.value == "custom") 1 else 0,
+                // Stage 1: Custom is its own list; switching never touches the Home dock
                 onSelect = { pinned.onChange(if (it == 1) "custom" else "home") },
-                enabledOptions = listOf(true, false),
-                note = stringResource(R.string.origami_dock_pinned_note),
+                note = stringResource(if (pinned.state.value == "custom") R.string.origami_dock_pinned_note_custom else R.string.origami_dock_pinned_note),
             )
         }
+        OrigamiDockCustomPinnedRow()
         OrigamiAnchor("dock_recents") {
             SliderPreference(
                 label = stringResource(R.string.origami_dock_recents),
@@ -246,6 +246,7 @@ private fun OrigamiDockAppsGroup() {
             )
         }
     }
+    OrigamiDockPairsGroup()
 }
 
 /** Behaviour: Auto-hide after, Hide over the keyboard (the window list), Hide in full-screen apps and games, Haptics. */

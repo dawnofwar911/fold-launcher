@@ -60,6 +60,12 @@ object OrigamiDock {
     const val KEY_SHELL_SPLIT = "pref_origamiDockShellSplit"
     const val KEY_SPLIT_COVER = "pref_origamiDockSplitCover"
     const val KEY_PINNED = "pref_origamiDockPinned"
+
+    /** Pinned apps › Custom: its own list ([DockCustomPins]); the Home dock is never touched. */
+    const val KEY_CUSTOM_APPS = "pref_origamiDockCustomApps"
+
+    /** Saved app pairs ([DockPairs]). */
+    const val KEY_PAIRS = "pref_origamiDockPairs"
     const val KEY_RECENTS = "pref_origamiDockRecents"
     const val KEY_DRAWER_BUTTON = "pref_origamiDockDrawerButton"
     const val KEY_AUTO_HIDE = "pref_origamiDockAutoHide"
@@ -102,6 +108,7 @@ object OrigamiDock {
         val keyboardMode: DockKeyboardMode,
         val hideFullscreen: Boolean,
         val haptics: Boolean,
+        val pinnedMode: DockPinnedMode = DockPinnedMode.HOME,
     )
 
     fun settings(context: Context): DockSettings {
@@ -123,6 +130,7 @@ object OrigamiDock {
             keyboardMode = DockKeyboardMode.of(sp.getString(KEY_KEYBOARD_MODE, DockKeyboardMode.HANDLE.id)),
             hideFullscreen = sp.getBoolean(KEY_HIDE_FULLSCREEN, true),
             haptics = sp.getBoolean(KEY_HAPTICS, true),
+            pinnedMode = DockPinnedMode.of(sp.getString(KEY_PINNED, DockPinnedMode.HOME.id)),
         )
     }
 
@@ -130,6 +138,18 @@ object OrigamiDock {
         sp.getInt(key, def)
     } catch (_: ClassCastException) {
         runCatching { sp.getFloat(key, def.toFloat()).toInt() }.getOrDefault(def)
+    }
+
+    fun customApps(context: Context): List<String> = DockCustomPins.decode(prefs(context).getString(KEY_CUSTOM_APPS, ""))
+
+    fun setCustomApps(context: Context, list: List<String>) {
+        prefs(context).edit().putString(KEY_CUSTOM_APPS, DockCustomPins.encode(list)).apply()
+    }
+
+    fun pairs(context: Context): List<DockPair> = DockPairs.decode(prefs(context).getString(KEY_PAIRS, ""))
+
+    fun setPairs(context: Context, pairs: List<DockPair>) {
+        prefs(context).edit().putString(KEY_PAIRS, DockPairs.encode(pairs)).apply()
     }
 
     fun serviceComponent(context: Context): ComponentName = ComponentName(context, OrigamiDockService::class.java)

@@ -134,6 +134,15 @@ class OrigamiDockService :
         pendingLaunch = null
     }
     private val showTrigger = Runnable { ensureTrigger() }
+
+    /** Stage 1: a pair waiting for its first app to come to the front before its split. */
+    private var pendingPair: DockPairOpen.Step.Split? = null
+    private var pendingPairAt = 0L
+    private val pendingPairTimeout = Runnable {
+        pendingPair?.let { log("pair: ${it.beside} didn't come to the front in ${DockPairOpen.FIRST_APP_TIMEOUT_MS} ms; ${it.pkg} not opened beside it") }
+        pendingPair = null
+    }
+    private var imeLiveLogged = false
     private val windowRect = Rect()
 
     private var windowsScanPending = false
@@ -371,6 +380,7 @@ class OrigamiDockService :
             saveMru()
         }
         if (changed) splitter.onFrontChanged(pkg, kind == DockForeground.APP, kind == DockForeground.ORIGAMI_HOME)
+        if (changed && kind == DockForeground.APP) onPairFront(pkg)
         if (changed) {
             if (kind == DockForeground.ORIGAMI_HOME) feedPackage = resolveFeedPackage()
             log("front: $pkg (${kind.name.lowercase()})")
@@ -414,10 +424,13 @@ class OrigamiDockService :
         // The keyboard hides an open dock only when it isn't the dock's own (drawer search) and the
         // strip hides with it (With the keyboard up › Hide)
         if (kb && !keyboardUp && overlay.isShowing && !overlay.drawerOpen && settings?.keyboardMode == DockKeyboardMode.HIDE) overlay.hide("keyboard appeared")
+        val keyboardMoved = kb != keyboardUp || (kb && kbTop != keyboardTop)
         keyboardUp = kb
         keyboardTop = if (kb) kbTop else 0
         pipUp = pip
         shadeOpen = shade
+        // Stage 1: an open dock follows the keyboard (up with it, back down when it closes)
+        if (keyboardMoved && overlay.isShowing) overlay.followKeyboard(dockScreen(), if (kb) "keyboard up, top at $kbTop px" else "keyboard closed")
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -511,8 +524,8 @@ class OrigamiDockService :
     private fun dockScreen(): DockScreen {
         val sc = screen()
         val s = settings ?: return sc
-        if (!keyboardUp || keyboardTop <= 0 || s.keyboardMode != DockKeyboardMode.HANDLE || overlay.drawerOpen) return sc
-        return sc.copy(gestureInsetPx = DockKeyboardPlacement.dockInset(sc.height, keyboardTop, sc.gestureInsetPx))
+        val inset = DockImeFollow.inset(keyboardUp, keyboardTop, sc.height, sc.gestureInsetPx, s.keyboardMode == DockKeyboardMode.HANDLE, overlay.drawerOpen)
+        return if (inset == sc.gestureInsetPx) sc else sc.copy(gestureInsetPx = inset)
     }
 
     /** The trigger in use now: the side handle above the keyboard, or the one in Settings. */
@@ -612,6 +625,7 @@ class OrigamiDockService :
         log("trigger: reveal (${settings?.trigger?.id})")
         splitter.cancel("dock opened again")
         overlay.begin(content(), dockScreen(), DockStyle.from(this))
+        refreshRunning()
         // Split with Shizuku: shell service and WMShell's help ready before the drop
         runCatching { splitter.warmUp() }
     }
@@ -626,6 +640,7 @@ class OrigamiDockService :
     override fun onTriggerHold(heldMs: Long) {
         log("trigger: hold ${heldMs} ms -> open (${settings?.trigger?.id})")
         overlay.begin(content(), dockScreen(), DockStyle.from(this))
+        refreshRunning()
         overlay.release(true, 0f)
     }
 
@@ -721,14 +736,22 @@ class OrigamiDockService :
         val sc = screen()
         val snapshot = apps
         val visible = DockRecents.visible(mru, currentPackage(), snapshot.pinnedPackages, excluded(), { it in snapshot.apps }, s.recents)
-        val layout = DockLayout.fit(sc.widthDp, s.drawerButton, snapshot.pinned.size, s.recents, visible.size)
-        if (layout.pinnedDropped > 0) log("${layout.pinnedDropped} pinned apps don't fit on a ${"%.0f".format(sc.widthDp)} dp screen")
+        // Stage 1: saved pairs sit after the pinned apps (same group, same slot size)
+        val pairs = OrigamiDock.pairs(this).mapNotNull { p ->
+            val l = snapshot.apps[p.left] ?: return@mapNotNull null
+            val r = snapshot.apps[p.right] ?: return@mapNotNull null
+            DockPairEntry(p, l, r)
+        }
+        val layout = DockLayout.fit(sc.widthDp, s.drawerButton, snapshot.pinned.size + pairs.size, s.recents, visible.size)
+        if (layout.pinnedDropped > 0) log("${layout.pinnedDropped} pinned apps or pairs don't fit on a ${"%.0f".format(sc.widthDp)} dp screen")
+        val pinned = snapshot.pinned.take(layout.pinned)
         return DockContent(
             drawerButton = layout.drawerButton,
-            pinned = snapshot.pinned.take(layout.pinned),
+            pinned = pinned,
             recents = visible.take(layout.recents).mapNotNull { snapshot.apps[it] },
             recentsPlaceholder = layout.recentsPlaceholder,
             widthDp = layout.widthDp,
+            pairs = pairs.take(maxOf(0, layout.pinned - pinned.size)),
         )
     }
 
@@ -786,7 +809,11 @@ class OrigamiDockService :
 
     override fun onDrawerChanged(open: Boolean) {
         // Posted: the overlay is in the middle of opening or removing its windows
-        main.post { refresh(if (open) "drawer open" else "drawer closed") }
+        main.post {
+            refresh(if (open) "drawer open" else "drawer closed")
+            // The drawer takes the keyboard from the app (it's focusable): the dock drops back down
+            if (overlay.isShowing) overlay.followKeyboard(dockScreen(), if (open) "drawer open" else "drawer closed")
+        }
     }
 
     override fun popupAvailable(): Boolean = DockShell.availableCached()
@@ -897,7 +924,128 @@ class OrigamiDockService :
      */
     private fun splitOnScreen(): String? = foregroundPkg.takeIf { foreground == DockForeground.APP || foreground == DockForeground.ORIGAMI_OTHER }
 
-    override fun hapticsOn(): Boolean = settings?.haptics != false
+    /** Origami Dock › Haptics and Android's touch feedback setting (Settings › Sounds and vibration). */
+    override fun hapticsOn(): Boolean {
+        val system = runCatching { android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED) }.getOrNull()
+        return DockHaptics.allowed(settings?.haptics != false, system)
+    }
+
+    // ---- stage 1: pairs, running dots, keyboard ----
+
+    override fun notify(message: String) = toast(message)
+
+    override fun onImeProgress(imeBottomPx: Int) {
+        val s = settings ?: return
+        if (!imeLiveLogged) {
+            imeLiveLogged = true
+            log("keyboard: the dock window gets the keyboard's animation (IME insets), following it live")
+        }
+        val sc = screen()
+        overlay.followKeyboardLive(DockImeFollow.liveInset(imeBottomPx, sc.gestureInsetPx, s.keyboardMode == DockKeyboardMode.HANDLE, overlay.drawerOpen))
+    }
+
+    /** The two halves of the split on screen, by package (window list; null when it isn't a split). */
+    private fun splitHalves(): Pair<String?, String?>? {
+        val boxes = windowBoxes(packages = true)
+        val w = screen().width
+        val h = screen().height
+        if (DockSplitCheck.result(boxes, w, h) != DockWindowsResult.SPLIT) return null
+        return DockSplitCheck.packageOnSide(boxes, DockSplitSide.LEFT, w, h) to DockSplitCheck.packageOnSide(boxes, DockSplitSide.RIGHT, w, h)
+    }
+
+    private fun pairOnScreen(): DockPair? {
+        val (l, r) = splitHalves() ?: return null
+        return DockPairs.fromSplit(l, r, excluded())?.takeIf { it.left in apps.apps && it.right in apps.apps }
+    }
+
+    override fun canSavePair(): Boolean = pairOnScreen() != null
+
+    override fun onSavePair(): String {
+        val pair = pairOnScreen() ?: return getString(com.android.launcher3.R.string.origami_dock_save_pair_none)
+        val next = DockPairs.add(OrigamiDock.pairs(this), pair) ?: return getString(com.android.launcher3.R.string.origami_dock_save_pair_none)
+        OrigamiDock.setPairs(this, next)
+        log("pair saved: ${pair.id} (${next.size} pairs)")
+        // Posted: this runs inside a touch on the dock's own window
+        main.post {
+            if (overlay.isOpen) overlay.relayout(content(), dockScreen(), DockStyle.from(this))
+            refreshRunning()
+        }
+        val l = apps.apps[pair.left]?.label ?: pair.left
+        val r = apps.apps[pair.right]?.label ?: pair.right
+        return getString(com.android.launcher3.R.string.origami_dock_pair_saved, l, r)
+    }
+
+    override fun onRemovePair(pair: DockPair) {
+        OrigamiDock.setPairs(this, DockPairs.remove(OrigamiDock.pairs(this), pair.id))
+        log("pair removed: ${pair.id}")
+        // Posted: this runs inside a touch on the dock's own window
+        main.post {
+            if (overlay.isOpen) overlay.relayout(content(), dockScreen(), DockStyle.from(this))
+            refreshRunning()
+        }
+    }
+
+    /** Opens a pair through the existing split route (Shizuku's WMShell way, or its fallbacks). */
+    override fun onOpenPair(pair: DockPair) {
+        val l = apps.apps[pair.left]
+        val r = apps.apps[pair.right]
+        if (l == null || r == null) {
+            log("pair: ${pair.id}: an app isn't installed any more")
+            toast(getString(com.android.launcher3.R.string.origami_dock_pair_missing))
+            return
+        }
+        val halves = splitHalves()
+        val step = DockPairOpen.plan(pair, splitOnScreen(), halves?.first, halves?.second)
+        log("pair: ${pair.id}: front ${splitOnScreen() ?: "?"}, split ${halves?.let { "${it.first} | ${it.second}" } ?: "none"} -> $step")
+        when (step) {
+            is DockPairOpen.Step.AlreadyOpen -> Unit
+            is DockPairOpen.Step.Split -> runPairSplit(step)
+            is DockPairOpen.Step.LaunchThenSplit -> {
+                pendingPair = step.then
+                pendingPairAt = SystemClock.uptimeMillis()
+                main.removeCallbacks(pendingPairTimeout)
+                main.postDelayed(pendingPairTimeout, DockPairOpen.FIRST_APP_TIMEOUT_MS)
+                onLaunch(l.takeIf { it.pkg == step.first } ?: r)
+            }
+        }
+    }
+
+    private fun runPairSplit(step: DockPairOpen.Step.Split) {
+        val app = apps.apps[step.pkg] ?: return
+        splitter.split(app, step.side, step.beside)
+    }
+
+    /** The first app of a pair came to the front: the second follows into the split. */
+    private fun onPairFront(pkg: String) {
+        val step = pendingPair ?: return
+        if (pkg != step.beside) return
+        pendingPair = null
+        main.removeCallbacks(pendingPairTimeout)
+        log("pair: ${step.beside} in front after ${SystemClock.uptimeMillis() - pendingPairAt} ms; ${step.pkg} to the ${step.side.name.lowercase()} in ${DockPairOpen.SETTLE_MS} ms")
+        main.postDelayed({ if (foregroundPkg == step.beside) runPairSplit(step) }, DockPairOpen.SETTLE_MS)
+    }
+
+    /**
+     * Running dots: the app in front at once; with Shizuku, the task list (read-only, off the
+     * split worker) adds every app that has a task and the visible ones (both halves of a split).
+     */
+    private fun refreshRunning() {
+        if (!overlay.isShowing) return
+        val homes = OrigamiDock.ONE_UI_HOME + packageName
+        val front = setOfNotNull(currentPackage())
+        val pkgs = HashSet<String>().apply {
+            apps.pinned.forEach { add(it.pkg) }
+            mru.forEach { add(it.pkg) }
+            OrigamiDock.pairs(this@OrigamiDockService).forEach { add(it.left); add(it.right) }
+        }
+        overlay.setRunning(DockRunning.states(pkgs, emptyList(), front, homes))
+        splitter.readTasksForDots { tasks ->
+            main.post {
+                if (!overlay.isShowing) return@post
+                overlay.setRunning(DockRunning.states(pkgs, tasks, front, homes))
+            }
+        }
+    }
 
     override fun autoHideMs(): Long? = DockAutoHide.delayMs(settings?.autoHideSeconds ?: DockAutoHide.DEFAULT_SECONDS)
 

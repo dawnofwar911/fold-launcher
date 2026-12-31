@@ -185,7 +185,6 @@ internal object OrigamiSettingsKeys {
         Row("pref_recentTranslucentBackgroundAlpha", OrigamiPageId.GESTURES_RECENTS, "recents_opacity", R.string.translucent_background_alpha, Kind.PERCENT),
         Row("pref_overrideWindowCornerRadius", OrigamiPageId.GESTURES_RECENTS, "recents_corner", R.string.override_window_corner_radius_label, Kind.BOOL),
         Row("pref_windowCornerRadius", OrigamiPageId.GESTURES_RECENTS, "recents_corner", R.string.window_corner_radius_label, Kind.NUMBER),
-        Row("enable_taskbar_on_phone", OrigamiPageId.SYSTEM_ADVANCED, "taskbar", R.string.origami_taskbar_on_phone, Kind.BOOL),
         Row("enable_nightly_auto_updater", OrigamiPageId.SYSTEM, "auto_update", R.string.origami_auto_update_label, Kind.BOOL),
         Row("pref_updateChannel", OrigamiPageId.SYSTEM, "update_channel", R.string.origami_update_channel_label, Kind.TEXT),
         Row("pref_glassBlurEnabled", OrigamiPageId.LOOK_GLASS, "glass_main", R.string.glass_blur_enable, Kind.BOOL),

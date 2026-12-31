@@ -16,6 +16,7 @@
 
 package app.lawnchair.dock
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
@@ -31,7 +32,10 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -49,7 +53,12 @@ class DockContent(
     val recents: List<DockApp>,
     val recentsPlaceholder: Boolean,
     val widthDp: Float,
+    /** Saved app pairs that fit (stage 1), shown after the pinned apps in the same group. */
+    val pairs: List<DockPairEntry> = emptyList(),
 )
+
+/** An app pair with both apps resolved (the dock draws them as one composited icon). */
+class DockPairEntry(val pair: DockPair, val left: DockApp, val right: DockApp)
 
 /** The screen the dock is laid out on, read live from the service's WindowManager. */
 data class DockScreen(val width: Int, val height: Int, val density: Float, val gestureInsetPx: Int) {
@@ -101,6 +110,23 @@ class DockOverlay(
         fun hapticsOn(): Boolean
         fun autoHideMs(): Long?
         fun log(message: String)
+
+        /** Stage 1: tapping a pair opens both apps in split (the existing split route). */
+        fun onOpenPair(pair: DockPair)
+
+        /** The split on screen can be saved as a pair (both halves known). */
+        fun canSavePair(): Boolean
+
+        /** Saves the split on screen as a pair; a line for the toast. */
+        fun onSavePair(): String
+
+        fun onRemovePair(pair: DockPair)
+
+        /** A short message (toast). */
+        fun notify(message: String)
+
+        /** The keyboard's inset while it animates (WindowInsetsAnimation, when this window gets IME insets). */
+        fun onImeProgress(imeBottomPx: Int)
     }
 
     private enum class State { FOLLOWING, OPENING, OPEN, HIDING }
@@ -135,6 +161,12 @@ class DockOverlay(
     private var dragSlotX = 0f
     private var dragSlotY = 0f
 
+    // Stage 1: running dots by package or pair id, the reveal's one tick, the keyboard move
+    private val dots = HashMap<String, MutableList<View>>()
+    private var revealTicked = false
+    private var imeAnim: ValueAnimator? = null
+    private val decelerate = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+
     val isShowing: Boolean get() = root != null
     val isOpen: Boolean get() = root != null && (state == State.OPEN || state == State.OPENING)
     val drawerOpen: Boolean get() = drawer != null
@@ -150,6 +182,8 @@ class DockOverlay(
         this.style = style
         state = State.FOLLOWING
         lastTravel = 0f
+        revealTicked = false
+        dots.clear()
         val r = build(content, screen, style)
         hiddenOffset = style.px(DockGeometry.DOCK_HEIGHT_DP + DockGeometry.DOCK_GAP_ABOVE_INSET_DP + screen.gestureInsetPx / screen.density)
         panel?.apply {
@@ -162,6 +196,7 @@ class DockOverlay(
         try {
             wm.addView(r, dockParams(content, screen, style))
             root = r
+            watchIme(r)
             callbacks.log("reveal start: ${content.pinned.size} pinned, ${content.recents.size} recents, drawer ${content.drawerButton}, ${"%.0f".format(content.widthDp)} dp wide")
             frames.start("reveal")
         } catch (t: Throwable) {
@@ -182,6 +217,7 @@ class DockOverlay(
         p.scaleX = scale
         p.scaleY = scale
         if (DockGesture.crossesCommit(lastTravel, travelDp)) {
+            revealTicked = true
             haptic(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.CLOCK_TICK)
         }
         lastTravel = travelDp
@@ -226,6 +262,11 @@ class DockOverlay(
     private fun onOpened() {
         if (state != State.OPENING) return
         state = State.OPEN
+        // Stage 1: one light tick when the dock has opened (a hold or a tap open has no commit point)
+        if (DockHaptics.revealTick(revealTicked)) {
+            revealTicked = true
+            haptic(HapticFeedbackConstants.CLOCK_TICK)
+        }
         frames.stop("open")
         scheduleAutoHide()
     }
@@ -273,6 +314,9 @@ class DockOverlay(
     private fun removeWindow(r: View) {
         runCatching { wm.removeViewImmediate(r) }
         if (root === r) {
+            imeAnim?.cancel()
+            imeAnim = null
+            dots.clear()
             root = null
             panel = null
             icons = emptyList()
@@ -352,7 +396,10 @@ class DockOverlay(
             drawerButtonView = v
             groups += listOf(frame(v, style, inset = 2f))
         }
-        if (content.pinned.isNotEmpty()) groups += content.pinned.map { app -> frame(appIcon(app, style), style) }
+        if (content.pinned.isNotEmpty() || content.pairs.isNotEmpty()) {
+            groups += content.pinned.map { app -> withDot(frame(appIcon(app, style), style), app.pkg, style) } +
+                content.pairs.map { entry -> withDot(frame(pairIcon(entry, style), style), entry.pair.id, style) }
+        }
         if (content.recentsPlaceholder) {
             val t = TextView(context).apply {
                 text = context.getString(R.string.origami_dock_recents_none)
@@ -367,14 +414,24 @@ class DockOverlay(
                 layoutParams = LinearLayout.LayoutParams(style.pxi(w + 4f), style.pxi(48f))
             })
         } else if (content.recents.isNotEmpty()) {
-            groups += content.recents.map { app -> frame(appIcon(app, style), style) }
+            groups += content.recents.map { app -> withDot(frame(appIcon(app, style), style), app.pkg, style) }
         }
         groups.forEachIndexed { gi, group ->
             if (gi > 0) {
-                p.addView(View(context).apply { setBackgroundColor(style.divider) }, LinearLayout.LayoutParams(style.pxi(DockGeometry.DIVIDER_WIDTH_DP), style.pxi(DockGeometry.DIVIDER_HEIGHT_DP.toFloat())).apply {
-                    marginStart = style.pxi(DockGeometry.DIVIDER_GAP_DP - 2f)
-                    marginEnd = style.pxi(DockGeometry.DIVIDER_GAP_DP - 2f)
-                })
+                // The divider's touch target is the whole gap (same width as the line and its
+                // margins): long-press it to save the split on screen as a pair (stage 1)
+                val gap = style.pxi(DockGeometry.DIVIDER_GAP_DP - 2f)
+                val line = View(context).apply { setBackgroundColor(style.divider) }
+                val holder = FrameLayout(context).apply {
+                    addView(line, FrameLayout.LayoutParams(style.pxi(DockGeometry.DIVIDER_WIDTH_DP), style.pxi(DockGeometry.DIVIDER_HEIGHT_DP.toFloat()), Gravity.CENTER))
+                    contentDescription = context.getString(R.string.origami_dock_save_pair)
+                    setOnLongClickListener {
+                        if (state == State.HIDING) return@setOnLongClickListener false
+                        savePair("divider")
+                        true
+                    }
+                }
+                p.addView(holder, LinearLayout.LayoutParams(style.pxi(DockGeometry.DIVIDER_WIDTH_DP) + 2 * gap, style.pxi(48f)))
             }
             group.forEachIndexed { i, v ->
                 val lp = (v.layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(style.pxi(48f), style.pxi(48f))
@@ -437,6 +494,188 @@ class DockOverlay(
             parent?.requestDisallowInterceptTouchEvent(true)
             true
         }
+    }
+
+    // ---- stage 1: pairs, running dots, keyboard ----
+
+    /** A pair's composited icon: tap opens both in split, long-press offers Remove pair. */
+    private fun pairIcon(entry: DockPairEntry, style: DockStyle): View = ImageView(context).apply {
+        setImageDrawable(DockPairIcon(entry.left.icon, entry.right.icon, style.surfaceVariant))
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        contentDescription = context.getString(R.string.origami_dock_pair_description, entry.left.label, entry.right.label)
+        setOnClickListener {
+            if (menu != null) closeMenu()
+            if (state == State.HIDING) return@setOnClickListener
+            callbacks.onOpenPair(entry.pair)
+            hide("pair ${entry.pair.id}")
+        }
+        setOnLongClickListener {
+            if (state == State.HIDING) return@setOnLongClickListener false
+            openPairMenu(this, entry, style)
+            true
+        }
+    }
+
+    /** Wraps an icon's 48 dp frame with its running dot (hidden until [setRunning] says). */
+    private fun withDot(frame: View, key: String, style: DockStyle): View {
+        val f = frame as? FrameLayout ?: return frame
+        val d = style.pxi(4f)
+        val dot = View(context).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(style.peach)
+            }
+            alpha = 0f
+            translationY = style.px(5f)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        f.addView(dot, FrameLayout.LayoutParams(d, d, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        dots.getOrPut(key) { mutableListOf() } += dot
+        return f
+    }
+
+    /** Running dots: [states] by package; pairs from their two apps. Main thread. */
+    fun setRunning(states: Map<String, DockRunState>) {
+        if (root == null) return
+        val c = content ?: return
+        val all = HashMap<String, DockRunState>(states)
+        c.pairs.forEach { all[it.pair.id] = DockRunning.pairState(it.pair, states) }
+        val reduced = style?.reducedMotion == true
+        for ((key, views) in dots) {
+            val a = DockRunning.alpha(all[key] ?: DockRunState.NONE)
+            views.forEach { v -> if (reduced) v.alpha = a else v.animate().alpha(a).setDuration(160).start() }
+        }
+    }
+
+    private fun savePair(how: String) {
+        if (!callbacks.canSavePair()) {
+            callbacks.log("save pair ($how): no split with two known apps on screen")
+            callbacks.notify(context.getString(R.string.origami_dock_save_pair_none))
+            return
+        }
+        haptic(HapticFeedbackConstants.LONG_PRESS)
+        val line = callbacks.onSavePair()
+        callbacks.log("save pair ($how): $line")
+        callbacks.notify(line)
+    }
+
+    /**
+     * The keyboard came or went (or the drawer took the keyboard's place): the dock (and its
+     * drawer) move to where [sc] says they sit now, instead of staying where they opened (build
+     * 394 video: stuck mid-screen after the keyboard closed). Main thread.
+     */
+    fun followKeyboard(sc: DockScreen, why: String) {
+        val r = root ?: return
+        if (state == State.HIDING) return
+        val c = content ?: return
+        val s = style ?: return
+        val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
+        screen = sc
+        val target = dockParams(c, sc, s).y
+        if (!DockImeFollow.needsMove(lp.y, target)) return
+        if (menu != null) closeMenu()
+        val from = lp.y
+        val drawerRoot = drawer?.root
+        val drawerLp = drawerRoot?.layoutParams as? WindowManager.LayoutParams
+        val drawerFrom = drawerLp?.y ?: 0
+        imeAnim?.cancel()
+        callbacks.log("keyboard: dock ${if (target > from) "down" else "up"} from y=$from to y=$target px ($why)")
+        fun place(y: Int) {
+            if (root !== r) return
+            lp.y = y
+            runCatching { wm.updateViewLayout(r, lp) }
+            if (drawerLp != null && drawerRoot != null && drawer?.root === drawerRoot) {
+                drawerLp.y = drawerFrom + (y - from)
+                runCatching { wm.updateViewLayout(drawerRoot, drawerLp) }
+            }
+        }
+        if (s.reducedMotion) {
+            place(target)
+            return
+        }
+        imeAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220
+            interpolator = decelerate
+            addUpdateListener { place(from + ((target - from) * (it.animatedValue as Float)).toInt()) }
+            start()
+        }
+    }
+
+    /** A live keyboard inset (WindowInsetsAnimation): the dock follows it frame by frame. */
+    fun followKeyboardLive(insetPx: Int) {
+        val r = root ?: return
+        if (state == State.HIDING) return
+        val c = content ?: return
+        val sc = screen ?: return
+        val s = style ?: return
+        val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
+        val target = dockParams(c, sc.copy(gestureInsetPx = insetPx), s).y
+        if (!DockImeFollow.needsMove(lp.y, target)) return
+        imeAnim?.cancel()
+        lp.y = target
+        runCatching { wm.updateViewLayout(r, lp) }
+    }
+
+    private fun openPairMenu(icon: View, entry: DockPairEntry, style: DockStyle) {
+        closeMenu()
+        val sc = screen ?: return
+        main.removeCallbacks(autoHide)
+        if (callbacks.hapticsOn()) icon.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        menuIcon = icon
+        val m = DockMenuView(context)
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = style.panel(fill = style.menuSurface)
+            elevation = style.px(8f)
+            setPadding(0, style.pxi(8f), 0, style.pxi(8f))
+        }
+        col.addView(TextView(context).apply {
+            text = context.getString(R.string.origami_dock_pair_title, entry.left.label, entry.right.label)
+            setTextColor(style.onSurface)
+            textSize = 15f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(style.pxi(20f), 0, style.pxi(20f), 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, style.pxi(52f)))
+        col.addView(menuRow(style, context.getString(R.string.origami_dock_remove_pair), null) {
+            callbacks.onRemovePair(entry.pair)
+            closeMenu()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, style.pxi(52f)))
+        val menuW = style.pxi(DockGeometry.MENU_WIDTH_DP.toFloat())
+        m.addView(col, FrameLayout.LayoutParams(menuW, ViewGroup.LayoutParams.WRAP_CONTENT))
+        m.onOutside = { closeMenu() }
+        m.measure(View.MeasureSpec.makeMeasureSpec(menuW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(sc.height, View.MeasureSpec.AT_MOST))
+        val loc = IntArray(2)
+        icon.getLocationOnScreen(loc)
+        val left = DockGeometry.menuLeft(loc[0] + icon.width / 2f, menuW, sc.width, sc.density, sc.portrait)
+        val top = (loc[1] - style.px(DockGeometry.MENU_ABOVE_ICON_DP.toFloat()) - m.measuredHeight).toInt().coerceAtLeast(style.pxi(40f))
+        val params = overlayParams(menuW, m.measuredHeight, touchable = true).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = left
+            y = top
+            title = "OrigamiDockMenu"
+        }
+        try {
+            wm.addView(m, params)
+            menu = m
+            callbacks.log("menu: pair ${entry.pair.id}")
+        } catch (t: Throwable) {
+            Log.w(OrigamiDock.TAG, "pair menu window not added", t)
+        }
+    }
+
+    /** Listens for the keyboard's own animation on the dock window, where Android sends it IME insets. */
+    private fun watchIme(r: View) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        r.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+            override fun onProgress(insets: WindowInsets, running: MutableList<WindowInsetsAnimation>): WindowInsets {
+                if (running.any { it.typeMask and WindowInsets.Type.ime() != 0 }) {
+                    callbacks.onImeProgress(insets.getInsets(WindowInsets.Type.ime()).bottom)
+                }
+                return insets
+            }
+        })
     }
 
     private fun dockParams(content: DockContent, screen: DockScreen, style: DockStyle): WindowManager.LayoutParams {
@@ -730,10 +969,11 @@ class DockOverlay(
         val v = drag ?: return
         val t = v.moveTo(x, y)
         if (t != dragTarget) {
-            dragTarget = t
-            if (t != DockDropTarget.CANCEL) {
+            // Stage 1: a light tick only when the drag crosses into a half
+            if (DockHaptics.crossesIntoHalf(dragTarget, t)) {
                 haptic(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
             }
+            dragTarget = t
         }
     }
 
@@ -816,6 +1056,13 @@ class DockOverlay(
             rows += menuRow(style, context.getString(R.string.origami_dock_menu_popup), context.getString(R.string.origami_dock_menu_popup_summary)) {
                 callbacks.onPopup(app)
                 hide("pop-up ${app.pkg}")
+            }
+        }
+        // Stage 1: a split on screen can be kept as a pair
+        if (callbacks.canSavePair()) {
+            rows += menuRow(style, context.getString(R.string.origami_dock_save_pair), null) {
+                closeMenu()
+                savePair("menu")
             }
         }
         rows += menuRow(style, context.getString(R.string.origami_dock_menu_app_info), null) {

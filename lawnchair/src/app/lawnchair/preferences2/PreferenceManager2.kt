@@ -1287,6 +1287,8 @@ class PreferenceManager2 @Inject constructor(
             app.lawnchair.preferences.PerScreenTrimMigration.run(context, rawDataStore, storedDefaultsByKeyName)
             // Glance backdrop per screen: both screens keep today's value (backup first; GlancePlateSplitMigration)
             app.lawnchair.preferences.GlancePlateSplitMigration.run(context)
+            // Origami Dock stage 1: "Taskbar on the phone" removed and kept off (backup first; TaskbarOffMigration)
+            app.lawnchair.preferences.TaskbarOffMigration.run(context, rawDataStore)
         }
     }
 

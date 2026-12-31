@@ -158,6 +158,7 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.GESTURES -> OrigamiGesturesPage()
         OrigamiPageId.GESTURES_RECENTS -> OrigamiGesturesRecentsPage()
         OrigamiPageId.DOCK -> OrigamiDockPage()
+        OrigamiPageId.DOCK_PINNED -> OrigamiDockPinnedPage()
         OrigamiPageId.SYSTEM -> OrigamiSystemPage()
         OrigamiPageId.SYSTEM_ADVANCED -> OrigamiSystemAdvancedPage()
         OrigamiPageId.SYSTEM_DEVELOPER -> OrigamiDeveloperPage()

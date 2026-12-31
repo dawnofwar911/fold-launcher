@@ -187,6 +187,12 @@ class PreferenceManager @Inject constructor(
     val origamiDockShellSplit = BoolPref("pref_origamiDockShellSplit", true)
     val origamiDockSplitCover = BoolPref("pref_origamiDockSplitCover", true)
     val origamiDockPinned = StringPref("pref_origamiDockPinned", "home")
+
+    /** Pinned apps › Custom: the dock's own list (app.lawnchair.dock.DockCustomPins), the Home dock untouched. */
+    val origamiDockCustomApps = StringPref("pref_origamiDockCustomApps", "")
+
+    /** Saved app pairs (app.lawnchair.dock.DockPairs). */
+    val origamiDockPairs = StringPref("pref_origamiDockPairs", "")
     val origamiDockRecents = IntPref("pref_origamiDockRecents", 3)
     val origamiDockDrawerButton = BoolPref("pref_origamiDockDrawerButton", true)
     val origamiDockAutoHide = IntPref("pref_origamiDockAutoHide", 4)
