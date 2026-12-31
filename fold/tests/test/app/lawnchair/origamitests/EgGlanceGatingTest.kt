@@ -84,6 +84,6 @@ class EgGlanceGatingTest {
 
     @Test fun egOnlyKeysAndAnchors() {
         assertEquals(setOf("glance_placement", "glance_height_rows", "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted", "glance_wide_inner", "glance_width"), EgGlanceGating.EG_ONLY_KEYS)
-        assertEquals(setOf("glance_placement", "glance_size", "glance_wide"), EgGlanceGating.EG_ONLY_ANCHORS)
+        assertEquals(setOf("glance_placement", "glance_size", "glance_width"), EgGlanceGating.EG_ONLY_ANCHORS)
     }
 }

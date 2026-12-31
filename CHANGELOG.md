@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings: moves, renames and values (stage F)
+- Look: Unfold animation is a row in Motion (inner screen only), not a page; the "Look applies to
+  both screens" line is gone; Glass and blur shows "On · Frosted"; Icon details shows its values.
+- Home: Label colour sits with the labels (was Advanced); Allow larger grids is on Grid (was
+  Advanced); Folders › Opening speed (was Look › Motion); Notification dots shows its value.
+- Gestures: Sleep mode is "Lock method"; Show taskbar moved to System › Advanced › Experimental
+  ("Taskbar on the phone"). Origami Dock: "Cover the split switch" is "Split preview".
+- Same keys everywhere: nothing migrated, search finds every moved row on its new page.
+
 ### Settings: Glance › Size and position (stage E)
 - Glance & Feed: one "Size and position" row ("Every page · 3 rows · Full width") and one
   "Cards, layout and order · Set in Enhanced Glance" row (Allow access / Get kept), in place of

@@ -405,7 +405,7 @@ private val glassTextureEntries = listOf(
     ListPreferenceEntry(GLASS_TEXTURE_PAPER) { stringResource(id = R.string.glass_texture_style_paper) },
 )
 
-private val glassStyleEntries = listOf(
+internal val glassStyleEntries = listOf(
     ListPreferenceEntry(GLASS_STYLE_STANDARD) { stringResource(id = R.string.glass_blur_style_standard) },
     ListPreferenceEntry(GLASS_STYLE_LIQUID) { stringResource(id = R.string.glass_blur_style_liquid) },
 )

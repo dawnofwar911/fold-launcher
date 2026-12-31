@@ -51,7 +51,7 @@
     <string name="origami_dock_hide_keyboard_summary" translatable="false">Reads Android\'s window list: only which kinds of windows are open (keyboard, picture-in-picture, the shade) and where, never what is in them. Off: the list isn\'t read and the strip stays over the keyboard.</string>
     <string name="origami_dock_shell_split" translatable="false">Split with Shizuku</string>
     <string name="origami_dock_shell_split_summary" translatable="false">On One UI, dropping an app on the left or right half only splits through SystemUI\'s own split command, which needs Shizuku. Runs only from one full-screen app, never while a split is up, and turns itself off until Origami restarts if SystemUI ever restarts after a split</string>
-    <string name="origami_dock_split_cover" translatable="false">Cover the split switch</string>
+    <string name="origami_dock_split_cover" translatable="false">Split preview</string>
     <string name="origami_dock_split_cover_summary" translatable="false">When an app that isn\'t open yet goes into split view, the dock shows the split (both apps\' icons on their halves) until it is on screen, so the app never flashes full screen first. Icons and names only, nothing from the screen</string>
     <string name="origami_dock_hide_fullscreen" translatable="false">Hide in full-screen apps and games</string>
     <string name="origami_dock_hide_fullscreen_summary" translatable="false">Games for now (apps that say they are one); full-screen video detection comes later</string>
