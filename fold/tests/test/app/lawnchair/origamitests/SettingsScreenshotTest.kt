@@ -46,6 +46,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowEnvironment
 
 /**
  * Stage G (work/settings-full-review/REVIEW.md): screenshots of the real Settings pages, rendered by
@@ -207,6 +208,9 @@ class SettingsScreenshotTest {
         // again on this test's app and display.
         resetScreenScope()
         ScreenScope.init(app)
+        // Robolectric starts with no external storage dirs, so Environment.isExternalStorageManager()
+        // (read by the Dock page's wallpaper preview via FileAccessManager) indexes an empty array.
+        ShadowEnvironment.addExternalDir("origami-external")
         actAsFoldable(app)
 
         val intent = if (route != null) {
