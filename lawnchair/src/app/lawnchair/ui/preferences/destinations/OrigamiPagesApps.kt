@@ -508,7 +508,6 @@ internal fun OrigamiGlancePage() {
     // cards its own settings decide them, so they are hidden (and left out of search) until the
     // built-in Glance is in use again, including Enhanced Glance's fallback to the built-in cards.
     val builtInContent = rememberBuiltInGlanceContentShown()
-    val appSupplying = mode == EnhancedGlanceAppSmartspace && !builtInContent
     val egGlance = rememberEgGlanceActive()
     MainSwitchPreference(
         adapter = prefs2.enableSmartspace.getAdapter(),
@@ -521,25 +520,19 @@ internal fun OrigamiGlancePage() {
                 OrigamiAnchor("glance_provider", icon = Icons.Outlined.AutoAwesome) { SmartspaceProviderPreference(adapter = modeAdapter) }
                 // Origami set up but not the home app: Enhanced Glance uses its own settings until it is
                 if (egGlance) OrigamiGlanceNotHomeNote()
-                // Where and how big the Glance is: Enhanced Glance hosting settings, only while it is
-                // the Glance source; otherwise the Glance is laid out as upstream Lawnchair (EgGlanceState)
-                if (egGlance) OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop) { GlancePlacementPreference() }
-                // glance-settings v1: one row for the size and look of the Glance on both screens
-                // (inner: width + height, cover: height, look: plate), tagged, no differs dots
+                // Settings redesign stage E (P11-P13): placement, height, width and look on one
+                // page (Size and position, Apply + Undo), and one row into Enhanced Glance for its
+                // cards, layouts and order. Only while Enhanced Glance is the Glance source;
+                // otherwise the Glance is laid out as upstream Lawnchair (EgGlanceState)
                 if (egGlance) OrigamiAnchor("glance_size", icon = Icons.Outlined.SettingsEthernet, keys = emptyList()) { OrigamiGlanceSizeRow() }
-                // While the last resize can be undone: the fallback to home's Undo snackbar
-                if (egGlance) GlanceResizeUndoRow()
+                if (mode == EnhancedGlanceAppSmartspace) OrigamiAnchor("enhanced_glance", icon = Icons.Outlined.Tune) { OrigamiEnhancedGlanceRow() }
+                if (builtInContent) OrigamiNavRow(OrigamiPageId.GLANCE_CARDS, icon = Icons.Outlined.Checklist)
+                if (builtInContent) OrigamiNavRow(OrigamiPageId.GLANCE_DATE_TIME, icon = Icons.Outlined.Schedule)
             }
-            // glance-settings v1: Origami's wide switch + Enhanced Glance's layout options, together
-            if (egGlance) OrigamiEgLayoutGroup()
             EnhancedGlanceAppOffer(adapter = modeAdapter)
-            if (builtInContent || appSupplying || mode == Smartspacer) {
+            if (mode == Smartspacer) {
                 PreferenceGroup(heading = stringResource(R.string.origami_section_content)) {
-                    if (builtInContent) OrigamiNavRow(OrigamiPageId.GLANCE_CARDS, icon = Icons.Outlined.Checklist)
-                    if (builtInContent) OrigamiNavRow(OrigamiPageId.GLANCE_DATE_TIME, icon = Icons.Outlined.Schedule)
-                    // Enhanced Glance's cards: what they show and their order are set in its own settings
-                    if (appSupplying) OrigamiAnchor("card_order", icon = Icons.Outlined.Reorder) { EnhancedGlanceAppOrderLink() }
-                    if (mode == Smartspacer) {
+                    run {
                         OrigamiAnchor("smartspacer", icon = Icons.Outlined.Widgets) {
                             Column {
                                 SliderPreference(
@@ -573,64 +566,63 @@ internal fun OrigamiGlancePage() {
         }
         if (feedAvailable && feed.state.value) {
             OrigamiAnchor("feed_provider", icon = Icons.Outlined.DynamicFeed) { FeedPreference() }
+            // One row into Enhanced Feed for its cards (was Enhanced apps › Enhanced Feed)
+            OrigamiAnchor("enhanced_feed", icon = Icons.Outlined.Tune) { OrigamiEnhancedFeedRow() }
         }
     }
-    OrigamiEnhancedAppsGroup()
 }
 
-/** Enhanced Glance (status · Open / Allow / Get) and Enhanced Feed (Open settings / Get). */
+/**
+ * Glance & Feed › "Cards, layout and order · Set in Enhanced Glance" (settings review P11): the one
+ * way into Enhanced Glance (was Content › Card order, Layout and Enhanced apps › Enhanced Glance).
+ * Opens its settings; asks for access first when Origami may not read it yet; Get when it isn't
+ * installed.
+ */
 @Composable
-private fun OrigamiEnhancedAppsGroup() {
+private fun OrigamiEnhancedGlanceRow() {
     val context = LocalContext.current
     val client = remember { EnhancedGlanceAppClient.get(context) }
     val status by client.status.collectAsState()
-    val installed by client.installed.collectAsState()
     var permitted by remember { mutableStateOf(client.hasPermission()) }
     val permissionLauncher = rememberEnhancedGlancePermissionLauncher { permitted = client.hasPermission() }
     var glance by remember { mutableStateOf(EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.GLANCE_PACKAGE)) }
-    var feed by remember { mutableStateOf(EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.FEED_PACKAGE)) }
     LaunchedEffect(Unit) { client.refresh() }
     LifecycleResumeEffect(Unit) {
         glance = EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.GLANCE_PACKAGE)
-        feed = EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.FEED_PACKAGE)
         permitted = client.hasPermission()
         onPauseOrDispose { }
     }
-    val feedOn = preferenceManager2().enableFeed.getAdapter().state.value
     val needsAllow = glance != null && (!permitted || status == EnhancedGlanceAppClient.Status.NO_PERMISSION)
-    PreferenceGroup(heading = stringResource(R.string.origami_section_enhanced_apps)) {
-        OrigamiAnchor("enhanced_glance", icon = Icons.Outlined.AutoAwesome) {
-            ClickablePreference(
-                label = stringResource(R.string.origami_enhanced_glance_app),
-                subtitle = if (glance != null) {
-                    stringResource(R.string.origami_setup_installed, glance!!) + " · " +
-                        stringResource(statusRes(status, installed, permitted)) + " · " +
-                        stringResource(if (needsAllow) R.string.enhanced_glance_app_allow else R.string.origami_card_app_open)
-                } else {
-                    stringResource(R.string.origami_card_app_get)
-                },
-            ) {
-                if (needsAllow) {
-                    runCatching { permissionLauncher.launch(client.permissionIntent(context)) }
-                } else {
-                    EnhancedAppLinks.openSettingsOrDownload(context, EnhancedAppLinks.GLANCE_PACKAGE, EnhancedAppLinks.GLANCE_DOWNLOAD)
-                }
-            }
+    ClickablePreference(
+        label = stringResource(R.string.origami_eg_cards_layout_order),
+        subtitle = when {
+            glance == null -> stringResource(R.string.origami_card_app_get)
+            needsAllow -> stringResource(R.string.origami_set_in_enhanced_glance) + " · " + stringResource(R.string.enhanced_glance_app_allow)
+            else -> stringResource(R.string.origami_set_in_enhanced_glance)
+        },
+    ) {
+        if (needsAllow) {
+            runCatching { permissionLauncher.launch(client.permissionIntent(context)) }
+        } else {
+            EnhancedAppLinks.openSettingsOrDownload(context, EnhancedAppLinks.GLANCE_PACKAGE, EnhancedAppLinks.GLANCE_DOWNLOAD)
         }
-        OrigamiAnchor("enhanced_feed", icon = Icons.Outlined.Newspaper) {
-            ClickablePreference(
-                label = stringResource(R.string.origami_enhanced_feed_app),
-                subtitle = if (feed != null) {
-                    stringResource(R.string.origami_setup_installed, feed!!) + " · " +
-                        (if (feedOn) "" else stringResource(R.string.origami_enhanced_feed_off) + " · ") +
-                        stringResource(R.string.origami_card_app_open)
-                } else {
-                    stringResource(R.string.origami_card_app_get)
-                },
-            ) {
-                EnhancedAppLinks.openSettingsOrDownload(context, EnhancedAppLinks.FEED_PACKAGE, EnhancedAppLinks.FEED_DOWNLOAD)
-            }
-        }
+    }
+}
+
+/** Glance & Feed › Feed › "Feed cards · Set in Enhanced Feed" (was Enhanced apps › Enhanced Feed); Get when it isn't installed. */
+@Composable
+private fun OrigamiEnhancedFeedRow() {
+    val context = LocalContext.current
+    var feed by remember { mutableStateOf(EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.FEED_PACKAGE)) }
+    LifecycleResumeEffect(Unit) {
+        feed = EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.FEED_PACKAGE)
+        onPauseOrDispose { }
+    }
+    ClickablePreference(
+        label = stringResource(R.string.origami_ef_feed_cards),
+        subtitle = stringResource(if (feed != null) R.string.origami_set_in_enhanced_feed else R.string.origami_card_app_get),
+    ) {
+        EnhancedAppLinks.openSettingsOrDownload(context, EnhancedAppLinks.FEED_PACKAGE, EnhancedAppLinks.FEED_DOWNLOAD)
     }
 }
 

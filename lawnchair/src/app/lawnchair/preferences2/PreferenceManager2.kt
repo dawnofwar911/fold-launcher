@@ -1012,7 +1012,11 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = GlancePlacement.PINNED,
         parse = { GlancePlacement.fromString(it) },
         save = { it.toString() },
-        onSet = { reloadHelper.reloadWorkspace() },
+        onSet = {
+            reloadHelper.reloadWorkspace()
+            // Back from Move anywhere: wide layouts follow Width again (stage E)
+            syncGlanceWide()
+        },
     )
 
     // Fold: how many grid rows At a Glance takes (1, or 2 like One UI/Pixel's large Glance)
@@ -1037,8 +1041,33 @@ class PreferenceManager2 @Inject constructor(
     val glanceWidth = preference(
         key = stringPreferencesKey("glance_width"),
         defaultValue = app.lawnchair.smartspace.glance.GlancePlacement.WIDTH_NORMAL,
-        onSet = { reloadHelper.reloadWorkspace() },
+        onSet = {
+            reloadHelper.reloadWorkspace()
+            // Settings redesign stage E: wide layouts follow Width (Full width = wide layouts)
+            syncGlanceWide()
+        },
     )
+
+    /**
+     * Settings redesign stage E: `glance_wide_inner` follows `glance_width` (and placement) after
+     * any width write: Settings' Apply, Enhanced Glance's request, Undo, a restore
+     * ([app.lawnchair.smartspace.glance.GlanceWideFollowsWidth]). Read from the DataStore itself.
+     */
+    private fun syncGlanceWide() {
+        scope.launch {
+            runCatching {
+                val raw = rawDataStore.data.first().asMap().entries.associate { it.key.name to it.value }
+                app.lawnchair.smartspace.glance.GlanceWideFollowsWidth.target(
+                    raw["glance_width"] as? String,
+                    raw["glance_placement"] as? String,
+                    raw["glance_wide_inner"] as? Boolean,
+                )?.let { wide ->
+                    android.util.Log.i("FoldGlance", "settings: wide layouts follow width -> $wide")
+                    glanceWideInner.set(wide)
+                }
+            }
+        }
+    }
 
     // Fold: the dock's search bar below the dock icons (Pixel) or above them (One UI)
     val dockSearchAboveDock = preference(

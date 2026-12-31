@@ -108,7 +108,7 @@ object SettingScopes {
         // B+ migration marker and backup note (launcher SharedPreferences)
         "fold_settings_bplus_migrated", "fold_settings_bplus_backup",
         // Settings redesign migration marker and the Undo line of its dock / drawer join
-        "fold_settings_redesign_migrated", "fold_redesign_pairs_undo",
+        "fold_settings_redesign_migrated", "fold_redesign_pairs_undo", "fold_redesign_glance_wide_undo",
     )
 
     /** One value per screen while "Same settings on both screens" is off. */

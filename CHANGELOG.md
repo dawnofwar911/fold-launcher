@@ -4,6 +4,18 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings: Glance › Size and position (stage E)
+- Glance & Feed: one "Size and position" row ("Every page · 3 rows · Full width") and one
+  "Cards, layout and order · Set in Enhanced Glance" row (Allow access / Get kept), in place of
+  Placement, Glance size, the Layout section, Card order and the Enhanced apps section. Feed keeps
+  "Feed cards · Set in Enhanced Feed".
+- Size and position page: Placement moved in; Width "Full width" now also means Enhanced Glance's
+  wide layouts (the separate switch is gone); "Undo last Glance resize" sits here.
+- One-time migration (backup first): `glance_wide_inner` follows Width (your Full width + wide
+  layouts on stays exactly as it is). Restore settings in Developer options puts it back.
+- Enhanced Glance's "Make Glance bigger" still opens this page and returns "not now"
+  (`origami_opened_size_page`); its placement and layout links open it too.
+
 ### Settings: Dock and Search bar pages (stage D)
 - Dock: Icons / Rows / Pages; "Search bar" (was "Search bar widget"); Position Below / Above dock;
   Width Dock / Home icons / Custom; "Search engine and look" shows the engine and opens Search ›

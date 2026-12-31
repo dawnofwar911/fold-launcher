@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.GlanceReflowUndo
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
+import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import com.android.launcher3.R
 
 /**
@@ -46,4 +47,13 @@ internal fun GlanceResizeUndoRow() {
             Toast.makeText(context, R.string.glance_resize_undo_done, Toast.LENGTH_SHORT).show()
         },
     )
+}
+
+/** Settings redesign stage E: [GlanceResizeUndoRow] in its own card on Size and position, only while there is something to undo. */
+@Composable
+internal fun GlanceResizeUndoGroup() {
+    val context = LocalContext.current
+    val version by GlanceReflowUndo.changes.collectAsState()
+    if (remember(version) { GlanceReflowUndo.lastResize(context) } == null) return
+    PreferenceGroup { GlanceResizeUndoRow() }
 }

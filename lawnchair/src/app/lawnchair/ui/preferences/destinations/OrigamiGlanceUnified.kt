@@ -24,12 +24,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Tune
@@ -62,6 +63,7 @@ import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.preferences2.firstCached
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.settings.EgGlanceSettingsClient
@@ -71,10 +73,12 @@ import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.Fit
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.HostSize
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsWrites
+import app.lawnchair.smartspace.glance.settings.GlanceSizeDraft
 import app.lawnchair.smartspace.glance.settings.GlanceSizeSheetRequest
 import app.lawnchair.smartspace.glance.settings.MakeBiggerDialog
 import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
 import app.lawnchair.ui.ModalBottomSheetContent
+import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
@@ -103,18 +107,13 @@ fun ScreenTag(screen: ScreenScope.Screen?, modifier: Modifier = Modifier) {
     } else {
         R.string.glance_tag_cover
     }
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+    // B+ quiet styling: grey text, no coloured tag
+    Text(
+        text = stringResource(res),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
-    ) {
-        Text(
-            text = stringResource(res),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-    }
+    )
 }
 
 private fun screenOfTag(tag: String): ScreenScope.Screen? = when (tag) {
@@ -131,40 +130,31 @@ private fun TitleWithTag(title: String, screen: ScreenScope.Screen?, showTag: Bo
     }
 }
 
-/** "Inner: Full width · 3 rows · Cover: 3 rows · Plate on" */
+/** Settings redesign stage E: "Every page · 2 rows · Full width" (placement first; Move anywhere alone). */
 @Composable
-private fun glanceSizeSummary(rows: Int, width: String, placement: GlancePlacement, plate: Boolean): String {
+private fun glanceSizeSummary(rows: Int, width: String, placement: GlancePlacement): String {
+    val where = stringResource(placement.labelResId)
+    if (placement == GlancePlacement.FREE) return where
     val rowsText = if (rows <= 1) stringResource(R.string.glance_size_one_row) else stringResource(R.string.glance_size_rows, rows)
-    if (placement == GlancePlacement.FREE) return stringResource(R.string.glance_size_free)
     val widthText = stringResource(if (width == GlancePlacement.WIDTH_FULL) R.string.glance_size_width_full else R.string.glance_size_width_normal)
-    val parts = mutableListOf(
-        stringResource(R.string.glance_size_summary_inner, widthText, rowsText),
-        stringResource(R.string.glance_size_summary_cover, rowsText),
-    )
-    if (plate && rows >= 2) parts += stringResource(R.string.glance_size_summary_plate)
-    return parts.joinToString(" · ")
+    return listOf(where, rowsText, widthText).joinToString(" · ")
 }
 
 /** Glance & Feed › Glance size: one row, opening the size sheet (also from EG's "Change in Origami"). */
 @Composable
 internal fun OrigamiGlanceSizeRow() {
-    val sheet = bottomSheetHandler
     val prefs2 = preferenceManager2()
     val rows = prefs2.glanceHeight.getAdapter().state.value
     val width = prefs2.glanceWidth.getAdapter().state.value
     val placement = prefs2.glancePlacement.getAdapter().state.value
-    val plate = preferenceManager().glanceBoldPlate.getAdapter().state.value
-    val open = { sheet.show { OrigamiGlanceSizeSheet(onDone = { sheet.hide() }) } }
-    // Keyed on the request: Settings already open (CLEAR_TOP) gets "Change in Origami" too
-    LaunchedEffect(GlanceSizeSheetRequest.pending) {
-        if (GlanceSizeSheetRequest.pending) {
-            GlanceSizeSheetRequest.pending = false
-            open()
-        }
-    }
+    // B+ stage 3: an ordinary page with a Now / After preview and Apply (no sheet)
+    val navController = LocalNavController.current
+    val open = { navController.navigate(OrigamiPageId.GLANCE_SIZE.route) }
+    // B+ stage 3: "Change in Origami" and Enhanced Glance's request open the page itself
+    // (GlanceSizeSheetRequest.pageIntent); Origami's own "Make Glance bigger" navigates to it
     PreferenceTemplate(
-        title = { androidx.compose.material3.Text(text = stringResource(R.string.glance_size)) },
-        description = { androidx.compose.material3.Text(text = glanceSizeSummary(rows, width, placement, plate)) },
+        title = { androidx.compose.material3.Text(text = stringResource(R.string.origami_glance_size_and_position)) },
+        description = { androidx.compose.material3.Text(text = glanceSizeSummary(rows, width, placement)) },
         onClick = { open() },
     )
 }
@@ -206,12 +196,14 @@ private fun <T> Chips(options: List<Pair<T, String>>, selected: T, enabled: Bool
 }
 
 /**
- * The Glance size sheet (proposal A): inner and cover side by side (stacked on a narrow screen),
- * height shared ("Both screens": one home layout), width inner only, then the Look (plate, frosted
- * glass, both screens). No differs dots: none of these differ per screen.
+ * Glance & Feed › Glance size (B+ stage 3, mockup work/settings-redesign-v2/04): Height (both
+ * screens) and, on the inner screen, Width are picked first and shown as Now / After; nothing is
+ * saved and nothing on home moves until Apply ([GlanceSizeDraft]). Cancel, back or leaving the page
+ * changes nothing. The plate and frosted glass apply at once. Quiet: grey scope words, the one
+ * accent for what is chosen.
  */
 @Composable
-internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
+internal fun OrigamiGlanceSizePage() {
     val context = LocalContext.current
     val prefs2 = preferenceManager2()
     val prefs = preferenceManager()
@@ -220,60 +212,33 @@ internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
     val placement = prefs2.glancePlacement.getAdapter().state.value
     val plate = prefs.glanceBoldPlate.getAdapter()
     val frosted = prefs.glanceBoldPlateFrosted.getAdapter()
-    val free = placement == GlancePlacement.FREE
-    // Build 328 ("the shared settings aren't doing anything and get stuck"): a height or width tap
-    // shows at once in the sheet and is saved when the sheet closes (OK, swipe or back), as the old
-    // Glance height list did. Saving reloads and rebuilds home (glance_height_rows / glance_width
-    // onSet), which must not run under an open sheet; the save itself runs outside the sheet's
-    // composition with a deadline, is logged to fold.log and says so if it fails
-    // (GlanceSettingsWrites). Never a silent no-op.
-    var rowsShown by remember { mutableStateOf(height.state.value) }
-    var widthShown by remember { mutableStateOf(width.state.value) }
+    val columns = prefs.workspaceColumns.getAdapter().state.value
+    val gridRows = prefs.workspaceRows.getAdapter().state.value
+    val ui by ScreenScope.uiState.collectAsState()
+    val inner = ui.editing == ScreenScope.Screen.INNER
     val prefs2Now = remember(context) { PreferenceManager2.getInstance(context) }
-    // Only what the user tapped is saved, against the stored value at close (never a default read
-    // before the settings loaded)
-    var rowsTapped by remember { mutableStateOf(false) }
-    var widthTapped by remember { mutableStateOf(false) }
-    val rowsNow = if (rowsTapped) rowsShown else height.state.value
-    val widthNow = if (widthTapped) widthShown else width.state.value
-    val setRows: (Int) -> Unit = { v ->
-        android.util.Log.i("FoldGlance", "settings: size sheet tap height $v (stored ${height.state.value})")
-        rowsShown = v
-        rowsTapped = true
-    }
-    val setWidth: (String) -> Unit = { v ->
-        android.util.Log.i("FoldGlance", "settings: size sheet tap width $v (stored ${width.state.value})")
-        widthShown = v
-        widthTapped = true
-    }
-    val pending by androidx.compose.runtime.rememberUpdatedState(
-        Triple(rowsNow.takeIf { rowsTapped }, widthNow.takeIf { widthTapped }, height.state.value to width.state.value),
+    // A resize asked for elsewhere ("Make Glance bigger"): its size is picked, never applied yet
+    val asked = remember { GlanceSizeSheetRequest.take() }
+    var pickedRows by remember { mutableStateOf(asked.rows) }
+    var pickedWidth by remember { mutableStateOf(asked.width) }
+    var egChoice by remember { mutableStateOf(asked.egKey?.let { k -> asked.egValue?.let { v -> k to v } }) }
+    val scope = rememberCoroutineScope()
+    val draft = GlanceSizeDraft.of(
+        storedRows = height.state.value.coerceIn(1, GlanceSettingsModel.MAX_ROWS),
+        storedWidth = width.state.value,
+        pickedRows = pickedRows,
+        pickedWidth = pickedWidth,
     )
-    DisposableEffect(Unit) {
-        android.util.Log.i("FoldGlance", "settings: size sheet open (${height.state.value} rows, ${width.state.value}, plate ${plate.state.value})")
-        onDispose {
-            val (tappedRows, tappedWidth, stored) = pending
-            val r = tappedRows?.coerceIn(1, GlanceSettingsModel.MAX_ROWS)?.takeIf { it != stored.first }
-            val w = tappedWidth?.takeIf { it != stored.second }
-            if (r == null && w == null) {
-                android.util.Log.i("FoldGlance", "settings: size sheet closed, size unchanged")
-            } else {
-                android.util.Log.i("FoldGlance", "settings: size sheet closed, saving ${stored.first} rows ${stored.second} -> ${r ?: stored.first} rows ${w ?: stored.second}")
-                GlanceSettingsWrites.write(context, "glance size ${r ?: stored.first} rows ${w ?: stored.second}") {
-                    if (w != null) prefs2Now.glanceWidth.set(w)
-                    if (r != null) prefs2Now.glanceHeight.set(r)
-                }
-            }
-        }
-    }
-    val rows = rowsNow.coerceIn(1, GlanceSettingsModel.MAX_ROWS)
+    val free = placement == GlancePlacement.FREE
+    // Width is an inner-screen setting: hidden on the cover (B+)
+    val showWidth = app.lawnchair.preferences.ScreenOnly.shown("glance_width", ui)
     // Enhanced Glance shows the plate read-only: tell it when it changes (rows / width are watched)
     var lastLook by remember { mutableStateOf(plate.state.value to frosted.state.value) }
     LaunchedEffect(plate.state.value, frosted.state.value) {
         val now = plate.state.value to frosted.state.value
         if (now != lastLook) {
             lastLook = now
-            android.util.Log.i("FoldGlance", "settings: size sheet look plate ${now.first}, frosted ${now.second}")
+            android.util.Log.i("FoldGlance", "settings: size page look plate ${now.first}, frosted ${now.second}")
             GlanceHostSpace.hostSettingsChanged(context)
         }
     }
@@ -282,82 +247,247 @@ internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
         GlancePlacement.WIDTH_NORMAL to stringResource(R.string.glance_size_width_normal),
         GlancePlacement.WIDTH_FULL to stringResource(R.string.glance_size_width_full),
     )
-    ModalBottomSheetContent(
-        title = { Text(stringResource(R.string.glance_size)) },
-        buttons = {
-            OutlinedButton(onClick = onDone, shapes = ButtonDefaults.shapes()) {
-                Text(text = stringResource(id = android.R.string.ok))
-            }
-        },
-    ) {
-        // Scrolls: on the cover and a portrait inner screen the sheet is taller than the window
-        // (build 328's sheet ran past the bottom with OK cut off)
-        Column(
-            modifier = Modifier
-                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.62f).dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (free) {
-                Text(text = stringResource(R.string.glance_size_free), style = MaterialTheme.typography.bodyMedium)
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val sideBySide = maxWidth >= 520.dp
-                    val inner: @Composable (Modifier) -> Unit = { m ->
-                        SizeCard(stringResource(R.string.glance_size_inner), m) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(text = stringResource(R.string.glance_size_width))
-                                ScreenTag(screen = ScreenScope.Screen.INNER)
-                            }
-                            Chips(widthOptions, widthNow) { setWidth(it) }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(text = stringResource(R.string.glance_size_height))
-                                ScreenTag(screen = null)
-                            }
-                            Chips(rowOptions, rows) { setRows(it) }
-                        }
-                    }
-                    val cover: @Composable (Modifier) -> Unit = { m ->
-                        SizeCard(stringResource(R.string.glance_size_cover), m) {
-                            Text(text = stringResource(R.string.glance_size_cover_width), style = MaterialTheme.typography.bodySmall)
-                            // Height is set once (Inner card, tagged Both screens): one home layout
-                            Text(text = stringResource(R.string.glance_size_height_shared), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    if (sideBySide) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            inner(Modifier.weight(1f))
-                            cover(Modifier.weight(1f))
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            inner(Modifier.fillMaxWidth())
-                            cover(Modifier.fillMaxWidth())
-                        }
-                    }
+    // Settings redesign stage E (P13): Placement is on this page (it changes what size means)
+    PreferenceGroup(heading = stringResource(R.string.origami_glance_position)) {
+        GlancePlacementPreference()
+    }
+    if (free) {
+        PreferenceGroup {
+            Text(
+                text = stringResource(R.string.glance_size_free),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    } else {
+        PreferenceGroup(heading = stringResource(R.string.origami_glance_size_section)) {
+            SizeChoice(title = stringResource(R.string.glance_size_height), scope = ScreenTagText(null)) {
+                Chips(rowOptions, draft.rows) { v ->
+                    android.util.Log.i("FoldGlance", "settings: size page pick height $v (stored ${draft.storedRows})")
+                    pickedRows = v
                 }
             }
-            SizeCard(stringResource(R.string.glance_size_look), Modifier.fillMaxWidth(), tag = { ScreenTag(screen = null) }) {
-                SwitchPreference(
-                    adapter = plate,
-                    label = stringResource(id = R.string.glance_bold_plate),
-                    description = if (rows >= 2) {
-                        stringResource(id = R.string.glance_bold_plate_description)
-                    } else {
-                        stringResource(id = R.string.glance_size_plate_needs_rows)
-                    },
-                    enabled = rows >= 2,
-                )
-                if (plate.state.value && rows >= 2) {
-                    SwitchPreference(
-                        adapter = frosted,
-                        label = stringResource(id = R.string.glance_bold_plate_frosted),
-                        description = stringResource(id = R.string.glance_bold_plate_frosted_description),
+            if (showWidth) {
+                SizeChoice(title = stringResource(R.string.glance_size_width), scope = ScreenTagText(ScreenScope.Screen.INNER)) {
+                    Chips(widthOptions, draft.width) { v ->
+                        android.util.Log.i("FoldGlance", "settings: size page pick width $v (stored ${draft.storedWidth})")
+                        pickedWidth = v
+                    }
+                    // Q2 (Alex 31 Dec): Full width is also "Enhanced Glance may use its wide layouts"
+                    Text(
+                        text = stringResource(R.string.origami_glance_full_width_wide),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Text(text = stringResource(R.string.glance_size_footnote), style = MaterialTheme.typography.bodySmall)
         }
+        if (draft.changed && asked.reason != null) {
+            Text(
+                text = stringResource(R.string.glance_bigger_needs, asked.reason),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+        }
+        if (draft.changed) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                GlancePreviewFrame(
+                    label = stringResource(R.string.bplus_glance_now),
+                    glanceRows = draft.storedRows,
+                    fullWidth = draft.storedWidth == GlancePlacement.WIDTH_FULL,
+                    inner = inner,
+                    columns = columns,
+                    rows = gridRows,
+                    highlight = false,
+                    modifier = Modifier.weight(1f),
+                )
+                GlancePreviewFrame(
+                    label = stringResource(R.string.bplus_glance_after),
+                    glanceRows = draft.rows,
+                    fullWidth = draft.width == GlancePlacement.WIDTH_FULL,
+                    inner = inner,
+                    columns = columns,
+                    rows = gridRows,
+                    highlight = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = stringResource(
+                    when (draft.move) {
+                        GlanceSizeDraft.Move.DOWN -> R.string.bplus_glance_moves_down
+                        GlanceSizeDraft.Move.UP -> R.string.bplus_glance_moves_up
+                        else -> R.string.bplus_glance_width_only
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                TextButton(onClick = {
+                    android.util.Log.i("FoldGlance", "settings: size page cancel (kept ${draft.storedRows} rows ${draft.storedWidth})")
+                    pickedRows = null
+                    pickedWidth = null
+                    egChoice = null
+                }) { Text(stringResource(R.string.bplus_cancel)) }
+                androidx.compose.material3.Button(onClick = {
+                    val r = draft.rowsToSave()
+                    val w = draft.widthToSave()
+                    android.util.Log.i("FoldGlance", "settings: size page apply ${draft.storedRows} rows ${draft.storedWidth} -> ${r ?: draft.storedRows} rows ${w ?: draft.storedWidth}")
+                    // Saved outside the page's composition with a deadline, logged, and it says so if it fails
+                    GlanceSettingsWrites.write(context, "glance size ${r ?: draft.storedRows} rows ${w ?: draft.storedWidth}") {
+                        if (w != null) {
+                            // Wide layouts follow Width (Full width = wide layouts), written with it
+                            app.lawnchair.smartspace.glance.GlanceWideFollowsWidth.target(w, placement.toString(), prefs2Now.glanceWideInner.firstCached(prefs2Now))
+                                ?.let { prefs2Now.glanceWideInner.set(it) }
+                            prefs2Now.glanceWidth.set(w)
+                        }
+                        if (r != null) prefs2Now.glanceHeight.set(r)
+                    }
+                    // An Enhanced Glance layout that needed the bigger size: chosen now it fits
+                    egChoice?.let { (key, value) ->
+                        val app = context.applicationContext
+                        scope.launch { EgGlanceSettingsClient.set(app, key, value) }
+                        egChoice = null
+                    }
+                    // The picks stay until the saved values catch up (then nothing is left to apply)
+                }) { Text(stringResource(R.string.bplus_glance_apply)) }
+            }
+        }
+    }
+    PreferenceGroup(heading = stringResource(R.string.glance_size_look)) {
+        SwitchPreference(
+            adapter = plate,
+            label = stringResource(id = R.string.glance_bold_plate),
+            description = if (draft.storedRows >= 2) {
+                stringResource(id = R.string.glance_bold_plate_description)
+            } else {
+                stringResource(id = R.string.glance_size_plate_needs_rows)
+            },
+            enabled = draft.storedRows >= 2,
+        )
+        if (plate.state.value && draft.storedRows >= 2) {
+            SwitchPreference(
+                adapter = frosted,
+                label = stringResource(id = R.string.glance_bold_plate_frosted),
+                description = stringResource(id = R.string.glance_bold_plate_frosted_description),
+            )
+        }
+    }
+    // Undo after any resize (Settings, Enhanced Glance's request, handles on home): here, under the size
+    GlanceResizeUndoGroup()
+    Text(
+        text = stringResource(R.string.glance_size_footnote),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+    )
+}
+
+/** "Both screens" / "Inner screen" in grey, right of a choice's title. */
+@Composable
+private fun ScreenTagText(screen: ScreenScope.Screen?): String = stringResource(
+    when (screen) {
+        null -> R.string.glance_tag_both
+        ScreenScope.Screen.INNER -> R.string.bplus_inner_screen
+        ScreenScope.Screen.COVER -> R.string.bplus_cover_screen
+    },
+)
+
+/** One choice on the size page: its title, the screens it applies to in grey, then its chips. */
+@Composable
+private fun SizeChoice(title: String, scope: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(text = scope, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        content()
+    }
+}
+
+/**
+ * A small drawing of home on this screen: the Glance [glanceRows] tall (on the inner screen one
+ * page wide, or both with [fullWidth]) and the app grid under it. [highlight]: the After frame,
+ * its Glance outlined in the accent.
+ */
+@Composable
+private fun GlancePreviewFrame(
+    label: String,
+    glanceRows: Int,
+    fullWidth: Boolean,
+    inner: Boolean,
+    columns: Int,
+    rows: Int,
+    highlight: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val frame = MaterialTheme.colorScheme.surfaceContainerHigh
+    val glance = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    val dot = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val accent = MaterialTheme.colorScheme.primary
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(if (inner) 0.9f else 0.55f),
+        ) {
+            val pad = size.width * 0.07f
+            val corner = androidx.compose.ui.geometry.CornerRadius(size.width * 0.08f)
+            drawRoundRect(color = frame, cornerRadius = corner)
+            val cols = (if (inner) columns * 2 else columns).coerceIn(2, 16)
+            val gridTop = pad
+            val cellW = (size.width - pad * 2) / cols
+            val cellH = (size.height - pad * 2) / rows.coerceIn(3, 12)
+            val g = glanceRows.coerceIn(1, 3)
+            val glanceW = if (!inner || fullWidth) size.width - pad * 2 else (size.width - pad * 2) / 2f
+            val glanceTop = androidx.compose.ui.geometry.Offset(pad, gridTop)
+            val glanceSize = androidx.compose.ui.geometry.Size(glanceW, cellH * g - cellH * 0.15f)
+            val glanceCorner = androidx.compose.ui.geometry.CornerRadius(cellH * 0.3f)
+            drawRoundRect(color = glance, topLeft = glanceTop, size = glanceSize, cornerRadius = glanceCorner)
+            if (highlight) {
+                drawRoundRect(
+                    color = accent,
+                    topLeft = glanceTop,
+                    size = glanceSize,
+                    cornerRadius = glanceCorner,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.width * 0.012f),
+                )
+            }
+            val radius = minOf(cellW, cellH) * 0.28f
+            val visibleRows = rows.coerceIn(3, 12)
+            // Apps under the Glance: on the inner screen's other page they start at the top when the Glance is one page wide
+            for (r in 0 until visibleRows) {
+                for (c in 0 until cols) {
+                    val onGlancePage = !inner || fullWidth || c < cols / 2
+                    if (onGlancePage && r < g) continue
+                    val cx = pad + cellW * (c + 0.5f)
+                    val cy = gridTop + cellH * (r + 0.5f)
+                    if (cy + radius > size.height - pad) continue
+                    drawCircle(color = dot, radius = radius, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                }
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 
@@ -376,196 +506,4 @@ internal fun OrigamiGlanceNotHomeNote() {
             description = { Text(text = stringResource(R.string.glance_not_home_summary)) },
         )
     }
-}
-
-private fun fitText(context: Context, fit: Fit): String? = when (fit) {
-    is Fit.Fits -> null
-    is Fit.WideOff -> context.getString(R.string.glance_fit_wide_off)
-    is Fit.CantFit -> context.getString(if (fit.why == GlanceSettingsModel.WHY_FREE) R.string.glance_fit_free else R.string.glance_fit_too_big)
-    is Fit.NeedsBigger -> when {
-        fit.rowsChange && fit.widthChange -> context.getString(R.string.glance_fit_needs_both, fit.to.rows)
-        fit.widthChange -> context.getString(R.string.glance_fit_needs_width)
-        else -> context.getString(R.string.glance_fit_needs_rows, fit.to.rows)
-    }
-}
-
-/**
- * Glance & Feed › Layout, while Enhanced Glance is the source: Origami's "Wide layouts on the
- * inner screen" switch, then Enhanced Glance's own layout options from its glance-settings v1
- * schema (wide layout, tiles, pinned cards...), each option marked when it won't fit the Glance as
- * it is. Without glance-settings v1 (an older Enhanced Glance): a link to its settings.
- */
-@Composable
-internal fun OrigamiEgLayoutGroup() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val state by EgGlanceSettingsClient.state.collectAsState()
-    val snapshot by GlanceHostSpace.snapshot.collectAsState()
-    LifecycleResumeEffect(Unit) {
-        val job = scope.launch { EgGlanceSettingsClient.refresh(context) }
-        onPauseOrDispose { job.cancel() }
-    }
-    DisposableEffect(Unit) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, intent: Intent?) {
-                scope.launch { EgGlanceSettingsClient.refresh(context) }
-            }
-        }
-        runCatching {
-            ContextCompat.registerReceiver(context, receiver, IntentFilter(C.ACTION_SETTINGS_CHANGED), ContextCompat.RECEIVER_EXPORTED)
-        }
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
-    }
-    val prefs2 = preferenceManager2()
-    val wide = prefs2.glanceWideInner.getAdapter()
-    val rows = prefs2.glanceHeight.getAdapter().state.value
-    val widthNow = prefs2.glanceWidth.getAdapter().state.value
-    val placement = prefs2.glancePlacement.getAdapter().state.value
-    val size = HostSize(
-        rows.coerceIn(1, GlanceSettingsModel.MAX_ROWS),
-        if (widthNow == GlancePlacement.WIDTH_FULL) C.WIDTH_FULL else C.WIDTH_NORMAL,
-        placement.toString(),
-    )
-    val measured = remember(snapshot) { GlanceHostSettings.measuredInner() }
-    // "Make Glance bigger": the size to offer, the option it is for (picked too on confirm)
-    var offer by remember { mutableStateOf<Triple<HostSize, GlanceSettingsModel.Item, GlanceSettingsModel.Option>?>(null) }
-
-    val ready = state as? EgGlanceSettingsClient.State.Ready
-    val sections = ready?.schema?.sections.orEmpty()
-    val layoutSection = sections.firstOrNull { it.id == C.SECTION_LAYOUT }
-    PreferenceGroup(heading = stringResource(R.string.glance_section_layout)) {
-        OrigamiAnchor("glance_wide", icon = Icons.Outlined.OpenInFull, keys = emptyList()) {
-            PreferenceTemplate(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(text = stringResource(R.string.glance_wide_inner), modifier = Modifier.weight(1f, fill = false))
-                        ScreenTag(screen = ScreenScope.Screen.INNER)
-                    }
-                },
-                description = { Text(text = stringResource(R.string.glance_wide_inner_description)) },
-                endWidget = { Switch(checked = wide.state.value, onCheckedChange = { wide.onChange(it) }) },
-                onClick = { wide.onChange(!wide.state.value) },
-            )
-        }
-        if (ready == null) {
-            OrigamiAnchor("eg_layout_link", icon = Icons.Outlined.Tune, keys = emptyList()) {
-                ClickablePreference(
-                    label = stringResource(R.string.glance_layout_fallback_title),
-                    subtitle = stringResource(R.string.glance_layout_fallback_summary),
-                ) { EgGlanceSettingsClient.open(context, C.SECTION_LAYOUT) }
-            }
-        }
-        layoutSection?.items?.forEach { item ->
-            EgItem(item, size, measured, wide.state.value, onOffer = { to, opt -> offer = Triple(to, item, opt) })
-        }
-    }
-    sections.filter { it !== layoutSection }.forEach { section ->
-        PreferenceGroup(heading = section.title, description = section.summary) {
-            section.items.forEach { item ->
-                EgItem(item, size, measured, wide.state.value, onOffer = { to, opt -> offer = Triple(to, item, opt) })
-            }
-        }
-    }
-    offer?.let { (to, item, option) ->
-        MakeBiggerDialog(
-            from = size,
-            to = to,
-            reason = option.title,
-            onConfirm = {
-                val app = context.applicationContext
-                thread(name = "glance-size") { GlanceHostSettings.apply(app, to, option.title) }
-                if (item.value != option.value) scope.launch { EgGlanceSettingsClient.set(app, item.key, option.value) }
-                offer = null
-            },
-            onDismiss = { offer = null },
-        )
-    }
-}
-
-/** One of Enhanced Glance's schema items, drawn natively. */
-@Composable
-private fun EgItem(
-    item: GlanceSettingsModel.Item,
-    size: HostSize,
-    measured: GlanceSettingsModel.Measured?,
-    wideAllowed: Boolean,
-    onOffer: (HostSize, GlanceSettingsModel.Option) -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val tag = screenOfTag(item.screen)
-    when (item.type) {
-        C.TYPE_CHOICE -> {
-            val shown = GlanceSettingsModel.shownNow(item, size, measured, wideAllowed)
-            PreferenceTemplate(
-                title = { TitleWithTag(item.title, tag) },
-                description = summaryOf(item.summary),
-                enabled = item.enabled,
-            )
-            item.options.forEach { option ->
-                val fit = GlanceSettingsModel.fit(option, size, measured, wideAllowed)
-                val chosen = item.value == option.value
-                val note = fitText(context, fit)
-                val showing = if (chosen && fit != Fit.Fits) {
-                    if (shown != null && shown.value != option.value) {
-                        context.getString(R.string.glance_fit_showing, shown.title)
-                    } else {
-                        context.getString(R.string.glance_fit_showing_card)
-                    }
-                } else {
-                    null
-                }
-                val lines = listOfNotNull(option.summary, note, showing)
-                val bigger = (fit as? Fit.NeedsBigger)?.let { nb -> biggerButton(item.enabled) { onOffer(nb.to, option) } }
-                PreferenceTemplate(
-                    title = { Text(text = option.title) },
-                    description = summaryOf(lines.takeIf { it.isNotEmpty() }?.joinToString("\n")),
-                    startWidget = { RadioButton(selected = chosen, onClick = null) },
-                    endWidget = bigger,
-                    enabled = item.enabled,
-                    onClick = {
-                        if (!chosen) scope.launch { EgGlanceSettingsClient.set(context, item.key, option.value) }
-                    },
-                )
-            }
-        }
-        C.TYPE_SWITCH -> {
-            val on = item.value as? Boolean ?: false
-            PreferenceTemplate(
-                title = { TitleWithTag(item.title, tag, showTag = tag != null) },
-                description = summaryOf(item.summary),
-                endWidget = {
-                    Switch(
-                        checked = on,
-                        onCheckedChange = { v -> scope.launch { EgGlanceSettingsClient.set(context, item.key, v) } },
-                        enabled = item.enabled,
-                    )
-                },
-                enabled = item.enabled,
-                onClick = { scope.launch { EgGlanceSettingsClient.set(context, item.key, !on) } },
-            )
-        }
-        C.TYPE_LINK -> ClickablePreference(label = item.title, subtitle = item.summary) {
-            EgGlanceSettingsClient.open(context, item.target)
-        }
-        else -> PreferenceTemplate(
-            title = { Text(text = item.title) },
-            description = summaryOf(item.summary),
-        )
-    }
-}
-
-/** The "Make Glance bigger" button for a row's end slot. */
-private fun biggerButton(enabled: Boolean, onClick: () -> Unit): @Composable () -> Unit {
-    return {
-        TextButton(onClick = onClick, enabled = enabled) {
-            Text(text = stringResource(R.string.glance_make_bigger))
-        }
-    }
-}
-
-/** A row's description slot for [text], or none. */
-private fun summaryOf(text: String?): (@Composable () -> Unit)? {
-    if (text == null) return null
-    return { Text(text = text) }
 }

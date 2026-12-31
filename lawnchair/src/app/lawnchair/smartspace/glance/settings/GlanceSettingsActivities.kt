@@ -40,10 +40,50 @@ import app.lawnchair.ui.theme.LawnchairTheme
 import com.android.launcher3.R
 import kotlin.concurrent.thread
 
-/** One-shot: Settings opened from a "Change in Origami" link for the size / look opens the Glance size sheet. */
+/**
+ * One-shot: open the Glance size page (B+ stage 3), optionally with a size already picked. Every
+ * resize goes through that page's Now / After preview and Apply: "Change in Origami", Enhanced
+ * Glance's "Make Glance bigger" request and Origami's own "Make Glance bigger" on a layout that
+ * doesn't fit. [rows] / [width]: the size to preselect (null: what is saved); [reason]: why
+ * (shown on the page); [egKey] / [egValue]: an Enhanced Glance layout choice to set once Apply lands.
+ */
 object GlanceSizeSheetRequest {
     /** Snapshot state (set on the main thread), so an open Glance & Feed page reacts to it. */
     var pending: Boolean by mutableStateOf(false)
+    var rows: Int? = null
+    var width: String? = null
+    var reason: String? = null
+    var egKey: String? = null
+    var egValue: String? = null
+
+    /** Ask for the size page with [to] preselected. */
+    fun ask(rows: Int?, width: String?, reason: String?, egKey: String? = null, egValue: String? = null) {
+        this.rows = rows
+        this.width = width
+        this.reason = reason
+        this.egKey = egKey
+        this.egValue = egValue
+        pending = true
+    }
+
+    /** The page took the request: what to preselect, then cleared. */
+    fun take(): Taken {
+        val t = Taken(rows, width, reason, egKey, egValue)
+        rows = null
+        width = null
+        reason = null
+        egKey = null
+        egValue = null
+        pending = false
+        return t
+    }
+
+    data class Taken(val rows: Int?, val width: String?, val reason: String?, val egKey: String?, val egValue: String?)
+
+    /** Settings at the Glance size page. */
+    fun pageIntent(context: Context): Intent =
+        PreferenceActivity.createIntent(context, OrigamiPage(id = "glance/size"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 }
 
 /**
@@ -56,13 +96,17 @@ class GlanceSettingsLinkActivity : Activity() {
         super.onCreate(savedInstanceState)
         val section = intent?.getStringExtra(C.EXTRA_SECTION)
         val anchor = anchorFor(section)
-        if (section == C.SECTION_SIZE || section == C.SECTION_LOOK) GlanceSizeSheetRequest.pending = true
         Log.i("FoldGlance", "settings: opened from Enhanced Glance (section ${section ?: "-"})")
         runCatching {
-            startActivity(
-                PreferenceActivity.createIntent(this, OrigamiPage(id = "glance", anchor = anchor))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            )
+            if (section == C.SECTION_SIZE || section == C.SECTION_LOOK || section == C.SECTION_PLACEMENT || section == C.SECTION_LAYOUT) {
+                // Straight to Size and position (placement, height, width = wide layouts, look)
+                startActivity(GlanceSizeSheetRequest.pageIntent(this))
+            } else {
+                startActivity(
+                    PreferenceActivity.createIntent(this, OrigamiPage(id = "glance", anchor = anchor))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                )
+            }
         }
         finish()
     }
@@ -84,6 +128,14 @@ class GlanceSettingsLinkActivity : Activity() {
  */
 class GlanceSizeRequestActivity : ComponentActivity() {
 
+    companion object {
+        /** B+ stage 3: route the request through the size page (the old in-place dialog is kept behind this). */
+        const val USE_SIZE_PAGE = true
+
+        /** On the result: the size page was opened instead of changing anything now. */
+        const val EXTRA_OPENED_SIZE_PAGE = "origami_opened_size_page"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val i = intent
@@ -101,6 +153,17 @@ class GlanceSizeRequestActivity : ComponentActivity() {
         Log.i("FoldGlance", "settings: Enhanced Glance asks for a bigger Glance ($reason, ${minW}x$minH dp, rows $rows, width $width): offer $to")
         if (to == null) {
             setResult(RESULT_CANCELED)
+            finish()
+            return
+        }
+        // B+ stage 3: every resize goes through the Glance size page (Now / After, Cancel / Apply),
+        // then home reflows with Undo. Nothing changes here, so the result is "not yet": Enhanced
+        // Glance sees the new size from GLANCE_HOST_CHANGED once the user applies it.
+        if (USE_SIZE_PAGE) {
+            Log.i("FoldGlance", "settings: Enhanced Glance's request opens the Glance size page with ${to.rows} rows ${to.width}")
+            GlanceSizeSheetRequest.ask(to.rows, to.width, reason)
+            runCatching { startActivity(GlanceSizeSheetRequest.pageIntent(this)) }
+            setResult(RESULT_CANCELED, Intent().putExtra(EXTRA_OPENED_SIZE_PAGE, true))
             finish()
             return
         }

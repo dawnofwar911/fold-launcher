@@ -128,6 +128,13 @@ master switch like One UI's Cover screen mirroring:
    screen the last turn-on kept (the newest backup note "…, keeping COVER/INNER"), else the inner
    screen's. Only the two one-value keys and the Undo line are written; no key is removed or reset
    (SettingsRedesignMigrationTest migrates a snapshot and checks every value is still there).
+3. Glance wide layouts (stage E): "Wide layouts on the inner screen" is merged into Width, so
+   `glance_wide_inner` takes the value Width gives it (`GlanceWideFollowsWidth`: Full width on,
+   Normal off; Move anywhere keeps the stored value). A fresh backup first (note "before Glance
+   wide layouts follow Width"), the old value in `fold_redesign_glance_wide_undo`; only that key
+   is written, the Glance's size and placement aren't touched, so nothing on home moves
+   (GlanceWideFollowsWidthTest). Afterwards every width write keeps it in step
+   (PreferenceManager2.glanceWidth / glancePlacement onSet, and the size page's Apply).
 
 Restore settings (Developer options) puts the newest backup back; the redesign's marker and Undo
 line aren't settings, so a restore isn't redone by the migration. The oldest backup (from before
@@ -156,6 +163,38 @@ it was in the newest backup (settings only; Launcher3 state and the home layout 
 It logs "B+ migration: … -> same settings on both screens on/off" to fold.log. (Stage 1 builds ran
 it dry: backup and plan only.) Developer options › Diagnostics and resets › **Restore settings
 from before B+** runs the restore (confirmed first), then rebuilds the launcher.
+
+## Glance size page (B+ stage 3; Size and position since the settings redesign stage E)
+
+Stage E: the page is **Size and position**: Position (Placement, applies at once as before), Size
+(Height; Width, where Full width also means Enhanced Glance's wide layouts), Look, then "Undo last
+Glance resize" while there is one. Glance & Feed keeps one row for it ("Every page · 3 rows · Full
+width") and one row into Enhanced Glance, "Cards, layout and order · Set in Enhanced Glance"
+(Allow access / Get handled on it); the Layout section, its wide switch, EG's options drawn in
+Origami and the Enhanced apps section are gone. Enhanced Glance's placement and layout links open
+this page too.
+
+Glance & Feed › **Glance size** is an ordinary page now (`OrigamiPageId.GLANCE_SIZE`,
+`OrigamiGlanceSizePage`), not a sheet; Enhanced Glance's "Change in Origami" opens it too.
+- **Height** (1-3 rows, "Both screens") and, on the inner screen only, **Width** (Normal / Full
+  width, "Inner screen"; hidden on the cover) are picked first. A **Now / After** drawing of home
+  on this screen and one grey line (apps move down a row / back up / only the width changes) show
+  what Apply will do. **Apply** saves through `GlanceSettingsWrites` (deadline, fold.log, says so
+  if it fails), then home reflows with Undo as before. **Cancel**, back or leaving the page saves
+  nothing (`GlanceSizeDraft`, `GlanceSizeDraftTest`).
+- **Every resize path goes through this page**: "Change in Origami" (`GlanceSettingsLinkActivity`
+  opens the page), Enhanced Glance's "Make Glance bigger" request (`GlanceSizeRequestActivity`
+  opens the page with the asked-for size picked and returns RESULT_CANCELED with
+  `origami_opened_size_page`; EG sees the new size from GLANCE_HOST_CHANGED after Apply), and
+  Origami's own "Make Glance bigger" on an EG layout that doesn't fit (picks the size; the layout
+  choice is set once Apply lands). The page says why ("Dashboard needs a bigger Glance.").
+  Apply, then home reflows with the Undo snackbar (GlanceReflowUndo; the offer and the fallback
+  "Undo last Glance resize" row are owned by fold/reflow-undo-offer).
+- **Background plate** and **Frosted glass** apply at once (one value for both screens).
+- Quiet: the screens a choice applies to are grey words; the chosen chip and Apply use the accent.
+  The coloured "Both screens" / "Inner screen only" tags elsewhere are grey text now too.
+- Not drawn: how many apps move (the mockup's "6 apps move down a row"); the line says what moves
+  without a count.
 
 ## Shared by both screens
 
