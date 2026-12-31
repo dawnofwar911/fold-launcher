@@ -58,9 +58,18 @@ object DockNoTask {
     /** ActivityOptions.makeTaskLaunchBehind exists (public since API 21; a stripped ROM could lack it). */
     fun behindApiPresent(): Boolean = runCatching { android.app.ActivityOptions::class.java.getMethod("makeTaskLaunchBehind") }.isSuccess
 
-    /** The ways for an app with no task, in the order tried. */
-    fun plan(behindAllowed: Boolean): List<DockNoTaskWay> =
-        if (behindAllowed) listOf(DockNoTaskWay.BEHIND, DockNoTaskWay.FRONT) else listOf(DockNoTaskWay.FRONT)
+    /**
+     * The ways for an app with no task, in the order tried. From one full-screen app (build 386):
+     * straight to [DockNoTaskWay.FRONT] under the cover; launch behind cost 2.5 s there in build
+     * 385 and never moved anything. From a split ([fromSplit]): [DockNoTaskWay.BEHIND] when it
+     * hasn't failed on this phone ([behindAllowed], [Memory]); else nothing (front would make One UI
+     * close the split, and moving an app off a split One UI just closed restarted SystemUI).
+     */
+    fun plan(fromSplit: Boolean, behindAllowed: Boolean): List<DockNoTaskWay> = when {
+        !fromSplit -> listOf(DockNoTaskWay.FRONT)
+        behindAllowed -> listOf(DockNoTaskWay.BEHIND)
+        else -> emptyList()
+    }
 
     /** What a reading after the launch behind says. */
     sealed interface Behind {
@@ -95,47 +104,99 @@ object DockNoTask {
     }
 
     /**
-     * What the launch behind did this session, so later drops skip what doesn't work: an app it
-     * came to the front for (singleTask apps ignore it) or timed out for goes straight to
-     * [DockNoTaskWay.FRONT]; after [GIVE_UP] tries with no success at all, every app does.
+     * What the launch behind did, this session and on this phone. Build 385 refused it for the
+     * whole session after one time-out per app, and after three for every app; but all four
+     * time-outs there were apps whose task was below the cut task list, so they say nothing about
+     * launch behind itself. Now: a refusal is for that one drop only; only attempts whose task list
+     * was whole ([clean]) count against the phone, kept per system build ([Store]); after
+     * [GIVE_UP] of those with no move ever, the phone skips it (until a system update).
      */
-    class Memory {
-        private val refused = HashSet<String>()
+    class Memory(private var store: Store? = null) {
+        /** Where the phone's counts live (SharedPreferences, keyed by the system build). */
+        interface Store {
+            /** moved, failed. */
+            fun load(): Pair<Int, Int>
+            fun save(moved: Int, failed: Int)
+        }
+
         var moved = 0
             private set
         var cameToFront = 0
             private set
         var timedOut = 0
             private set
+        var phoneMoved = 0
+            private set
+        var phoneFailed = 0
+            private set
+
+        init {
+            store?.let { attach(it) }
+        }
 
         @Synchronized
-        fun behindAllowed(pkg: String): Boolean = pkg !in refused && !(moved == 0 && cameToFront + timedOut >= GIVE_UP)
+        fun attach(s: Store) {
+            store = s
+            val (m, f) = runCatching { s.load() }.getOrDefault(0 to 0)
+            phoneMoved = m
+            phoneFailed = f
+        }
+
+        @Synchronized
+        fun behindAllowed(): Boolean = !(phoneMoved == 0 && phoneFailed >= GIVE_UP)
 
         @Synchronized
         fun recordMoved() {
             moved++
+            phoneMoved++
+            save()
         }
 
         @Synchronized
-        fun recordCameToFront(pkg: String) {
+        fun recordCameToFront(clean: Boolean) {
             cameToFront++
-            refused += pkg
+            if (clean) {
+                phoneFailed++
+                save()
+            }
         }
 
         @Synchronized
-        fun recordTimedOut(pkg: String) {
+        fun recordTimedOut(clean: Boolean) {
             timedOut++
-            refused += pkg
+            if (clean) {
+                phoneFailed++
+                save()
+            }
+        }
+
+        private fun save() {
+            runCatching { store?.save(phoneMoved, phoneFailed) }
         }
 
         @Synchronized
         fun summary(): String =
-            "launch behind this session: moved $moved, came to the front $cameToFront, timed out $timedOut" +
-                (if (refused.isEmpty()) "" else "; skipped for ${refused.sorted().joinToString()}") +
-                (if (moved == 0 && cameToFront + timedOut >= GIVE_UP) " (off: never worked)" else "")
+            "launch behind this session: moved $moved, came to the front $cameToFront, timed out $timedOut; " +
+                "on this phone: moved $phoneMoved, failed $phoneFailed" +
+                (if (!behindAllowed()) " (off on this phone: never worked; tried again after a system update)" else "")
 
         companion object {
-            const val GIVE_UP = 3
+            const val GIVE_UP = 2
+        }
+    }
+
+    /** [Memory.Store] in Origami's prefs, one entry per system build (Build.FINGERPRINT). */
+    class PrefsStore(context: android.content.Context) : Memory.Store {
+        private val sp = context.getSharedPreferences("origami_dock_device", android.content.Context.MODE_PRIVATE)
+        private val key = "launch_behind_" + Integer.toHexString((android.os.Build.FINGERPRINT ?: "").hashCode())
+
+        override fun load(): Pair<Int, Int> {
+            val p = sp.getString(key, null)?.split(',') ?: return 0 to 0
+            return (p.getOrNull(0)?.toIntOrNull() ?: 0) to (p.getOrNull(1)?.toIntOrNull() ?: 0)
+        }
+
+        override fun save(moved: Int, failed: Int) {
+            sp.edit().putString(key, "$moved,$failed").apply()
         }
     }
 }

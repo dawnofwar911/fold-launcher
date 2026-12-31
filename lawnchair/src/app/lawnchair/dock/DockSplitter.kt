@@ -80,6 +80,16 @@ import java.util.concurrent.TimeUnit
  * the dropped app's own task, never one that was on a split One UI just closed, [DockSplitMembers])
  * and nothing is launched over the split first; no rejoin. When it can't run, the split is left
  * as it was and a toast says why.
+ * Build 385 (Alex, 31 Dec 2026 20:05, "the first load is really slow, but then it worked well on
+ * the same side, then just stopped"): the shell service cut every output at 16 KB, so `am stack
+ * list` stopped after 20 root tasks; an app below them read as "has no task" (Spark's task 9538,
+ * and Settings 9667 / Messages 9673 seconds after another app took their half and sent them to
+ * the back). That sent them to launch behind, which waits for a task it can't see (2.5 s, every
+ * time), and one time-out refused the app for the rest of the session. Now task lists are read
+ * whole ([DockShell.execLong], [DockTaskRead]) and logged with their size; an app missing from a
+ * whole list is checked against recents for the log; from one full-screen app an app with no task
+ * goes straight to front + cover (no launch behind); from a split, launch behind is tried unless it
+ * failed on this phone with a whole list ([DockNoTask.Memory]), and a refusal is for that drop only.
  * Every step, every reading that changed, and the result go to the log under OrigamiDock.
  */
 class DockSplitter(private val host: Host) {
@@ -251,10 +261,11 @@ class DockSplitter(private val host: Host) {
         val front = host.frontPackage()
         worker.execute {
             val t0 = SystemClock.uptimeMillis()
-            val tasks = readTasks()
+            val read = readTaskList()
+            val tasks = read.tasks
             if (tasks.isEmpty()) return@execute
             cachedTasks = CachedTasks(SystemClock.uptimeMillis(), front, tasks)
-            host.log("split (Shizuku): task list ready ($why): ${tasks.size} tasks, ${DockTaskList.visibleCount(tasks)} visible, ${SystemClock.uptimeMillis() - t0} ms")
+            host.log("split (Shizuku): task list ready ($why): ${read.describe()}, ${DockTaskList.visibleCount(tasks)} visible, ${SystemClock.uptimeMillis() - t0} ms")
         }
     }
 
@@ -492,6 +503,8 @@ class DockSplitter(private val host: Host) {
                     else -> "${r.app.label} opened full screen: One UI closed the split (Split with Shizuku needs Shizuku running)"
                 },
             )
+            r.splitWanted && r.splitAtStart && outcome == DockSplitOutcome.UNCHANGED && r.noTaskWay == DockNoTaskWay.BEHIND ->
+                host.toast("${r.app.label} didn't show up behind the split, so it was left as it was. Drop it again")
             r.splitWanted && r.splitAtStart && outcome == DockSplitOutcome.UNCHANGED ->
                 host.toast("${r.app.label} didn't open in the split. Close one side, then drop it again")
             r.splitWanted && outcome == DockSplitOutcome.NOTHING_WORKED -> host.toast(
@@ -552,101 +565,18 @@ class DockSplitter(private val host: Host) {
             return
         }
         if (current == null) return didNotStart(r, index, "${r.app.pkg} has no task yet and no task was found for the app on screen (${r.onScreen ?: "?"})")
-        // No task of its own yet (build 316, "Can we remove that flash?"): the cover first, then
-        // launch behind and move its own task; only if that doesn't work, the old way (open it
-        // full screen, then move the app that was on screen to the other side)
-        val ways = DockNoTask.plan(r.app.user == Process.myUserHandle() && noTaskMemory.behindAllowed(r.app.pkg))
+        // No task of its own (build 386): straight to front under the cover. Launch behind cost
+        // 2.5 s here in build 385 and never moved anything, so it isn't tried from full screen
+        val ways = DockNoTask.plan(fromSplit = false, behindAllowed = noTaskMemory.behindAllowed())
         host.log(
             "split (Shizuku): no task: ${r.app.pkg} has no task, ${current.pkg} (task ${current.id}) on screen; will try " +
-                ways.joinToString(" → ") { it.name.lowercase() } + "; cover ${if (host.coverOn()) "on" else "off (setting)"}; ${noTaskMemory.summary()}",
+                ways.joinToString(" → ") { it.name.lowercase() } + "; cover ${if (host.coverOn()) "on" else "off (setting)"}; ${lastRead?.describe() ?: "?"}",
         )
+        explainNoTaskAsync(r.app.pkg)
         coverFirst(r, current.pkg, side)
         if (!alive(r)) return
         r.openedFullScreen = true
-        var launched = false
-        if (DockNoTaskWay.BEHIND in ways) {
-            when (behind(r, index, current, side)) {
-                BehindEnd.MOVED, BehindEnd.STOPPED -> return
-                BehindEnd.CAME_TO_FRONT -> launched = true
-                BehindEnd.NOT_READY -> launched = false
-            }
-            if (!alive(r)) return
-        }
-        front(r, index, current, side, launch = !launched)
-    }
-
-    private enum class BehindEnd { MOVED, STOPPED, CAME_TO_FRONT, NOT_READY }
-
-    /**
-     * [DockNoTaskWay.BEHIND]: starts the app behind [current] and, once its new task is listed
-     * and not visible with [current] the one visible task and one full-screen app, moves that
-     * task into the side stage on [side] (the guarded move, as for an app with a task). Worker.
-     */
-    private fun behind(r: Request, index: Int, current: DockTask, side: DockSplitSide): BehindEnd {
-        val intent = launchIntent(r.app).addFlags(DockNoTask.BEHIND_FLAGS)
-        val t0 = SystemClock.uptimeMillis()
-        try {
-            val options = ActivityOptions.makeTaskLaunchBehind().toBundle()
-            host.startActivityFromService(intent, options)
-        } catch (t: Throwable) {
-            host.log("split (Shizuku): no task: launch behind refused (${t.javaClass.simpleName}: ${t.message}); next: front")
-            return BehindEnd.NOT_READY
-        }
-        host.log("split (Shizuku): no task: ${r.app.pkg} started behind ${current.pkg} (flags 0x${Integer.toHexString(intent.flags)}, makeTaskLaunchBehind)")
-        val until = t0 + DockNoTask.BEHIND_WAIT_MS
-        var lastWhy: String? = null
-        var reads = 0
-        while (alive(r)) {
-            val tasks = readTasks()
-            reads++
-            val screen = readFromWorker()
-            when (val v = DockNoTask.afterBehind(tasks, r.app.pkg, current, screen.first)) {
-                is DockNoTask.Behind.Ready -> {
-                    val ms = SystemClock.uptimeMillis() - t0
-                    host.log("split (Shizuku): no task: behind: task ${v.task.id} of ${r.app.pkg} listed, not visible, ${current.pkg} the one visible task, screen ${screen.first} after $ms ms ($reads task reads)")
-                    if (!waitForGap(r)) return BehindEnd.STOPPED
-                    if (!pidBeforeCall("split (behind)")) {
-                        didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read: not calling WMShell blind")
-                        return BehindEnd.STOPPED
-                    }
-                    val now = readFromWorker()
-                    if (now.first != DockWindowsResult.FULL_SCREEN && now.first != DockWindowsResult.UNKNOWN) {
-                        host.log("split (Shizuku): no task: behind: the screen reads ${now.first} right before the move (${DockSplitCheck.describe(now.second)}); next: front")
-                        noTaskMemory.recordTimedOut(r.app.pkg)
-                        return BehindEnd.NOT_READY
-                    }
-                    if (!alive(r)) return BehindEnd.STOPPED
-                    splitMembers.unsafe(current.id, SystemClock.uptimeMillis())?.let {
-                        didNotStart(r, index, it)
-                        return BehindEnd.STOPPED
-                    }
-                    noTaskMemory.recordMoved()
-                    r.noTaskWay = DockNoTaskWay.BEHIND
-                    move(r, index, v.task, side, "started ${r.app.pkg} behind ${current.pkg}, its task to the ${side.name.lowercase()}")
-                    return BehindEnd.MOVED
-                }
-                is DockNoTask.Behind.CameToFront -> {
-                    noTaskMemory.recordCameToFront(r.app.pkg)
-                    host.log(
-                        "split (Shizuku): no task: behind: One UI brought ${r.app.pkg} (task ${v.task.id}) to the front anyway after " +
-                            "${SystemClock.uptimeMillis() - t0} ms${if (r.covered) " (under the cover)" else ""}; next: front, without launching again",
-                    )
-                    return BehindEnd.CAME_TO_FRONT
-                }
-                is DockNoTask.Behind.Wait -> {
-                    if (v.why != lastWhy) {
-                        lastWhy = v.why
-                        host.log("split (Shizuku): no task: behind +${SystemClock.uptimeMillis() - t0} ms: waiting: ${v.why}")
-                    }
-                }
-            }
-            if (SystemClock.uptimeMillis() >= until) break
-            SystemClock.sleep(DockNoTask.BEHIND_POLL_MS)
-        }
-        if (!alive(r)) return BehindEnd.STOPPED
-        noTaskMemory.recordTimedOut(r.app.pkg)
-        host.log("split (Shizuku): no task: behind: not ready after ${SystemClock.uptimeMillis() - t0} ms (${lastWhy ?: "?"}); next: front")
-        return BehindEnd.NOT_READY
+        front(r, index, current, side, launch = true)
     }
 
     /**
@@ -727,10 +657,11 @@ class DockSplitter(private val host: Host) {
             readHelp("replace") ?: return didNotStart(r, index, guard.disabledReason ?: "dock shell not connected (${DockShell.state()})")
         }
         if (wmShellSplit != true) return didNotStart(r, index, "WMShell on this phone has no splitscreen moveToSideStage command")
-        val tasks = readTasks()
+        val read = readTaskList()
+        val tasks = read.tasks
         val screen = readFromWorker()
         host.log(
-            "split (Shizuku): replace: ${tasks.size} tasks, visible ${tasks.filter { it.visible == true }.joinToString { "${it.id} ${it.pkg}" }.ifEmpty { "none" }}; " +
+            "split (Shizuku): replace: ${read.describe()}, visible ${tasks.filter { it.visible == true }.joinToString { "${it.id} ${it.pkg}" }.ifEmpty { "none" }}; " +
                 "${r.app.pkg} tasks ${tasks.filter { it.pkg == r.app.pkg }.joinToString { "${it.id}${if (it.visible == true) " (visible)" else ""}" }.ifEmpty { "none" }}; screen ${screen.first} (${DockSplitCheck.describe(screen.second)})",
         )
         if (!alive(r)) return
@@ -746,9 +677,12 @@ class DockSplitter(private val host: Host) {
             }
             is DockSplitReplace.Decision.LaunchBehind -> {
                 splitMembers.onSplit(d.splitTasks.map { it.id }.toSet())
-                if (r.app.user != Process.myUserHandle() || !noTaskMemory.behindAllowed(r.app.pkg)) {
-                    val why = if (r.app.user != Process.myUserHandle()) "${r.app.pkg} is in another profile" else "launch behind didn't work for ${r.app.pkg} this session"
-                    host.log("split (Shizuku): replace: refused: ${r.app.pkg} has no task and $why (anything else would open it over the split and One UI would close it)")
+                explainNoTaskAsync(r.app.pkg, read)
+                val otherProfile = r.app.user != Process.myUserHandle()
+                if (otherProfile || DockNoTask.plan(fromSplit = true, behindAllowed = noTaskMemory.behindAllowed()).isEmpty()) {
+                    // This drop only: the next drop reads the task list again
+                    val why = if (otherProfile) "${r.app.pkg} is in another profile" else "launch behind never worked on this phone"
+                    host.log("split (Shizuku): replace: refused for this drop: ${r.app.pkg} has no task and $why (anything else would open it over the split and One UI would close it); ${noTaskMemory.summary()}")
                     return didNotStart(r, index, "${r.app.label} isn't open yet. Open it once, then drop it again")
                 }
                 host.log("split (Shizuku): replace: decision: ${r.app.pkg} has no task: start it behind the split, then move its task; ${noTaskMemory.summary()}")
@@ -772,8 +706,11 @@ class DockSplitter(private val host: Host) {
         r.noTaskWay = DockNoTaskWay.BEHIND
         host.log("split (Shizuku): replace: ${r.app.pkg} started behind the split (flags 0x${Integer.toHexString(intent.flags)}, makeTaskLaunchBehind)")
         var lastWhy: String? = null
+        var clean = true
         while (alive(r)) {
-            val tasks = readTasks()
+            val read = readTaskList()
+            if (read.truncated) clean = false
+            val tasks = read.tasks
             val screen = readFromWorker()
             when (val v = DockSplitReplace.afterBehind(tasks, r.app.pkg, splitTasks, screen.first)) {
                 is DockSplitReplace.Behind.Ready -> {
@@ -783,7 +720,7 @@ class DockSplitter(private val host: Host) {
                     return
                 }
                 is DockSplitReplace.Behind.SplitClosed -> {
-                    noTaskMemory.recordCameToFront(r.app.pkg)
+                    noTaskMemory.recordCameToFront(clean)
                     splitMembers.onClosed(SystemClock.uptimeMillis())
                     host.log("split (Shizuku): replace: behind: One UI brought ${r.app.pkg} to the front and closed the split after ${SystemClock.uptimeMillis() - t0} ms (screen ${screen.first}); no WMShell now (that state restarted SystemUI)")
                     main.post { finish(r, DockSplitOutcome.NOTHING_WORKED, "after launch behind on a split that was up: One UI closed the split") }
@@ -798,8 +735,9 @@ class DockSplitter(private val host: Host) {
             SystemClock.sleep(DockNoTask.BEHIND_POLL_MS)
         }
         if (!alive(r)) return
-        noTaskMemory.recordTimedOut(r.app.pkg)
-        host.log("split (Shizuku): replace: behind: not ready after ${SystemClock.uptimeMillis() - t0} ms (${lastWhy ?: "?"}); WMShell not called")
+        noTaskMemory.recordTimedOut(clean)
+        host.log("split (Shizuku): replace: behind: not ready after ${SystemClock.uptimeMillis() - t0} ms (${lastWhy ?: "?"}); WMShell not called; ${lastRead?.describe() ?: "?"}; ${noTaskMemory.summary()}")
+        explainNoTaskAsync(r.app.pkg)
         main.post { finish(r, DockSplitOutcome.UNCHANGED, "after launch behind: ${r.app.pkg}'s task didn't show up behind the split") }
     }
 
@@ -910,18 +848,59 @@ class DockSplitter(private val host: Host) {
         host.toast("Split with Shizuku paused until Origami restarts: SystemUI restarted")
     }
 
-    private fun readTasks(): List<DockTask> {
+    /** The last task list read (for the log lines that don't read one themselves). */
+    @Volatile
+    private var lastRead: DockTaskRead? = null
+
+    private fun readTasks(): List<DockTask> = readTaskList().tasks
+
+    /**
+     * `am stack list`, whole (build 385: cut at 16 KB = 20 root tasks, so tasks further down read
+     * as missing). A cut or slow read is logged; an empty one falls back to `dumpsys activity
+     * activities`. Worker or io thread.
+     */
+    private fun readTaskList(): DockTaskRead {
         val t0 = SystemClock.uptimeMillis()
-        val (code, out) = DockShell.exec(DockShellCommands.taskList())
+        val (code, out) = DockShell.execLong(DockShellCommands.taskList())
         val ms = SystemClock.uptimeMillis() - t0
-        if (ms > SLOW_SHELL_MS) host.log("split (Shizuku): am stack list took $ms ms")
-        var tasks = if (code == 0) DockTaskList.parse(out) else emptyList()
-        if (tasks.isEmpty()) {
-            val (code2, out2) = DockShell.exec(DockShellCommands.taskListFallback(), 5000)
+        var read = if (code == 0) DockTaskRead.of(out, "am stack list") else DockTaskRead(emptyList(), "am stack list", out.length, false)
+        if (ms > SLOW_SHELL_MS) host.log("split (Shizuku): am stack list took $ms ms (${read.describe()})")
+        if (read.truncated) host.log("split (Shizuku): am stack list was cut: ${read.describe()}")
+        if (read.tasks.isEmpty()) {
+            val (code2, out2) = DockShell.execLong(DockShellCommands.taskListFallback(), 5000)
             host.log("split (Shizuku): am stack list gave no tasks (exit=$code), dumpsys activity activities exit=$code2")
-            tasks = DockTaskList.parse(out2)
+            read = DockTaskRead.of(out2, "dumpsys activity activities")
         }
-        return tasks
+        lastRead = read
+        return read
+    }
+
+    /**
+     * An app the task list doesn't have: whether recents has it (read-only, io thread), for the
+     * log only; nothing is moved from it. [read] is the list it was missing from.
+     */
+    private fun explainNoTaskAsync(pkg: String, read: DockTaskRead? = lastRead) {
+        val list = read ?: return
+        io.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val (code, out) = DockShell.execLong(DockShellCommands.recentTasks(), 4000)
+            val recents = if (code == 0) DockTaskList.parse(out) else null
+            host.log("split (Shizuku): no task: $pkg ${DockTaskList.explainMissing(pkg, list, recents)} (recents ${(out.length + 512) / 1024} KB${if (DockShellCommands.isTruncated(out)) ", cut" else ""}, ${SystemClock.uptimeMillis() - t0} ms)")
+        }
+    }
+
+    /**
+     * The service connected with Split with Shizuku on: one read-only call (SystemUI's pid) so the
+     * shell service and its process are up before the first drop (build 385: the first pidof took
+     * 909 ms). Io thread; nothing else changes.
+     */
+    fun prewarmShell() {
+        if (!shellAllowed()) return
+        io.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val (code, _) = DockShell.exec(DockShellCommands.systemUiPid(), 4000)
+            host.log("split (Shizuku): shell warmed at connect (pidof exit=$code, ${SystemClock.uptimeMillis() - t0} ms)")
+        }
     }
 
     // ---- LAUNCH_ADJACENT (public API) ----

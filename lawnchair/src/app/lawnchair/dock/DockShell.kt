@@ -153,4 +153,26 @@ object DockShell {
             -1 to "${t.javaClass.simpleName}: ${t.message}"
         }
     }
+
+    /**
+     * [exec] with room for [maxBytes] of output (task lists; build 385's `am stack list` was cut
+     * at 16 KB = 20 tasks). A shell service from an older Origami without the call falls back to
+     * [exec]. A cut output ends with [DockShellCommands.TRUNCATED_MARK].
+     */
+    fun execLong(argv: List<String>, timeoutMs: Long = 3000L, maxBytes: Int = LONG_OUTPUT): Pair<Int, String> {
+        if (service == null) {
+            main.post { connect() }
+            runCatching { latch.await(3000, TimeUnit.MILLISECONDS) }
+        }
+        val s = service ?: return -1 to "dock shell not connected (${state()})"
+        return try {
+            DockShellCommands.parseResult(s.execMax(argv.toTypedArray(), timeoutMs, maxBytes))
+        } catch (t: Throwable) {
+            Log.w(OrigamiDock.TAG, "dock shell: execMax unavailable (${t.javaClass.simpleName}), plain exec")
+            exec(argv, timeoutMs)
+        }
+    }
+
+    /** Output room for task lists: about 200 root tasks on One UI. */
+    const val LONG_OUTPUT = 192 * 1024
 }

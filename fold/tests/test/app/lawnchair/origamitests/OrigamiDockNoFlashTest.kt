@@ -41,9 +41,13 @@ class OrigamiDockNoFlashTest {
 
     private fun t(id: Int, pkg: String, visible: Boolean?) = DockTask(id, pkg, visible)
 
-    @Test fun planTriesBehindFirstThenFront() {
-        assertEquals(listOf(DockNoTaskWay.BEHIND, DockNoTaskWay.FRONT), DockNoTask.plan(behindAllowed = true))
-        assertEquals(listOf(DockNoTaskWay.FRONT), DockNoTask.plan(behindAllowed = false))
+    @Test fun planGoesStraightToFrontFromFullScreenAndBehindOnlyFromASplit() {
+        // Build 385: launch behind cost 2.5 s from full screen and never moved anything
+        assertEquals(listOf(DockNoTaskWay.FRONT), DockNoTask.plan(fromSplit = false, behindAllowed = true))
+        assertEquals(listOf(DockNoTaskWay.FRONT), DockNoTask.plan(fromSplit = false, behindAllowed = false))
+        assertEquals(listOf(DockNoTaskWay.BEHIND), DockNoTask.plan(fromSplit = true, behindAllowed = true))
+        // never front from a split (One UI closes it): nothing, a refusal for that drop
+        assertEquals(emptyList<DockNoTaskWay>(), DockNoTask.plan(fromSplit = true, behindAllowed = false))
     }
 
     @Test fun behindLaunchUsesNewDocumentAndNewTask() {
@@ -99,31 +103,54 @@ class OrigamiDockNoFlashTest {
         assertEquals(DockNoTask.Behind.CameToFront(t(9560, spark, true)), DockNoTask.afterBehind(tasks, spark, settings, DockWindowsResult.FULL_SCREEN))
     }
 
-    @Test fun memorySkipsBehindWhereItDidntWork() {
-        val m = DockNoTask.Memory()
-        assertTrue(m.behindAllowed(spark))
-        m.recordCameToFront(spark)
-        assertFalse(m.behindAllowed(spark))
-        assertTrue(m.behindAllowed("com.spotify.music"))
-        m.recordTimedOut("com.spotify.music")
-        assertFalse(m.behindAllowed("com.spotify.music"))
-        assertTrue(m.behindAllowed("com.whatsapp"))
-        // a third failure with no success at all: off for every app
-        m.recordCameToFront("com.whatsapp")
-        assertFalse(m.behindAllowed("com.google.android.gm"))
-        assertTrue(m.summary().contains("never worked"))
+    private class FakeStore(var moved: Int = 0, var failed: Int = 0) : DockNoTask.Memory.Store {
+        override fun load() = moved to failed
+        override fun save(moved: Int, failed: Int) {
+            this.moved = moved
+            this.failed = failed
+        }
     }
 
-    @Test fun memoryKeepsBehindOnceItWorked() {
+    @Test fun oneFailureNeverRefusesTheSessionOrTheApp() {
+        // Build 385: one time-out refused the app for the session ("Open it once, then drop it again")
         val m = DockNoTask.Memory()
+        m.recordTimedOut(clean = true)
+        assertTrue(m.behindAllowed())
+    }
+
+    @Test fun failuresWithACutTaskListDontCount() {
+        // Build 385's three time-outs were apps below the 16 KB cut: they say nothing about launch behind
+        val m = DockNoTask.Memory()
+        repeat(5) { m.recordTimedOut(clean = false) }
+        m.recordCameToFront(clean = false)
+        assertTrue(m.behindAllowed())
+        assertEquals(0, m.phoneFailed)
+        assertEquals(5, m.timedOut)
+    }
+
+    @Test fun phoneSkipsBehindAfterCleanFailuresAndKeepsItAcrossSessions() {
+        val store = FakeStore()
+        val m = DockNoTask.Memory(store)
+        m.recordTimedOut(clean = true)
+        m.recordCameToFront(clean = true)
+        assertFalse(m.behindAllowed())
+        assertTrue(m.summary().contains("off on this phone"))
+        assertEquals(2, store.failed)
+        // a new session on the same system build reads it back
+        assertFalse(DockNoTask.Memory(store).behindAllowed())
+        // another system build starts from nothing
+        assertTrue(DockNoTask.Memory(FakeStore()).behindAllowed())
+    }
+
+    @Test fun oneMoveKeepsBehindOnForThePhone() {
+        val store = FakeStore()
+        val m = DockNoTask.Memory(store)
         m.recordMoved()
-        m.recordCameToFront("a")
-        m.recordCameToFront("b")
-        m.recordTimedOut("c")
-        assertTrue(m.behindAllowed("d"))
-        assertFalse(m.behindAllowed("a"))
+        repeat(4) { m.recordTimedOut(clean = true) }
+        assertTrue(m.behindAllowed())
         assertTrue(m.summary().contains("moved 1"))
-        assertFalse(m.summary().contains("never worked"))
+        assertFalse(m.summary().contains("off on this phone"))
+        assertTrue(DockNoTask.Memory(store).behindAllowed())
     }
 
     @Test fun coverLiftsOnTheSplitOnly() {
