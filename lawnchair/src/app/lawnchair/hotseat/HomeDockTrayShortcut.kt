@@ -5,7 +5,6 @@ import app.lawnchair.LawnchairLauncher
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.R
-import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.popup.SystemShortcut
@@ -35,7 +34,7 @@ class HomeDockTrayShortcut(
         private fun offers(launcher: LawnchairLauncher, info: ItemInfo): Boolean {
             if (!launcher.deviceProfile.isFoldDockTray) return false
             if (info.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT) return false
-            return info is AppInfo ||
+            return info is com.android.launcher3.model.data.AppInfo ||
                 (info is WorkspaceItemInfo && info.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION)
         }
     }
