@@ -22,6 +22,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.foldmotion.FoldBindTimer
+import app.lawnchair.foldmotion.FoldMotion
 import app.lawnchair.preferences.scope.FoldRecreate
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
@@ -192,6 +194,7 @@ object ScreenScope {
             checkCrashLoop(sp)
             migrateScreenOnly(sp)
             displayScreen = physicalScreen(app) ?: screenOf(app.resources.configuration)
+            runCatching { FoldMotion.seedFoldScreen(displayScreen) }
             sp.registerOnSharedPreferenceChangeListener(enabledListener)
             registerDisplayListener(app)
             initialized = true
@@ -404,7 +407,11 @@ object ScreenScope {
                 override fun onDisplayRemoved(displayId: Int) = Unit
                 override fun onDisplayChanged(displayId: Int) {
                     if (displayId != Display.DEFAULT_DISPLAY) return
-                    physicalScreen(app)?.let { moveTo(it, "display") }
+                    physicalScreen(app)?.let {
+                        // Home guard: home is looked at 1.5 s after every fold change (HomeGuard)
+                        runCatching { FoldMotion.onFoldChanged(it) }
+                        moveTo(it, "display")
+                    }
                 }
             }, handler)
             displayListenerRegistered = true
@@ -475,6 +482,7 @@ object ScreenScope {
         revealGate.hide(SystemClock.uptimeMillis())
         handler.removeCallbacks(revealTimeout)
         handler.postDelayed(revealTimeout, REVEAL_TIMEOUT_MS)
+        Log.d(TAG, "hidden for a rebuild (shown again on bind / first frame, at the latest in $REVEAL_TIMEOUT_MS ms)")
     }
 
     /**
@@ -506,6 +514,11 @@ object ScreenScope {
     /** Whether the launcher's window content is hidden for a rebuild right now. */
     @JvmStatic
     fun isHiddenForRebuild(): Boolean = revealGate.isHidden
+
+    /** How long it has been hidden for a rebuild (0 when it isn't), for the home guard. */
+    @JvmStatic
+    fun hiddenForRebuildMs(): Long =
+        if (revealGate.isHidden) (SystemClock.uptimeMillis() - revealGate.hiddenAt).coerceAtLeast(0L) else 0L
 
     /**
      * The (recreated) launcher bound its workspace: show it once that's drawn (next frame), or at
@@ -1010,7 +1023,7 @@ object ScreenScope {
             // whatever happens: not recreated after all, the window kept across the recreate,
             // a bind that never reports. Never depends on this (soon destroyed) launcher.
             // Origami: the rebuild's own "fold timing:" line (measures only)
-            app.lawnchair.foldmotion.FoldBindTimer.onRebuildStart("hidden rebuild: a create-only setting differs between the screens")
+            FoldBindTimer.onRebuildStart("hidden rebuild: a create-only setting differs between the screens")
             hideForRebuild(launcher)
             handler.postAtFrontOfQueue {
                 try {

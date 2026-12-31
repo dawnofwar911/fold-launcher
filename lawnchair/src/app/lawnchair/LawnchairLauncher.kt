@@ -353,6 +353,8 @@ class LawnchairLauncher : QuickstepLauncher() {
                 app.lawnchair.diy.FoldZOrderShortcut.SEND_TO_BACK,
                 // Fold: DIY Home editor with this item selected
                 app.lawnchair.diy.FoldDiyHomeShortcut.DIY_HOME,
+                // Origami: Dock style with a tray
+                app.lawnchair.hotseat.HomeDockTrayShortcut.ADD_TO_TRAY,
             ),
         ),
     )
@@ -385,7 +387,9 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun createTouchControllers(): Array<TouchController> {
         val verticalSwipeController = VerticalSwipeTouchController(this, gestureController)
-        return arrayOf<TouchController>(verticalSwipeController) + super.createTouchControllers()
+        // Origami: the home dock's tray (Dock style), before the drawer's swipe-up
+        val dockTray = app.lawnchair.hotseat.HomeDockTrayTouchController(this)
+        return arrayOf<TouchController>(dockTray, verticalSwipeController) + super.createTouchControllers()
     }
 
     override fun handleHomeTap() {
@@ -630,9 +634,18 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
     }
 
+    private val mainHandlerForGlass by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
     // Shizuku can come up after the launcher, or stop.
+    private val liveCaptureRecheck = Runnable {
+        if (!isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) recheckGlassBlur()
+    }
+
+    // Origami: Shizuku over wireless debugging can drop and come back within a second (Wi-Fi,
+    // Auto Blocker); one recheck once it has settled, so a flap never rebuilds home twice
     private val liveCaptureListener = Runnable {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) recheckGlassBlur()
+        mainHandlerForGlass.removeCallbacks(liveCaptureRecheck)
+        mainHandlerForGlass.postDelayed(liveCaptureRecheck, 1500L)
     }
 
     override fun onDestroy() {
@@ -640,6 +653,7 @@ class LawnchairLauncher : QuickstepLauncher() {
         app.lawnchair.foldmotion.FoldMotion.onLauncherDestroyed(this)
         super.onDestroy()
         LiveWallpaperCapture.removeListener(liveCaptureListener)
+        mainHandlerForGlass.removeCallbacks(liveCaptureRecheck)
         // Only actually closes if required, safe to call if not enabled
         SmartspacerClient.close()
         HomeBackdrop.stop(homeBackdrop)

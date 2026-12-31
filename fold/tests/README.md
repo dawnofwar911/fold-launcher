@@ -3,6 +3,12 @@
 JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
 `testImplementation libs.junit` are set up in `build.gradle`):
 
+- `SettingsScreenshotTest`: screenshots of the real Settings pages (Robolectric + Roborazzi), compared
+  with the images in [screenshots/](screenshots/README.md): Settings home on the cover (light, dark,
+  Same settings off) and the inner screen's two panes (light, dark, Same settings off), Home screen ›
+  Dock (cover, inner, dark, and the per-screen "Cover 5 · Inner 7" Dock icons row), Search › Search bar,
+  Glance & Feed › Size and position, Look › Glass & blur and Origami Dock. A changed page fails with
+  its new image and a diff in the unit test results.
 - `OrigamiLogicTest`: the At a Glance provider rules (auto-select Enhanced Glance from Built-in,
   fall back to the built-in cards while Enhanced Glance can't supply them), a feed provider still
   saved as the removed built-in feed, what the one-time cleanup of the old Glance/feed data leaves
@@ -47,6 +53,12 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   keep their order and are only hidden (never lost) across style and count switches, each screen shows
   its own count of the same ordered items, the dock database holds every rank either screen shows, and
   the style is an inner-screen-only setting ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
+- `HomeDockStylesBuildTest`: the remaining home dock styles (Search bar in the row, Swipe-up tray,
+  Split dock, Two rows + pages resting at one row): default options change no stored dock, the
+  tray's ranks are kept in the database and new items go to its first free rank, Rest at one row
+  keeps every item where the open dock has it, the Split dock's bar is centred and its recents
+  shrink first (pinned never), the tray swipe, read-only recents after Clear, options inner-only
+  ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
@@ -132,7 +144,7 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   anonymised and keep the layout's shape (separate-layouts plan, M0).
 - `HomeItemGuardTest`: the home item-count guard (`HomeItemGuard`): a bulk write that would leave
   fewer home items of a type than it may (moves only, no loss, a whole copy, a replace with its own
-  Undo) is refused and rolled back, with one "home guard:" log line; run on the sample databases.
+  Undo) is refused and rolled back, with one "home item guard:" log line; run on the sample databases.
 - `FoldBindTimingTest`: the fold timing baseline (`FoldBindTiming`): one "fold timing:" line per
   fold with the configuration change's main-thread steps, the bind's first page, all pages and the
   first frame after it, for a relayout and a hidden rebuild.

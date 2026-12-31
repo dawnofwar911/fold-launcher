@@ -203,6 +203,13 @@ object FoldDebugReport {
         line("glass enabled") { prefs.glassBlurEnabled.get() }
         line("glass style") { prefs.glassBlurStyle.get() }
         line("live wallpaper capture") { LiveWallpaperCapture.canCapture(context) }
+        // Shizuku drops on wireless debugging: whether it is there now, and the dock's shell service
+        line("shizuku") {
+            "running=${LiveWallpaperCapture.isShizukuRunning()} permission=${LiveWallpaperCapture.hasPermission()} " +
+                "capture service=${LiveWallpaperCapture.isConnected}; dock: ${app.lawnchair.dock.DockShell.state()}"
+        }
+        // The home guard after the last fold change (FoldHome "home guard" lines have the rest)
+        line("home guard") { app.lawnchair.foldmotion.FoldMotion.lastGuardLine() }
         line("log file") { "${FoldLog.logFile(context).length() / 1024} KB + ${FoldLog.oldLogFile(context).length() / 1024} KB" }
     }
 }

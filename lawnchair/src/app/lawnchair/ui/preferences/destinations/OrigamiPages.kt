@@ -158,6 +158,7 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.GESTURES -> OrigamiGesturesPage()
         OrigamiPageId.GESTURES_RECENTS -> OrigamiGesturesRecentsPage()
         OrigamiPageId.DOCK -> OrigamiDockPage()
+        OrigamiPageId.DOCK_PINNED -> OrigamiDockPinnedPage()
         OrigamiPageId.SYSTEM -> OrigamiSystemPage()
         OrigamiPageId.SYSTEM_ADVANCED -> OrigamiSystemAdvancedPage()
         OrigamiPageId.SYSTEM_DEVELOPER -> OrigamiDeveloperPage()
@@ -479,10 +480,68 @@ private fun OrigamiHomeDockPage() {
             // summary says what it decided (work/settings-full-review/REVIEW.md P4, P5).
             val dockStyle = editedDockStyle(inner)
             val rowsShown = !HomeDockStyle.fixes(dockStyle, HomeDockStyle.Setting.ROWS)
-            val pagesShown = dockStyle != HomeDockStyle.Style.EXTENDED
+            val pagesShown = dockStyle != HomeDockStyle.Style.EXTENDED &&
+                !HomeDockStyle.fixes(dockStyle, HomeDockStyle.Setting.PAGES)
             PreferenceGroup(heading = stringResource(R.string.layout)) {
                 if (isFoldableDevice) {
                     OrigamiAnchor("dock_style", icon = Icons.Outlined.ViewWeek, screenOnly = ScreenScope.Screen.INNER) { HomeDockStylePreference() }
+                    // Each style's own options, under it (inner screen only, HomeDockStyle.Options);
+                    // their defaults are what the style did before, so nothing changes by itself
+                    if (inner && dockStyle == HomeDockStyle.Style.EXTENDED) {
+                        OrigamiAnchor("dock_style_inline_search", screenOnly = ScreenScope.Screen.INNER) {
+                            SwitchPreference(
+                                adapter = prefs.foldHomeDockInlineSearch.getAdapter(),
+                                label = stringResource(id = R.string.fold_home_dock_inline_search),
+                            )
+                        }
+                    }
+                    if (inner && dockStyle == HomeDockStyle.Style.TWO_ROWS) {
+                        OrigamiAnchor("dock_style_rest_one_row", screenOnly = ScreenScope.Screen.INNER) {
+                            SwitchPreference(
+                                adapter = prefs.foldHomeDockRestOneRow.getAdapter(),
+                                label = stringResource(id = R.string.fold_home_dock_rest_one_row),
+                            )
+                        }
+                    }
+                    if (inner && dockStyle == HomeDockStyle.Style.TRAY) {
+                        OrigamiAnchor("dock_style_tray_apps", screenOnly = ScreenScope.Screen.INNER) {
+                            SliderPreference(
+                                label = stringResource(id = R.string.fold_home_dock_tray_apps),
+                                adapter = prefs.foldHomeDockTrayApps.getAdapter(),
+                                step = 1,
+                                valueRange = 0..HomeDockStyle.TRAY_MAX_APPS,
+                            )
+                        }
+                        OrigamiAnchor("dock_style_tray_recent", screenOnly = ScreenScope.Screen.INNER) {
+                            SwitchPreference(
+                                adapter = prefs.foldHomeDockTrayRecents.getAdapter(),
+                                label = stringResource(id = R.string.fold_home_dock_tray_recent_label),
+                            )
+                        }
+                        OrigamiAnchor("dock_style_tray_folders", screenOnly = ScreenScope.Screen.INNER) {
+                            SwitchPreference(
+                                adapter = prefs.foldHomeDockTrayFolders.getAdapter(),
+                                label = stringResource(id = R.string.fold_home_dock_tray_folders_label),
+                            )
+                        }
+                    }
+                    if (inner && dockStyle == HomeDockStyle.Style.SPLIT) {
+                        OrigamiAnchor("dock_style_split_recents", screenOnly = ScreenScope.Screen.INNER) {
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            SliderPreference(
+                                label = stringResource(id = R.string.fold_home_dock_split_recents),
+                                adapter = prefs.foldHomeDockSplitRecents.getAdapter(),
+                                step = 1,
+                                valueRange = 0..HomeDockStyle.SPLIT_MAX_RECENTS,
+                                // One grey line, only while Usage access is off
+                                description = if (app.lawnchair.hotseat.HomeDockRecents.hasUsageAccess(context)) {
+                                    null
+                                } else {
+                                    stringResource(id = R.string.fold_home_dock_recents_usage_access)
+                                },
+                            )
+                        }
+                    }
                 }
                 OrigamiAnchor("dock_icons") {
                     // Same settings on: one count for both screens; off: "Cover x · Inner y" (ScreenPairs)
@@ -622,7 +681,13 @@ private fun OrigamiHomeDockPage() {
 @Composable
 private fun dockStyleDecidesNote(style: HomeDockStyle.Style): String? = when (style) {
     HomeDockStyle.Style.EXTENDED -> stringResource(R.string.fold_home_dock_style_decides_extended)
-    HomeDockStyle.Style.TWO_ROWS -> stringResource(R.string.fold_home_dock_style_decides_two_rows)
+    HomeDockStyle.Style.TWO_ROWS -> if (preferenceManager().foldHomeDockRestOneRow.getAdapter().state.value) {
+        stringResource(R.string.fold_home_dock_style_decides_two_rows_rest)
+    } else {
+        stringResource(R.string.fold_home_dock_style_decides_two_rows)
+    }
+    HomeDockStyle.Style.TRAY -> stringResource(R.string.fold_home_dock_style_decides_tray)
+    HomeDockStyle.Style.SPLIT -> stringResource(R.string.fold_home_dock_style_decides_split)
     HomeDockStyle.Style.STANDARD -> null
 }
 

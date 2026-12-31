@@ -10,7 +10,45 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   home screens.
 - A safety check on every bulk change to home (DIY fine grid conversion, Glance resize and its
   Undo, the pile-up recovery, restoring a layout copy, Import layout's Undo): if it would leave
-  fewer apps, folders or widgets than it should, nothing is changed and the debug log says why.
+  fewer apps, folders or widgets than it should, nothing is changed and the debug log says why
+  ("home item guard").
+
+### Home dock styles (31 Dec 2026)
+- Home screen › Dock › Dock style (inner screen) has two more styles: **Swipe-up tray** (today's
+  dock; swipe up on it or tap its handle for more dock apps, recent apps and your folders) and
+  **Split dock** (your apps, the search bar in the middle, then recent apps).
+- Extended row can put the search bar in the row (**Search bar in the row**), and Two rows + pages
+  can **Rest at one row** and open with a swipe up.
+- Every option starts off, so your dock looks as it did. Dock items keep their order; anything
+  removed from the tray waits behind Undo first.
+### Origami Dock stage 1 (31 Dec 2026)
+- Pinned apps › Custom: your own list for the dock, chosen and ordered in Settings › Origami
+  Dock › Choose pinned apps. The Home dock isn't changed; switching back shows it as before.
+- App pairs: with two apps side by side, long-press the dock's divider (or an app › Save pair).
+  The pair's icon opens both in split again; long-press it to remove it.
+- Dragging an app: the half it will land in lights up softly with the app's icon in it.
+- A small dot under apps that are open; brighter for the ones on screen (needs Shizuku for
+  apps not on screen).
+- A light tick when the dock opens and when a drag reaches a half (follows the system setting).
+- The dock no longer stays stuck mid-screen after the keyboard closes: it moves with the
+  keyboard and drops back down when it goes (also when the dock's drawer opens).
+- "Taskbar on the phone" is gone from System › Advanced: it fought the Origami Dock. If it was
+  on it is turned off once, after a settings backup (Developer options › Restore settings).
+
+### Blank home after a fold, Shizuku drops (31 Dec 2026)
+- Home can no longer stay blank after folding or unfolding: 1.5 s after every fold change it is
+  checked, and anything still hiding it (a rebuild that never showed, the unfold pose, the -1 feed
+  left half open, pages or dock left see-through, a missing first bind) is put back and logged
+  ("home guard" in the debug log). Home items are never moved or removed by it.
+- Folding or unfolding with the -1 feed open no longer leaves home shifted out and faded once the
+  feed's window goes; home comes back at once.
+- The unfold pose is no longer made again after it was dropped for being held too long.
+- Shizuku dropping (wireless debugging, Auto Blocker) no longer leaves the dock without split
+  until Origami restarts: the dock's shell service binds again by itself when Shizuku is back,
+  and a dead service is noticed at once and retried with a growing wait. Glass's live capture
+  rebinds the same way, and a quick Shizuku flap no longer rebuilds home twice.
+- Glass & blur and Origami Dock show one quiet line when Shizuku isn't running (only while a
+  setting that needs it is on), with Open Shizuku.
 
 ### Dock split after build 385 (31 Dec 2026)
 - Dropping an app on a split that was in it a moment ago works again: the dock read only the

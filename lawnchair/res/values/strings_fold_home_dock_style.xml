@@ -24,4 +24,38 @@
     <!-- Grey line under Dock › Layout: the rows the style decides are hidden (P5) -->
     <string name="fold_home_dock_style_decides_extended">Rows and pages are set by Extended row.</string>
     <string name="fold_home_dock_style_decides_two_rows">Rows are set by Two rows + pages.</string>
+
+    <!-- Origami: Dock styles B and C, and each style's options (docs/HOME_DOCK.md) -->
+    <string name="fold_home_dock_style_tray">Swipe-up tray</string>
+    <string name="fold_home_dock_style_tray_description">Your dock as it is; swipe up on it for more apps, recents and folders</string>
+    <string name="fold_home_dock_style_tray_short">swipe up for the tray</string>
+    <string name="fold_home_dock_style_split">Split dock</string>
+    <string name="fold_home_dock_style_split_description">Your apps, the search bar in the middle, then recent apps</string>
+    <string name="fold_home_dock_style_split_short">apps · search · recents</string>
+    <string name="fold_home_dock_style_decides_tray">Rows and pages are set by Swipe-up tray.</string>
+    <string name="fold_home_dock_style_decides_split">Rows and pages are set by Split dock.</string>
+    <string name="fold_home_dock_style_decides_two_rows_rest">Rows are set by Two rows + pages. Swipe up on the dock to open it.</string>
+    <string name="fold_home_dock_inline_search">Search bar in the row</string>
+    <string name="fold_home_dock_rest_one_row">Rest at one row</string>
+    <string name="fold_home_dock_tray_apps">Apps in the tray</string>
+    <string name="fold_home_dock_tray_recent_label">Recent apps in the tray</string>
+    <string name="fold_home_dock_tray_folders_label">Folders in the tray</string>
+    <string name="fold_home_dock_split_recents">Recent apps in the dock</string>
+    <string name="fold_home_dock_recents_usage_access">Usage access adds apps opened from anywhere</string>
+    <!-- The tray -->
+    <string name="fold_home_dock_tray_open">Open dock tray</string>
+    <string name="fold_home_dock_tray_pinned">Dock</string>
+    <string name="fold_home_dock_tray_recent">Recent</string>
+    <string name="fold_home_dock_tray_folders">Folders</string>
+    <string name="fold_home_dock_tray_folder">Folder</string>
+    <string name="fold_home_dock_tray_clear">Clear</string>
+    <string name="fold_home_dock_tray_no_recents">Nothing recent</string>
+    <string name="fold_home_dock_tray_search">Search</string>
+    <string name="fold_home_dock_tray_all_apps">All apps</string>
+    <string name="fold_home_dock_tray_empty">Add apps from their long-press menu</string>
+    <string name="fold_home_dock_tray_remove">Remove from dock</string>
+    <string name="fold_home_dock_tray_removed">Removed from the dock tray</string>
+    <string name="fold_home_dock_tray_add">Add to dock tray</string>
+    <string name="fold_home_dock_tray_added">Added to the dock tray</string>
+    <string name="fold_home_dock_tray_full">The dock tray is full</string>
 </resources>

@@ -57,6 +57,8 @@ object LiveWallpaperCapture {
 
     @Volatile
     private var service: IWallpaperCapture? = null
+
+    @Volatile
     private var binding = false
     private var initialized = false
 
@@ -78,6 +80,9 @@ object LiveWallpaperCapture {
             binding = false
             if (binder == null || !binder.pingBinder()) return
             service = IWallpaperCapture.Stub.asInterface(binder)
+            // Origami: the capture process can die on its own (Auto Blocker, low memory) while
+            // Shizuku stays: forgotten at once, so the next listener call binds it again
+            runCatching { binder.linkToDeath({ onServiceDied("capture service died") }, 0) }
             notifyChanged()
         }
 
@@ -86,6 +91,15 @@ object LiveWallpaperCapture {
             service = null
             notifyChanged()
         }
+    }
+
+    /** Origami: the capture service's process is gone; [notifyChanged] makes HomeBackdrop bind again. */
+    private fun onServiceDied(why: String) {
+        if (service == null) return
+        service = null
+        binding = false
+        Log.i(LOG_TAG, "glass: $why; binding again when glass next needs it")
+        notifyChanged()
     }
 
     private fun init() {
@@ -160,8 +174,9 @@ object LiveWallpaperCapture {
 
     /** Starts the capture service if capture is allowed and it isn't running. Main thread. */
     fun connect(context: Context) {
-        if (service != null || binding || !canCapture(context)) return
+        if (service != null || bindPending || !canCapture(context)) return
         binding = true
+        bindStartedAt = android.os.SystemClock.uptimeMillis()
         try {
             Shizuku.bindUserService(userServiceArgs, connection)
         } catch (t: Throwable) {
@@ -169,6 +184,17 @@ object LiveWallpaperCapture {
             Log.w(TAG, "Couldn't start the wallpaper capture service", t)
         }
     }
+
+    /** Origami: when the pending bind started; one with no answer in 5 s no longer blocks [connect]. */
+    @Volatile
+    private var bindStartedAt = 0L
+
+    /** Whether a bind is waiting for its answer (one past 5 s counts as lost: Shizuku died mid-bind). */
+    private val bindPending: Boolean
+        get() {
+            if (binding && android.os.SystemClock.uptimeMillis() - bindStartedAt > 5_000L) binding = false
+            return binding
+        }
 
     /** Stops the capture service, when the setting is turned off. Main thread. */
     fun disconnect() {
@@ -190,7 +216,7 @@ object LiveWallpaperCapture {
             // Origami: also kept stills run beside the frame stream; one request at a time
             synchronized(frameLock) { s.capture(maxWidth) }
         } catch (e: RemoteException) {
-            Log.w(TAG, "Wallpaper capture failed", e)
+            if (e is android.os.DeadObjectException) onServiceDied("capture service gone mid-capture") else Log.w(TAG, "Wallpaper capture failed", e)
             null
         } catch (e: RuntimeException) {
             // Thrown in the service and sent back over binder; never crash the launcher for it.
@@ -208,7 +234,8 @@ object LiveWallpaperCapture {
         return try {
             synchronized(frameLock) { s.captureFrame(width, height, scale) }
         } catch (e: RemoteException) {
-            Log.w(TAG, "Wallpaper frame capture failed", e)
+            // Origami: a dead service fails every frame; one line and a rebind, not a log per frame
+            if (e is android.os.DeadObjectException) onServiceDied("capture service gone mid-frame") else Log.w(TAG, "Wallpaper frame capture failed", e)
             null
         } catch (e: RuntimeException) {
             // Thrown in the service and sent back over binder, such as IllegalStateException for

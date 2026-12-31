@@ -69,11 +69,15 @@ import app.lawnchair.dock.DockTrigger
 import app.lawnchair.dock.OrigamiDock
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.shizuku.ShizukuHint
 import app.lawnchair.ui.ModalBottomSheetContent
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
+import app.lawnchair.ui.preferences.components.controls.ShizukuHintRow
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
+import app.lawnchair.ui.preferences.components.controls.rememberShizukuStatus
+import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
@@ -86,8 +90,7 @@ import com.android.launcher3.R
 /**
  * Origami Dock: its main switch (the first switch-on shows the disclosure, board 07, then opens
  * Android's accessibility screen), then Show the dock, Apps, Behaviour and Permissions. Inner
- * screen only, so no Cover | Inner pill. v1: no Split & pop-up section (drag to split is v2,
- * Shizuku pop-up v3) and no custom pinned list yet (v2).
+ * screen only, so no Cover | Inner pill. Stage 1 (31 Dec): Custom pinned list and App pairs.
  */
 @Composable
 internal fun OrigamiDockPage() {
@@ -150,7 +153,7 @@ internal fun OrigamiDockPage() {
         }
         OrigamiDockShowGroup()
         OrigamiDockAppsGroup()
-        OrigamiDockBehaviourGroup()
+        OrigamiDockBehaviourGroup(serviceOn = serviceOn)
         OrigamiDockPermissionsGroup(serviceOn = serviceOn, usage = usage)
     }
 }
@@ -213,7 +216,7 @@ private fun OrigamiDockShowGroup() {
     }
 }
 
-/** Apps: Pinned apps (Origami dock; Custom is v2), Recent apps, App drawer button. */
+/** Apps: Pinned apps (Home dock or Custom), Recent apps, App drawer button; then App pairs. */
 @Composable
 private fun OrigamiDockAppsGroup() {
     val prefs = preferenceManager()
@@ -224,11 +227,12 @@ private fun OrigamiDockAppsGroup() {
                 label = stringResource(R.string.origami_dock_pinned),
                 options = listOf(stringResource(R.string.origami_dock_pinned_home), stringResource(R.string.origami_dock_pinned_custom)),
                 selected = if (pinned.state.value == "custom") 1 else 0,
+                // Stage 1: Custom is its own list; switching never touches the Home dock
                 onSelect = { pinned.onChange(if (it == 1) "custom" else "home") },
-                enabledOptions = listOf(true, false),
-                note = stringResource(R.string.origami_dock_pinned_note),
+                note = stringResource(if (pinned.state.value == "custom") R.string.origami_dock_pinned_note_custom else R.string.origami_dock_pinned_note),
             )
         }
+        OrigamiDockCustomPinnedRow()
         OrigamiAnchor("dock_recents") {
             SliderPreference(
                 label = stringResource(R.string.origami_dock_recents),
@@ -246,12 +250,14 @@ private fun OrigamiDockAppsGroup() {
             )
         }
     }
+    OrigamiDockPairsGroup()
 }
 
 /** Behaviour: Auto-hide after, Hide over the keyboard (the window list), Hide in full-screen apps and games, Haptics. */
 @Composable
-private fun OrigamiDockBehaviourGroup() {
+private fun OrigamiDockBehaviourGroup(serviceOn: Boolean) {
     val prefs = preferenceManager()
+    val shizuku by rememberShizukuStatus()
     val autoHide = prefs.origamiDockAutoHide.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.origami_dock_section_behaviour)) {
         OrigamiAnchor("dock_auto_hide", segmented = true) {
@@ -299,12 +305,24 @@ private fun OrigamiDockBehaviourGroup() {
         }
         // Build 307: on One UI only WMShell's own split command (through Shizuku) splits from full
         // screen, so it is on by default here, guarded (DockWmShellGuard); was a Developer option
+        val shellSplit = prefs.origamiDockShellSplit.getAdapter()
         OrigamiAnchor("dock_shell_split", icon = Icons.Outlined.VerticalSplit) {
             SwitchPreference(
-                adapter = prefs.origamiDockShellSplit.getAdapter(),
+                adapter = shellSplit,
                 label = stringResource(R.string.origami_dock_shell_split),
                 description = stringResource(R.string.origami_dock_shell_split_summary),
             )
+        }
+        // One quiet line while the dock splits with Shizuku and Shizuku isn't there (it drops on
+        // wireless debugging); the dock binds again by itself when it is back (DockShell)
+        val hint = ShizukuHint.forDock(
+            serviceOn,
+            shellSplit.state.value,
+            shizuku != ShizukuHint.Kind.NOT_RUNNING,
+            shizuku == ShizukuHint.Kind.NONE,
+        )
+        ExpandAndShrink(visible = hint != ShizukuHint.Kind.NONE) {
+            ShizukuHintRow(kind = hint, text = stringResource(R.string.origami_dock_shizuku_stopped))
         }
         // Build 316 ("Can we remove that flash?"): the split preview over the switch for an app
         // that has no task yet (DockSplitCover)

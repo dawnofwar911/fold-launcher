@@ -53,15 +53,39 @@ and Margins only while Show background is on) · Position (Space below dock).
 ## Dock style (inner screen)
 
 Dock › Layout › **Dock style** (first row; its summary is the chosen style and what it decides,
-e.g. "Extended row · one row across the screen"): Standard / Extended row / Two rows + pages. Inner screen only: one
-value (`pref_foldHomeDockStyle`, in `ScreenOnly.INNER`), its row shown while Settings edits the
-inner screen; the cover's dock is always its own Dock icons / rows / pages.
+e.g. "Split dock · apps · search · recents"): Standard / Extended row / Swipe-up tray / Split dock /
+Two rows + pages (the dock-extend mockups A–D). Inner screen only: one value
+(`pref_foldHomeDockStyle`, in `ScreenOnly.INNER`), its row shown while Settings edits the inner
+screen; the cover's dock is always its own Dock icons / rows / pages. Each style's own options sit
+right under it, only while that style is chosen, and are inner-only too.
 
-| Style | Inner screen's dock | Derived from the Dock settings |
-|---|---|---|
-| Standard | exactly Dock icons, rows, pages (today's dock) | nothing |
-| Extended row | one row spread across both pages of the inner screen | icons: at least 6 (the slider starts at 6); rows: 1; width: full |
-| Two rows + pages | two rows; swipe sideways in the dock for more pages | rows: 2; pages: at least 2 |
+| Style | Inner screen's dock | Derived from the Dock settings | Its options |
+|---|---|---|---|
+| Standard | exactly Dock icons, rows, pages (today's dock) | nothing | none |
+| Extended row (A) | one row spread across both pages of the inner screen | icons: at least 6; rows: 1; width: full | **Search bar in the row** (off): the search bar sits at the start of the row (Launcher3's inline search bar) instead of above the dock |
+| Swipe-up tray (B) | Dock icons in one row at rest, a small accent handle above it; swipe up on the dock or tap the handle for the tray | rows: 1; pages: 1 | **Apps in the tray** (10, 0–10), **Recent apps in the tray** (on), **Folders in the tray** (on) |
+| Split dock (C) | one row: the pinned apps (Dock icons) from the grid's left edge, the search bar centred on the screen, a divider, the recent apps up to the grid's right edge, each with a small accent dot | rows: 1; pages: 1 | **Recent apps in the dock** (3, 0–5) |
+| Two rows + pages (D) | two rows; swipe sideways in the dock for more pages | rows: 2; pages: at least 2 | **Rest at one row** (off): the dock shows its first row; swipe up on it (or tap the handle) to see both rows and every page in the tray |
+
+The options' defaults are what each style did before it had them, so no stored dock changed when
+they were added (`HomeDockStylesBuildTest.defaultOptionsChangeNothingForTheExistingStyles`).
+
+**The tray** (B, and D at one row; `HomeDockTray`, Launcher3's bottom sheet): swipe down, tap
+outside, Home or opening an app closes it. B shows Folders (the home screen's folders; tap one to
+show its apps in the tray), Recent (with Clear), the search bar (opens app search), then the dock
+items past the row and an All apps button. D shows the open dock, both rows and every page, each
+item where it is without Rest at one row. The swipe that opens it must start on the dock and be
+more up than sideways (`TrayGesture`); a swipe anywhere else on Home still opens the drawer, and
+a sideways swipe on the dock still pages it. "Add to dock tray" in an app's long-press menu (Home
+or the drawer) adds a copy at the tray's first free rank, with Undo; long-press an item in the
+tray for **Remove from dock**, which waits behind an Undo snackbar: nothing leaves the database
+until the snackbar goes without Undo.
+
+**Recent apps** (C, and B's Recent row; `HomeDockRecents`) are read-only and never dock items:
+Origami Dock's own recents list merged with Usage access's last 24 h when that is granted
+(Settings shows one grey line under Recent apps in the dock while it isn't), newest first, never
+an app already in the dock. Clear only hides what is there now (a time in `origami_home_dock`
+prefs); Origami Dock's list is untouched.
 
 **Derived, never stored.** A style doesn't write Dock icons, rows, pages or width: what it needs is
 worked out when the dock is laid out (`HomeDockStyle.inner`, from `DeviceProfile` for the inner
@@ -96,9 +120,22 @@ rank r → page r / (icons × rows), then row and column.
   stored Dock icons / rows / pages as they were (a snapshot taken before the change), until the
   page is left.
 
-Not in this build (designs in the dock-extend mockups): Extended row with the search bar inline in
-the row (the search bar stays above or below the dock, sized by Search bar width), Two rows +
-pages resting at one row and dragged open, the swipe-up **Tray** (B) and the **Split dock** with
-recents (C).
+- The tray's ranks (B: Apps in the tray after the row; D at one row: the rest of the open dock)
+  are part of the database's size (`HomeDockStyle.Layout.reach`), so a tray item is never past
+  its end and Launcher3's loader keeps it; the dock draws only the row and skips the rest
+  (`Hotseat item kept hidden`), exactly as for a smaller count.
 
-Tests: `HomeDockStyleTest`.
+Search bar width with the bar in the row: Extended row's inline bar takes the row's remaining
+width (Launcher3's own inline geometry, Search bar width doesn't apply); Split dock's bar is as
+wide as fits centred between the pinned apps and the divider, and Search bar width's Custom caps
+it. With no room for the bar at its minimum, the recents go first (`HomeDockSplit`), never a
+pinned app.
+
+Not built (from the mockups): dragging the row's edge to resize (A's end grip), dragging a recent
+app across the divider to pin it (C) and C's "Fill empty slots with suggestions", folders opening
+in place in the tray (B shows a folder's apps in the tray instead), and the tray following the
+finger (it slides in on its own).
+
+Tests: `HomeDockStyleTest`, `HomeDockStylesBuildTest` (each style's layout, the tray's ranks,
+Rest at one row keeping every item in its place, the Split dock geometry, the tray gesture, the
+read-only recents, the options being inner-only).
