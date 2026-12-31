@@ -16,8 +16,6 @@
 
 package app.lawnchair.smartspace.glance
 
-import kotlin.math.ceil
-
 /**
  * Origami: the 1-row Glance's ticking timer title (Enhanced Glance launcher API section 4: the
  * header action's `titleFormat` + `countdownEndsAt`). Pure, so it is unit tested
@@ -25,9 +23,12 @@ import kotlin.math.ceil
  */
 object GlanceCountdown {
 
-    /** "4:32", "1:02:03"; rounds up so it reads 0:01 until the last second is gone (Enhanced Glance's GlanceTimers.formatRemaining). */
+    /**
+     * "4:32", "1:02:03"; rounds down like android.widget.Chronometer, so it matches Samsung's Now
+     * Bar and reads 0:00 in the last second (Enhanced Glance's docs/LAUNCHER_API.md).
+     */
     fun formatRemaining(remainingMs: Long): String {
-        val totalSeconds = ceil(remainingMs.coerceAtLeast(0) / 1000.0).toLong()
+        val totalSeconds = remainingMs.coerceAtLeast(0) / 1000
         val hours = totalSeconds / 3600
         val minutes = (totalSeconds % 3600) / 60
         val seconds = totalSeconds % 60
@@ -61,11 +62,37 @@ object GlanceCountdown {
         return runCatching { String.format(format!!, formatRemaining(endsAt - now)) }.getOrNull()
     }
 
-    /** Milliseconds until the shown seconds change (at least 16 ms). */
+    /**
+     * Milliseconds until the shown seconds change (at least 16 ms). Rounding down, "0:05" turns
+     * into "0:04" once less than 5000 ms are left, so the tick is 1 ms past the whole second.
+     */
     fun nextTickDelay(endsAt: Long, now: Long): Long {
         val remaining = endsAt - now
         if (remaining <= 0) return 0
-        val intoSecond = remaining % 1000
-        return (if (intoSecond == 0L) 1000L else intoSecond).coerceAtLeast(16L)
+        return (remaining % 1000 + 1).coerceAtLeast(MIN_DELAY_MS)
     }
+
+    /**
+     * The 2-row bold Glance's countdown (GlanceBoldView): its changed digits roll for [rollMs], and
+     * the roll should be half done on the second. So the time is shown half a roll ahead
+     * ([rollingRemaining]) and the next tick is when that shifted time crosses a whole second:
+     * half a roll before the real one. When that is under 16 ms away, it falls back to the old
+     * tick, [lateMs] after the real second.
+     */
+    fun rollingTickDelay(endsAt: Long, now: Long, rollMs: Long, lateMs: Long): Long {
+        val remaining = endsAt - now
+        if (remaining <= 0) return 0
+        val intoSecond = remaining % 1000
+        val fallback = (if (intoSecond == 0L) 1000L else intoSecond) + lateMs
+        val shifted = rollingRemaining(endsAt, now, rollMs)
+        if (shifted <= 0) return fallback
+        // Rounding down, the shown second changes 1 ms after the shifted time passes a whole second.
+        val delay = shifted % 1000 + 1
+        return if (delay < MIN_DELAY_MS) fallback else delay
+    }
+
+    /** The time left to show for the bold countdown: half a roll ahead (see [rollingTickDelay]). */
+    fun rollingRemaining(endsAt: Long, now: Long, rollMs: Long): Long = endsAt - now - rollMs / 2
+
+    private const val MIN_DELAY_MS = 16L
 }
