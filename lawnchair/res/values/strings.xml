@@ -1157,7 +1157,8 @@
     <string name="glass_live_wallpaper_unsupported">This device can\'t blur behind the launcher, and a live wallpaper can\'t be copied to blur it without Shizuku. Turn on live wallpaper capture or choose a static wallpaper to use glass.</string>
     <string name="glass_live_wallpaper_other_screen_inner">Your inner screen has a live wallpaper. This device can\'t blur behind the launcher there, so glass on the inner screen needs live wallpaper capture (Shizuku). The cover screen\'s static wallpaper blurs without it.</string>
     <string name="glass_live_wallpaper_other_screen_cover">Your cover screen has a live wallpaper. This device can\'t blur behind the launcher there, so glass on the cover screen needs live wallpaper capture (Shizuku). The inner screen\'s static wallpaper blurs without it.</string>
-    <string name="glass_live_wallpaper_shizuku_stopped">Shizuku isn\'t running, so the live wallpaper can\'t be captured and glass shows its plain tint instead. Start Shizuku again to bring the blur back.</string>
+    <string name="glass_live_wallpaper_shizuku_stopped">Shizuku isn\'t running, so glass shows a plain tint until it\'s back.</string>
+    <string name="glass_live_wallpaper_shizuku_still">Shizuku isn\'t running, so glass blurs a still of your wallpaper until it\'s back.</string>
     <string name="glass_live_wallpaper_capture_label">Capture live wallpaper</string>
     <string name="glass_live_wallpaper_capture_description">Uses Shizuku to copy the live wallpaper while the home screen is open, so glass can blur it. Uses more battery; a lower frame rate uses less.</string>
     <string name="glass_live_wallpaper_fps_label">Live wallpaper frame rate</string>

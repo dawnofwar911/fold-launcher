@@ -113,8 +113,30 @@ val isLauncherGlassSupported: Boolean
  * with it turned off in developer options, and no access) the surfaces keep their normal
  * drawables, so the opacity caps and clear layers that assume a blur behind them don't apply.
  */
-fun canBlurLauncherSurfaces(): Boolean = hasCompositorBlur() ||
-    if (isLiveWallpaper()) LiveWallpaperCapture.canCapture(LawnchairApp.instance) else hasWallpaperAccess()
+fun canBlurLauncherSurfaces(): Boolean = glassSource().blurs
+
+/**
+ * Origami: what launcher glass blurs here now ([GlassSource]). Without the compositor, a live
+ * wallpaper is blurred from Shizuku frames, or while Shizuku isn't there from a still of it
+ * ([LiveWallpaperStill]), so glass doesn't vanish whenever Shizuku's session closes.
+ */
+fun glassSource(context: Context = LawnchairApp.instance): GlassSource {
+    if (hasCompositorBlur()) return GlassSource.COMPOSITOR
+    val live = isLiveWallpaper()
+    if (!live) return if (hasWallpaperAccess()) GlassSource.STATIC_COPY else GlassSource.NONE
+    val captureOn = PreferenceManager.getInstance(context).glassLiveWallpaperCapture.get()
+    val ready = captureOn && LiveWallpaperCapture.canCapture(context)
+    val still = captureOn && !ready && LiveWallpaperStill.hasStill(context)
+    return GlassSource.decide(
+        compositor = false,
+        live = true,
+        staticAccess = false,
+        captureOn = captureOn,
+        captureReady = ready,
+        hasStill = still,
+        hasThumbnail = captureOn && !ready && !still && LiveWallpaperStill.hasThumbnail(context),
+    )
+}
 
 /**
  * Whether the wallpaper is live. A live wallpaper animates in its own window and can't be read as
