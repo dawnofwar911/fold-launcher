@@ -319,6 +319,7 @@ of them (`app.lawnchair.preferences.ScreenOnly`):
 | Inner | Fold-aware layout: two panes either side of the hinge (`fold_drawer_fold_aware`) | Apps › Layout |
 | Inner | Wide layouts on the inner screen (`glance_wide_inner`) and Glance width on the inner screen (`glance_width`) | Glance & Feed › At a Glance (Enhanced Glance only) |
 | Inner | Dock style (`pref_foldHomeDockStyle`) | Home screen › Dock › Icons ([HOME_DOCK.md](HOME_DOCK.md)); what it sets on Dock icons / rows / pages / width is derived, never stored |
+| Inner | Dock style options: Search bar in the row (`pref_foldHomeDockInlineSearch`), Rest at one row (`pref_foldHomeDockRestOneRow`), Apps / Recent apps / Folders in the tray (`pref_foldHomeDockTrayApps`, `pref_foldHomeDockTrayRecents`, `pref_foldHomeDockTrayFolders`), Recent apps in the dock (`pref_foldHomeDockSplitRecents`) | Home screen › Dock › Layout, under Dock style, only for the style they belong to ([HOME_DOCK.md](HOME_DOCK.md)) |
 | Cover | Compact rows on the cover screen (`fold_drawer_compact_cover`) | Apps › Layout |
 
 Compact rows on the cover used to work only while Fold-aware layout was on (on the cover). They
