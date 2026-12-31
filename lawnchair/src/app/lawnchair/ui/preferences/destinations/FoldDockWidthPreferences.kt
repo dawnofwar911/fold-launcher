@@ -26,6 +26,9 @@ import com.android.launcher3.R
 @Composable
 fun DockWidthPreference(
     modifier: Modifier = Modifier,
+    // Origami: Dock style (inner screen) sets the width: shown disabled with its reason
+    enabled: Boolean = true,
+    reason: String? = null,
 ) {
     SliderPreference(
         label = stringResource(id = R.string.fold_dock_width),
@@ -34,8 +37,9 @@ fun DockWidthPreference(
         valueRange = 0.6f..1f,
         modifier = modifier,
         showAsPercentage = true,
+        enabled = enabled,
         // In the card under the label, like other rows' summaries (it was loose text below it)
-        description = stringResource(id = R.string.fold_dock_width_description),
+        description = reason ?: stringResource(id = R.string.fold_dock_width_description),
     )
 }
 

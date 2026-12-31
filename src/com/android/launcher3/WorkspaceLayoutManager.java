@@ -110,6 +110,14 @@ public interface WorkspaceLayoutManager {
                 || container == LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION) {
             Hotseat hotseat = getHotseat();
             layout = hotseat.getPageAt(screenId);
+            if (layout == null && screenId > 0 && hotseat.getPageLayouts().length > 0) {
+                // Origami: a dock item past what this screen's dock shows (fewer icons, rows or
+                // pages here than on the other screen, or Dock style). It stays in the database
+                // and is shown again when the dock is large enough; putting it on the current page
+                // would stack it on another item there (app.lawnchair.hotseat.HomeDockStyle).
+                Log.d(TAG, "Hotseat item kept hidden: dock page " + screenId + " not on this screen");
+                return;
+            }
             if (layout == null) {
                 layout = hotseat.getCurrentPageLayout();
             }
