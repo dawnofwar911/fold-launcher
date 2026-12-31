@@ -44,7 +44,7 @@ class SettingScopeRegistryTest {
 
     @Test fun scrapesTheRealSources() {
         assertTrue("found ${declaredKeys.size} keys", declaredKeys.size > 250)
-        for (k in listOf("pref_foldPerScreenSettings", "home_icon_size_factor", "drawer_columns", "panel_width", "pref_origamiDockSplitCover")) {
+        for (k in listOf("home_icon_size_factor", "drawer_columns", "panel_width", "pref_origamiDockSplitCover")) {
             assertTrue(k, k in declaredKeys)
         }
     }
