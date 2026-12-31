@@ -670,7 +670,16 @@ class GlanceBoldView @JvmOverloads constructor(
                 }
                 val d = runCatching { app.lawnchair.theme.blur.BlurTokens.GlanceWideTileBackground.resolve(context) }.getOrNull() ?: GradientDrawable()
                 d.cornerRadius = res.getDimension(R.dimen.glance_bold_plate_corner)
-                d.setColor(ColorUtils.setAlphaComponent(base, FROSTED_ALPHA))
+                // Origami (build 372): with nothing to blur (a live wallpaper and Shizuku not
+                // running, and no still of it yet) a 20% tint alone was invisible and the plate
+                // looked gone. Then it is the soft plate's tint, so it never disappears.
+                val plain = ColorUtils.setAlphaComponent(if (isLight(textColor)) Color.BLACK else Color.WHITE, Color.alpha(if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT))
+                if (d is app.lawnchair.theme.blur.GlassDrawable) {
+                    d.setColor(ColorUtils.setAlphaComponent(base, FROSTED_ALPHA))
+                    d.setPlainTintColor(plain)
+                } else {
+                    d.setColor(plain)
+                }
                 return d
             }
             // Fold: feathered plate, no stroke, drawn inside the view so no bound clips it into a line.

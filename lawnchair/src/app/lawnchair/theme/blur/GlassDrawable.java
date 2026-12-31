@@ -276,6 +276,18 @@ public class GlassDrawable extends GradientDrawable {
         invalidateSelf();
     }
 
+    /**
+     * Origami: the tint drawn while there is nothing to blur (no wallpaper copy yet, or none at
+     * all), instead of {@link #setColor}'s, for surfaces whose glass tint alone is too faint to
+     * be seen: the At a Glance frosted plate. 0 (the default) keeps the usual tint.
+     */
+    public void setPlainTintColor(int argb) {
+        mPlainTintColor = argb;
+        invalidateSelf();
+    }
+
+    private int mPlainTintColor = 0;
+
     @Override
     public void setColor(@Nullable ColorStateList colors) {
         if (colors != null) setColor(colors.getDefaultColor());
@@ -835,14 +847,15 @@ public class GlassDrawable extends GradientDrawable {
         }
 
         // Without blur (bitmap canvas, window blurs off) the surface looks exactly like its default.
-        float tint = Color.alpha(mTintColor) / 255f * (mAlpha / 255f);
+        int tintColor = !blurring && mPlainTintColor != 0 ? mPlainTintColor : mTintColor;
+        float tint = Color.alpha(tintColor) / 255f * (mAlpha / 255f);
         if (blurring) {
             // Origami: the maximum opacity setting applies live (GlassLive), no launcher restart
             float max = mConfig.getFollowLiveOpacity()
                     ? GlassLive.maxOpacity(mConfig.getMaxOpacity()) : mConfig.getMaxOpacity();
             tint = Math.min(tint, max);
         }
-        mTintPaint.setColor(mTintColor);
+        mTintPaint.setColor(tintColor);
         // View alpha is applied by the view's RenderNode; it must not be baked in here, because
         // alpha animations don't redraw this drawable.
         mTintPaint.setAlpha(Math.round(tint * mFade * 255));

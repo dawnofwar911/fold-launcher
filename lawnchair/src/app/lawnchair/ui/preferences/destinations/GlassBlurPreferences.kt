@@ -30,7 +30,9 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Texture
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,8 @@ import app.lawnchair.blur.GLASS_STYLE_STANDARD
 import app.lawnchair.blur.GLASS_TEXTURE_FILM
 import app.lawnchair.blur.GLASS_TEXTURE_PAPER
 import app.lawnchair.blur.LiveWallpaperCapture
+import app.lawnchair.blur.LiveWallpaperStill
+import app.lawnchair.blur.glassSource
 import app.lawnchair.blur.hasCompositorBlur
 import app.lawnchair.blur.isGlassBlurSupported
 import app.lawnchair.blur.isLauncherGlassSupported
@@ -356,6 +360,8 @@ private fun LiveWallpaperCaptureSettings(
     val context = LocalContext.current
     val capture = prefs.glassLiveWallpaperCapture.getAdapter()
     val on = capture.state.value
+    // Origami: Shizuku coming and going while the page is open (null until it is first heard)
+    val shizukuRunningLive = remember { mutableStateOf<Boolean?>(null) }
     ExpandAndShrink(visible = !on) {
         WarningPreference(
             text = stringResource(
@@ -367,9 +373,28 @@ private fun LiveWallpaperCaptureSettings(
             ),
         )
     }
-    // On, but Shizuku stopped (after a reboot, say): glass can't blur the live wallpaper meanwhile.
-    ExpandAndShrink(visible = on && !shizukuRunning) {
-        WarningPreference(text = stringResource(id = R.string.glass_live_wallpaper_shizuku_stopped))
+    // On, but Shizuku stopped (after a reboot, or its session closed): live frames are back by
+    // themselves when it returns. Origami: a quiet line, not a warning; meanwhile glass blurs a
+    // still of the wallpaper when there is one (GlassSource), else its plain tint.
+    var stillForLive by remember { mutableStateOf(false) }
+    DisposableEffect(on) {
+        val update = Runnable {
+            shizukuRunningLive.value = LiveWallpaperCapture.isShizukuRunning()
+            stillForLive = glassSource(context).isStillForLive
+        }
+        update.run()
+        LiveWallpaperCapture.addListener(update)
+        onDispose { LiveWallpaperCapture.removeListener(update) }
+    }
+    val running = shizukuRunningLive.value ?: shizukuRunning
+    ExpandAndShrink(visible = on && !running) {
+        WarningPreference(
+            text = stringResource(
+                id = if (stillForLive) R.string.glass_live_wallpaper_shizuku_still else R.string.glass_live_wallpaper_shizuku_stopped,
+            ),
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+            textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     OrigamiAnchor("glass_capture", icon = Icons.Outlined.PhotoLibrary) {
         SwitchPreference(
@@ -379,6 +404,8 @@ private fun LiveWallpaperCaptureSettings(
                     !checked -> {
                         capture.onChange(false)
                         LiveWallpaperCapture.disconnect()
+                        // Origami: no kept frames of the wallpaper once the capture is off
+                        LiveWallpaperStill.clear(context)
                     }
 
                     LiveWallpaperCapture.hasPermission() -> capture.onChange(true)

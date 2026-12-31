@@ -187,7 +187,8 @@ object LiveWallpaperCapture {
     fun capture(maxWidth: Int): Bitmap? {
         val s = service ?: return null
         return try {
-            s.capture(maxWidth)
+            // Origami: also kept stills run beside the frame stream; one request at a time
+            synchronized(frameLock) { s.capture(maxWidth) }
         } catch (e: RemoteException) {
             Log.w(TAG, "Wallpaper capture failed", e)
             null
