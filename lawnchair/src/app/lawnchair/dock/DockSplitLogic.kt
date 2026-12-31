@@ -328,7 +328,8 @@ class DockSplitWatch(
     }
 
     companion object {
-        const val FIRST_READ_MS = 400L
+        /** Build 390: was 400 ms; the readings decide nothing earlier than they did (see [feed]). */
+        const val FIRST_READ_MS = 200L
         const val POLL_MS = 200L
         const val FULL_SCREEN_AFTER_MS = 1800L
         const val FULL_SCREEN_HOLD_MS = 600L
@@ -615,12 +616,14 @@ class DockWmShellGuard {
     private var lastCallAt: Long? = null
 
     /** How long to wait before the next call may run (0 = now). */
+    @Synchronized
     fun waitMs(now: Long): Long = lastCallAt?.let { maxOf(0L, it + MIN_GAP_MS - now) } ?: 0L
 
     /**
      * A fresh SystemUI pid just before a call. False (and the way turned off) when SystemUI has a
      * new pid soon after our last call, or the pid can't be read at all: never call blind.
      */
+    @Synchronized
     fun beforeCall(pid: Int?, now: Long): Boolean {
         if (disabledReason != null) return false
         if (pid == null) return false
@@ -635,6 +638,7 @@ class DockWmShellGuard {
     }
 
     /** A call ran at [now]; [dumpPid] is the pid in its own output, if it printed one. */
+    @Synchronized
     fun called(now: Long, dumpPid: Int?): Boolean {
         lastCallAt = now
         val last = lastPid
@@ -647,6 +651,7 @@ class DockWmShellGuard {
     }
 
     /** A read-only WMShell call (its help) printed [dumpPid]: false (way off) when SystemUI's pid changed. */
+    @Synchronized
     fun observed(dumpPid: Int?): Boolean {
         val last = lastPid
         if (dumpPid != null && last != null && dumpPid != last) {
@@ -658,6 +663,7 @@ class DockWmShellGuard {
     }
 
     /** SystemUI's pid read a moment after a call settled: false (way off) when it changed or is gone. */
+    @Synchronized
     fun afterCall(pid: Int?): Boolean {
         val last = lastPid
         if (last != null && pid != last) {
@@ -667,6 +673,7 @@ class DockWmShellGuard {
         return disabledReason == null
     }
 
+    @Synchronized
     fun disable(reason: String) {
         if (disabledReason == null) disabledReason = reason
     }
