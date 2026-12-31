@@ -72,6 +72,7 @@ import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.NavigationActionPreference
+import app.lawnchair.ui.preferences.components.ScreenOnlyGate
 import app.lawnchair.ui.preferences.components.closedPhoneIcon
 import app.lawnchair.ui.preferences.components.layout.LocalOrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
@@ -124,6 +125,11 @@ enum class OrigamiPageId(
     val parent: OrigamiPageId? = null,
     /** Whether it holds settings kept per screen (shows the Cover | Inner pill). */
     val perScreen: Boolean = true,
+    /**
+     * The one screen the whole page is used on (ScreenOnly), or null: while Settings edits the
+     * other screen the page shows "Inner screen only" with its rows dimmed ([ScreenOnlyGate]).
+     */
+    val screenOnly: ScreenScope.Screen? = null,
 ) {
     HOME("home", R.string.origami_entry_home),
     HOME_GRID("home/grid", R.string.grid, HOME),
@@ -149,14 +155,14 @@ enum class OrigamiPageId(
 
     LOOK("look", R.string.origami_card_look, perScreen = false),
     LOOK_ICON_DETAILS("look/icon-details", R.string.origami_page_icon_details, LOOK, perScreen = false),
-    LOOK_UNFOLD("look/unfold", R.string.fold_unfold_animation_label, LOOK, perScreen = false),
+    LOOK_UNFOLD("look/unfold", R.string.fold_unfold_animation_label, LOOK, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
     LOOK_FONTS("look/fonts", R.string.font_label, LOOK, perScreen = false),
 
     GESTURES("gestures", R.string.origami_card_gestures),
     GESTURES_RECENTS("gestures/recents", R.string.quickstep_label, GESTURES),
 
     /** Origami Dock (work/dock-design/DESIGN.md §9): inner screen only, so no Cover | Inner pill. */
-    DOCK("dock", R.string.origami_dock_title, perScreen = false),
+    DOCK("dock", R.string.origami_dock_title, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
 
     SYSTEM("system", R.string.origami_entry_system, perScreen = false),
     SYSTEM_ADVANCED("system/advanced", R.string.origami_section_advanced, SYSTEM, perScreen = false),
@@ -263,6 +269,8 @@ fun OrigamiAnchor(
     segmented: Boolean = false,
     keys: List<String>? = null,
     tone: OrigamiRowDecor.Tone = OrigamiRowDecor.Tone.NORMAL,
+    /** The one screen the row's setting is used on (ScreenOnly), or null for both: [ScreenOnlyGate]. */
+    screenOnly: ScreenScope.Screen? = null,
     content: @Composable () -> Unit,
 ) {
     val page = LocalOrigamiPage.current
@@ -273,7 +281,9 @@ fun OrigamiAnchor(
     val decor = remember(icon, differing.isNotEmpty(), segmented, tone) { OrigamiRowDecor(icon, differing.isNotEmpty(), segmented, tone) }
     if (differing.isNotEmpty()) decor.tooltip = origamiDotTooltip(differing)
     CompositionLocalProvider(LocalOrigamiRowDecor provides decor) {
-        AnchorBox(key, content)
+        AnchorBox(key) {
+            ScreenOnlyGate(screenOnly, content = content)
+        }
     }
 }
 
@@ -402,7 +412,10 @@ fun OrigamiPageScreen(page: OrigamiPageId, anchor: String = "") {
             LocalOrigamiDiffering provides differing,
         ) {
             Column(modifier = Modifier.onGloballyPositioned { anchors.content = it }) {
-                OrigamiPageContent(page)
+                // A page used on one screen only: "Inner screen only" while editing the other one
+                ScreenOnlyGate(page.screenOnly, page = true) {
+                    OrigamiPageContent(page)
+                }
             }
         }
     }
@@ -431,8 +444,8 @@ fun OrigamiNavRow(
     anchor: String = page.id,
     icon: ImageVector? = null,
 ) {
-    // Its dot: a setting on the page it opens (or under it) differs
-    OrigamiAnchor(anchor, icon = icon, keys = remember(page) { OrigamiSettingsKeys.keysUnder(page) }) {
+    // Its dot: a setting on the page it opens (or under it) differs; a page for one screen says so
+    OrigamiAnchor(anchor, icon = icon, keys = remember(page) { OrigamiSettingsKeys.keysUnder(page) }, screenOnly = page.screenOnly) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = page.route,
@@ -454,7 +467,7 @@ fun OrigamiRouteRow(
 ) {
     val opens = (destination as? OrigamiPage)?.let { OrigamiPageId.of(it.id) }
     val opensKeys = remember(opens) { opens?.let { OrigamiSettingsKeys.keysUnder(it) } }
-    OrigamiAnchor(anchor, icon = icon, keys = opensKeys, tone = tone) {
+    OrigamiAnchor(anchor, icon = icon, keys = opensKeys, tone = tone, screenOnly = opens?.screenOnly) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = destination,

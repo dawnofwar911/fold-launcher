@@ -41,6 +41,7 @@ import app.lawnchair.icons.shape.IconShape
 import app.lawnchair.icons.shape.IconShapeManager
 import app.lawnchair.predictions.PredictionMode
 import app.lawnchair.preferences.PreferenceManager as LawnchairPreferenceManager
+import app.lawnchair.preferences.ScreenOnly
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.qsb.providers.QsbSearchProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
@@ -124,10 +125,42 @@ class PreferenceManager2 @Inject constructor(
 
     override val preferencesDataStore: DataStore<Preferences> = ScopedPreferencesDataStore(rawDataStore)
 
-    // Fold: the stored values; getCachedPreferences gives the current screen's view of them
+    // Fold: the stored values; getCachedPreferences gives the current screen's view of them.
+    // Settings used on one screen only are folded into their one value first (ScreenOnly).
     @Volatile
     private var cachedPreferences: Preferences = runBlocking {
+        runCatching { migrateScreenOnly() }.onFailure { Log.e("FoldScreenScope", "screen-only migration failed", it) }
         rawDataStore.data.first()
+    }
+
+    /**
+     * Fold: settings used on one screen only ([ScreenOnly]) keep one value: per-screen copies are
+     * folded into it from the screen it applies to, and (once) compact cover rows stop depending
+     * on the now inner-only fold-aware layout ([ScreenOnly.compactCoverDecoupling]).
+     */
+    private suspend fun migrateScreenOnly() {
+        val before = rawDataStore.data.first().asMap().entries.associate { it.key.name to it.value }
+        val needsDecoupling = before[ScreenOnly.KEY_COMPACT_COVER_MIGRATED] != true
+        val plan = ScreenOnly.migration(before, ScreenScope.isEnabled())
+        if (plan.isEmpty && !needsDecoupling) return
+        val foldAwareDefault = OrigamiLook.usesOrigamiDefaults(context)
+        rawDataStore.edit { prefs ->
+            val byName = prefs.asMap().entries.associate { it.key.name to it }
+            with(ScreenScope) {
+                // Before the fold-aware value can become the inner screen's
+                val values = byName.mapValues { it.value.value }
+                for ((name, value) in ScreenOnly.compactCoverDecoupling(values, foldAwareDefault)) {
+                    byName[name]?.let { prefs.remove(it.key) }
+                    prefs.putRaw(name, value)
+                }
+                for (name in plan.remove) byName[name]?.let { prefs.remove(it.key) }
+                for ((name, value) in plan.put) {
+                    byName[name]?.let { prefs.remove(it.key) }
+                    prefs.putRaw(name, value)
+                }
+            }
+        }
+        if (!plan.isEmpty) Log.d("FoldScreenScope", "screen-only settings: one value for ${plan.remove.map(ScreenScope::baseKeyOf)}")
     }
 
     fun getCachedPreferences(): Preferences = ScreenScope.viewOf(cachedPreferences)

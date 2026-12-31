@@ -71,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.hotseat.LawnchairHotseat
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.not
 import app.lawnchair.preferences.preferenceManager
@@ -144,21 +145,21 @@ internal fun OrigamiAppsPage() {
                 OrigamiRouteRow(label = R.string.app_drawer_folder, destination = AppDrawerFolder, anchor = "drawer_folders", icon = Icons.Outlined.Folder)
             }
             if (isFoldableDevice) {
-                val foldAware = prefs2.foldAwareDrawer.getAdapter()
-                OrigamiAnchor("fold_aware", icon = Icons.Outlined.Splitscreen) {
-                    Column {
-                        SwitchPreference(
-                            adapter = foldAware,
-                            label = stringResource(id = R.string.fold_drawer_fold_aware_label),
-                            description = stringResource(id = R.string.fold_drawer_fold_aware_description),
-                        )
-                        ExpandAndShrink(visible = foldAware.state.value) {
-                            SwitchPreference(
-                                adapter = prefs2.foldDrawerCompactCover.getAdapter(),
-                                label = stringResource(id = R.string.fold_drawer_compact_cover_label),
-                            )
-                        }
-                    }
+                // Each used on one screen only (ScreenOnly): two panes on the inner screen,
+                // compact rows on the cover
+                OrigamiAnchor("fold_aware", icon = Icons.Outlined.Splitscreen, screenOnly = ScreenScope.Screen.INNER) {
+                    SwitchPreference(
+                        adapter = prefs2.foldAwareDrawer.getAdapter(),
+                        label = stringResource(id = R.string.fold_drawer_fold_aware_label),
+                        description = stringResource(id = R.string.fold_drawer_fold_aware_description),
+                    )
+                }
+                OrigamiAnchor("compact_cover", screenOnly = ScreenScope.Screen.COVER) {
+                    SwitchPreference(
+                        adapter = prefs2.foldDrawerCompactCover.getAdapter(),
+                        label = stringResource(id = R.string.fold_drawer_compact_cover_label),
+                        description = stringResource(id = R.string.fold_drawer_compact_cover_description),
+                    )
                 }
             }
         }

@@ -38,7 +38,8 @@ import com.android.launcher3.views.ActivityContext
  *   no icon sits on the fold. Only with an even column count.
  * - Cover screen: optional compact rows ([cellHeightFactor]), so more apps fit on the narrow screen.
  *
- * Nothing changes on a phone that doesn't fold, or with the setting off.
+ * Nothing changes on a phone that doesn't fold, or with the settings off (two panes: inner screen
+ * only; compact rows: cover screen only; see ScreenOnly).
  */
 object FoldDrawerLayout {
 
@@ -57,10 +58,13 @@ object FoldDrawerLayout {
         isFoldable() && prefs(context).foldAwareDrawer.firstCached(prefs(context))
     }.getOrDefault(false)
 
-    /** Extra factor for the drawer's row height: compact rows on the cover screen, else 1. */
+    /**
+     * Extra factor for the drawer's row height: compact rows on the cover screen, else 1. Its own
+     * setting, used on the cover only (ScreenOnly); no longer tied to the inner screen's two panes.
+     */
     @JvmStatic
     fun cellHeightFactor(context: Context, isTwoPanels: Boolean): Float {
-        if (isTwoPanels || !isEnabled(context)) return 1f
+        if (isTwoPanels || !isFoldable()) return 1f
         val compact = runCatching { prefs(context).foldDrawerCompactCover.firstCached(prefs(context)) }
             .getOrDefault(false)
         return if (compact) COVER_COMPACT_ROW_FACTOR else 1f

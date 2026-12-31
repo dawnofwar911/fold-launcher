@@ -48,7 +48,8 @@ import kotlinx.coroutines.withContext
  * - [isPerScreen] decides which keys are split: every key except [GLOBAL_KEYS] / [isGlobal]
  *   (accounts, API keys and tokens, the home screen grid and dock size that pick the layout
  *   database, icon pack / shape / theme that the shared icon cache is built for, search engines,
- *   feed and Glance data sources, migrations and other internal state).
+ *   feed and Glance data sources, migrations and other internal state) and the settings used on
+ *   one screen only ([ScreenOnly]: Origami Dock, unfold motion, the fold-aware drawer).
  *
  * Which screen a read or write goes to is [effective]: the cover when the switch is off;
  * otherwise the screen being edited while Settings is in front ([beginEditing]), else the screen
@@ -132,8 +133,7 @@ object ScreenScope {
         // Feed and Glance sources (data, accounts, polling)
         "enable_feed", "pref_feedProvider", "pref_ignoreFeedWhitelist", "smartspace_mode",
         // System-wide or read raw by Launcher3 (rotation, taskbar, two-line toggle, haptics)
-        "pref_foldAnimations", "pref_foldUnfoldAnimation", "pref_foldSlowUnfold",
-        "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
+        "pref_foldAnimations", "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
         "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
         "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
         // Debug, updater, migrations and other state
@@ -141,6 +141,8 @@ object ScreenScope {
         "legacy_popup_options_migrated", "pref_hideVersionInfo", "pref_pseudonymVersion",
         "pref_enableGnc", "pref_hasOpenedSettings", "pref_lawnchairMajorVersion",
         "workspace_screen_order",
+        // Look applies to both screens: its motion rows were per-screen by mistake (ScreenOnly.NOW_SHARED)
+        "folder_animation_speed", "closing_app_overlay",
     )
 
     // Lower case: compared with the lower-cased key
@@ -151,8 +153,6 @@ object ScreenScope {
         "smartspace_house_", "smartspace_football_", "smartspace_octopus_",
         "smartspace_weather_warning", "smartspace_leave_by", "smartspace_alarm_app",
         "feed_", "fold_feed",
-        // Origami Dock: inner screen only, one set of settings
-        "pref_origamidock",
     )
 
     private val GLOBAL_PARTS = listOf(
@@ -169,6 +169,8 @@ object ScreenScope {
 
     private fun isGlobal(key: String): Boolean {
         if (key in GLOBAL_KEYS) return true
+        // Used on one screen only (Origami Dock, unfold motion, fold-aware drawer...): one value
+        if (ScreenOnly.isScreenOnly(key)) return true
         // Per-app entries ("<component>:<gesture>") and anything keyed by an id
         if (':' in key || '/' in key) return true
         val lower = key.lowercase()
@@ -243,6 +245,7 @@ object ScreenScope {
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
             checkCrashLoop(sp)
+            migrateScreenOnly(sp)
             displayScreen = physicalScreen(app) ?: screenOf(app.resources.configuration)
             sp.registerOnSharedPreferenceChangeListener(enabledListener)
             registerDisplayListener(app)
@@ -257,6 +260,23 @@ object ScreenScope {
     /** Whether per-screen settings are on. */
     @JvmStatic
     fun isEnabled(): Boolean = enabled
+
+    /**
+     * Folds per-screen copies of settings used on one screen only into their one value, from the
+     * screen they apply to ([ScreenOnly.migration]); the DataStore's are folded by
+     * PreferenceManager2. Nothing to do once done.
+     */
+    private fun migrateScreenOnly(sp: SharedPreferences) {
+        runCatching {
+            val plan = ScreenOnly.migration(sp.all, enabled)
+            if (plan.isEmpty) return
+            val editor = sp.edit()
+            plan.remove.forEach { editor.remove(it) }
+            plan.put.forEach { (key, value) -> putAny(editor, key, value) }
+            editor.commit()
+            Log.d(TAG, "screen-only settings: one value for ${plan.remove.map(::baseKeyOf)}")
+        }.onFailure { Log.e(TAG, "screen-only migration failed", it) }
+    }
 
     /** The screen whose values are read and written now ([Screen.COVER] when the switch is off). */
     @JvmStatic

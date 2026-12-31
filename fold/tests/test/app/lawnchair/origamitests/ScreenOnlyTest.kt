@@ -1,0 +1,137 @@
+package app.lawnchair.origamitests
+
+import app.lawnchair.preferences.ScreenEditState
+import app.lawnchair.preferences.ScreenOnly
+import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.preferences.ScreenScope.Screen
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Settings used on one screen only (docs/PER_SCREEN_SETTINGS.md, "Settings for one screen only"):
+ * one value, never a differs dot or a place in the per-screen sheet, live in Settings only while
+ * it edits their screen, and per-screen copies from earlier builds folded into the one value.
+ */
+class ScreenOnlyTest {
+
+    private val inner = ScreenScope.INNER_SUFFIX
+
+    @Test fun innerAndCoverOnlyKeys() {
+        assertEquals(Screen.INNER, ScreenOnly.screenOf("pref_foldUnfoldAnimation"))
+        assertEquals(Screen.INNER, ScreenOnly.screenOf("pref_foldSlowUnfold"))
+        assertEquals(Screen.INNER, ScreenOnly.screenOf("pref_debugRestCheckToast"))
+        assertEquals(Screen.INNER, ScreenOnly.screenOf("fold_drawer_fold_aware"))
+        assertEquals(Screen.COVER, ScreenOnly.screenOf("fold_drawer_compact_cover"))
+        // The whole of Origami Dock, by prefix, today's keys and any added later
+        for (key in listOf("pref_origamiDockEnabled", "pref_origamiDockTrigger", "pref_origamiDockShellSplit", "pref_origamiDockDebugStrip", "pref_origamiDockSomethingNew")) {
+            assertEquals(key, Screen.INNER, ScreenOnly.screenOf(key))
+        }
+        // An inner copy names the same setting
+        assertEquals(Screen.INNER, ScreenOnly.screenOf("fold_drawer_fold_aware$inner"))
+    }
+
+    @Test fun settingsUsedOnBothScreensAreNotScreenOnly() {
+        for (key in listOf(
+            "pref_foldAnimations", "pref_debugFrameStatsToast", "fold_paper_page_dots", "drawer_columns",
+            "pref_hotseatColumnsUnfolded", "drawer_columns_unfolded", "home_icon_size_factor", "folder_animation_speed",
+            "pref_allowRotation", "enable_taskbar_on_phone", "", "glance_placement",
+        )) {
+            assertNull(key, ScreenOnly.screenOf(key))
+            assertFalse(key, ScreenOnly.isScreenOnly(key))
+        }
+        assertNull(ScreenOnly.screenOf(null))
+    }
+
+    @Test fun screenOnlySettingsNeverDiffer() {
+        // Different stored values on the two screens: a per-screen setting differs, a screen-only one never does
+        val values = mapOf<String, Any?>(
+            "fold_drawer_fold_aware" to true, "fold_drawer_fold_aware$inner" to false,
+            "pref_origamiDockEnabled" to true, "pref_origamiDockEnabled$inner" to false,
+            "drawer_cell_height_factor" to 1f, "drawer_cell_height_factor$inner" to 0.8f,
+        )
+        val isPerScreen = { key: String -> !ScreenOnly.isScreenOnly(key) }
+        val differing = ScreenEditState.differing(values.keys.filterNot { it.endsWith(inner) }, listOf(ScreenEditState.Store(values)), isPerScreen)
+        assertEquals(setOf("drawer_cell_height_factor"), differing)
+    }
+
+    @Test fun liveOnlyWhileEditingItsScreen() {
+        // Separate settings off: one set of settings, every row as usual
+        assertTrue(ScreenOnly.applies(Screen.INNER, enabled = false, editing = Screen.COVER))
+        assertTrue(ScreenOnly.applies(Screen.COVER, enabled = false, editing = Screen.INNER))
+        // On: only for the screen being edited (the pill, a peek, or the screen in use)
+        assertTrue(ScreenOnly.applies(Screen.INNER, enabled = true, editing = Screen.INNER))
+        assertFalse(ScreenOnly.applies(Screen.INNER, enabled = true, editing = Screen.COVER))
+        assertTrue(ScreenOnly.applies(Screen.COVER, enabled = true, editing = Screen.COVER))
+        assertFalse(ScreenOnly.applies(Screen.COVER, enabled = true, editing = Screen.INNER))
+        // A row for both screens always
+        assertTrue(ScreenOnly.applies(null, enabled = true, editing = Screen.COVER))
+        // From Settings' state: peeking at the cover from the inner screen
+        assertFalse(ScreenOnly.applies(Screen.INNER, ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.INNER)))
+        assertTrue(ScreenOnly.applies(Screen.COVER, ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.INNER)))
+    }
+
+    @Test fun migrationTakesTheValueFromTheScreenItAppliesTo() {
+        val values = mapOf<String, Any?>(
+            // inner-only: the inner screen's value wins
+            "fold_drawer_fold_aware" to false, "fold_drawer_fold_aware$inner" to true,
+            "pref_origamiDockTrigger" to "bottom", "pref_origamiDockTrigger$inner" to "left",
+            // cover-only: the cover's own value stays
+            "fold_drawer_compact_cover" to true, "fold_drawer_compact_cover$inner" to false,
+            // now shared (Look applies to both screens): the cover's stays
+            "folder_animation_speed" to "fast", "folder_animation_speed$inner" to "slow",
+            // per-screen: untouched
+            "drawer_columns" to 4, "drawer_columns$inner" to 6,
+        )
+        val plan = ScreenOnly.migration(values, enabled = true)
+        assertEquals(mapOf<String, Any>("fold_drawer_fold_aware" to true, "pref_origamiDockTrigger" to "left"), plan.put)
+        assertEquals(
+            setOf("fold_drawer_fold_aware$inner", "pref_origamiDockTrigger$inner", "fold_drawer_compact_cover$inner", "folder_animation_speed$inner"),
+            plan.remove,
+        )
+    }
+
+    @Test fun migrationWithSeparateSettingsOffKeepsTheSharedValue() {
+        // With the switch off both screens read the key itself; the inner copy was never read
+        val values = mapOf<String, Any?>("fold_drawer_fold_aware" to false, "fold_drawer_fold_aware$inner" to true)
+        val plan = ScreenOnly.migration(values, enabled = false)
+        assertTrue(plan.put.isEmpty())
+        assertEquals(setOf("fold_drawer_fold_aware$inner"), plan.remove)
+    }
+
+    @Test fun migrationOfAnInnerValueOnlyAndAgainIsNothing() {
+        // Set on the inner screen only: it becomes the one value
+        val plan = ScreenOnly.migration(mapOf("pref_foldUnfoldAnimation$inner" to "off"), enabled = true)
+        assertEquals(mapOf<String, Any>("pref_foldUnfoldAnimation" to "off"), plan.put)
+        // Done: no inner copies left, so nothing to do
+        assertTrue(ScreenOnly.migration(mapOf("pref_foldUnfoldAnimation" to "off", "drawer_columns$inner" to 5), enabled = true).isEmpty)
+    }
+
+    @Test fun compactCoverRowsStayAsTheyWere() {
+        // Fold-aware was off on the cover, so compact rows didn't apply: they're turned off
+        assertEquals(
+            mapOf<String, Any>("fold_drawer_compact_cover" to false, ScreenOnly.KEY_COMPACT_COVER_MIGRATED to true),
+            ScreenOnly.compactCoverDecoupling(mapOf("fold_drawer_fold_aware" to false), foldAwareDefault = true),
+        )
+        // Not set: its default decides (an older install's default is off)
+        assertEquals(
+            mapOf<String, Any>("fold_drawer_compact_cover" to false, ScreenOnly.KEY_COMPACT_COVER_MIGRATED to true),
+            ScreenOnly.compactCoverDecoupling(emptyMap(), foldAwareDefault = false),
+        )
+        // On: compact rows keep their own setting
+        assertEquals(
+            mapOf<String, Any>(ScreenOnly.KEY_COMPACT_COVER_MIGRATED to true),
+            ScreenOnly.compactCoverDecoupling(mapOf("fold_drawer_fold_aware" to true, "fold_drawer_compact_cover" to true), foldAwareDefault = false),
+        )
+        // Once only
+        assertTrue(
+            ScreenOnly.compactCoverDecoupling(mapOf("fold_drawer_fold_aware" to false, ScreenOnly.KEY_COMPACT_COVER_MIGRATED to true), foldAwareDefault = true).isEmpty(),
+        )
+    }
+
+    @Test fun theMarkerIsNeverScreenOnly() {
+        assertFalse(ScreenOnly.isScreenOnly(ScreenOnly.KEY_COMPACT_COVER_MIGRATED))
+    }
+}

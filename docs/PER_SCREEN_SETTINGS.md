@@ -100,6 +100,63 @@ account or data source, or are internal state:
 Also shared: the feed backdrop opacity, DIY Home's editor toggles (Snap,
 Grid), and everything in the launcher database.
 
+## Settings for one screen only
+
+Some settings only mean something on one screen: the inner screen's Origami Dock, the unfold
+motion, the drawer's two panes either side of the hinge; the cover's compact drawer rows. Keeping
+a second copy of them for the other screen would be a value nothing ever reads. One rule, for all
+of them (`app.lawnchair.preferences.ScreenOnly`):
+
+- **One value.** A screen-only setting is never split per screen (`ScreenScope.isPerScreen` is
+  false for it): no `__inner` copy, no differs dot on its row, the pill or the nav rows above it,
+  not counted in "N settings differ", not in the per-screen sheet, and Match / Copy Cover → Inner
+  never touch it. It doesn't matter which screen Settings edits when it's changed.
+- **Shown for its screen.** With separate settings on, while Settings edits the other screen (the
+  pill, a peek, or simply the screen in use), the row stays where it is but dimmed and
+  untouchable (the page still scrolls), with **Inner screen only** / **Cover screen only** under
+  it and an **Edit inner screen** / **Edit cover screen** button that switches Settings to that
+  screen (a peek, as from the pill). A whole page that is screen-only does the same with a banner
+  at its top ("These settings are only used on the inner screen…") and every row on it dimmed.
+  Rows are never hidden for this, so settings search always lands on them and pages without a
+  pill (Look, Developer options, Origami Dock) can still be edited from the cover. With separate
+  settings off there is one set of settings and nothing is dimmed or labelled.
+- **Earlier per-screen copies** are folded into the one value on the next start
+  (`ScreenOnly.migration`, run by `ScreenScope.init` for the launcher SharedPreferences and by
+  `PreferenceManager2` for the DataStore before its first read): an inner-only setting takes the
+  inner screen's value when separate settings were on (with them off its inner copy was never
+  read), a cover-only one keeps the cover's, and every inner copy is removed.
+
+| Screen | Setting (stored key) | Where |
+|---|---|---|
+| Inner | Origami Dock, every setting (`pref_origamiDock*`, by prefix) | Origami Dock (whole page), Developer options › Show trigger strip |
+| Inner | Unfold animation (`pref_foldUnfoldAnimation`) | Look › Unfold animation (whole page, and its row on Look) |
+| Inner | Slow unfold animation (`pref_foldSlowUnfold`), Rest check toast (`pref_debugRestCheckToast`) | Developer options › Unfold motion |
+| Inner | Fold-aware layout: two panes either side of the hinge (`fold_drawer_fold_aware`) | Apps › Layout |
+| Cover | Compact rows on the cover screen (`fold_drawer_compact_cover`) | Apps › Layout |
+| Inner | Full width when unfolded (`glance_wide_inner`) | Glance & Feed. Being made inner-only by the wide-Glance work (with its Glance size options), which adds it to `ScreenOnly.INNER_KEYS` and its row's `screenOnly`; until then it is still per-screen |
+
+Compact rows on the cover used to work only while Fold-aware layout was on (on the cover). They
+are now separate settings, each for its own screen; where Fold-aware layout was off on the cover,
+compact rows were turned off once (`ScreenOnly.compactCoverDecoupling`), so the cover's drawer
+looks as it did.
+
+Not screen-only, though they sound like it: **Fold animations** (also the folder sheet, on both
+screens), **Frame stats toast** (also the feed swipe), the dock icons and drawer columns (a pair
+of keys, one per screen, that follow the pill), Home screen rotation and Show taskbar (read by
+Launcher3 directly, shared). Settings' two-pane layout on the inner screen isn't a setting.
+
+Look applies to both screens (its page says so and has no pill), so its two motion rows that
+were per-screen keys, **Folder animation speed** and **App closing animation**, are now shared
+(`ScreenOnly.NOW_SHARED`: the cover's value is kept, the inner copy removed).
+
+**A new screen-only setting:** add its stored key to `ScreenOnly.INNER_KEYS` / `COVER_KEYS` (or a
+prefix to `INNER_PREFIXES`), and pass `screenOnly = ScreenScope.Screen.INNER` (or `COVER`) to its
+row's `OrigamiAnchor`, or set `screenOnly` on its `OrigamiPageId` for a whole page (rows that
+open the page take it too). `ScreenOnlyGate` (ui/preferences/components) draws the rule; use it
+directly for a row that isn't an `OrigamiAnchor`. `ScreenOnlyTest` covers the rule and the
+migration; the settings coverage check fails a screen-only key that a per-screen list names or
+whose row isn't gated.
+
 ## Design
 
 Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenScope`:
@@ -107,8 +164,9 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
 - **Keys.** The cover keeps every existing key; the inner screen uses the same key with the
   suffix `__inner` (`folder_columns` → `folder_columns__inner`), stored in the same file. So
   nothing moves when the switch is turned on or off, and no existing value can be lost.
-- **Which keys.** `ScreenScope.isPerScreen(key)`: every key except `GLOBAL_KEYS` and the
-  prefix/substring rules next to it (the table above).
+- **Which keys.** `ScreenScope.isPerScreen(key)`: every key except `GLOBAL_KEYS`, the
+  prefix/substring rules next to it (the table above) and the settings used on one screen only
+  (`ScreenOnly`, above).
 - **Which screen.** `ScreenScope.effective()`: the cover when the switch is off; while Settings
   is in front, the screen picked there; otherwise the screen the launcher is on, from its
   DeviceProfile (`isTablet()`: the inner screen; reported from `Launcher.initDeviceProfile`).

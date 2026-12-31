@@ -135,3 +135,9 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   the watch that decides only once the screen settled (full screen only after 1.8 s and held,
   undecided at 4.5 s), and the one-try-at-a-time sequence (no cascade, WMShell's command and the
   split toggle never while a split is up, cancel when the user moves on).
+- `ScreenOnlyTest`: settings used on one screen only (Origami Dock, unfold motion, the fold-aware
+  drawer's two panes; the cover's compact drawer rows) have one value: they never differ between
+  the screens, are live in Settings only while it edits their screen (always with separate
+  settings off), and per-screen copies from earlier builds are folded into the one value from the
+  screen they apply to; compact cover rows stay as they were when they stop depending on
+  fold-aware ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).

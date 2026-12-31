@@ -105,14 +105,14 @@ internal fun OrigamiDeveloperPage() {
         }
         OrigamiDevLogsGroup()
         PreferenceGroup(heading = stringResource(R.string.origami_dev_section_unfold)) {
-            OrigamiAnchor("slow_unfold", icon = Icons.Outlined.SlowMotionVideo) {
+            OrigamiAnchor("slow_unfold", icon = Icons.Outlined.SlowMotionVideo, screenOnly = ScreenScope.Screen.INNER) {
                 SwitchPreference(
                     adapter = prefs.foldSlowUnfold.getAdapter(),
                     label = stringResource(R.string.origami_slow_unfold),
                     description = stringResource(R.string.origami_slow_unfold_summary),
                 )
             }
-            OrigamiAnchor("rest_toast", icon = Icons.Outlined.CenterFocusWeak) {
+            OrigamiAnchor("rest_toast", icon = Icons.Outlined.CenterFocusWeak, screenOnly = ScreenScope.Screen.INNER) {
                 SwitchPreference(
                     adapter = prefs.debugRestCheckToast.getAdapter(),
                     label = stringResource(R.string.origami_dev_rest_toast),
@@ -131,7 +131,7 @@ internal fun OrigamiDeveloperPage() {
             OrigamiAnchor("force_profile") { OrigamiDevForceProfileRow() }
         }
         PreferenceGroup(heading = stringResource(R.string.origami_dev_section_dock)) {
-            OrigamiAnchor("dock_debug_strip", icon = Icons.Outlined.Visibility) {
+            OrigamiAnchor("dock_debug_strip", icon = Icons.Outlined.Visibility, screenOnly = ScreenScope.Screen.INNER) {
                 SwitchPreference(
                     adapter = prefs.origamiDockDebugStrip.getAdapter(),
                     label = stringResource(R.string.origami_dev_dock_strip),
