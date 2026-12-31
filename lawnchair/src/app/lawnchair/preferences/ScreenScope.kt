@@ -145,6 +145,10 @@ object ScreenScope {
     private val stateFlow = MutableStateFlow(Token(false, Screen.COVER))
     val state: StateFlow<Token> get() = stateFlow
 
+    /** Bumped when which keys are per screen changes ([onScopesChanged]): DataStore readers read again. */
+    private val scopesFlow = MutableStateFlow(0)
+    val scopesVersion: StateFlow<Int> get() = scopesFlow
+
     private val uiFlow = MutableStateFlow(UiState(false, Screen.COVER))
     val uiState: StateFlow<UiState> get() = uiFlow
 
@@ -174,6 +178,10 @@ object ScreenScope {
             val sp = LauncherPrefs.getPrefs(app)
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+            // Per-screen trim: the moved keys read per screen until its migration has run
+            SettingScopes.trimPending = runCatching {
+                sp.getInt(app.lawnchair.preferences.scope.PerScreenTrim.KEY_DONE, 0) != app.lawnchair.preferences.scope.PerScreenTrim.DONE
+            }.getOrDefault(true)
             checkCrashLoop(sp)
             migrateScreenOnly(sp)
             displayScreen = physicalScreen(app) ?: screenOf(app.resources.configuration)
@@ -314,6 +322,23 @@ object ScreenScope {
 
     private fun runOnMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else handler.post(block)
+    }
+
+    /**
+     * Which keys are per screen changed (per-screen trim, its Undo or a restore): every preference
+     * reads its value again and, when [rebuild] and the screens are separate, the launcher is
+     * rebuilt once so settings it only reads at start take the new value.
+     */
+    @JvmStatic
+    fun onScopesChanged(rebuild: Boolean) {
+        memoRaw = null
+        memoView = null
+        scopesFlow.value = scopesFlow.value + 1
+        runOnMain {
+            uiFlow.value = uiStateNow()
+            listeners.forEach { runCatching { it.run() }.onFailure { e -> Log.e(TAG, "listener", e) } }
+            if (rebuild && enabled && LawnchairLauncher.instance != null) scheduleReapply()
+        }
     }
 
     /** [listener] runs on the main thread each time [effective] changes. */

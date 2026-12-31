@@ -3,7 +3,7 @@
 <resources>
     <string name="bplus_same_label" translatable="false">Same settings on both screens</string>
     <string name="bplus_same_on" translatable="false">One layout for the cover and inner screen</string>
-    <string name="bplus_same_off" translatable="false">Each screen has its own values. Rows show both</string>
+    <string name="bplus_same_off" translatable="false">Sizes, grids, labels and the dock have a value per screen</string>
     <string name="bplus_cover_inner" translatable="false">Cover %1$s · Inner %2$s</string>
     <string name="bplus_cover_screen" translatable="false">Cover screen</string>
     <string name="bplus_inner_screen" translatable="false">Inner screen</string>
@@ -30,4 +30,8 @@
     <string name="bplus_pairs_joined" translatable="false">Dock icons and drawer columns now match on both screens.</string>
     <string name="bplus_pairs_keep" translatable="false">OK</string>
     <string name="bplus_pairs_undo" translatable="false">Undo</string>
+    <plurals name="bplus_trim_joined">
+        <item quantity="one">%1$d setting now matches on both screens.</item>
+        <item quantity="other">%1$d settings now match on both screens.</item>
+    </plurals>
 </resources>

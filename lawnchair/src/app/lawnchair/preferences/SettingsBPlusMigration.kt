@@ -181,6 +181,7 @@ object SettingsBPlusMigration {
      */
     private fun isSetting(key: String): Boolean =
         key != KEY_DONE && key != SettingsRedesignMigration.KEY_DONE && key != app.lawnchair.preferences.scope.ScreenPairs.KEY_UNDO &&
+            key != app.lawnchair.preferences.scope.PerScreenTrim.KEY_DONE && key != app.lawnchair.preferences.scope.PerScreenTrim.KEY_UNDO &&
             (key == ScreenScope.KEY_ENABLED || SettingScopes.declarations(key).isNotEmpty())
 
     /**
@@ -208,6 +209,8 @@ object SettingsBPlusMigration {
                 }
                 n3 = plan.put.size + plan.remove.size
             }
+            // The backup from before the per-screen trim: its rows are split again
+            PerScreenTrimMigration.afterRestore(app, backup.note)
             val line = "Restored ${n1 + n2 + n3} settings from ${file.name}"
             Log.d(TAG, "B+ restore: $line")
             line

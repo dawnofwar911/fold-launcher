@@ -188,6 +188,12 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   row mixed with a shared setting or read outside the adapters (Folder style, colours) keeps its
   control with both values under it; screen-only rows are hidden on the other screen whatever
   the switch says.
+- `PerScreenTrimTest`: the per-screen trim (docs/PER_SCREEN_SETTINGS.md "Per-screen trim"): the
+  rows that stay split, moved keys read per screen until the migration ran, the choice rules on a
+  snapshot shaped like Alex's settings (equal, only one screen changed since the last backup, inner
+  default, both changed, a row's keys together), split rows and other state untouched, no value lost
+  (the one not kept is in the Undo line), Undo puts the other screen's value in place, Same settings on
+  keeps the one value, and a resumed run writes the same.
 - `GlanceSizeDraftTest`: the Glance size page (B+ stage 3): height and width are a draft shown as
   Now / After until Apply, which saves only what changed (rows kept in 1-3); taller moves apps
   down, shorter back up, width alone says so; Cancel goes back to what is saved, and once Apply

@@ -13,8 +13,9 @@ under the search ("Both screens share settings") is gone. Settings search finds 
 
 - **On:** both screens use one set of settings. Every row shows one value.
 - **Off:** each screen keeps its own value of every per-screen setting (the registry's
-  `PER_SCREEN` list: icon and label sizes, paddings, dock look, drawer, folders, glass, gestures,
-  Glance look…). Each such row shows both values, **Cover 90% · Inner 100%** (always, even when
+  `PER_SCREEN` list since the per-screen trim: icon and label sizes, show labels, paddings tied to
+  width, the whole Dock page, the folder grid and panel, drawer grid and paddings, the default page,
+  the recents corner radius; see "Per-screen trim"). Each such row shows both values, **Cover 90% · Inner 100%** (always, even when
   they are equal, so it's clear they're separate). A tap opens a small dialog with the row's own
   control twice, under "Cover screen" and "Inner screen". There is no per-row "same" switch: to
   match one row, set both the same.
@@ -92,6 +93,57 @@ rules (`SHARED_PREFIXES`, `SHARED_PARTS`, ids with `:` or `/`) only cover keys m
 no scope or with two, and checks every key kept the scope it had before B+ (the lists were
 generated from the old rules by `work/settings-bplus/gen_registry.py`). **A new setting:** add its
 key to one list in `SettingScopes`.
+
+## Per-screen trim (31 Dec 2026)
+
+Alex (31 Dec 12:13, "notification settings overkill split"; answers 12:32): only what the screen's
+size or shape needs stays split. Proposal and full table: work/settings-perscreen-trim/PROPOSAL.md.
+
+**Split (35 rows, 39 keys in `PER_SCREEN`, plus the dock icons and drawer columns pairs):**
+- Home: icon size, show labels, label size; Grid: horizontal and vertical padding.
+- Home › Dock, every row ("Dock should be separate settings"): show dock, show labels, dock width,
+  search bar (Origami / Google / Off), its position and width, show background, colour & opacity,
+  corner radius, space below, left / right / top / bottom margins. Dock icons follow Same settings
+  as before (ScreenPairs).
+- Home › Folders: columns × rows, app labels (show and size), open folder panel width, title
+  size, icon size, spacing.
+- Apps: row height, icon size, show labels, label size, side and top padding; drawer columns (pair).
+- Gestures › Recents: custom screen corner radius (the panels have different corners).
+- No row: the default home page (each screen has its own pages).
+
+**Shared now (85 rows, `PerScreenTrim.MOVED`, listed in `SHARED`):** label colour, infinite
+scrolling, tilt, overlap animation, folded-paper dots, page indicator height, the Search › Search
+bar page (provider, tap opens app search, same buttons, accent, corners, opacity, outline), folder
+look and behaviour (style preset, opens, plate and panel colour, preview, name, closed and open
+folder look, buttons), widgets, notification dots, Home › Advanced and pop-up menu, drawer look and
+behaviour (swipe up, list / folders, single-app folders, suggestions, backgrounds, scroll, scrollbar,
+haptics), Search page switches, Glance & Feed content and date & time, Look › Glass and blur (and
+the old wallpaper blur keys), every gesture, recents actions, order and background.
+
+The Folder style preset is shared while its grid stays split: with separate screens a preset sets
+the grid, panel width, title and icon size and spacing on both screens (the other screen's first),
+and each screen can change its own after (`applyPresetBothScreens`).
+
+**Migration** (`PerScreenTrimMigration`, once, after the B+ and redesign steps; logged to fold.log
+under FoldScreenScope, one line per choice):
+1. Backup of every store ("before per-screen trim"); if it fails nothing changes and it is tried
+   again next start. Marker `fold_settings_trim_migrated`: 0 pending, 2 in progress (a stopped run
+   plans again from that backup), 1 done, -1 reverted.
+2. Until it is done the moved keys still read per screen (`SettingScopes.trimPending`), so nothing
+   on screen changes before every value is carried over.
+3. One value per moved key ([PerScreenTrim.plan]): equal → that value; Same settings on → the key's
+   own value (the inner copy was never read); otherwise only one screen changed since the newest
+   earlier backup → that screen's; else the inner screen's is its default and the cover's isn't →
+   the cover's; else the inner screen's. A row with several keys takes one screen for all of them.
+   The `__inner` copies of moved keys are removed.
+4. The value not kept goes to the Undo line `fold_trim_undo`; Settings shows "N settings now match on
+   both screens. OK / Undo" under Same settings. Undo gives each of those rows the other screen's
+   value (they stay shared), with a backup first.
+5. Developer options › Restore settings with the "before per-screen trim" backup puts every value
+   back and splits those rows again (marker -1, the step doesn't run again).
+
+Fewer start-only keys can differ now, so fewer folds recreate the launcher: among split rows only the
+dock background, colour, corners and margins and the recents corner radius still do.
 
 ## Dock icons and drawer columns (settings redesign, 31 Dec 2026)
 
