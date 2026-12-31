@@ -3,6 +3,12 @@
 JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
 `testImplementation libs.junit` are set up in `build.gradle`):
 
+- `SettingsScreenshotTest`: screenshots of the real Settings pages (Robolectric + Roborazzi), compared
+  with the images in [screenshots/](screenshots/README.md): Settings home on the cover (light, dark,
+  Same settings off) and the inner screen's two panes (light, dark, Same settings off), Home screen ›
+  Dock (cover, inner, dark, and the per-screen "Cover 5 · Inner 7" Dock icons row), Search › Search bar,
+  Glance & Feed › Size and position, Look › Glass & blur and Origami Dock. A changed page fails with
+  its new image and a diff in the unit test results.
 - `OrigamiLogicTest`: the At a Glance provider rules (auto-select Enhanced Glance from Built-in,
   fall back to the built-in cards while Enhanced Glance can't supply them), a feed provider still
   saved as the removed built-in feed, what the one-time cleanup of the old Glance/feed data leaves
