@@ -456,6 +456,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mRotationHelper = new RotationHelper(this);
         InvariantDeviceProfile idp = app.getInvariantDeviceProfile();
         initDeviceProfile(idp);
+        app.lawnchair.foldmotion.FoldBindTimer.onLauncherCreated(this); // Origami: fold timing
         idp.addOnChangeListener(this);
         mSharedPrefs = LauncherPrefs.getPrefs(this);
         mAccessibilityDelegate = createAccessibilityDelegate();
@@ -696,13 +697,19 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     protected void onHandleConfigurationChanged() {
         Trace.beginSection("Launcher#onHandleconfigurationChanged");
+        // Origami: one "fold timing:" line per fold in the FoldHome log (measures only)
+        app.lawnchair.foldmotion.FoldBindTimer.onConfigurationChange(this, mRebindCause);
         try {
             if (!initDeviceProfile(mDeviceProfile.inv)) {
+                app.lawnchair.foldmotion.FoldBindTimer.cancel();
                 return;
             }
+            app.lawnchair.foldmotion.FoldBindTimer.mark(this, "profile");
             dispatchDeviceProfileChanged();
+            app.lawnchair.foldmotion.FoldBindTimer.mark(this, "listeners");
             reapplyUi();
             mDragLayer.recreateControllers();
+            app.lawnchair.foldmotion.FoldBindTimer.mark(this, "ui");
 
             // Calling onSaveInstanceState ensures that static cache used by listWidgets is
             // initialized properly.
@@ -713,6 +720,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                     : (mDeviceProfile.getDeviceProperties().isTablet()
                             ? "configuration change, now on the inner screen"
                             : "configuration change, now on the cover screen"));
+            app.lawnchair.foldmotion.FoldBindTimer.mark(this, "bind call");
             updateDisallowBack();
         } finally {
             Trace.endSection();
@@ -2464,6 +2472,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     public void startBinding() {
         // Fold: during an unfold no half-bound home is drawn (frames held until bindComplete)
         app.lawnchair.foldmotion.FoldMotion.onBindStarted(this);
+        app.lawnchair.foldmotion.FoldBindTimer.onStartBinding(this); // Origami: fold timing
     }
 
     /**
@@ -2477,6 +2486,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
 
         mStartupLatencyLogger = mStartupLatencyLogger.finishLogs(workspaceItemCount, isBindSync);
+        app.lawnchair.foldmotion.FoldBindTimer.onFirstPageBound(this, workspaceItemCount, isBindSync); // Origami: fold timing
         // Fold: a launcher hidden for a per-screen rebuild is shown once this bind is drawn
         app.lawnchair.preferences.ScreenScope.onLauncherBound(this, getRootView());
         app.lawnchair.foldmotion.FoldMotion.onLauncherBound(this);
@@ -2494,6 +2504,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Origami: the Glance's new size moved items: say so, with Undo
         // (waits for home to be in front when it isn't: GlanceUndoOffer)
         app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this, "bind");
+        app.lawnchair.foldmotion.FoldBindTimer.onAllPagesBound(this); // Origami: fold timing
     }
 
     private boolean canAnimatePageChange() {

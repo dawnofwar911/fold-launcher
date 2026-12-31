@@ -125,6 +125,18 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   the room (rows with a second line, bars, labels, highlight, marker, stats, chips), truncation and wrong types,
   the exact setHostSpace keys, sub-dp jitter is no space change, the geometry never overlaps or leaves the Glance.
 
+- `LayoutFixturesTest`: the sample home databases in `fold/tests/fixtures/layouts` (anonymised
+  `favorites` rows shaped like Alex's layout, made by `fold/tools/generate_layout_fixtures.py` from
+  `fold/layouts/oneui-cover-example.json`: whole cells, DIY fine grid x24 with build 332's
+  free-canvas overlap, a widget stack, a free Glance) load as Launcher3 would read them, are
+  anonymised and keep the layout's shape (separate-layouts plan, M0).
+- `HomeItemGuardTest`: the home item-count guard (`HomeItemGuard`): a bulk write that would leave
+  fewer home items of a type than it may (moves only, no loss, a whole copy, a replace with its own
+  Undo) is refused and rolled back, with one "home guard:" log line; run on the sample databases.
+- `FoldBindTimingTest`: the fold timing baseline (`FoldBindTiming`): one "fold timing:" line per
+  fold with the configuration change's main-thread steps, the bind's first page, all pages and the
+  first frame after it, for a relayout and a hidden rebuild.
+
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
 ```

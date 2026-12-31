@@ -1,5 +1,7 @@
 package app.lawnchair.smartspace.glance
 
+import app.lawnchair.diy.HomeItemGuard
+import app.lawnchair.diy.HomeItemGuardDb
 import android.content.ContentValues
 import android.content.Context
 import android.os.Process
@@ -256,6 +258,7 @@ object GlancePlacementMigration {
         val sql = db.db
         sql.beginTransaction()
         try {
+            val guardBefore = HomeItemGuardDb.count(sql)
             for (move in plan.moves) {
                 val values = ContentValues().apply {
                     put(Favorites.SCREEN, move.toScreen)
@@ -294,6 +297,8 @@ object GlancePlacementMigration {
                 )
                 return false
             }
+            // Origami: the item-count guard (moves only)
+            HomeItemGuardDb.verify(sql, "Glance reflow", guardBefore, HomeItemGuard.Expect.Same)
             sql.setTransactionSuccessful()
         } catch (e: RuntimeException) {
             Log.e(TAG, "reflow: writing failed; rolled back, nothing moved", e)

@@ -162,6 +162,8 @@ object FineGridDb {
         try {
             db.beginTransaction()
             try {
+                // Origami: the item-count guard (moves only; a loss rolls the batch back)
+                val guardBefore = HomeItemGuardDb.count(db)
                 createMeta(db)
                 val stored = readMultiplier(db)
                 val items = readDesktop(db)
@@ -176,6 +178,7 @@ object FineGridDb {
                 }
                 if (FineGridPlan.needsMultiplierWrite(stored, target)) writeMultiplier(db, target)
                 repairStacksOnce(db, target, columns, rows)
+                HomeItemGuardDb.verify(db, "fine grid to x$target", guardBefore, HomeItemGuard.Expect.Same)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()

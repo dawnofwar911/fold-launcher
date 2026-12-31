@@ -16,6 +16,8 @@
 
 package app.lawnchair.smartspace.glance
 
+import app.lawnchair.diy.HomeItemGuard
+import app.lawnchair.diy.HomeItemGuardDb
 import android.content.ContentValues
 import android.content.Context
 import android.os.SystemClock
@@ -340,6 +342,7 @@ object GlanceReflowUndo {
         val sql = db.db
         sql.beginTransaction()
         try {
+            val guardBefore = HomeItemGuardDb.count(sql)
             for (m in plan.moves) {
                 val values = ContentValues().apply {
                     put(Favorites.SCREEN, m.toScreen)
@@ -354,6 +357,8 @@ object GlanceReflowUndo {
                 Log.e(TAG, "reflow undo: item ${wrong.id} isn't where Undo put it after writing; rolled back, nothing moved")
                 return false
             }
+            // Origami: the item-count guard (moves only)
+            HomeItemGuardDb.verify(sql, "Glance reflow undo", guardBefore, HomeItemGuard.Expect.Same)
             sql.setTransactionSuccessful()
         } catch (e: RuntimeException) {
             Log.e(TAG, "reflow undo: writing failed; rolled back, nothing moved", e)

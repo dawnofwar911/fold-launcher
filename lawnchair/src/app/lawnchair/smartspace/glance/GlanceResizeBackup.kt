@@ -16,6 +16,8 @@
 
 package app.lawnchair.smartspace.glance
 
+import app.lawnchair.diy.HomeItemGuard
+import app.lawnchair.diy.HomeItemGuardDb
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
@@ -144,9 +146,14 @@ object GlanceResizeBackup {
         val list = cols.joinToString(",") { "\"$it\"" }
         db.beginTransaction()
         try {
+            val guardBefore = HomeItemGuardDb.count(db)
             db.execSQL("DELETE FROM ${Favorites.TABLE_NAME}")
             db.execSQL("INSERT INTO ${Favorites.TABLE_NAME} ($list) SELECT $list FROM $TABLE")
             FineGridDb.writeMultiplier(db, multiplier.coerceAtLeast(1))
+            // Origami: the copy arrives whole or not at all
+            HomeItemGuardDb.verify(
+                db, "restore home from before Glance resize", guardBefore, HomeItemGuard.Expect.Exactly(count),
+            )
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
