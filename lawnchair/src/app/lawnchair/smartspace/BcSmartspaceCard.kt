@@ -130,6 +130,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
             block.setReserveButtons(reserveButtons)
             block.setPlate(useGlassPlate(), drawn = !hostPlate)
             if (iconTintColor != 0) block.setTextColor(iconTintColor)
+            updateTallPadding()
         } else {
             bold?.visibility = View.GONE
             legacyVisibility?.let { saved ->
@@ -148,7 +149,10 @@ class BcSmartspaceCard @JvmOverloads constructor(
      */
     private val platePrefListener = PreferenceChangeListener {
         // Settings change it while the launcher sits behind them: apply it on the card's thread.
-        post { if (tall) bold?.setPlate(useGlassPlate(), drawn = !hostPlate) }
+        post {
+            if (tall) bold?.setPlate(useGlassPlate(), drawn = !hostPlate)
+            updateTallPadding()
+        }
     }
 
     /**
@@ -200,6 +204,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         PreferenceManager.getInstance(context).glanceBoldPlateFrosted.addListener(platePrefListener)
         // Changed while this card was detached (another page, a rebuilt Glance).
         if (tall) bold?.setPlate(useGlassPlate(), drawn = !hostPlate)
+        updateTallPadding()
     }
 
     override fun onDetachedFromWindow() {
@@ -230,12 +235,18 @@ class BcSmartspaceCard @JvmOverloads constructor(
     }
 
     private fun updateTallPadding() {
+        // Origami: with the plate on, the dots sit inside its bottom edge: the block keeps their
+        // room inside the plate instead of the card keeping it below (same total height, so the
+        // text doesn't move and the Glance doesn't grow)
+        val dotsInPlate = tall && tallBottomInset > 0 && useGlassPlate()
         setPadding(
             paddingLeft,
             if (tall) 0 else topPadding,
             paddingRight,
-            if (tall) tallBottomInset else bottomPadding,
+            if (tall) (if (dotsInPlate) 0 else tallBottomInset) else bottomPadding,
         )
+        val gap = resources.getDimensionPixelSize(R.dimen.glance_tall_indicator_gap)
+        bold?.setDotsRoom(if (dotsInPlate) tallBottomInset else 0, tallBottomInset - gap)
     }
 
     fun setSmartspaceTarget(target: SmartspaceTarget, multipleCards: Boolean) {
