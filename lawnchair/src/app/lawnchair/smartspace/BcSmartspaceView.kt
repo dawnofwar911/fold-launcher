@@ -223,6 +223,19 @@ class BcSmartspaceView @JvmOverloads constructor(
         if (!tall || !indicator.isVisible) return
         val card = adapter.getCardAtPosition(viewPager.currentItem) ?: return
         val block = card.getChildAt(0) ?: return
+        val bold = block as? app.lawnchair.smartspace.glance.GlanceBoldView
+        if (bold != null && bold.isVisible && bold.dotsInside) {
+            // Origami: plate on: the dots sit inside the plate's bottom-left, in line with the
+            // card's text and as far above the plate's bottom as the text is below its top. The
+            // wide Glance's one plate ([plateView]) spans every box, so they go to its bottom.
+            val textLeft = viewPager.left + viewPager.paddingLeft + card.paddingLeft + bold.left + bold.paddingLeft
+            val blockBottom = viewPager.top + card.top + bold.bottom
+            val plateBottom = plateView?.takeIf { wideActive && it.isVisible }?.bottom?.coerceAtLeast(blockBottom) ?: blockBottom
+            val top = (plateBottom - bold.plateInset - indicator.measuredHeight).coerceAtLeast(0)
+            val left = textLeft - indicator.paddingLeft
+            indicator.layout(left, top, left + indicator.measuredWidth, top + indicator.measuredHeight)
+            return
+        }
         val indicatorTop = viewPager.top + card.top + block.bottom
         indicator.layout(indicator.left, indicatorTop, indicator.right, indicatorTop + indicator.measuredHeight)
     }
