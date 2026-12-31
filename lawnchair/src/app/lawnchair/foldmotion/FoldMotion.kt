@@ -559,6 +559,102 @@ object FoldMotion {
         }
     }
 
+    // ---- Home guard: home never stays hidden after a fold change ([HomeGuard]) ----
+
+    /** The screen in front as last seen by the guard (null: not yet). */
+    private var guardScreen: ScreenScope.Screen? = null
+    private var guardFoldAt = 0L
+    private val guardCheck = Runnable { runHomeGuard(verify = false) }
+    private val guardVerify = Runnable { runHomeGuard(verify = true) }
+
+    /** The screen in front when the launcher process started (no check for it). */
+    @JvmStatic
+    fun seedFoldScreen(screen: ScreenScope.Screen) {
+        if (guardScreen == null) guardScreen = screen
+    }
+
+    /**
+     * The display reports [screen] in front: on a change, home is looked at
+     * [HomeGuard.CHECK_AFTER_MS] later and put back if anything still hides it. Main thread.
+     */
+    @JvmStatic
+    fun onFoldChanged(screen: ScreenScope.Screen) {
+        if (guardScreen == screen) return
+        guardScreen = screen
+        guardFoldAt = SystemClock.uptimeMillis()
+        handler.removeCallbacks(guardCheck)
+        handler.removeCallbacks(guardVerify)
+        handler.postDelayed(guardCheck, HomeGuard.CHECK_AFTER_MS)
+    }
+
+    /** The last home guard line (for the debug report header). */
+    @Volatile private var lastGuard = "no fold change seen yet"
+
+    @JvmStatic
+    fun lastGuardLine(): String = lastGuard
+
+    private fun runHomeGuard(verify: Boolean) {
+        safely("home guard") {
+            val now = SystemClock.uptimeMillis()
+            val launcher = pickLauncher()
+            val r = running?.takeIf { run -> run.launcher.get().let { it == null || it === launcher } }
+            val snapshot = HomeGuardCheck.snapshot(
+                launcher = launcher,
+                sinceFoldMs = now - guardFoldAt,
+                screen = guardScreen?.name ?: "?",
+                showingHome = launcher != null && UnfoldHome.isShowingHome(homeState(launcher)),
+                runPlaying = r != null && r.started,
+                posedNotPlaying = r != null && !r.started,
+                homeHiddenForPose = hide != null,
+                framesHeld = bindHold != null,
+            )
+            val verdict = HomeGuard.evaluate(snapshot)
+            if (verify) {
+                // After a fix: what it looks like now, logged only (never fixed again in a loop)
+                val line = HomeGuard.logLine(snapshot, verdict, emptyList()) + " (check after the fix)"
+                lastGuard = line
+                Log.w(HOME_TAG, line)
+                return@safely
+            }
+            verdict.defer?.let { ms ->
+                handler.removeCallbacks(guardCheck)
+                handler.postDelayed(guardCheck, ms)
+                return@safely
+            }
+            if (verdict.ok) {
+                lastGuard = HomeGuard.logLine(snapshot, verdict, emptyList())
+                Log.d(HOME_TAG, lastGuard)
+                return@safely
+            }
+            val fixed = HomeGuardCheck.fix(launcher, verdict.fixes) {
+                val let = ArrayList<String>()
+                running?.let { run ->
+                    if (!run.started) {
+                        trigger.cancel()
+                        disarm()
+                    }
+                    run.finish("home guard")
+                    let += "unfold put back"
+                }
+                carry?.let { c -> dropCarry(c, "home guard") }
+                if (bindHold != null) let += "held frames"
+                releaseBindHold("home guard")
+                if (hide != null) let += "hidden home"
+                unhide("home guard")
+                // No new pose for this unfold: home stays at rest from here
+                poseSpent = true
+                val owner = if (launcher != null) ownerOf(launcher) else 0
+                let += holds.endOwner(owner, HomeHolds.Exit.WATCHDOG).map { it.describe() }
+                let += holds.endOwner(0, HomeHolds.Exit.WATCHDOG).map { it.describe() }
+                let
+            }
+            lastGuard = HomeGuard.logLine(snapshot, verdict, fixed)
+            Log.w(HOME_TAG, lastGuard)
+            handler.removeCallbacks(guardVerify)
+            handler.postDelayed(guardVerify, HomeGuard.VERIFY_AFTER_MS)
+        }
+    }
+
     private fun init(launcher: Launcher) {
         if (appContext == null) appContext = launcher.applicationContext
         val app = appContext ?: return
@@ -571,6 +667,7 @@ object FoldMotion {
                 override fun onDisplayChanged(displayId: Int) {
                     if (displayId != Display.DEFAULT_DISPLAY) return
                     safely("display") {
+                        ScreenScope.physicalScreen(app)?.let { onFoldChanged(it) }
                         noteScreen(app, null)
                         pickLauncher()?.let { schedule(it) }
                     }
@@ -829,7 +926,7 @@ object FoldMotion {
 
     private fun poseBlock(launcher: Launcher, now: Long): PoseBlock? {
         if (!ValueAnimator.areAnimatorsEnabled()) return PoseBlock("reduced motion", false)
-        if (poseSpent) return PoseBlock("pose dropped this unfold (hidden ${HIDE_MAX_MS} ms, no run could start)", false)
+        if (poseSpent) return PoseBlock("pose dropped this unfold (no run could start in time)", false)
         // Already seen at rest with the display on: a pose now would pull it in, then move
         if (restFramesLit > 0) return PoseBlock("home already seen at rest on this screen ($restFramesLit frames); not posed from rest", false)
         if (!isEnabled(launcher) || unfoldStyle(launcher) != UnfoldStyle.PAPER) return PoseBlock("off", false)
@@ -1831,7 +1928,14 @@ object FoldMotion {
         private val rateViews = ArrayList<View>()
         private var savedRates = FloatArray(0)
         private val hardTimeout = Runnable { finish("timeout") }
-        private val poseTimeout = Runnable { if (!started) finish("held posed too long ($POSE_HOLD_MAX_MS ms)") }
+        private val poseTimeout = Runnable {
+            if (!started) {
+                // Not posed again this unfold: build 332 (07:15) posed, dropped after 2.5 s and
+                // posed again for another 1.5 s while home wasn't showing; home stays at rest now
+                poseSpent = true
+                finish("held posed too long ($POSE_HOLD_MAX_MS ms)")
+            }
+        }
         private val startFrame = Runnable { startClock() }
         private val stateListener = object : StateManager.StateListener<LauncherState> {
             override fun onStateTransitionStart(toState: LauncherState) {

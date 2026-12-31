@@ -58,11 +58,13 @@ import app.lawnchair.blur.isLiveWallpaper
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.shizuku.ShizukuHint
 import app.lawnchair.ui.preferences.components.WallpaperAccessPermissionDialog
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
+import app.lawnchair.ui.preferences.components.controls.ShizukuHintRow
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.controls.WarningPreference
@@ -387,13 +389,15 @@ private fun LiveWallpaperCaptureSettings(
         onDispose { LiveWallpaperCapture.removeListener(update) }
     }
     val running = shizukuRunningLive.value ?: shizukuRunning
-    ExpandAndShrink(visible = on && !running) {
-        WarningPreference(
+    // Origami: one quiet line with a way to Shizuku (it drops on wireless debugging); glass
+    // reconnects by itself when Shizuku is back
+    val hint = ShizukuHint.forGlass(on, running, running && LiveWallpaperCapture.hasPermission())
+    ExpandAndShrink(visible = hint != ShizukuHint.Kind.NONE) {
+        ShizukuHintRow(
+            kind = hint,
             text = stringResource(
                 id = if (stillForLive) R.string.glass_live_wallpaper_shizuku_still else R.string.glass_live_wallpaper_shizuku_stopped,
             ),
-            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-            textColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     OrigamiAnchor("glass_capture", icon = Icons.Outlined.PhotoLibrary) {
