@@ -324,6 +324,10 @@ JVM test so it stays within 4.4.
 
 ## Changelog
 
+- **v1.2 (31 Dec 2026)**: no wire change here. glance-settings v1 (`glance-settings-v1.md`) adds
+  `settingsVersion` + `hostSettings` to the getHost reply (section 3.1), a `getHostSettings` call, and sends
+  `GLANCE_HOST_CHANGED` on Origami's Glance size / look changes too.
+
 - **v1.1 (31 Dec 2026)**: no wire change. Origami: "Full width when unfolded" renamed "Wide layouts on the
   inner screen" and made one value (inner screen only); "Glance width on the inner screen" (Normal / Full
   width) and a 3-row Glance height decide the space (section 5.8).

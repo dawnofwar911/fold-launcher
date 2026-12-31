@@ -99,6 +99,26 @@ panels, charts); Origami decides **where and how big**:
   (an item no page can take below the Glance) moves nothing: the size stays, the setting goes back, and a
   snackbar says so.
 
+## At a Glance settings across both apps (glance-settings v1)
+
+Full contract: [docs/contracts/glance-settings-v1.md](contracts/glance-settings-v1.md) (Origami
+`smartspace/glance/settings/`, constants `GlanceSettingsContract`; origami-core `GlanceSettings` in a core PR,
+not tagged). Same split as above: Enhanced Glance decides WHAT, Origami WHERE and HOW BIG, but the settings meet:
+
+- **Origami's Glance & Feed (while it hosts EG)**: Provider, Placement, **Glance size** (one row opening a sheet:
+  inner width + height and cover height side by side, tagged "Both screens" / "Inner screen only", Look = plate
+  + frosted glass; no differs dots), then **Layout**: "Wide layouts on the inner screen" (tagged, no longer hidden
+  while editing the cover) and EG's own layout options drawn natively from EG's schema
+  (`<EG>.glancesettings` `getSettings` / `setSetting`, `EgGlanceSettingsClient`). An option that won't fit says
+  so ("Needs 3 rows (both screens)", "Showing Card + tiles until then") with **Make Glance bigger**, which
+  always asks first and then reflows with Undo. An EG without the provider: a "Layout and cards" link.
+- **For EG's settings**: `getHost` adds `settingsVersion` + `hostSettings` (rows, width, placement, plate,
+  screens), `getHostSettings`, `OPEN_GLANCE_SETTINGS` ("Change in Origami", opens the size sheet) and
+  `REQUEST_GLANCE_SIZE` (Origami confirms; never silent). `GLANCE_HOST_CHANGED` also on size/look changes.
+- The plate and frosted glass are now one value for both screens (`ScreenOnly.NOW_SHARED`, on if either
+  screen had it on). Origami not the home app: a note on the page (EG uses its own settings then).
+- Logs: `FoldGlance` lines starting `settings:`.
+
 ## Enhanced Feed (-1 screen)
 
 - **Provider** (`FeedBridge.kt`, `ui/preferences/components/FeedPreference.kt`): upstream's picker

@@ -21,6 +21,12 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   grid, under the Glance or (without overlap) on another item. Also the inner-screen-only settings
   (`ScreenOnly`: one shared value, shown while editing the inner screen, the old inner copy promoted
   once).
+- `GlanceSettingsTest`: glance-settings v1 ([docs/contracts/glance-settings-v1.md](../../docs/contracts/glance-settings-v1.md)):
+  Enhanced Glance's settings schema as Origami reads it (versions, unknown types and keys skipped, limits),
+  whether a wide layout fits the Glance (Dashboard at 2 rows needs 3; Normal width needs Full; wide layouts
+  off; Move anywhere; too big), the smallest bigger size offered and that a request only ever grows it,
+  what is drawn meanwhile (Dashboard shown as Card + tiles), who owns each setting and its screen tag, and
+  the plate becoming one value for both screens (kept on if either screen had it on).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
