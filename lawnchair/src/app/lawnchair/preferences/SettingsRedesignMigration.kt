@@ -23,6 +23,8 @@ import androidx.datastore.preferences.core.Preferences
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.preferences.scope.ScreenPairs
 import app.lawnchair.preferences.scope.SettingsBackupCodec
+import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceWideFollowsWidth
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
 import kotlinx.coroutines.CoroutineScope
@@ -100,10 +102,10 @@ object SettingsRedesignMigration {
         try {
             val sp = LauncherPrefs.getPrefs(app)
             if (sp.getInt(KEY_DONE, 0) != STEP_PAIRS) return
-            val prefs2 = app.lawnchair.preferences2.PreferenceManager2.getInstance(app)
+            val prefs2 = PreferenceManager2.getInstance(app)
             val ds = prefs2.rawPreferencesFlow().first().asMap().entries.associate { it.key.name to it.value }
             val wide = ds["glance_wide_inner"] as? Boolean
-            val target = app.lawnchair.smartspace.glance.GlanceWideFollowsWidth.target(
+            val target = GlanceWideFollowsWidth.target(
                 ds["glance_width"] as? String,
                 ds["glance_placement"] as? String,
                 wide,
