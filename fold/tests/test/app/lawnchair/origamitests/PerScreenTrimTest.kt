@@ -1,5 +1,6 @@
 package app.lawnchair.origamitests
 
+import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.preferences.scope.PerScreenTrim.Reason
 import app.lawnchair.preferences.scope.SettingScopes
@@ -27,6 +28,7 @@ class PerScreenTrimTest {
 
     @After fun gateOff() {
         SettingScopes.trimPending = false
+        SettingScopes.plateSplitPending = false
     }
 
     /** What stays split (Alex, 31 Dec 12:32: sizes and grids, the whole Dock page, the show-labels switches). */
@@ -43,6 +45,8 @@ class PerScreenTrimTest {
         "pref_hotseatBG", "hotseat_bg_color", "pref_hotseatBGTransparency", "hotseat_bg_corner_radius",
         "pref_hotseatBGVRinsetTop", "pref_hotseatBGVRinsetBottom", "show_icon_labels_on_home_screen_folder",
         "show_icon_labels_in_drawer",
+        // Glance backdrop (Alex, 31 Dec 2026, after the trim: on for the inner screen, off for the cover)
+        "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
     )
 
     /**
@@ -151,7 +155,8 @@ class PerScreenTrimTest {
         assertEquals(89, PerScreenTrim.MOVED_MAIN.size)
         assertEquals(18, PerScreenTrim.MOVED_GLASS.size)
         assertEquals(107, PerScreenTrim.MOVED.size)
-        // 39 per-screen keys left: exactly the rows that stay split
+        // 41 per-screen keys left: exactly the rows that stay split (39 + the Glance backdrop's 2)
+        assertEquals(41, SettingScopes.PER_SCREEN.size)
         assertEquals(kept, SettingScopes.PER_SCREEN)
     }
 
@@ -318,5 +323,59 @@ class PerScreenTrimTest {
     @Test fun theTrimBackupIsKnownByItsNote() {
         assertTrue(PerScreenTrim.isTrimBackup(PerScreenTrim.BACKUP_NOTE))
         assertFalse(PerScreenTrim.isTrimBackup("before settings redesign"))
+    }
+
+    // ---- Glance backdrop per screen (GlancePlateSplit, 31 Dec 2026) ----
+
+    private val plate = "pref_foldGlanceBoldPlate"
+    private val frosted = "pref_foldGlanceBoldPlateFrosted"
+
+    @Test fun glanceBackdropIsSplitNotShared() {
+        assertEquals(GlancePlateSplit.KEYS, setOf(plate, frosted))
+        for (key in GlancePlateSplit.KEYS) {
+            assertTrue(key, key in SettingScopes.PER_SCREEN)
+            assertFalse(key, key in SettingScopes.SHARED)
+            assertFalse(key, key in PerScreenTrim.MOVED)
+            assertEquals(key, Scope.PER_SCREEN, SettingScopes.scopeOf(key))
+        }
+        assertEquals(Scope.SHARED, SettingScopes.scopeOf(GlancePlateSplit.KEY_DONE))
+    }
+
+    @Test fun glanceBackdropReadsSharedUntilSeeded() {
+        SettingScopes.plateSplitPending = true
+        assertEquals(Scope.SHARED, SettingScopes.scopeOf(plate))
+        assertEquals(Scope.SHARED, SettingScopes.scopeOf(frosted))
+        // nothing else is gated by it
+        assertEquals(Scope.PER_SCREEN, SettingScopes.scopeOf("home_icon_size_factor"))
+        SettingScopes.plateSplitPending = false
+        assertEquals(Scope.PER_SCREEN, SettingScopes.scopeOf(plate))
+    }
+
+    @Test fun glanceBackdropSeedsBothScreensFromTheSharedValue() {
+        // Plate on, frosted on (one value until now): the inner screen gets the same, nothing flips
+        val values = mapOf<String, Any?>(plate to true, frosted to true, "home_icon_size_factor" to 1.1f)
+        val edit = GlancePlateSplit.plan(values)
+        assertEquals(mapOf(plate + inner to true, frosted + inner to true), edit.put)
+        assertTrue(edit.remove.isEmpty())
+        val after = PerScreenTrim.applied(values, edit)
+        assertEquals(true, after[plate])
+        assertEquals(true, after[frosted])
+        assertEquals(1.1f, after["home_icon_size_factor"])
+        // Running it again changes nothing
+        assertTrue(GlancePlateSplit.plan(after).isEmpty)
+    }
+
+    @Test fun glanceBackdropUnsetStaysDefaultOnBothScreens() {
+        // Never set: both screens read the default; a stale inner copy is removed
+        val edit = GlancePlateSplit.plan(mapOf(frosted + inner to true, plate to false))
+        assertEquals(mapOf<String, Any>(plate + inner to false), edit.put)
+        assertEquals(setOf(frosted + inner), edit.remove)
+        assertTrue(GlancePlateSplit.plan(emptyMap()).isEmpty)
+    }
+
+    @Test fun glanceBackdropBackupNote() {
+        assertTrue(GlancePlateSplit.isSplitBackup(GlancePlateSplit.BACKUP_NOTE))
+        assertFalse(GlancePlateSplit.isSplitBackup(PerScreenTrim.BACKUP_NOTE))
+        assertFalse(PerScreenTrim.isTrimBackup(GlancePlateSplit.BACKUP_NOTE))
     }
 }

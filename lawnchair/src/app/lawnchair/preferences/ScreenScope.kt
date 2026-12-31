@@ -22,6 +22,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences2.PreferenceManager2
@@ -182,6 +183,10 @@ object ScreenScope {
             // Per-screen trim: the moved keys read per screen until its migration has run
             SettingScopes.trimPending = runCatching {
                 sp.getInt(PerScreenTrim.KEY_DONE, 0) != PerScreenTrim.DONE
+            }.getOrDefault(true)
+            // Glance backdrop per screen: one shared value until the inner copies are seeded
+            SettingScopes.plateSplitPending = runCatching {
+                sp.getInt(GlancePlateSplit.KEY_DONE, 0) != GlancePlateSplit.DONE
             }.getOrDefault(true)
             checkCrashLoop(sp)
             migrateScreenOnly(sp)

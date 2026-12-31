@@ -86,8 +86,20 @@ class WallpaperCarouselView @JvmOverloads constructor(
     }
 
     private fun calculateTotalWidth(): Int {
+        val props = deviceProfile.deviceProperties
+        // Origami: on the inner screen, the cover's width (HomePopupWidth)
+        val coverWidth = deviceProfile.inv.supportedProfiles
+            .map { it.deviceProperties }
+            .filter { it.isPhone && !it.isLandscape }
+            .minOfOrNull { it.widthPx }
         return width.takeIf { it > 0 }
-            ?: (deviceProfile.deviceProperties.widthPx * if (deviceProfile.deviceProperties.isLandscape || deviceProfile.deviceProperties.isPhone) 0.5 else 0.8).toInt()
+            ?: HomePopupWidth.carouselWidthPx(
+                widthPx = props.widthPx,
+                isPhone = props.isPhone,
+                isLandscape = props.isLandscape,
+                coverPortraitWidthPx = coverWidth,
+                maxPx = (360 * resources.displayMetrics.density).toInt(),
+            )
     }
 
     private fun calculateItemWidth(totalWidth: Int, itemCount: Int, firstItemWidth: Double): Double {

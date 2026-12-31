@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Build 380 fixes on the inner screen
+- The search bar's Customise opens Search › Search bar, with Search selected in the list on the
+  left. Any page opened from outside Settings selects its own entry, a sub-page opens above its
+  entry's page (Back goes there first), and the list follows Back and links between pages.
+- The home screen's long-press menu (wallpapers, widgets, DIY Home, apps list, home settings) is
+  the cover's width again instead of stretching across the inner screen.
+- The Glance backdrop (Background plate, Frosted glass) is set per screen. First start: a backup,
+  then both screens keep today's value.
+
 ### Fewer settings split between the screens (per-screen trim)
 - With Same settings on both screens off, only sizes, grids, paddings tied to width, the folder grid
   and panel, the show-labels switches, the whole Dock page, the default page and the recents corner

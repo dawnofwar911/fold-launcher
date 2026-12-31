@@ -52,6 +52,15 @@ object SettingScopes {
     @JvmStatic
     var trimPending: Boolean = false
 
+    /**
+     * True until the Glance backdrop step has seeded the inner screen's copies from the one value
+     * both screens read before ([GlancePlateSplit]): the backdrop keys still read shared meanwhile.
+     * Set by ScreenScope from [GlancePlateSplit.KEY_DONE]; false in unit tests.
+     */
+    @Volatile
+    @JvmStatic
+    var plateSplitPending: Boolean = false
+
     /** One value for both screens, by name. See docs/PER_SCREEN_SETTINGS.md for why each group is shared. */
     @JvmField
     val SHARED: Set<String> = setOf(
@@ -69,8 +78,6 @@ object SettingScopes {
         "drawer_columns", "pref_foldDockIconsSame", "pref_foldDrawerColumnsSame", "show_deck_layout", "lock_home_screen",
         "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
         "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
-        // The Glance's plate is one value for both screens (Glance size sheet, "Both screens")
-        "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
         // The Glance on/off switch adds or removes the Glance on the first page (workspace DB)
         "enable_smartspace",
         // Icons, shapes and theme: the icon cache is shared, rebuilding it on every fold is slow
@@ -121,6 +128,8 @@ object SettingScopes {
         "fold_settings_redesign_migrated", "fold_redesign_pairs_undo", "fold_redesign_glance_wide_undo",
         // Per-screen trim migration marker and its Undo line (PerScreenTrim)
         PerScreenTrim.KEY_DONE, PerScreenTrim.KEY_UNDO,
+        // Glance backdrop per screen: marker of the step that seeded the inner copies (GlancePlateSplit)
+        GlancePlateSplit.KEY_DONE,
     ) + PerScreenTrim.MOVED // Per-screen trim (31 Dec 2026): look, behaviour and colour are one value
 
     /**
@@ -144,6 +153,9 @@ object SettingScopes {
         "show_icon_labels_in_drawer", "show_icon_labels_on_home_screen",
         "show_icon_labels_on_home_screen_folder", "title_scale", "title_size_sp",
         "workspace_padding_horizontal", "workspace_padding_vertical",
+        // Glance & Feed › Glance size › Background plate and Frosted glass (Alex, 31 Dec 2026:
+        // on for the inner screen, off for the cover; GlancePlateSplit)
+        "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
     )
 
     /** Used on the inner screen only. */
@@ -227,6 +239,7 @@ object SettingScopes {
     fun scopeOf(key: String?): Scope {
         if (key.isNullOrEmpty() || key.endsWith(INNER_SUFFIX)) return Scope.SHARED
         if (trimPending && key in PerScreenTrim.MOVED) return Scope.PER_SCREEN
+        if (plateSplitPending && key in GlancePlateSplit.KEYS) return Scope.SHARED
         if (key in SHARED) return Scope.SHARED
         when (screenOnlyOf(key)) {
             Only.INNER -> return Scope.INNER_ONLY

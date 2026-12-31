@@ -106,10 +106,16 @@ class GlassSourceTest {
             assertEquals(key, key, ScreenScope.keyFor(key, Screen.COVER))
             assertEquals(key, key, ScreenScope.keyFor(key, Screen.INNER))
         }
-        // One value for both screens: the capture itself and the Glance plate (Glance size sheet)
-        for (key in listOf("pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted")) {
+        // One value for both screens: the capture itself
+        for (key in listOf("pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps")) {
             assertFalse(key, SettingScopes.isPerScreen(key))
             assertEquals(key, key, ScreenScope.keyFor(key, Screen.INNER))
+        }
+        // The Glance plate is per screen (Alex, 31 Dec 2026: on for the inner screen, off for the cover)
+        for (key in listOf("pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted")) {
+            assertTrue(key, SettingScopes.isPerScreen(key))
+            assertEquals(key, key + SettingScopes.INNER_SUFFIX, ScreenScope.keyFor(key, Screen.INNER))
+            assertEquals(key, key, ScreenScope.keyFor(key, Screen.COVER))
         }
     }
 }
