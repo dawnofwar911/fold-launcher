@@ -173,10 +173,20 @@ public class ModelDbController {
     @WorkerThread
     public Cursor query(String[] projection, String selection,
             String[] selectionArgs, String sortOrder) {
+        return query(TABLE_NAME, projection, selection, selectionArgs, sortOrder);
+    }
+
+    /**
+     * Origami: {@link #query} on one home table (favorites, or the inner layout's
+     * favorites_inner; separate-layouts plan, M1).
+     */
+    @WorkerThread
+    public Cursor query(String table, String[] projection, String selection,
+            String[] selectionArgs, String sortOrder) {
         createDbIfNotExists();
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
         Cursor result = db.query(
-                TABLE_NAME, projection, selection, selectionArgs, null, null, sortOrder);
+                table, projection, selection, selectionArgs, null, null, sortOrder);
 
         final Bundle extra = new Bundle();
         extra.putString(EXTRA_DB_NAME, mOpenHelper.getDatabaseName());
@@ -189,11 +199,17 @@ public class ModelDbController {
      */
     @WorkerThread
     public int insert(ContentValues initialValues) {
+        return insert(TABLE_NAME, initialValues);
+    }
+
+    /** Origami: {@link #insert(ContentValues)} into one home table (separate-layouts plan). */
+    @WorkerThread
+    public int insert(String table, ContentValues initialValues) {
         createDbIfNotExists();
 
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
         addModifiedTime(initialValues);
-        int rowId = mOpenHelper.dbInsertAndCheck(db, TABLE_NAME, initialValues);
+        int rowId = mOpenHelper.dbInsertAndCheck(db, table, initialValues);
         if (rowId >= 0) {
             onAddOrDeleteOp(db);
         }
@@ -205,10 +221,16 @@ public class ModelDbController {
      */
     @WorkerThread
     public int delete(String selection, String[] selectionArgs) {
+        return delete(TABLE_NAME, selection, selectionArgs);
+    }
+
+    /** Origami: {@link #delete(String, String[])} in one home table (separate-layouts plan). */
+    @WorkerThread
+    public int delete(String table, String selection, String[] selectionArgs) {
         createDbIfNotExists();
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
 
-        int count = db.delete(TABLE_NAME, selection, selectionArgs);
+        int count = db.delete(table, selection, selectionArgs);
         if (count > 0) {
             onAddOrDeleteOp(db);
         }
@@ -220,11 +242,18 @@ public class ModelDbController {
      */
     @WorkerThread
     public int update(ContentValues values, String selection, String[] selectionArgs) {
+        return update(TABLE_NAME, values, selection, selectionArgs);
+    }
+
+    /** Origami: {@link #update(ContentValues, String, String[])} in one home table. */
+    @WorkerThread
+    public int update(String table, ContentValues values, String selection,
+            String[] selectionArgs) {
         createDbIfNotExists();
 
         addModifiedTime(values);
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
-        return db.update(TABLE_NAME, values, selection, selectionArgs);
+        return db.update(table, values, selection, selectionArgs);
     }
 
     /**
@@ -252,6 +281,17 @@ public class ModelDbController {
     public int getNewScreenId() {
         createDbIfNotExists();
         return mOpenHelper.getNewScreenId();
+    }
+
+    /**
+     * Origami: a new page id in the home table of {@code layout} (each layout numbers its own
+     * pages; favorites while "Same home screen on both screens" is on).
+     */
+    @WorkerThread
+    public int getNewScreenId(int layout) {
+        createDbIfNotExists();
+        return mOpenHelper.getNewScreenId(app.lawnchair.layouts.HomeLayouts.screenIdTable(layout,
+                app.lawnchair.layouts.SeparateLayouts.isOn(mContext)));
     }
 
     /**

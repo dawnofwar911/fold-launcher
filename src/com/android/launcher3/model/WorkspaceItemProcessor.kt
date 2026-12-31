@@ -788,6 +788,20 @@ class WorkspaceItemProcessor(
         return loadedItems
     }
 
+    /**
+     * Origami: [finalizeData] for the inner layout's load (separate-layouts plan, M1): folders
+     * sorted and their previews loaded, stacks put together, and nothing written or deleted in
+     * the database (no dead-item, empty-folder, app-pair or unparented clean-up), so the loader
+     * can't remove an inner item before its checks are per layout (M2).
+     */
+    fun finalizeInnerData(modelDbController: ModelDbController): SparseArray<ItemInfo> {
+        processFolderItems()
+        loadedItems.forEach { if (it is AppPairInfo) it.fetchHiResIconsIfNeeded(iconCache) }
+        c.commitRestoredItems()
+        widgetStacks.finalizeStacks(loadedItems, modelDbController, writes = false)
+        return loadedItems
+    }
+
     companion object {
         private const val TAG = "WorkspaceItemProcessor"
 

@@ -599,6 +599,8 @@ public class LoaderTask implements Runnable {
             final Bundle extras = c.getExtras();
             mDbName = extras == null ? null : extras.getString(ModelDbController.EXTRA_DB_NAME);
             WorkspaceItemProcessor itemProcessor;
+            // Origami: the inner screen's own layout (separate layouts; never read while off)
+            WorkspaceItemProcessor innerProcessor = null;
             try {
                 final LongSparseArray<Boolean> unlockedUsers = new LongSparseArray<>();
                 queryPinnedShortcutsForUnlockedUsers(mContext, unlockedUsers);
@@ -618,6 +620,11 @@ public class LoaderTask implements Runnable {
                     }
                 }
                 tryLoadWorkspaceIconsInBulk(mWorkspaceIconRequestInfos);
+                if (!mStopped) {
+                    innerProcessor = loadInnerLayoutItems(dbController, selection, memoryLogger,
+                            installingPkgs, isSdCardReady, widgetInflater, unlockedUsers,
+                            allDeepShortcuts);
+                }
             } finally {
                 IOUtils.closeSilently(c);
             }
@@ -629,9 +636,70 @@ public class LoaderTask implements Runnable {
             }
 
             mBgDataModel.stringCache.loadStrings(mContext);
-            mBgDataModel.dataLoadComplete(
-                    itemProcessor.finalizeData(mModelDelegate, mModel.getModelDbController()));
+            android.util.SparseArray<ItemInfo> loadedData =
+                    itemProcessor.finalizeData(mModelDelegate, mModel.getModelDbController());
+            if (innerProcessor != null) {
+                // Ids are unique across both tables, so the two layouts share one map
+                android.util.SparseArray<ItemInfo> inner =
+                        innerProcessor.finalizeInnerData(mModel.getModelDbController());
+                for (int i = 0; i < inner.size(); i++) {
+                    if (loadedData.get(inner.keyAt(i)) != null) {
+                        FileLog.e(TAG, "separate layouts: inner item " + inner.keyAt(i)
+                                + " has a cover item's id; skipped");
+                        continue;
+                    }
+                    loadedData.put(inner.keyAt(i), inner.valueAt(i));
+                }
+                FileLog.d(TAG, "separate layouts: inner layout loaded, " + inner.size()
+                        + " items");
+            }
+            mBgDataModel.dataLoadComplete(loadedData);
         }
+    }
+
+    /**
+     * Origami: reads the inner screen's layout (favorites_inner) into the model when separate
+     * layouts are on and the table is there (separate-layouts plan, M1). Returns null otherwise,
+     * which is always while "Same home screen on both screens" is on: then nothing here runs and
+     * the load is Launcher3's own. Its cursor never deletes (LoaderCursor.setLayout).
+     */
+    @Nullable
+    private WorkspaceItemProcessor loadInnerLayoutItems(ModelDbController dbController,
+            String selection, @Nullable LoaderMemoryLogger memoryLogger,
+            HashMap<PackageUserKey, SessionInfo> installingPkgs, boolean isSdCardReady,
+            WidgetInflater widgetInflater, LongSparseArray<Boolean> unlockedUsers,
+            List<CacheableShortcutInfo> allDeepShortcuts) {
+        List<String> tables = app.lawnchair.layouts.SeparateLayouts.tablesToLoad(
+                mContext, dbController.getDb());
+        if (!tables.contains(app.lawnchair.layouts.HomeLayouts.INNER_TABLE)) {
+            return null;
+        }
+        final LoaderCursor ic = mLoaderCursorFactory.createLoaderCursor(
+                dbController.query(app.lawnchair.layouts.HomeLayouts.INNER_TABLE,
+                        null, selection, null, null),
+                mUserManagerState, null);
+        ic.setLayout(app.lawnchair.layouts.HomeLayouts.INNER);
+        List<IconRequestInfo<WorkspaceItemInfo>> icons = new ArrayList<>();
+        WorkspaceItemProcessor processor;
+        try {
+            processor = new WorkspaceItemProcessor(ic, memoryLogger,
+                    mUserCache, mUserManagerState, mLauncherApps, mPendingPackages,
+                    mShortcutKeyToPinnedShortcuts, mContext, mIDP, mIconCache,
+                    mIsSafeModeEnabled, installingPkgs, isSdCardReady, widgetInflater,
+                    mPmHelper, icons, unlockedUsers, allDeepShortcuts);
+            while (!mStopped && ic.moveToNext()) {
+                processor.processItem();
+            }
+            tryLoadWorkspaceIconsInBulk(icons);
+            mWorkspaceIconRequestInfos.addAll(icons);
+        } finally {
+            IOUtils.closeSilently(ic);
+        }
+        if (ic.getKeptInsteadOfDeleted() > 0) {
+            FileLog.w(TAG, "separate layouts: " + ic.getKeptInsteadOfDeleted()
+                    + " inner items not shown, kept in their table");
+        }
+        return processor;
     }
 
     /**
