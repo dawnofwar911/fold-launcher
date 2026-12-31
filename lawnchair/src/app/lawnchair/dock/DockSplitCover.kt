@@ -137,13 +137,13 @@ class DockSplitCover(private val context: Context, private val wm: WindowManager
     }
 
     /** The preview: two panels, an icon and a name on each. */
-    private class CoverView(context: Context, private val left: Half, private val right: Half, private val style: DockStyle) : View(context) {
-        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (style.dark) Color.rgb(14, 11, 9) else Color.rgb(232, 226, 218) }
-        private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.menuSurface }
-        private val panelLit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blend(style.menuSurface, style.accentContainer, 0.35f) }
+    private class CoverView(context: Context, private val left: Half, private val right: Half, private val ds: DockStyle) : View(context) {
+        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (ds.dark) Color.rgb(14, 11, 9) else Color.rgb(232, 226, 218) }
+        private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ds.menuSurface }
+        private val panelLit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blend(ds.menuSurface, ds.accentContainer, 0.35f) }
         private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = style.onSurface
-            textSize = style.px(16f)
+            color = ds.onSurface
+            textSize = ds.px(16f)
             textAlign = Paint.Align.CENTER
         }
         private val rect = RectF()
@@ -176,18 +176,18 @@ class DockSplitCover(private val context: Context, private val wm: WindowManager
         }
 
         private fun drawHalf(canvas: Canvas, box: DockRect, half: Half) {
-            val radius = style.px(24f)
+            val radius = ds.px(24f)
             rect.set(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
             canvas.drawRoundRect(rect, radius, radius, if (half.dropped) panelLit else panel)
-            val size = style.px(88f) * (if (half.dropped) pulse else 1f)
+            val size = ds.px(88f) * (if (half.dropped) pulse else 1f)
             val cx = box.centerX
-            val cy = box.top + box.height / 2f - style.px(16f)
+            val cy = box.top + box.height / 2f - ds.px(16f)
             half.icon?.let { d ->
                 d.setBounds((cx - size / 2).toInt(), (cy - size / 2).toInt(), (cx + size / 2).toInt(), (cy + size / 2).toInt())
                 d.draw(canvas)
             }
-            val label = TextUtils.ellipsize(half.label, text, box.width - style.px(48f), TextUtils.TruncateAt.END).toString()
-            canvas.drawText(label, cx, cy + style.px(88f) / 2 + style.px(32f), text)
+            val label = TextUtils.ellipsize(half.label, text, box.width - ds.px(48f), TextUtils.TruncateAt.END).toString()
+            canvas.drawText(label, cx, cy + ds.px(88f) / 2 + ds.px(32f), text)
         }
 
         private fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
