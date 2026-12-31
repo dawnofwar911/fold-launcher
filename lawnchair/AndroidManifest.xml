@@ -218,6 +218,31 @@
              for Origami dev.dawnofwar911.foldlauncher.glancehost). Whether Origami draws Enhanced
              Glance's cards and the size it draws them at; no personal data, so no permission. Only
              ContentResolver.call(getHost) is answered. -->
+        <!-- Origami: glance-settings v1 (docs/contracts/glance-settings-v1.md). Enhanced Glance's
+             "Change in Origami" opens Origami's At a Glance settings at a section; "Make Glance
+             bigger" asks for a bigger Glance, which Origami always confirms with the user first. -->
+        <activity
+            android:name="app.lawnchair.smartspace.glance.settings.GlanceSettingsLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="dev.dawnofwar911.origami.action.OPEN_GLANCE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="app.lawnchair.smartspace.glance.settings.GlanceSizeRequestActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="dev.dawnofwar911.origami.action.REQUEST_GLANCE_SIZE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="app.lawnchair.smartspace.glance.wide.GlanceHostProvider"
             android:authorities="${applicationId}.glancehost"

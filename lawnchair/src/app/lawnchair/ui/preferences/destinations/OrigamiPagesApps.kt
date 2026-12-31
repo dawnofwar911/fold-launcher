@@ -41,9 +41,7 @@ import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.SettingsEthernet
-import androidx.compose.material.icons.outlined.Rectangle
 import androidx.compose.material.icons.outlined.Reorder
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
@@ -515,16 +513,17 @@ internal fun OrigamiGlancePage() {
             if (modeIsLawnchair) SmartspacePreview()
             PreferenceGroup(heading = stringResource(R.string.origami_section_glance)) {
                 OrigamiAnchor("glance_provider", icon = Icons.Outlined.AutoAwesome) { SmartspaceProviderPreference(adapter = modeAdapter) }
+                // Origami set up but not the home app: Enhanced Glance uses its own settings until it is
+                if (egGlance) OrigamiGlanceNotHomeNote()
                 // Where and how big the Glance is: Enhanced Glance hosting settings, only while it is
                 // the Glance source; otherwise the Glance is laid out as upstream Lawnchair (EgGlanceState)
                 if (egGlance) OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop) { GlancePlacementPreference() }
-                if (egGlance) OrigamiAnchor("glance_height", segmented = true) { GlanceHeightPreference() }
-                // Origami: one panel or across the unfolded inner screen (inner screen only)
-                if (egGlance) OrigamiAnchor("glance_width", icon = Icons.Outlined.SettingsEthernet, screenOnly = ScreenScope.Screen.INNER) { GlanceWidthPreference() }
-                if (egGlance) OrigamiAnchor("glance_plate", icon = Icons.Outlined.Rectangle) { GlanceBoldPlatePreference() }
-                // glance-wide v1: Enhanced Glance's wide layout once the Glance is 600 dp+ (inner screen only)
-                if (egGlance) OrigamiAnchor("glance_wide", icon = Icons.Outlined.OpenInFull, screenOnly = ScreenScope.Screen.INNER) { GlanceWidePreference() }
+                // glance-settings v1: one row for the size and look of the Glance on both screens
+                // (inner: width + height, cover: height, look: plate), tagged, no differs dots
+                if (egGlance) OrigamiAnchor("glance_size", icon = Icons.Outlined.SettingsEthernet, keys = emptyList()) { OrigamiGlanceSizeRow() }
             }
+            // glance-settings v1: Origami's wide switch + Enhanced Glance's layout options, together
+            if (egGlance) OrigamiEgLayoutGroup()
             EnhancedGlanceAppOffer(adapter = modeAdapter)
             if (builtInContent || appSupplying || mode == Smartspacer) {
                 PreferenceGroup(heading = stringResource(R.string.origami_section_content)) {

@@ -130,7 +130,21 @@ object ScreenOnly {
      * screen's copy is dropped. Look's motion rows say "Look applies to both screens".
      */
     @JvmField
-    val NOW_SHARED: Set<String> = setOf("folder_animation_speed", "closing_app_overlay")
+    val NOW_SHARED: Set<String> = setOf(
+        "folder_animation_speed",
+        "closing_app_overlay",
+        // Glance & Feed › Glance size › Look: the Glance's plate is one value for both screens
+        // (glance-settings v1: the size sheet shows both screens, tagged "Both screens")
+        "pref_foldGlanceBoldPlate",
+        "pref_foldGlanceBoldPlateFrosted",
+    )
+
+    /**
+     * [NOW_SHARED] keys that keep "on" from either screen (rather than the cover's value): a plate
+     * the user turned on while editing the inner screen stays on.
+     */
+    @JvmField
+    val NOW_SHARED_ANY_ON: Set<String> = setOf("pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted")
 
     /** What [migration] changes in one store: values to write and keys to remove. */
     data class Plan(val put: Map<String, Any>, val remove: Set<String>) {
@@ -156,6 +170,7 @@ object ScreenOnly {
             if (screen == null && base !in NOW_SHARED) continue
             remove += stored
             if (screen == Screen.INNER && enabled && value != null && values[base] != value) put[base] = value
+            if (base in NOW_SHARED_ANY_ON && enabled && value == true && values[base] != true) put[base] = true
         }
         return Plan(put, remove)
     }

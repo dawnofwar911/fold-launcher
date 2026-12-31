@@ -109,6 +109,8 @@ object ScreenScope {
         "drawer_columns_unfolded", "enable_lawn_deck", "show_deck_layout", "lock_home_screen",
         "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
         "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
+        // The Glance's plate is one value for both screens (Glance size sheet, "Both screens")
+        "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
         // The Glance on/off switch adds or removes the Glance on the first page (workspace DB)
         "enable_smartspace",
         // Icons, shapes and theme: the icon cache is shared, rebuilding it on every fold is slow

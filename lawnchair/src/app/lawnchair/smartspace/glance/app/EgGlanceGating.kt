@@ -60,10 +60,9 @@ object EgGlanceGating {
     /** The Settings anchors (OrigamiAnchor keys) of those rows. */
     val EG_ONLY_ANCHORS: Set<String> = setOf(
         "glance_placement",
-        "glance_height",
-        "glance_plate",
+        // glance-settings v1: the Glance size sheet: height, width, plate, frosted glass
+        "glance_size",
         "glance_wide",
-        "glance_width",
     )
 
     /**
