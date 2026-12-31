@@ -50,7 +50,15 @@ fun PreferenceScaffold(
 ) {
     val scrollBehavior = if (isExpandedScreen) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        // Origami: only a collapsing top bar takes part in the page's scroll. With a header of the
+        // page's own (the Settings home's crane) no app bar ever measures itself, so the collapse
+        // behaviour's height limit stays at -Float.MAX_VALUE and it swallowed every upward drag:
+        // the Settings home on the cover couldn't scroll (build 370, About Origami cut off)
+        modifier = if (PreferenceScaffoldScroll.topBarTakesScroll(hasHeader = header != null)) {
+            modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+        } else {
+            modifier
+        },
         topBar = {
             if (header != null) {
                 header()
@@ -69,4 +77,13 @@ fun PreferenceScaffold(
         bottomBar = bottomBar,
         content = content,
     )
+}
+
+/** Origami: whether a page's top bar collapses with its scroll (unit tested: PreferenceScaffoldScrollTest). */
+object PreferenceScaffoldScroll {
+    /**
+     * Only the standard top bar ([TopBar]) collapses with the page: a page with a header of its
+     * own has no app bar to collapse, so it must not hand its scroll to one (it would eat it).
+     */
+    fun topBarTakesScroll(hasHeader: Boolean): Boolean = !hasHeader
 }

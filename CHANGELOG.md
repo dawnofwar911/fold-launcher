@@ -4,6 +4,12 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings home scrolls again (build 370)
+- On the cover the Settings home couldn't scroll, so About Origami was cut off once Same settings
+  on both screens became its first row. The crane header has no app bar to collapse, but the
+  collapse behaviour was still attached and swallowed every upward drag; it is now attached only
+  to pages with the standard top bar. Every other Settings page already scrolled. No settings change.
+
 ### Settings: moves, renames and values (stage F)
 - Look: Unfold animation is a row in Motion (inner screen only), not a page; the "Look applies to
   both screens" line is gone; Glass and blur shows "On · Frosted"; Icon details shows its values.
