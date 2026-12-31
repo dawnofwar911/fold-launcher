@@ -274,7 +274,8 @@ class PerScreenTrimTest {
 
     @Test fun noBackupFallsBackToDefaultThenInner() {
         val p = plan(b = null)
-        assertEquals(Reason.INNER, choice(p, "workspace_text_color").reason)
+        // Label colour: the inner screen's is the default ("system"), so the cover's
+        assertEquals(Reason.INNER_DEFAULT, choice(p, "workspace_text_color").reason)
         assertEquals(Reason.INNER_DEFAULT, choice(p, "pref_infiniteScrolling").reason)
         assertEquals(Reason.INNER, choice(p, "notification_dot_color").reason)
         assertEquals(Reason.INNER, choice(p, "pref_recentActionOrder").reason)
