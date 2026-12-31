@@ -22,16 +22,22 @@ package app.lawnchair.smartspace.glance
  * Android types (fold/tests, GlanceReflowTest); [GlancePlacementMigration] applies the plan to the
  * workspace database before the loader reads it.
  *
- * Safety (the rules every plan keeps):
- * - nothing is ever deleted or resized: an item keeps its span, a folder stays a folder;
- * - nothing ends up in a reserved Glance row or off the grid, and no two moved items overlap;
- * - a page whose Glance rows only grew (or shrank) and still has room shifts as a whole, keeping
- *   its layout ("shift down" / "shift up");
- * - otherwise only the items in the way move: straight down in their column, else the first free
- *   cell on their page, else onto the next page with room (carried page by page, in reading order,
- *   ahead of later pages' own items), else onto new pages at the end;
- * - if an item can't fit even on an empty new page, the plan fails and nothing moves (the caller
+ * The rule (Alex, build 313): the page moves down as a whole, like inserting rows at the top.
+ * - Every item on a page shifts down by the same amount, just enough to clear the Glance rows, so
+ *   the page keeps its layout (columns, order, gaps). A page whose items already sit below the
+ *   Glance doesn't move.
+ * - Only the items pushed past the bottom row leave the page. They go to the top of the next page
+ *   (in page order, just below that page's Glance rows), keeping their columns and their layout
+ *   among themselves; that page then shifts down just enough to make room, and what it pushes past
+ *   its bottom carries on the same way (cascading). After the last page, new pages at the end.
+ * - When the Glance gets smaller, a page that was laid out right under it moves back up by the
+ *   rows freed (only when the size alone changed), keeping its layout.
+ * - An item off the grid (a broken row) comes back inside it: columns clamped, a row past the
+ *   bottom carries to the next page like the rest. Nothing is ever deleted or resized.
+ * - If an item can't fit even on an empty new page, the plan fails and nothing moves (the caller
  *   keeps the current Glance size).
+ *
+ * [verify] checks any plan's outcome against those rules; the caller writes nothing that fails it.
  */
 object GlanceReflow {
 
@@ -52,14 +58,30 @@ object GlanceReflow {
 
     data class Plan(val ok: Boolean, val moves: List<Move>, val newScreens: List<Int>, val reason: String) {
         val moved: Int get() = moves.size
+
+        /** Whether every move is a page moving back up (the Glance got smaller). */
+        val onlyUp: Boolean get() = moves.isNotEmpty() && moves.all { it.why == WHY_UP }
     }
+
+    const val WHY_DOWN = "shift down"
+    const val WHY_UP = "shift up"
+    const val WHY_NEXT = "onto the next page"
+    const val WHY_NEW = "onto a new page"
+
+    /** A safety cap: never more new pages than this from one reflow. */
+    const val MAX_NEW_PAGES = 30
+
+    /** An item travelling to the next page: its column and its row inside the travelling block. */
+    private class Carried(val item: Item, val x: Int, val relY: Int)
 
     /**
      * @param columns / rows the grid (DIY fine grid: in sub-cells)
      * @param oldReserved the Glance rows each page was laid out for
      * @param newReserved the Glance rows each page needs now (also asked for new pages' ids)
-     * @param allowShift whether a page may shift as a whole (same placement, only the size changed)
+     * @param allowShift whether a page may move back up when the Glance gets smaller (same
+     *   placement, only the size changed). Moving down out of the Glance's way always happens.
      * @param firstNewScreen the first id a new page may take (the database's next screen id)
+     * @param step pages move in whole rows of this many cells (DIY fine grid: its multiplier)
      */
     fun plan(
         items: List<Item>,
@@ -69,105 +91,239 @@ object GlanceReflow {
         newReserved: (Int) -> Int,
         allowShift: Boolean,
         firstNewScreen: Int,
+        step: Int = 1,
     ): Plan {
+        val unit = step.coerceAtLeast(1)
         if (columns <= 0 || rows <= 0) return Plan(false, emptyList(), emptyList(), "no grid")
-        val moves = ArrayList<Move>()
-        val carry = ArrayList<Item>()
-        val byScreen = items.groupBy { it.screen }
-        val screens = byScreen.keys.sorted()
         // Never reserve the whole page
         fun reserved(screen: Int, f: (Int) -> Int) = f(screen).coerceIn(0, rows - 1)
 
-        for (screen in screens) {
-            val page = byScreen.getValue(screen).sortedWith(compareBy({ it.y }, { it.x }))
-            val res = reserved(screen, newReserved)
-            val old = reserved(screen, oldReserved)
-            val d = res - old
-            val grid = Grid(columns, rows)
-            grid.mark(0, 0, columns, res)
-
-            val canShift = allowShift && d != 0 && page.isNotEmpty() && page.all { it.y >= old } &&
-                page.all { it.y + d >= res && it.y + it.spanY + d <= rows }
-            if (canShift) {
-                // Keep the page's layout: everything moves by the change in Glance rows
-                for (item in page) {
-                    grid.mark(item.x, item.y + d, item.spanX, item.spanY)
-                    moves += Move(item.id, screen, item.x, item.y, screen, item.x, item.y + d, if (d > 0) "shift down" else "shift up")
-                }
-            } else {
-                val blocked = page.filter { it.y < res }
-                (page - blocked.toSet()).forEach { grid.mark(it.x, it.y, it.spanX, it.spanY) }
-                for (b in blocked) {
-                    if (b.spanX > columns || b.spanY > rows) {
-                        return Plan(false, emptyList(), emptyList(), "item ${b.id} is bigger than the grid")
-                    }
-                    if (b.x + b.spanX <= columns && grid.vacant(b.x, res, b.spanX, b.spanY)) {
-                        grid.mark(b.x, res, b.spanX, b.spanY)
-                        moves += Move(b.id, screen, b.x, b.y, screen, b.x, res, "below the Glance")
-                        continue
-                    }
-                    val cell = grid.firstVacant(b.spanX, b.spanY)
-                    if (cell != null) {
-                        grid.mark(cell[0], cell[1], b.spanX, b.spanY)
-                        moves += Move(b.id, screen, b.x, b.y, screen, cell[0], cell[1], "free cell on its page")
-                    } else {
-                        carry += b
-                    }
-                }
+        for (it in items) {
+            if (it.spanX > columns || it.spanY > rows) {
+                return Plan(false, emptyList(), emptyList(), "item ${it.id} (${it.spanX}x${it.spanY}) is bigger than the grid")
             }
-            // Items carried from earlier pages take this page's free cells, in order
-            placeCarried(carry, grid, screen, moves)
         }
 
-        // Still carrying: new pages at the end
+        val byScreen = items.groupBy { it.screen }
+        val screens = byScreen.keys.sorted()
+        val final = LinkedHashMap<Int, Triple<Int, Int, Int>>() // id -> (screen, x, y)
+        val whyOf = HashMap<Int, String>()
+        var carry = emptyList<Carried>()
         val newScreens = ArrayList<Int>()
+
+        fun place(screen: Int, own: List<Item>, isNew: Boolean): Boolean {
+            val res = reserved(screen, newReserved)
+            val old = reserved(screen, oldReserved)
+            // The travelling block from the page before, at the top just below this page's Glance
+            val block = carry.map { c -> Triple(c, c.x, res + c.relY) }
+            // Own items, columns brought inside the grid (a broken row), sorted in reading order
+            val mine = own.map { it to it.x.coerceIn(0, columns - it.spanX) }
+            val minY = mine.minOfOrNull { it.first.y } ?: res
+            val k: Int = when {
+                mine.isEmpty() -> 0
+                block.isEmpty() && allowShift && res < old && minY >= old -> {
+                    // Smaller Glance: back up by the rows freed, as far as the page allows
+                    maxOf(res - old, res - minY).coerceAtMost(0)
+                }
+                else -> {
+                    // Just enough to clear the Glance rows and the block from the page before
+                    var shift = roundUp(maxOf(0, res - minY), unit)
+                    val rects = block.map { (c, bx, by) -> intArrayOf(bx, by, c.item.spanX, c.item.spanY) }
+                    while (rects.isNotEmpty() && mine.any { (it, x) -> rects.any { r -> hits(x, it.y + shift, it.spanX, it.spanY, r) } }) {
+                        shift += unit
+                    }
+                    shift
+                }
+            }
+            val next = ArrayList<Triple<Item, Int, Int>>() // item, x, y it would take (past the bottom)
+            for ((c, bx, by) in block) {
+                if (by + c.item.spanY > rows) {
+                    next += Triple(c.item, bx, by)
+                } else {
+                    final[c.item.id] = Triple(screen, bx, by)
+                    whyOf[c.item.id] = if (isNew) WHY_NEW else WHY_NEXT
+                }
+            }
+            for ((it, x) in mine) {
+                val y = it.y + k
+                if (y < 0 || y + it.spanY > rows) {
+                    next += Triple(it, x, y)
+                } else {
+                    final[it.id] = Triple(screen, x, y)
+                    if (k != 0 || x != it.x) whyOf[it.id] = if (k < 0) WHY_UP else WHY_DOWN
+                }
+            }
+            if (isNew && block.isNotEmpty() && next.size == block.size) return false // no progress
+            // The block for the next page: the same columns, its rows counted from its top item
+            val top = next.minOfOrNull { it.third } ?: 0
+            carry = next.sortedWith(compareBy({ it.third }, { it.second }))
+                .map { (it, x, y) -> Carried(it, x, (y - top).coerceAtLeast(0)) }
+            return true
+        }
+
+        for (screen in screens) place(screen, byScreen.getValue(screen), isNew = false)
+
         var next = maxOf(firstNewScreen, (screens.maxOrNull() ?: -1) + 1)
         while (carry.isNotEmpty()) {
-            val grid = Grid(columns, rows)
-            grid.mark(0, 0, columns, reserved(next, newReserved))
-            val before = carry.size
-            placeCarried(carry, grid, next, moves)
-            if (carry.size == before) {
-                val big = carry.first()
-                return Plan(false, emptyList(), emptyList(), "item ${big.id} (${big.spanX}x${big.spanY}) doesn't fit below the Glance on any page")
+            if (newScreens.size >= MAX_NEW_PAGES) {
+                return Plan(false, emptyList(), emptyList(), "more than $MAX_NEW_PAGES new pages")
+            }
+            val big = carry.firstOrNull { it.item.spanY > rows - reserved(next, newReserved) }
+            if (big != null) {
+                return Plan(false, emptyList(), emptyList(), "item ${big.item.id} (${big.item.spanX}x${big.item.spanY}) doesn't fit below the Glance on any page")
+            }
+            // Each travelling item starts its own block on an empty page when it has to
+            if (!place(next, emptyList(), isNew = true)) {
+                // The block is taller than a page: let its first item lead a block of its own
+                carry = carry.mapIndexed { i, c -> Carried(c.item, c.x, if (i == 0) 0 else c.relY) }
+                if (!place(next, emptyList(), isNew = true)) {
+                    return Plan(false, emptyList(), emptyList(), "couldn't lay out the items carried to new pages")
+                }
             }
             newScreens += next
             next++
         }
-        return Plan(true, moves, newScreens, if (moves.isEmpty()) "nothing in the way" else "${moves.size} moved")
-    }
 
-    private fun placeCarried(carry: MutableList<Item>, grid: Grid, screen: Int, moves: MutableList<Move>) {
-        val iterator = carry.iterator()
-        while (iterator.hasNext()) {
-            val c = iterator.next()
-            val cell = grid.firstVacant(c.spanX, c.spanY) ?: continue
-            grid.mark(cell[0], cell[1], c.spanX, c.spanY)
-            moves += Move(c.id, c.screen, c.x, c.y, screen, cell[0], cell[1], "next page with room")
-            iterator.remove()
+        val moves = ArrayList<Move>()
+        for (it in items.sortedWith(compareBy({ it.screen }, { it.y }, { it.x }))) {
+            val (s, x, y) = final[it.id] ?: return Plan(false, emptyList(), emptyList(), "item ${it.id} wasn't placed")
+            if (s == it.screen && x == it.x && y == it.y) continue
+            moves += Move(it.id, it.screen, it.x, it.y, s, x, y, whyOf[it.id] ?: if (s != it.screen) WHY_NEXT else WHY_DOWN)
         }
+        val plan = Plan(true, moves, newScreens, if (moves.isEmpty()) "nothing in the way" else "${moves.size} moved")
+        val problems = verify(items, plan, columns, rows) { reserved(it, newReserved) }
+        if (problems.isNotEmpty()) return Plan(false, emptyList(), emptyList(), "plan failed its checks: ${problems.first()}")
+        return plan
     }
 
-    /** Which cells are taken. */
-    private class Grid(val columns: Int, val rows: Int) {
-        private val cells = BooleanArray(columns * rows)
+    const val WHY_RECOVER = "back on the home screen"
 
-        fun mark(x: Int, y: Int, w: Int, h: Int) {
-            for (j in maxOf(0, y) until minOf(rows, y + h)) for (i in maxOf(0, x) until minOf(columns, x + w)) {
-                cells[j * columns + i] = true
+    /**
+     * Recovery on a load with no size change: an item off the grid, under the Glance rows or (when
+     * the grid doesn't allow overlaps) on top of another item, which the loader would otherwise
+     * drop, moves on its own to the first free spot on its page (whole rows of [step] cells), else
+     * the next page with room, else a new page. Everything else stays exactly where it is.
+     */
+    fun recover(
+        items: List<Item>,
+        columns: Int,
+        rows: Int,
+        reserved: (Int) -> Int,
+        allowOverlap: Boolean,
+        firstNewScreen: Int,
+        step: Int = 1,
+    ): Plan {
+        if (columns <= 0 || rows <= 0) return Plan(false, emptyList(), emptyList(), "no grid")
+        val unit = step.coerceAtLeast(1)
+        fun res(screen: Int) = reserved(screen).coerceIn(0, rows - 1)
+        val loose = LinkedHashSet<Int>()
+        for (it in items) {
+            if (it.spanX > columns || it.spanY > rows) continue // can't be placed anywhere; left alone
+            if (it.x < 0 || it.y < 0 || it.x + it.spanX > columns || it.y + it.spanY > rows || it.y < res(it.screen)) loose += it.id
+        }
+        val rects = HashMap<Int, MutableList<IntArray>>()
+        for (it in items.sortedBy { it.id }) {
+            if (it.id in loose) continue
+            val page = rects.getOrPut(it.screen) { ArrayList() }
+            if (!allowOverlap && page.any { r -> hits(it.x, it.y, it.spanX, it.spanY, r) }) {
+                loose += it.id
+                continue
             }
+            page += intArrayOf(it.x, it.y, it.spanX, it.spanY)
         }
+        if (loose.isEmpty()) return Plan(true, emptyList(), emptyList(), "nothing to recover")
 
-        fun vacant(x: Int, y: Int, w: Int, h: Int): Boolean {
-            if (x < 0 || y < 0 || x + w > columns || y + h > rows) return false
-            for (j in y until y + h) for (i in x until x + w) if (cells[j * columns + i]) return false
-            return true
-        }
-
-        /** The first free spot in reading order (top to bottom, left to right). */
-        fun firstVacant(w: Int, h: Int): IntArray? {
-            for (y in 0..rows - h) for (x in 0..columns - w) if (vacant(x, y, w, h)) return intArrayOf(x, y)
+        fun spot(screen: Int, w: Int, h: Int): IntArray? {
+            val page = rects[screen].orEmpty()
+            var y = roundUp(res(screen), unit)
+            while (y + h <= rows) {
+                var x = 0
+                while (x + w <= columns) {
+                    if (page.none { r -> hits(x, y, w, h, r) }) return intArrayOf(x, y)
+                    x += unit
+                }
+                y += unit
+            }
             return null
         }
+
+        val byId = items.associateBy { it.id }
+        val screens = items.map { it.screen }.distinct().sorted()
+        val moves = ArrayList<Move>()
+        val newScreens = ArrayList<Int>()
+        var nextNew = maxOf(firstNewScreen, (screens.maxOrNull() ?: -1) + 1)
+        for (id in loose.sorted()) {
+            val it = byId.getValue(id)
+            val order = listOf(it.screen) + screens.filter { s -> s > it.screen } + newScreens
+            var placed: Pair<Int, IntArray>? = null
+            for (s in order.distinct()) {
+                val c = spot(s, it.spanX, it.spanY) ?: continue
+                placed = s to c
+                break
+            }
+            while (placed == null) {
+                if (newScreens.size >= MAX_NEW_PAGES) return Plan(false, emptyList(), emptyList(), "more than $MAX_NEW_PAGES new pages")
+                val s = nextNew++
+                newScreens += s
+                val c = spot(s, it.spanX, it.spanY)
+                if (c == null) return Plan(false, emptyList(), emptyList(), "item $id doesn't fit below the Glance on an empty page")
+                placed = s to c
+            }
+            val (s, c) = placed
+            rects.getOrPut(s) { ArrayList() } += intArrayOf(c[0], c[1], it.spanX, it.spanY)
+            moves += Move(id, it.screen, it.x, it.y, s, c[0], c[1], WHY_RECOVER)
+        }
+        val plan = Plan(true, moves, newScreens, "${moves.size} recovered")
+        val problems = verify(items, plan, columns, rows) { res(it) }
+        // Items too big for the grid are left alone (and reported by the loader as before)
+        val real = problems.filterNot { p -> items.any { i -> (i.spanX > columns || i.spanY > rows) && p.startsWith("item ${i.id} ") } }
+        if (real.isNotEmpty()) return Plan(false, emptyList(), emptyList(), "recovery failed its checks: ${real.first()}")
+        return plan
     }
+
+    /**
+     * The problems with [plan]'s outcome for [items] (empty: it is safe to write): every item is
+     * still there at its size, inside the grid, below its page's Glance rows, and on no other item
+     * it wasn't already on before (DIY free canvas may already overlap; that is left alone).
+     */
+    fun verify(items: List<Item>, plan: Plan, columns: Int, rows: Int, reserved: (Int) -> Int): List<String> {
+        val problems = ArrayList<String>()
+        val out = items.associateBy { it.id }.toMutableMap()
+        for (m in plan.moves) {
+            val it = out[m.id]
+            if (it == null) {
+                problems += "move for unknown item ${m.id}"
+                continue
+            }
+            out[m.id] = it.copy(screen = m.toScreen, x = m.toX, y = m.toY)
+        }
+        if (out.size != items.size) problems += "item count changed"
+        val before = overlappingPairs(items)
+        for (it in out.values) {
+            if (it.x < 0 || it.y < 0 || it.x + it.spanX > columns || it.y + it.spanY > rows) problems += "item ${it.id} off the grid at ${it.screen}:(${it.x},${it.y})"
+            if (it.y < reserved(it.screen)) problems += "item ${it.id} under the Glance at ${it.screen}:(${it.x},${it.y})"
+        }
+        for (pair in overlappingPairs(out.values.toList())) {
+            if (pair !in before) problems += "items ${pair.first} and ${pair.second} would overlap"
+        }
+        return problems
+    }
+
+    private fun overlappingPairs(items: List<Item>): Set<Pair<Int, Int>> {
+        val out = HashSet<Pair<Int, Int>>()
+        for ((_, page) in items.groupBy { it.screen }) {
+            val sorted = page.sortedBy { it.id }
+            for (i in sorted.indices) for (j in i + 1 until sorted.size) {
+                val a = sorted[i]
+                val b = sorted[j]
+                if (a.x < b.x + b.spanX && b.x < a.x + a.spanX && a.y < b.y + b.spanY && b.y < a.y + a.spanY) out += a.id to b.id
+            }
+        }
+        return out
+    }
+
+    private fun roundUp(v: Int, unit: Int): Int = if (v <= 0) v else ((v + unit - 1) / unit) * unit
+
+    private fun hits(x: Int, y: Int, w: Int, h: Int, r: IntArray): Boolean =
+        x < r[0] + r[2] && r[0] < x + w && y < r[1] + r[3] && r[1] < y + h
 }

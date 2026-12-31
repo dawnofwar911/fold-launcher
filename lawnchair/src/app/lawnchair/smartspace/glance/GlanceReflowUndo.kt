@@ -74,6 +74,7 @@ object GlanceReflowUndo {
             .put("beforeRows", beforeRows).put("beforeWidth", beforeWidth)
             .put("afterRows", afterRows).put("afterWidth", afterWidth)
             .put("moves", list)
+            .put("up", moves.isNotEmpty() && moves.all { it.why == GlanceReflow.WHY_UP })
         prefs(context).edit()
             .putString(KEY_SNAPSHOT, snapshot.toString())
             .putString(KEY_OFFER, "moved")
@@ -93,6 +94,12 @@ object GlanceReflowUndo {
         setSettings(context, keptRows, keptWidth)
     }
 
+    /** Drops the last reflow's Undo (the layout was replaced by a copy). */
+    @JvmStatic
+    fun forget(context: Context) {
+        prefs(context).edit().remove(KEY_SNAPSHOT).remove(KEY_OFFER).remove(KEY_OFFER_AT).remove(KEY_UNDO).commit()
+    }
+
     /** Shows the snackbar for the last reflow, once, shortly after it. */
     @MainThread
     @JvmStatic
@@ -110,7 +117,8 @@ object GlanceReflowUndo {
             val snapshot = p.getString(KEY_SNAPSHOT, null)?.let { JSONObject(it) } ?: return
             val count = snapshot.optJSONArray("moves")?.length() ?: 0
             if (count == 0) return
-            val text = launcher.resources.getQuantityString(R.plurals.glance_reflow_moved, count, count)
+            val up = snapshot.optBoolean("up", false)
+            val text = launcher.resources.getQuantityString(if (up) R.plurals.glance_reflow_moved_up else R.plurals.glance_reflow_moved, count, count)
             Snackbar.show(launcher, text, R.string.undo, null) { undo(launcher.applicationContext) }
         }.onFailure { Log.w(TAG, "reflow: snackbar failed", it) }
     }
@@ -163,37 +171,66 @@ object GlanceReflowUndo {
             // Only items the user hasn't moved since
             if (item.screen == m.getInt("ts") && item.x == m.getInt("tx") && item.y == m.getInt("ty")) back += item to m
         }
-        // Every item where it is now; each one going back (last move first) leaves its cell and
-        // takes its old one only when that is free, so nothing ever overlaps.
+        // Every item that goes back leaves its cell first (a page that moved down as a whole goes
+        // back as a whole), then each takes its old cell when nothing else is there now; one whose
+        // old cell is taken (the user put something there since) stays where it is, or, if that
+        // spot is now someone's old cell, takes the first free spot on its page or a new page.
+        val going = back.map { it.first.id }.toSet()
         val grids = HashMap<Int, GridOccupancy>()
         fun grid(screen: Int) = grids.getOrPut(screen) {
             GridOccupancy(idp.numColumns, idp.numRows).also { g ->
-                items.values.filter { it.screen == screen }.forEach { g.markCells(it.x, it.y, it.spanX, it.spanY, true) }
+                items.values.filter { it.screen == screen && it.id !in going }.forEach { g.markCells(it.x, it.y, it.spanX, it.spanY, true) }
             }
         }
-        var restored = 0
-        for ((item, m) in back.asReversed()) {
-            val s = m.getInt("s")
-            val x = m.getInt("x")
-            val y = m.getInt("y")
-            grid(item.screen).markCells(item.x, item.y, item.spanX, item.spanY, false)
-            val g = grid(s)
-            if (x < 0 || y < 0 || x + item.spanX > idp.numColumns || y + item.spanY > idp.numRows ||
-                !g.isRegionVacant(x, y, item.spanX, item.spanY)
-            ) {
-                grid(item.screen).markCells(item.x, item.y, item.spanX, item.spanY, true)
-                Log.i(TAG, "reflow undo: item ${item.id} stays at ${item.screen}:(${item.x},${item.y}) (its old cell is taken)")
-                continue
-            }
-            g.markCells(x, y, item.spanX, item.spanY, true)
+        fun write(id: Int, s: Int, x: Int, y: Int) {
             val values = ContentValues().apply {
                 put(Favorites.SCREEN, s)
                 put(Favorites.CELLX, x)
                 put(Favorites.CELLY, y)
             }
-            db.update(values, "${BaseColumns._ID}=?", arrayOf(item.id.toString()))
+            db.update(values, "${BaseColumns._ID}=?", arrayOf(id.toString()))
+        }
+        var restored = 0
+        val stuck = ArrayList<GlancePlacementMigration.Item>()
+        for ((item, m) in back) {
+            val s = m.getInt("s")
+            val x = m.getInt("x")
+            val y = m.getInt("y")
+            val g = grid(s)
+            if (x < 0 || y < 0 || x + item.spanX > idp.numColumns || y + item.spanY > idp.numRows ||
+                !g.isRegionVacant(x, y, item.spanX, item.spanY)
+            ) {
+                stuck += item
+                continue
+            }
+            g.markCells(x, y, item.spanX, item.spanY, true)
+            write(item.id, s, x, y)
             restored++
             Log.i(TAG, "reflow undo: item ${item.id} ${item.screen}:(${item.x},${item.y}) -> $s:($x,$y)")
+        }
+        var nextScreen = (items.values.maxOfOrNull { it.screen } ?: 0) + 1
+        for (item in stuck) {
+            val here = grid(item.screen)
+            if (here.isRegionVacant(item.x, item.y, item.spanX, item.spanY)) {
+                here.markCells(item.x, item.y, item.spanX, item.spanY, true)
+                Log.i(TAG, "reflow undo: item ${item.id} stays at ${item.screen}:(${item.x},${item.y}) (its old cell is taken)")
+                continue
+            }
+            val cell = IntArray(2)
+            var screen = item.screen
+            var found = here.findVacantCell(cell, item.spanX, item.spanY)
+            var tries = 0
+            while (!found && tries++ < GlanceReflow.MAX_NEW_PAGES) {
+                screen = nextScreen++
+                found = grid(screen).findVacantCell(cell, item.spanX, item.spanY)
+            }
+            if (!found) {
+                Log.w(TAG, "reflow undo: no room for item ${item.id}; left at ${item.screen}:(${item.x},${item.y})")
+                continue
+            }
+            grid(screen).markCells(cell[0], cell[1], item.spanX, item.spanY, true)
+            write(item.id, screen, cell[0], cell[1])
+            Log.i(TAG, "reflow undo: item ${item.id} ${item.screen}:(${item.x},${item.y}) -> $screen:(${cell[0]},${cell[1]}) (its old cell and its spot were taken)")
         }
         Log.i(TAG, "reflow undo: $restored of ${moves.length()} item(s) back")
         return true

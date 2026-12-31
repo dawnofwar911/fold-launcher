@@ -330,13 +330,24 @@ fun GlanceBoldPlatePreference(
     modifier: Modifier = Modifier,
 ) {
     val twoRows = EgGlanceGating.rows(rememberEgGlanceActive(), preferenceManager2().glanceHeight.getAdapter().state.value) >= 2
+    val plateAdapter = preferenceManager().glanceBoldPlate.getAdapter()
     ExpandAndShrink(visible = twoRows) {
-        SwitchPreference(
-            adapter = preferenceManager().glanceBoldPlate.getAdapter(),
-            label = stringResource(id = R.string.glance_bold_plate),
-            description = stringResource(id = R.string.glance_bold_plate_description),
-            modifier = modifier,
-        )
+        Column {
+            SwitchPreference(
+                adapter = plateAdapter,
+                label = stringResource(id = R.string.glance_bold_plate),
+                description = stringResource(id = R.string.glance_bold_plate_description),
+                modifier = modifier,
+            )
+            // Origami: the plate's look, soft or frosted glass like the wide layouts' small cards
+            ExpandAndShrink(visible = plateAdapter.state.value) {
+                SwitchPreference(
+                    adapter = preferenceManager().glanceBoldPlateFrosted.getAdapter(),
+                    label = stringResource(id = R.string.glance_bold_plate_frosted),
+                    description = stringResource(id = R.string.glance_bold_plate_frosted_description),
+                )
+            }
+        }
     }
 }
 

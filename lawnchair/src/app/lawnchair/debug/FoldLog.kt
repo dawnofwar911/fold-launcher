@@ -36,6 +36,8 @@ object FoldLog {
         "FoldFeed", "FoldGlance", "FoldDiy", "FoldScreenScope", "FoldGlass", "FoldFolder",
         "FoldLog", "FoldHome", "OrigamiCleanup", "FoldTheme", "FoldMotion",
         "FoldWidget", "OrigamiRestore", "OrigamiSafetyBackup",
+        // Glance size changes: every reflow move, its checks, Undo and the copy before a resize
+        "GlancePlacement",
         // Origami Dock (app.lawnchair.dock): trigger, reveal, hide reasons, launches, strip bounds
         "OrigamiDock",
     )

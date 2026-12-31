@@ -10,7 +10,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import android.widget.Toast
 import app.lawnchair.backup.SafetyBackups
+import app.lawnchair.smartspace.glance.GlancePlacement
+import app.lawnchair.smartspace.glance.GlanceResizeBackup
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
@@ -29,11 +32,13 @@ fun SafetyBackupsGroup() {
     val context = LocalContext.current
     val navController = LocalNavController.current
     var backups by remember { mutableStateOf(SafetyBackups.list(context)) }
+    var glanceCopy by remember { mutableStateOf(GlanceResizeBackup.info(context)) }
     LifecycleResumeEffect(Unit) {
         backups = SafetyBackups.list(context)
+        glanceCopy = GlanceResizeBackup.info(context)
         onPauseOrDispose { }
     }
-    if (backups.isEmpty()) return
+    if (backups.isEmpty() && glanceCopy == null) return
 
     fun open(file: File) {
         val base64Uri = Base64.getEncoder().encodeToString(Uri.fromFile(file).toString().toByteArray())
@@ -50,7 +55,9 @@ fun SafetyBackupsGroup() {
     }
 
     PreferenceGroup(heading = stringResource(R.string.origami_safety_backups_heading)) {
-        val latest = backups.first()
+        // Origami: the copy of the home screen taken before the last Glance resize moved anything
+        glanceCopy?.let { copy -> GlanceResizeRestoreRow(copy) }
+        val latest = backups.firstOrNull() ?: return@PreferenceGroup
         val isImport = SafetyBackups.reasonOf(context, latest) == SafetyBackups.REASON_IMPORT
         ClickablePreference(
             label = stringResource(if (isImport) R.string.origami_undo_last_import else R.string.origami_undo_last_restore),
@@ -64,5 +71,32 @@ fun SafetyBackupsGroup() {
                 onClick = { open(file) },
             )
         }
+    }
+}
+
+@Composable
+private fun GlanceResizeRestoreRow(copy: GlanceResizeBackup.Info) {
+    val context = LocalContext.current
+    val taken = DateUtils.formatDateTime(
+        context,
+        copy.at,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+    )
+    val width = stringResource(if (copy.width == GlancePlacement.WIDTH_FULL) R.string.glance_width_full else R.string.glance_width_normal)
+    run {
+        ClickablePreference(
+            label = stringResource(R.string.glance_resize_restore),
+            subtitle = stringResource(R.string.glance_resize_restore_description, taken, stringResource(R.string.glance_resize_size, copy.rows, width)),
+            confirmationText = stringResource(R.string.glance_resize_restore_confirm),
+            onClick = {
+                GlanceResizeBackup.restoreAsync(context) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.glance_resize_restore_done else R.string.glance_resize_restore_none,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
     }
 }

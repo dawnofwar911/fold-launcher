@@ -12,9 +12,11 @@ import org.junit.Test
 
 /**
  * Moving the home screen out of the built-in Glance's way when its size changes (height 1-3 rows,
- * width normal / full across the inner screen): nothing is deleted or resized, nothing lands in a
- * Glance row or on another item, items carry to the next page with room, and a size that can't
- * fit moves nothing. Also the inner-screen-only settings (one shared value).
+ * width normal / full across the inner screen): a page moves down as a whole, only what is pushed
+ * past the bottom goes to the top of the next page (same columns, cascading); nothing is deleted
+ * or resized, nothing lands in a Glance row or on another item, and a size that can't fit moves
+ * nothing. The recovery on other loads moves only what the loader would drop. Also the
+ * inner-screen-only settings (one shared value).
  */
 class GlanceReflowTest {
 
@@ -63,7 +65,7 @@ class GlanceReflowTest {
         assertEquals(3, out.getValue(2).y)
     }
 
-    @Test fun aFullPageMovesOnlyWhatIsInTheWayAndCarriesToTheNextPage() {
+    @Test fun aFullPageMovesDownAsAWholeAndOnlyTheBottomRowSpillsToTheNextPage() {
         // Page 0 full (4x5 icons below a 1-row Glance); a 2-row Glance needs row 1 too
         val page0 = (1 until rows).flatMap { y -> (0 until cols).map { x -> Item(y * 10 + x, 0, x, y, 1, 1) } }
         val page1 = listOf(Item(100, 1, 0, 0, 2, 2))
@@ -71,11 +73,111 @@ class GlanceReflowTest {
         val reservedNew: (Int) -> Int = { if (it == 0) 2 else 0 }
         val plan = GlanceReflow.plan(items, cols, rows, { if (it == 0) 1 else 0 }, reservedNew, allowShift = true, firstNewScreen = 2)
         val out = after(items, plan, reservedNew)
-        // Row 1's icons went to page 1 (beside the widget), the rest of page 0 stayed
-        (0 until cols).forEach { x -> assertEquals(1, out.getValue(10 + x).screen) }
-        (2 until rows).forEach { y -> (0 until cols).forEach { x -> assertEquals(Item(y * 10 + x, 0, x, y, 1, 1), out.getValue(y * 10 + x)) } }
-        assertEquals(Item(100, 1, 0, 0, 2, 2), out.getValue(100))
+        // Rows 1-4 moved down one row, keeping their columns
+        (1 until rows - 1).forEach { y -> (0 until cols).forEach { x -> assertEquals(Item(y * 10 + x, 0, x, y + 1, 1, 1), out.getValue(y * 10 + x)) } }
+        // The bottom row went to the top of page 1, same columns, in order
+        (0 until cols).forEach { x -> assertEquals(Item(50 + x, 1, x, 0, 1, 1), out.getValue(50 + x)) }
+        // ... and page 1 moved down just enough to make room
+        assertEquals(Item(100, 1, 0, 1, 2, 2), out.getValue(100))
         assertTrue(plan.newScreens.isEmpty())
+    }
+
+    @Test fun overflowCascadesPageByPageKeepingColumnsAndLayout() {
+        // Glance at the top of the first page (1 -> 2 rows); pages 1 and 2 are full
+        val page0 = (1 until rows).flatMap { y -> (0 until cols).map { x -> Item(y * 10 + x, 0, x, y, 1, 1) } }
+        val full = (1..2).flatMap { s -> (0 until rows).flatMap { y -> (0 until cols).map { x -> Item(s * 100 + y * 10 + x, s, x, y, 1, 1) } } }
+        val items = page0 + full
+        val reservedNew: (Int) -> Int = { if (it == 0) 2 else 0 }
+        val plan = GlanceReflow.plan(items, cols, rows, { if (it == 0) 1 else 0 }, reservedNew, allowShift = true, firstNewScreen = 3)
+        val out = after(items, plan, reservedNew)
+        // Each page's bottom row is the next page's top row, same columns; the last one a new page
+        (0 until cols).forEach { x ->
+            assertEquals(Item(50 + x, 1, x, 0, 1, 1), out.getValue(50 + x))
+            assertEquals(Item(150 + x, 2, x, 0, 1, 1), out.getValue(150 + x))
+            assertEquals(Item(250 + x, 3, x, 0, 1, 1), out.getValue(250 + x))
+        }
+        assertEquals(listOf(3), plan.newScreens)
+        // Everything else one row down, same page, same column
+        (1..2).forEach { s -> (0 until rows - 1).forEach { y -> (0 until cols).forEach { x -> assertEquals(Item(s * 100 + y * 10 + x, s, x, y + 1, 1, 1), out.getValue(s * 100 + y * 10 + x)) } } }
+    }
+
+    @Test fun aWidgetSpillingOverKeepsItsSizeAndColumn() {
+        // A 2x2 widget at the bottom right and an icon beside it
+        val items = listOf(Item(1, 0, 2, 4, 2, 2), Item(2, 0, 0, 5, 1, 1), Item(3, 0, 0, 1, 1, 1))
+        val plan = GlanceReflow.plan(items, cols, rows, { 1 }, { 2 }, allowShift = true, firstNewScreen = 1)
+        val out = after(items, plan) { 2 }
+        assertEquals(Item(3, 0, 0, 2, 1, 1), out.getValue(3))
+        // The widget and the icon both left the page together and kept their layout
+        assertEquals(Item(1, 1, 2, 2, 2, 2), out.getValue(1))
+        assertEquals(Item(2, 1, 0, 3, 1, 1), out.getValue(2))
+        assertEquals(listOf(1), plan.newScreens)
+    }
+
+    @Test fun aPageWithRoomUnderTheGlanceDoesntMove() {
+        val items = listOf(Item(1, 0, 0, 3, 1, 1), Item(2, 0, 1, 5, 1, 1))
+        val plan = GlanceReflow.plan(items, cols, rows, { 1 }, { 3 }, allowShift = true, firstNewScreen = 1)
+        assertTrue(plan.ok)
+        assertTrue(plan.moves.isEmpty())
+    }
+
+    @Test fun fineGridMovesInWholeRows() {
+        // DIY fine grid x4: 4 cols x 6 rows = 16 x 24 sub-cells; an item one sub-cell into the new row
+        val m = 4
+        val items = listOf(Item(1, 0, 0, 2 * m - 1, m, m), Item(2, 0, m, 3 * m, m, m))
+        val plan = GlanceReflow.plan(items, cols * m, rows * m, { m }, { 2 * m }, allowShift = true, firstNewScreen = 1, step = m)
+        assertTrue(plan.reason, plan.ok)
+        val moved = plan.moves.associateBy { it.id }
+        // One whole row (m sub-cells) down, both, keeping their gap
+        assertEquals(3 * m - 1, moved.getValue(1).toY)
+        assertEquals(4 * m, moved.getValue(2).toY)
+    }
+
+    @Test fun growingAndShrinkingNeverLosesAnItem() {
+        val page0 = (1 until rows).flatMap { y -> (0 until cols).map { x -> Item(y * 10 + x, 0, x, y, 1, 1) } }
+        val widget = Item(99, 1, 0, 1, 4, 3)
+        var items = page0 + widget
+        for ((from, to) in listOf(1 to 2, 2 to 3, 3 to 1, 1 to 3, 3 to 2)) {
+            val plan = GlanceReflow.plan(items, cols, rows, { from }, { to }, allowShift = true, firstNewScreen = (items.maxOf { it.screen }) + 1)
+            items = after(items, plan) { to }.values.toList()
+        }
+        assertEquals(page0.size + 1, items.size)
+    }
+
+    @Test fun recoveryMovesOnlyWhatTheLoaderWouldDrop() {
+        val items = listOf(
+            Item(1, 0, 0, 2, 1, 1), // fine
+            Item(2, 0, 1, 0, 1, 1), // under the 2-row Glance
+            Item(3, 0, 7, 3, 1, 1), // off the grid (column 7 of 4)
+            Item(4, 0, 0, 2, 1, 1), // on top of item 1
+            Item(5, 0, 2, 5, 2, 2), // past the bottom
+        )
+        val plan = GlanceReflow.recover(items, cols, rows, { 2 }, allowOverlap = false, firstNewScreen = 1)
+        val out = after(items, plan) { 2 }
+        assertEquals(Item(1, 0, 0, 2, 1, 1), out.getValue(1))
+        assertEquals(setOf(2, 3, 4, 5), plan.moves.map { it.id }.toSet())
+        assertTrue(plan.moves.all { it.why == GlanceReflow.WHY_RECOVER })
+    }
+
+    @Test fun recoveryLeavesOverlapsAloneOnAFreeCanvas() {
+        val items = listOf(Item(1, 0, 0, 2, 2, 2), Item(2, 0, 1, 3, 1, 1))
+        val plan = GlanceReflow.recover(items, cols, rows, { 2 }, allowOverlap = true, firstNewScreen = 1)
+        assertTrue(plan.ok)
+        assertTrue(plan.moves.isEmpty())
+    }
+
+    @Test fun aSteadyLayoutIsLeftAlone() {
+        val items = listOf(Item(1, 0, 0, 2, 1, 1), Item(2, 1, 1, 0, 2, 2))
+        val reserved: (Int) -> Int = { if (it == 0) 2 else 0 }
+        assertTrue(GlanceReflow.plan(items, cols, rows, reserved, reserved, allowShift = true, firstNewScreen = 2).moves.isEmpty())
+        assertTrue(GlanceReflow.recover(items, cols, rows, reserved, allowOverlap = false, firstNewScreen = 2).moves.isEmpty())
+    }
+
+    @Test fun verifyCatchesABadPlan() {
+        val items = listOf(Item(1, 0, 0, 2, 1, 1), Item(2, 0, 1, 2, 1, 1))
+        val bad = GlanceReflow.Plan(true, listOf(GlanceReflow.Move(2, 0, 1, 2, 0, 0, 2, "test")), emptyList(), "test")
+        assertFalse(GlanceReflow.verify(items, bad, cols, rows) { 2 }.isEmpty()) // lands on item 1
+        val under = GlanceReflow.Plan(true, listOf(GlanceReflow.Move(2, 0, 1, 2, 0, 1, 0, "test")), emptyList(), "test")
+        assertFalse(GlanceReflow.verify(items, under, cols, rows) { 2 }.isEmpty()) // under the Glance
     }
 
     @Test fun fullWidthClearsTheSecondPagesTopRowsCascadingToNewPages() {

@@ -70,6 +70,18 @@ class BcSmartspaceView @JvmOverloads constructor(
     private var wideTiles: List<SmartspaceTarget> = emptyList()
     private var shownTargets: List<SmartspaceTarget> = emptyList()
     private var panelView: GlanceWidePanelView? = null
+
+    // Origami: one background plate behind the whole wide Glance (both panels of the inner
+    // screen), instead of each card's plate behind its own half ("Glance background plate", soft
+    // or frosted glass). Rebuilt when the look changes ([plateLook]).
+    private var plateView: View? = null
+    private var plateLook: Pair<Boolean, Int>? = null
+    private val plateListener = app.lawnchair.preferences.PreferenceChangeListener {
+        post {
+            plateLook = null
+            requestLayout()
+        }
+    }
     private var tilesView: GlanceWideTilesView? = null
     private var pagerLpDefault: FrameLayout.LayoutParams? = null
     private var indicatorLpDefault: FrameLayout.LayoutParams? = null
@@ -397,6 +409,14 @@ class BcSmartspaceView @JvmOverloads constructor(
     /** The panel and tile views, made once (outside a layout pass when the app sends a wide payload). */
     private fun ensureWideViews() {
         if (previewMode) return
+        if (plateView == null) {
+            // Behind everything else (index 0): the one plate of the wide Glance
+            plateView = View(context).also {
+                it.isVisible = false
+                it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                addView(it, 0, FrameLayout.LayoutParams(0, 0))
+            }
+        }
         if (panelView == null) {
             panelView = GlanceWidePanelView(context).also {
                 it.isVisible = false
@@ -522,6 +542,7 @@ class BcSmartspaceView @JvmOverloads constructor(
                 topMargin = y
             }
         }
+        layoutWidePlate(g)
         super.onMeasure(widthMeasureSpec, makeMeasureSpec(height, EXACTLY))
         return true
     }
@@ -541,6 +562,8 @@ class BcSmartspaceView @JvmOverloads constructor(
         indicatorLpDefault?.let { def -> indicator.layoutParams = FrameLayout.LayoutParams(def) }
         panelView?.isVisible = false
         tilesView?.isVisible = false
+        plateView?.isVisible = false
+        adapter.setHostPlate(false)
         if (rightPaddingDefault >= 0 && paddingRight != rightPaddingDefault) setPadding(paddingLeft, paddingTop, rightPaddingDefault, paddingBottom)
         android.util.Log.i(WIDE_TAG, "wide: back to the usual card (${wideDecision.reason})")
     }
@@ -632,10 +655,60 @@ class BcSmartspaceView @JvmOverloads constructor(
         viewPager.translationY = 0f
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!previewMode) {
+            val prefs = app.lawnchair.preferences.PreferenceManager.getInstance(context)
+            prefs.glanceBoldPlate.addListener(plateListener)
+            prefs.glanceBoldPlateFrosted.addListener(plateListener)
+            plateLook = null
+        }
+    }
+
     override fun onDetachedFromWindow() {
         // Fold: never leave the pager half faded if the view goes away mid hand-off.
         runningAnimation?.end()
+        if (!previewMode) {
+            val prefs = app.lawnchair.preferences.PreferenceManager.getInstance(context)
+            prefs.glanceBoldPlate.removeListener(plateListener)
+            prefs.glanceBoldPlateFrosted.removeListener(plateListener)
+        }
         super.onDetachedFromWindow()
+    }
+
+    /** Whether the wide Glance draws its one plate: the plate setting on, the Glance 2+ rows. */
+    private fun widePlateWanted(): Boolean = !previewMode && glanceRowSpan() >= 2 && runCatching {
+        app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlate.get()
+    }.getOrDefault(false)
+
+    /** Lays the one plate behind every box of the wide Glance [g] (card, panel and tiles). */
+    private fun layoutWidePlate(g: GlanceWideModel.Geometry) {
+        val view = plateView
+        val wanted = view != null && widePlateWanted()
+        adapter.setHostPlate(wanted)
+        if (view == null || !wanted) {
+            view?.isVisible = false
+            return
+        }
+        val boxes = listOfNotNull(g.card, g.detail.takeIf { wideDetail != null }) + g.tiles
+        val left = boxes.minOf { it.left }
+        val top = boxes.minOf { it.top }
+        val right = boxes.maxOf { it.right }
+        val bottom = boxes.maxOf { it.bottom }
+        val frosted = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlateFrosted.get() }.getOrDefault(false)
+        val look = frosted to wideTextColor
+        if (look != plateLook) {
+            plateLook = look
+            view.background = app.lawnchair.smartspace.glance.GlanceBoldView.plateDrawable(context, wideTextColor)
+        }
+        view.isVisible = true
+        (view.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            width = right - left
+            height = bottom - top
+            leftMargin = left
+            topMargin = top
+        }
     }
 
     private companion object {

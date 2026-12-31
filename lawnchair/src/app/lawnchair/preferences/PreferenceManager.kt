@@ -288,6 +288,9 @@ class PreferenceManager @Inject constructor(
     // faint plate read as a box around Glance, so it is opt-in (At a Glance settings).
     // Applied live by each Glance card (BcSmartspaceCard listens), no launcher restart.
     val glanceBoldPlate = BoolPref("pref_foldGlanceBoldPlate", false)
+
+    // Origami: the plate in the frosted glass of the wide layouts' small cards (Alex, build 313)
+    val glanceBoldPlateFrosted = BoolPref("pref_foldGlanceBoldPlateFrosted", false)
     val glassSurfaceSearch = BoolPref("pref_glassSurfaceSearch", true, recreate)
     val glassSurfaceDrawer = BoolPref("pref_glassSurfaceDrawer", true, recreate)
     val glassSurfacePopups = BoolPref("pref_glassSurfacePopups", true, recreate)
