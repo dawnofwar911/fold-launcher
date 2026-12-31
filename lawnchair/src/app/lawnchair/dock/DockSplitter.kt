@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -64,6 +65,13 @@ import java.util.concurrent.TimeUnit
  * is waited out; every refusal is logged and toasted. Lag: the drop waited for a fresh task list
  * (`am stack list`, ~200 ms) before launching, so the list is read when the drag starts; Shizuku's
  * availability (three binder calls) is cached off the main thread; each shell call logs its time.
+ * Build 316 (Alex, 31 Dec 2026 04:28, "Can we remove that flash?"): an app with no task opened
+ * full screen for ~1.4 s before the split. Now it is started behind the app on screen first
+ * ([DockNoTaskWay.BEHIND], public makeTaskLaunchBehind) and its new task moved into the side stage,
+ * as for an app that has a task; only when One UI brings it to the front anyway (or its task
+ * doesn't show up) does the old way run. Over both, Cover the split switch ([DockSplitCover])
+ * draws the split preview until the split is on screen. Each way and its result is logged
+ * ("no task: …"), with the session's tally ([DockNoTask.Memory]).
  * Every step, every reading that changed, and the result go to the log under OrigamiDock.
  */
 class DockSplitter(private val host: Host) {
@@ -98,6 +106,18 @@ class DockSplitter(private val host: Host) {
         /** performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN). */
         fun performToggleSplit(): Boolean
         fun popupAvailable(): Boolean
+
+        /** Origami Dock › Cover the split switch is on. */
+        fun coverOn(): Boolean
+
+        /**
+         * Shows the split preview over the whole screen ([DockSplitCover]): [keepPkg] on [side]'s
+         * opposite half, [app] on [side]. [onShown] gets true once it is on screen. Main thread.
+         */
+        fun showCover(app: DockApp, keepPkg: String, side: DockSplitSide, onShown: (Boolean) -> Unit)
+
+        /** Lifts the cover (fades it); nothing when it isn't up. Main thread. */
+        fun liftCover(why: String)
         fun log(message: String)
         fun toast(message: String)
     }
@@ -140,6 +160,14 @@ class DockSplitter(private val host: Host) {
 
         /** The task of [keep] that was on the split (from the task list read at drag start). */
         var keepTaskId: Int? = null
+
+        /** The split cover went up for this request ([DockSplitCover]). */
+        @Volatile
+        var covered = false
+
+        /** The no-task way that put the app in the side stage (for the log at the end). */
+        @Volatile
+        var noTaskWay: DockNoTaskWay? = null
 
         /** Why the last way didn't run (for the toast when nothing worked). */
         var refusal: String? = null
@@ -232,6 +260,7 @@ class DockSplitter(private val host: Host) {
         if (!shellAllowed()) return
         DockShell.refreshAvailableAsync()
         DockShell.connect()
+        probeOnce()
         if (wmShellSplit != null || warming) return
         if (read().first != DockWindowsResult.FULL_SCREEN) return
         warming = true
@@ -241,6 +270,30 @@ class DockSplitter(private val host: Host) {
             } finally {
                 warming = false
             }
+        }
+    }
+
+    /**
+     * Once per process, read-only: what this phone offers for starting an app straight into a
+     * split (build 316), for the debug report: Samsung's multi-window classes in Origami's own
+     * process (looked up, never called) and whether the shell lists a multiwindow service
+     * (`cmd -l`). Nothing here is used to split yet.
+     */
+    private fun probeOnce() {
+        if (probed) return
+        probed = true
+        io.execute {
+            val classes = SAMSUNG_CLASSES.map { c -> "${c.substringAfterLast('.')}=${if (runCatching { Class.forName(c) }.isSuccess) "yes" else "no"}" }
+            val (code, out) = DockShell.exec(listOf("cmd", "-l"), 3000)
+            val services = if (code == 0) {
+                out.lineSequence().map { it.trim() }.filter { DockNoTask.interestingService(it) }.toList().joinToString(",").ifEmpty { "none" }
+            } else {
+                "unread (exit=$code)"
+            }
+            host.log(
+                "split (Shizuku): launch probe: makeTaskLaunchBehind (public API) ${if (DockNoTask.behindApiPresent()) "present" else "missing"}; " +
+                    "Samsung classes ${classes.joinToString()}; split/multiwindow shell services: $services",
+            )
         }
     }
 
@@ -261,6 +314,7 @@ class DockSplitter(private val host: Host) {
         active = null
         generation++
         host.log("${r.kind}: ${r.app.pkg}: remaining tries cancelled ($why) after ${SystemClock.uptimeMillis() - r.startedAt} ms")
+        if (r.covered) main.post { host.liftCover("request cancelled: $why") }
     }
 
     /** The app in front changed: another app or Origami's home cancels the request. */
@@ -296,7 +350,7 @@ class DockSplitter(private val host: Host) {
             finish(r, stop.outcome, "before try ${index + 1}/${r.methods.size} the screen reads $now (${DockSplitCheck.describe(boxes)})")
             return
         }
-        val skipReason = skip ?: if (method == DockSplitMethod.ADJACENT && r.openedFullScreen) "${r.app.pkg} is already open full screen from the step before" else null
+        val skipReason = skip ?: if (method == DockSplitMethod.ADJACENT && r.openedFullScreen) "${r.app.pkg} was already opened by the step before" else null
         if (skipReason != null) {
             host.log("${r.kind} try ${index + 1}/${r.methods.size}: skip ${method.name.lowercase()}: $skipReason")
             r.refusal = "${method.name.lowercase()} skipped: $skipReason"
@@ -348,6 +402,7 @@ class DockSplitter(private val host: Host) {
                     lastLogged = sig
                     host.log("${r.kind} watch (${method.name.lowercase()}) +${now - watchStart} ms: $result, $desc")
                 }
+                if (r.covered && DockCoverRules.liftsOn(result)) host.liftCover("$result on screen +${now - watchStart} ms after the move")
                 when (val v = watch.feed(result, desc, now, targetShown = !r.splitAtStart || r.targetSeen)) {
                     DockSplitWatch.Verdict.Wait -> main.postDelayed(this, DockSplitWatch.POLL_MS)
                     is DockSplitWatch.Verdict.Done -> {
@@ -388,7 +443,11 @@ class DockSplitter(private val host: Host) {
         active = null
         val ms = SystemClock.uptimeMillis() - r.startedAt
         val sideNote = r.side?.let { " (asked: ${it.name.lowercase()})" } ?: ""
-        host.log("${r.kind}: ${r.app.pkg}: ${outcome.name.lowercase()} $detail, $ms ms after the request$sideNote")
+        host.log(
+            "${r.kind}: ${r.app.pkg}: ${outcome.name.lowercase()} $detail, $ms ms after the request$sideNote" +
+                (r.noTaskWay?.let { " (no task: ${it.name.lowercase()}${if (r.covered) ", covered" else ""}; ${noTaskMemory.summary()})" } ?: if (r.covered) " (covered)" else ""),
+        )
+        if (r.covered) host.liftCover("request ended: ${outcome.name.lowercase()}")
         val why = r.refusal?.let { ": ${clip(it, 90)}" } ?: ""
         when {
             r.splitWanted && outcome == DockSplitOutcome.UNDECIDED ->
@@ -461,10 +520,107 @@ class DockSplitter(private val host: Host) {
             return
         }
         if (current == null) return didNotStart(r, index, "${r.app.pkg} has no task yet and no task was found for the app on screen (${r.onScreen ?: "?"})")
-        // No task of its own yet: open it, wait until it is the one full-screen app, then put the
-        // app that was on screen into the side stage on the other side (it flashes full screen)
-        main.post { if (alive(r)) host.launchNormally(r.app) }
+        // No task of its own yet (build 316, "Can we remove that flash?"): the cover first, then
+        // launch behind and move its own task; only if that doesn't work, the old way (open it
+        // full screen, then move the app that was on screen to the other side)
+        val ways = DockNoTask.plan(r.app.user == Process.myUserHandle() && noTaskMemory.behindAllowed(r.app.pkg))
+        host.log(
+            "split (Shizuku): no task: ${r.app.pkg} has no task, ${current.pkg} (task ${current.id}) on screen; will try " +
+                ways.joinToString(" → ") { it.name.lowercase() } + "; cover ${if (host.coverOn()) "on" else "off (setting)"}; ${noTaskMemory.summary()}",
+        )
+        coverFirst(r, current.pkg, side)
+        if (!alive(r)) return
         r.openedFullScreen = true
+        var launched = false
+        if (DockNoTaskWay.BEHIND in ways) {
+            when (behind(r, index, current, side)) {
+                BehindEnd.MOVED, BehindEnd.STOPPED -> return
+                BehindEnd.CAME_TO_FRONT -> launched = true
+                BehindEnd.NOT_READY -> launched = false
+            }
+            if (!alive(r)) return
+        }
+        front(r, index, current, side, launch = !launched)
+    }
+
+    private enum class BehindEnd { MOVED, STOPPED, CAME_TO_FRONT, NOT_READY }
+
+    /**
+     * [DockNoTaskWay.BEHIND]: starts the app behind [current] and, once its new task is listed
+     * and not visible with [current] the one visible task and one full-screen app, moves that
+     * task into the side stage on [side] (the guarded move, as for an app with a task). Worker.
+     */
+    private fun behind(r: Request, index: Int, current: DockTask, side: DockSplitSide): BehindEnd {
+        val intent = launchIntent(r.app).addFlags(DockNoTask.BEHIND_FLAGS)
+        val t0 = SystemClock.uptimeMillis()
+        try {
+            val options = ActivityOptions.makeTaskLaunchBehind().toBundle()
+            host.startActivityFromService(intent, options)
+        } catch (t: Throwable) {
+            host.log("split (Shizuku): no task: launch behind refused (${t.javaClass.simpleName}: ${t.message}); next: front")
+            return BehindEnd.NOT_READY
+        }
+        host.log("split (Shizuku): no task: ${r.app.pkg} started behind ${current.pkg} (flags 0x${Integer.toHexString(intent.flags)}, makeTaskLaunchBehind)")
+        val until = t0 + DockNoTask.BEHIND_WAIT_MS
+        var lastWhy: String? = null
+        var reads = 0
+        while (alive(r)) {
+            val tasks = readTasks()
+            reads++
+            val screen = readFromWorker()
+            when (val v = DockNoTask.afterBehind(tasks, r.app.pkg, current, screen.first)) {
+                is DockNoTask.Behind.Ready -> {
+                    val ms = SystemClock.uptimeMillis() - t0
+                    host.log("split (Shizuku): no task: behind: task ${v.task.id} of ${r.app.pkg} listed, not visible, ${current.pkg} the one visible task, screen ${screen.first} after $ms ms ($reads task reads)")
+                    if (!waitForGap(r)) return BehindEnd.STOPPED
+                    if (!pidBeforeCall("split (behind)")) {
+                        didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read: not calling WMShell blind")
+                        return BehindEnd.STOPPED
+                    }
+                    val now = readFromWorker()
+                    if (now.first != DockWindowsResult.FULL_SCREEN && now.first != DockWindowsResult.UNKNOWN) {
+                        host.log("split (Shizuku): no task: behind: the screen reads ${now.first} right before the move (${DockSplitCheck.describe(now.second)}); next: front")
+                        noTaskMemory.recordTimedOut(r.app.pkg)
+                        return BehindEnd.NOT_READY
+                    }
+                    if (!alive(r)) return BehindEnd.STOPPED
+                    noTaskMemory.recordMoved()
+                    r.noTaskWay = DockNoTaskWay.BEHIND
+                    move(r, index, v.task, side, "started ${r.app.pkg} behind ${current.pkg}, its task to the ${side.name.lowercase()}")
+                    return BehindEnd.MOVED
+                }
+                is DockNoTask.Behind.CameToFront -> {
+                    noTaskMemory.recordCameToFront(r.app.pkg)
+                    host.log(
+                        "split (Shizuku): no task: behind: One UI brought ${r.app.pkg} (task ${v.task.id}) to the front anyway after " +
+                            "${SystemClock.uptimeMillis() - t0} ms${if (r.covered) " (under the cover)" else ""}; next: front, without launching again",
+                    )
+                    return BehindEnd.CAME_TO_FRONT
+                }
+                is DockNoTask.Behind.Wait -> {
+                    if (v.why != lastWhy) {
+                        lastWhy = v.why
+                        host.log("split (Shizuku): no task: behind +${SystemClock.uptimeMillis() - t0} ms: waiting: ${v.why}")
+                    }
+                }
+            }
+            if (SystemClock.uptimeMillis() >= until) break
+            SystemClock.sleep(DockNoTask.BEHIND_POLL_MS)
+        }
+        if (!alive(r)) return BehindEnd.STOPPED
+        noTaskMemory.recordTimedOut(r.app.pkg)
+        host.log("split (Shizuku): no task: behind: not ready after ${SystemClock.uptimeMillis() - t0} ms (${lastWhy ?: "?"}); next: front")
+        return BehindEnd.NOT_READY
+    }
+
+    /**
+     * [DockNoTaskWay.FRONT] (build 313's way): open the app ([launch]; not when it already came to
+     * the front), wait until it is the one full-screen app, then move [current] into the side
+     * stage on the other side. Worker thread.
+     */
+    private fun front(r: Request, index: Int, current: DockTask, side: DockSplitSide, launch: Boolean) {
+        if (launch) main.post { if (alive(r)) host.launchNormally(r.app) }
+        r.noTaskWay = DockNoTaskWay.FRONT
         val until = SystemClock.uptimeMillis() + 2500
         var settled = false
         while (SystemClock.uptimeMillis() < until && alive(r)) {
@@ -490,6 +646,31 @@ class DockSplitter(private val host: Host) {
         val pid = if (waited) null else runCatching { pidRead.get(2500, TimeUnit.MILLISECONDS) }.getOrNull()
         if (!pidBeforeCall("split", pid)) return didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read")
         move(r, index, current, side.opposite, "opened ${r.app.pkg} first, ${current.pkg} to the ${side.opposite.name.lowercase()}")
+    }
+
+    /**
+     * Puts the split cover up and waits (at most [DockCoverRules.SHOWN_WAIT_MS]) for its first
+     * frame, so nothing launched after it is seen full screen. Worker thread.
+     */
+    private fun coverFirst(r: Request, keepPkg: String, side: DockSplitSide) {
+        if (!host.coverOn()) return
+        val latch = CountDownLatch(1)
+        val t0 = SystemClock.uptimeMillis()
+        var shown = false
+        main.post {
+            if (!alive(r)) {
+                latch.countDown()
+                return@post
+            }
+            r.covered = true
+            host.showCover(r.app, keepPkg, side) { ok ->
+                shown = ok
+                if (!ok) r.covered = false
+                latch.countDown()
+            }
+        }
+        val inTime = runCatching { latch.await(DockCoverRules.SHOWN_WAIT_MS + 200L, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        host.log("split (Shizuku): no task: cover ${if (shown) "up" else "not up"}${if (inTime) "" else " (no first frame in time)"} after ${SystemClock.uptimeMillis() - t0} ms")
     }
 
     /**
@@ -734,12 +915,25 @@ class DockSplitter(private val host: Host) {
         /** One per process: a SystemUI restart turns the WMShell way off until Origami restarts. */
         val guard = DockWmShellGuard()
 
+        /** What the launch behind did this session ([DockNoTask.Memory]). */
+        val noTaskMemory = DockNoTask.Memory()
+
         /** WMShell's help, read once per process: whether its split command is there (null = not asked). */
         @Volatile
         private var wmShellSplit: Boolean? = null
 
         @Volatile
         private var announced = false
+
+        @Volatile
+        private var probed = false
+
+        /** Samsung's multi-window classes, looked up by name only for the probe's log line. */
+        private val SAMSUNG_CLASSES = listOf(
+            "com.samsung.android.multiwindow.MultiWindowManager",
+            "com.samsung.android.app.SemMultiWindowManager",
+            "com.samsung.android.multiwindow.SemMultiWindowManager",
+        )
 
         /** How long a task list read at drag start is used for the drop. */
         const val CACHE_MS = 5000L

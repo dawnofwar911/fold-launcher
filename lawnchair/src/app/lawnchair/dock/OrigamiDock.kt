@@ -58,6 +58,7 @@ object OrigamiDock {
      * DockWmShellGuard, never while a split is up).
      */
     const val KEY_SHELL_SPLIT = "pref_origamiDockShellSplit"
+    const val KEY_SPLIT_COVER = "pref_origamiDockSplitCover"
     const val KEY_PINNED = "pref_origamiDockPinned"
     const val KEY_RECENTS = "pref_origamiDockRecents"
     const val KEY_DRAWER_BUTTON = "pref_origamiDockDrawerButton"
@@ -93,6 +94,7 @@ object OrigamiDock {
         val holdToOpen: Boolean,
         val debugStrip: Boolean,
         val shellSplit: Boolean,
+        val splitCover: Boolean = true,
         val recents: Int,
         val drawerButton: Boolean,
         val autoHideSeconds: Int,
@@ -113,6 +115,7 @@ object OrigamiDock {
             holdToOpen = sp.getBoolean(KEY_HOLD_TO_OPEN, false),
             debugStrip = sp.getBoolean(KEY_DEBUG_STRIP, false),
             shellSplit = sp.getBoolean(KEY_SHELL_SPLIT, true),
+            splitCover = sp.getBoolean(KEY_SPLIT_COVER, true),
             recents = intOf(sp, KEY_RECENTS, 3).coerceIn(0, 5),
             drawerButton = sp.getBoolean(KEY_DRAWER_BUTTON, true),
             autoHideSeconds = intOf(sp, KEY_AUTO_HIDE, DockAutoHide.DEFAULT_SECONDS),
