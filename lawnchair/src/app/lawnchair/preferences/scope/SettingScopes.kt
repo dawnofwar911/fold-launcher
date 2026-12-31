@@ -184,6 +184,9 @@ object SettingScopes {
         "glance_width",
         // Home screen › Dock › Dock style (app.lawnchair.hotseat.HomeDockStyle)
         "pref_foldHomeDockStyle",
+        // and each style's options (Search bar in the row, Rest at one row, the tray, Split dock's recents)
+        "pref_foldHomeDockInlineSearch", "pref_foldHomeDockRestOneRow", "pref_foldHomeDockTrayApps",
+        "pref_foldHomeDockTrayRecents", "pref_foldHomeDockTrayFolders", "pref_foldHomeDockSplitRecents",
         // Origami Dock, every setting (also matched by [INNER_ONLY_PREFIXES], listed by name too)
         "pref_origamiDockEnabled", "pref_origamiDockTrigger", "pref_origamiDockStripHeight",
         "pref_origamiDockStripWidth", "pref_origamiDockHandleHint", "pref_origamiDockPinned",

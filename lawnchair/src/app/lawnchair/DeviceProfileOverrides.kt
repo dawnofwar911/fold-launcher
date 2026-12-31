@@ -129,6 +129,8 @@ class DeviceProfileOverrides @Inject constructor(
 
         // Origami: Dock style on the inner screen (HomeDockStyle key), foldables only
         val foldHomeDockStyle: String? = null,
+        // and its options (HomeDockStyle.Options: tray size, Rest at one row, inline search, recents)
+        val foldHomeDockOptions: app.lawnchair.hotseat.HomeDockStyle.Options = app.lawnchair.hotseat.HomeDockStyle.Options.DEFAULT,
 
         // Origami: dock icons per row on the inner screen (ScreenPairs: its own key, or the one
         // value while "Same settings on both screens" is on); -1 = foldableDatabaseHotseatIcons
@@ -187,6 +189,11 @@ class DeviceProfileOverrides @Inject constructor(
                 prefs.foldHomeDockStyle.get()
             } else {
                 null
+            },
+            foldHomeDockOptions = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
+                app.lawnchair.hotseat.HomeDockStyleSettings.options(prefs)
+            } else {
+                app.lawnchair.hotseat.HomeDockStyle.Options.DEFAULT
             },
         )
 
@@ -268,7 +275,7 @@ class DeviceProfileOverrides @Inject constructor(
             )
             val innerLayout = if (foldableDatabaseHotseatIcons > 0) {
                 val innerIcons = if (foldableInnerHotseatIcons > 0) foldableInnerHotseatIcons else foldableDatabaseHotseatIcons
-                app.lawnchair.hotseat.HomeDockStyle.inner(foldHomeDockStyle, innerIcons, numHotseatRows, numDockPages)
+                app.lawnchair.hotseat.HomeDockStyle.inner(foldHomeDockStyle, innerIcons, numHotseatRows, numDockPages, foldHomeDockOptions)
             } else {
                 null
             }

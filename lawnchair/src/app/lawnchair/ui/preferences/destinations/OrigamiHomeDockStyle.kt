@@ -57,6 +57,16 @@ fun HomeDockStylePreference(modifier: Modifier = Modifier) {
                 description = { stringResource(id = R.string.fold_home_dock_style_extended_description) },
             ),
             ListPreferenceEntry(
+                value = HomeDockStyle.Style.TRAY,
+                label = { stringResource(id = R.string.fold_home_dock_style_tray) },
+                description = { stringResource(id = R.string.fold_home_dock_style_tray_description) },
+            ),
+            ListPreferenceEntry(
+                value = HomeDockStyle.Style.SPLIT,
+                label = { stringResource(id = R.string.fold_home_dock_style_split) },
+                description = { stringResource(id = R.string.fold_home_dock_style_split_description) },
+            ),
+            ListPreferenceEntry(
                 value = HomeDockStyle.Style.TWO_ROWS,
                 label = { stringResource(id = R.string.fold_home_dock_style_two_rows) },
                 description = { stringResource(id = R.string.fold_home_dock_style_two_rows_description) },
@@ -111,12 +121,16 @@ fun HomeDockStylePreference(modifier: Modifier = Modifier) {
 private fun styleLabel(style: HomeDockStyle.Style): Int = when (style) {
     HomeDockStyle.Style.STANDARD -> R.string.fold_home_dock_style_standard
     HomeDockStyle.Style.EXTENDED -> R.string.fold_home_dock_style_extended
+    HomeDockStyle.Style.TRAY -> R.string.fold_home_dock_style_tray
+    HomeDockStyle.Style.SPLIT -> R.string.fold_home_dock_style_split
     HomeDockStyle.Style.TWO_ROWS -> R.string.fold_home_dock_style_two_rows
 }
 
 private fun styleShort(style: HomeDockStyle.Style): Int = when (style) {
     HomeDockStyle.Style.STANDARD -> R.string.fold_home_dock_style_standard_short
     HomeDockStyle.Style.EXTENDED -> R.string.fold_home_dock_style_extended_short
+    HomeDockStyle.Style.TRAY -> R.string.fold_home_dock_style_tray_short
+    HomeDockStyle.Style.SPLIT -> R.string.fold_home_dock_style_split_short
     HomeDockStyle.Style.TWO_ROWS -> R.string.fold_home_dock_style_two_rows_short
 }
 
@@ -157,7 +171,12 @@ internal fun styledDockAdapter(
 ): PreferenceAdapter<Int> {
     val min = HomeDockStyle.minimum(style, setting)
     val fixedRows = setting == HomeDockStyle.Setting.ROWS && HomeDockStyle.fixes(style, setting)
-    val fixed = if (fixedRows) HomeDockStyle.inner(style, 5, 1, 1).rows else -1
+    val fixedPages = setting == HomeDockStyle.Setting.PAGES && HomeDockStyle.fixes(style, setting)
+    val fixed = when {
+        fixedRows -> HomeDockStyle.inner(style, 5, 1, 1).rows
+        fixedPages -> HomeDockStyle.inner(style, 5, 1, 1).pages
+        else -> -1
+    }
     // Keyed on the style too, so a style change re-derives what the row shows
     return remember(adapter, style, setting) { StyledDockAdapter(adapter, min, fixed) }
 }

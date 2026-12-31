@@ -353,6 +353,8 @@ class LawnchairLauncher : QuickstepLauncher() {
                 app.lawnchair.diy.FoldZOrderShortcut.SEND_TO_BACK,
                 // Fold: DIY Home editor with this item selected
                 app.lawnchair.diy.FoldDiyHomeShortcut.DIY_HOME,
+                // Origami: Dock style with a tray
+                app.lawnchair.hotseat.HomeDockTrayShortcut.ADD_TO_TRAY,
             ),
         ),
     )
@@ -385,7 +387,9 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun createTouchControllers(): Array<TouchController> {
         val verticalSwipeController = VerticalSwipeTouchController(this, gestureController)
-        return arrayOf<TouchController>(verticalSwipeController) + super.createTouchControllers()
+        // Origami: the home dock's tray (Dock style), before the drawer's swipe-up
+        val dockTray = app.lawnchair.hotseat.HomeDockTrayTouchController(this)
+        return arrayOf<TouchController>(dockTray, verticalSwipeController) + super.createTouchControllers()
     }
 
     override fun handleHomeTap() {
