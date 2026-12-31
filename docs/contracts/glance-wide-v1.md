@@ -257,7 +257,9 @@ Code: `lawnchair/src/app/lawnchair/smartspace/glance/wide/` (`GlanceWideModel` p
    50/50), tiles in a row under it. No panel: the card takes the hero. No other cards: no tiles, the hero takes all.
    Everything stays inside the Glance's own cells: widgets beside or under it are never covered (Widget overlap
    unchanged) and home is never hidden; any exception drops that Glance back to the usual card (`wide: drawing failed`).
-4. **Card in front**: the existing pager (swipe; in wide, a tap on the dots shows the next card). The panel and tiles
+4. **Card in front**: the existing pager (swipe; in wide, a tap on the dots shows the next card). A sideways
+   swipe anywhere on the wide Glance (card, panel, tiles, plate) pages the cards (host-only, 31 Dec 2026); taps on
+   panel rows and tiles still open them, and up/down swipes are left to home. The panel and tiles
    follow the card in front. The tiles are computed by `GlanceWideModel.tiles` (EG's `GlanceWide.tiles` + `tileIds`).
    A tile tap opens that card's own target (its header tap, else base).
 5. **Fold continuity**: the card you paged to stays in front on the other screen for 10 minutes, while EG's own front

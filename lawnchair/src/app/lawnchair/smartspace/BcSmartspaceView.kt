@@ -7,9 +7,11 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec.EXACTLY
 import android.view.View.MeasureSpec.makeMeasureSpec
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.viewpager.widget.ViewPager
@@ -19,6 +21,7 @@ import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
 import app.lawnchair.smartspace.glance.wide.GlanceWideModel
 import app.lawnchair.smartspace.glance.wide.GlanceWidePanelView
+import app.lawnchair.smartspace.glance.wide.GlanceWideSwipe
 import app.lawnchair.smartspace.glance.wide.GlanceWideTilesView
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.provider.SmartspaceProvider
@@ -374,6 +377,94 @@ class BcSmartspaceView @JvmOverloads constructor(
             bindWide()
             requestLayout()
         }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Origami: one swipe for the whole wide Glance ([GlanceWideSwipe], video 18163). The pager is
+    // only the card's box; a sideways swipe that starts on the panel, the tiles or the plate is
+    // taken from them once it passes the touch slop and handed to the pager, so the whole width
+    // pages the cards. Taps on panel rows and tiles still reach them; up/down is left to home.
+
+    private val swipeSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var swipeDown: MotionEvent? = null
+    private var swipeWatching = false
+    private var swipePaging = false
+
+    private fun downOnPager(ev: MotionEvent): Boolean {
+        val x = ev.x + scrollX
+        val y = ev.y + scrollY
+        return x >= viewPager.left && x < viewPager.right && y >= viewPager.top && y < viewPager.bottom
+    }
+
+    /** The event in the pager's own coordinates (it is a sibling of the panel and tiles). */
+    private fun forwardToPager(ev: MotionEvent) {
+        val copy = MotionEvent.obtain(ev)
+        copy.offsetLocation(scrollX - viewPager.left - viewPager.translationX, scrollY - viewPager.top - viewPager.translationY)
+        try {
+            viewPager.onTouchEvent(copy)
+        } finally {
+            copy.recycle()
+        }
+    }
+
+    private fun endWideSwipe() {
+        swipeDown?.recycle()
+        swipeDown = null
+        swipeWatching = false
+        swipePaging = false
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        try {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    endWideSwipe()
+                    if (GlanceWideSwipe.shouldTrack(wideActive, previewMode, adapter.count, downOnPager(ev))) {
+                        swipeDown = MotionEvent.obtain(ev)
+                        swipeWatching = true
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> if (swipeWatching) {
+                    val down = swipeDown
+                    if (down == null) {
+                        endWideSwipe()
+                    } else {
+                        when (GlanceWideSwipe.decide(ev.x - down.x, ev.y - down.y, swipeSlop, adapter.count)) {
+                            GlanceWideSwipe.Decision.PAGE -> {
+                                swipeWatching = false
+                                swipePaging = true
+                                // The pager never saw this touch go down: replay it, then the move
+                                // (this event is consumed by the intercept and not sent again)
+                                forwardToPager(down)
+                                forwardToPager(ev)
+                                parent?.requestDisallowInterceptTouchEvent(true)
+                                return true
+                            }
+                            GlanceWideSwipe.Decision.RELEASE -> endWideSwipe()
+                            GlanceWideSwipe.Decision.PENDING -> Unit
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endWideSwipe()
+            }
+        } catch (e: Exception) {
+            // Never let the hand-off break home's touch; the swipe just doesn't page
+            android.util.Log.w(WIDE_TAG, "wide: swipe hand-off failed", e)
+            endWideSwipe()
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (!swipePaging) return super.onTouchEvent(ev)
+        try {
+            forwardToPager(ev)
+        } catch (e: Exception) {
+            android.util.Log.w(WIDE_TAG, "wide: swipe hand-off failed", e)
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) endWideSwipe()
+        return true
     }
 
     // -----------------------------------------------------------------------------------------
@@ -736,6 +827,7 @@ class BcSmartspaceView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         // Fold: never leave the pager half faded if the view goes away mid hand-off.
         runningAnimation?.end()
+        endWideSwipe()
         if (!previewMode) {
             val prefs = app.lawnchair.preferences.PreferenceManager.getInstance(context)
             prefs.glanceBoldPlate.removeListener(plateListener)
