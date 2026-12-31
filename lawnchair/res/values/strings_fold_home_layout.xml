@@ -34,7 +34,7 @@
     <string name="glance_resize_undo_description">Glance back to %1$s, moved apps and widgets back where they were</string>
     <string name="glance_resize_undo_done">Putting your home screen back</string>
     <string name="glance_reflow_refused">Not enough room on the home screen for a bigger Glance, so it kept its size</string>
-    <string name="dock_search_position">Search bar position</string>
-    <string name="dock_search_position_below">Below dock (Pixel)</string>
-    <string name="dock_search_position_above">Above dock (One UI)</string>
+    <string name="dock_search_position">Position</string>
+    <string name="dock_search_position_below">Below dock</string>
+    <string name="dock_search_position_above">Above dock</string>
 </resources>

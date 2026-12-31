@@ -4,6 +4,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings: Dock and Search bar pages (stage D)
+- Dock: Icons / Rows / Pages; "Search bar" (was "Search bar widget"); Position Below / Above dock;
+  Width Dock / Home icons / Custom; "Search engine and look" shows the engine and opens Search ›
+  Search bar. Colour and opacity reads "Glass" and opens Glass and blur when glass draws the dock.
+- Search › Search bar (was Dock search bar): "In the dock" (opens the Dock page), then What it
+  does: Search engine, Tapping it opens app search, Same buttons as the drawer bar (both moved from
+  Search › App search; same settings, nothing re-keyed), then Look.
+
 ### Settings: Same settings on both screens is the first row of Settings (stage C)
 - The switch moved from Home screen to the top of Settings (it changes six pages); its summary is
   "One layout for the cover and inner screen". The grey caption under the search is gone.

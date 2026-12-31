@@ -469,7 +469,7 @@ private fun OrigamiHomeDockPage() {
                     // Same settings on: one count for both screens; off: "Cover x · Inner y" (ScreenPairs)
                     val innerStyle = editedDockStyle(isFoldableDevice)
                     ScreenPairRow(
-                        label = stringResource(id = R.string.dock_icons),
+                        label = stringResource(id = R.string.origami_dock_icons),
                         valueRange = 3..10,
                         cover = prefs.hotseatColumns.getAdapter(),
                         inner = styledDockAdapter(prefs.hotseatColumnsUnfolded.getAdapter(), innerStyle, HomeDockStyle.Setting.ICONS),
@@ -482,7 +482,7 @@ private fun OrigamiHomeDockPage() {
                 if (rowsShown) {
                     OrigamiAnchor("dock_rows") {
                         SliderPreference(
-                            label = stringResource(id = R.string.dock_rows),
+                            label = stringResource(id = R.string.origami_dock_rows),
                             adapter = styledDockAdapter(prefs.hotseatRows.getAdapter(), dockStyle, HomeDockStyle.Setting.ROWS),
                             step = 1,
                             valueRange = 1..2,
@@ -492,7 +492,7 @@ private fun OrigamiHomeDockPage() {
                 if (pagesShown) {
                     OrigamiAnchor("dock_pages") {
                         SliderPreference(
-                            label = stringResource(id = R.string.dock_pages),
+                            label = stringResource(id = R.string.origami_dock_pages),
                             adapter = styledDockAdapter(prefs.dockPages.getAdapter(), dockStyle, HomeDockStyle.Setting.PAGES),
                             step = 1,
                             valueRange = HomeDockStyle.minimum(dockStyle, HomeDockStyle.Setting.PAGES)..5,
@@ -515,11 +515,22 @@ private fun OrigamiHomeDockPage() {
             dockStyleDecidesNote(dockStyle)?.let { ScreenOnlyNote(it) }
             PreferenceGroup(heading = stringResource(R.string.search_bar_label)) {
                 OrigamiAnchor("dock_search_mode", segmented = true) {
-                    app.lawnchair.ui.preferences.components.search.HotseatModePreference(adapter = prefs2.hotseatMode.getAdapter())
+                    app.lawnchair.ui.preferences.components.search.HotseatModePreference(
+                        adapter = prefs2.hotseatMode.getAdapter(),
+                        label = stringResource(R.string.search_bar_label),
+                    )
                 }
                 OrigamiAnchor("dock_search_position", segmented = true) { DockSearchPositionPreference() }
                 OrigamiAnchor("dock_search_width", segmented = true) { DockSearchWidthPreference(inner = inner) }
-                OrigamiNavRow(OrigamiPageId.SEARCH_DOCK_BAR, label = R.string.origami_look_and_provider, anchor = "dock_search_look", icon = Icons.Outlined.Search)
+                // What the bar does and how it looks: Search › Search bar (settings review P10)
+                val qsbProvider = prefs2.hotseatQsbProvider.getAdapter().state.value
+                OrigamiNavRow(
+                    OrigamiPageId.SEARCH_DOCK_BAR,
+                    label = R.string.origami_search_engine_and_look,
+                    anchor = "dock_search_look",
+                    subtitle = stringResource(qsbProvider.name),
+                    icon = Icons.Outlined.Search,
+                )
             }
             val bg = prefs.hotseatBG.getAdapter()
             PreferenceGroup(heading = stringResource(R.string.origami_section_background)) {
@@ -528,7 +539,18 @@ private fun OrigamiHomeDockPage() {
                 }
                 if (bg.state.value) {
                     val alpha = prefs.hotseatBGAlpha.getAdapter()
-                    OrigamiAnchor("dock_bg_color", icon = Icons.Outlined.Opacity) {
+                    // Look › Glass and blur › Dock replaces this colour (BlurTokens.DockBackground):
+                    // the row says so and opens Glass and blur instead (P9)
+                    val glassDock = prefs.glassBlurEnabled.getAdapter().state.value && prefs.glassSurfaceDock.getAdapter().state.value
+                    if (glassDock) {
+                        OrigamiRouteRow(
+                            label = R.string.origami_colour_and_opacity,
+                            destination = app.lawnchair.ui.preferences.navigation.GlassBlur,
+                            anchor = "dock_bg_color",
+                            subtitle = stringResource(R.string.origami_value_glass),
+                            icon = Icons.Outlined.Opacity,
+                        )
+                    } else OrigamiAnchor("dock_bg_color", icon = Icons.Outlined.Opacity) {
                         OrigamiColorOpacityRow(
                             label = stringResource(R.string.origami_colour_and_opacity),
                             colorPref = prefs2.hotseatBackgroundColor,
