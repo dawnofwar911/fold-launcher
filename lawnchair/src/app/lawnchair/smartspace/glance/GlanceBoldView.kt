@@ -184,11 +184,18 @@ class GlanceBoldView @JvmOverloads constructor(
         // 3. supporting line
         val supportText = content.support
         support.isVisible = !supportText.isNullOrEmpty()
-        val supportChanged = !TextUtils.equals(support.text, supportText)
-        if (supportChanged) {
-            support.text = supportText
-            layoutChanged = true
+        // Origami: with parts, the line shows what fits its real width (refitted on every measure,
+        // so fold/unfold and Normal/Full width refit it); whole parts only, never a mid-word "…".
+        val fitView = support as? GlanceFitTextView
+        val supportChanged = if (fitView != null) {
+            fitView.fit.set(supportText, content.supportParts, content.supportLead)
+        } else {
+            !TextUtils.equals(support.text, supportText).also { same -> if (!same) support.text = supportText }
         }
+        if (supportChanged) layoutChanged = true
+        // TalkBack reads the whole line, whatever was dropped to fit
+        val supportDescription = if (content.supportParts != null) supportText else null
+        if (!TextUtils.equals(support.contentDescription, supportDescription)) support.contentDescription = supportDescription
         if (content.supportIcon == null) {
             supportIcon = null
             supportIconSource = null
