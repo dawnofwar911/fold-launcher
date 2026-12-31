@@ -5,6 +5,7 @@
     <string name="bugreport_channel_name">Origami bug reports</string>
     <string name="debug_restart_launcher">Restart Origami</string>
     <string name="dt2s_admin_hint">To put the device to sleep, set Origami as a device admin app. Tap \"Open settings\", then tap \"Activate this device admin app.\"</string>
+    <string name="font_label">Font</string>
     <string name="lawnchair_bug_report">Origami bug report</string>
     <string name="managed_by_lawnchair">Managed by Origami</string>
     <string name="quickswitch_ignored_warning">These settings will be ignored because Origami isn\'t set as the Recents screen provider</string>

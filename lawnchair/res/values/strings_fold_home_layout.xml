@@ -18,8 +18,23 @@
         <item quantity="one">Moved %1$d item to make room for the Glance</item>
         <item quantity="other">Moved %1$d items to make room for the Glance</item>
     </plurals>
+    <plurals name="glance_reflow_moved_up">
+        <item quantity="one">Moved %1$d item up into the space the Glance freed</item>
+        <item quantity="other">Moved %1$d items up into the space the Glance freed</item>
+    </plurals>
+    <!-- Origami: Backup & restore, the copy of the home screen taken before a Glance resize (GlanceResizeBackup) -->
+    <string name="glance_resize_restore">Restore home from before the Glance resize</string>
+    <string name="glance_resize_restore_description">Puts every page back as it was on %1$s, with the Glance at %2$s</string>
+    <string name="glance_resize_restore_confirm">Your home screen goes back to how it was before the Glance was resized. Anything you changed on the home screen since is undone.</string>
+    <string name="glance_resize_restore_done">Home screen restored</string>
+    <string name="glance_resize_restore_none">No copy from before a Glance resize</string>
+    <string name="glance_resize_size">%1$d rows, %2$s</string>
+    <!-- Origami: Glance & Feed, the fallback to home's Undo snackbar (GlanceReflowUndo) -->
+    <string name="glance_resize_undo">Undo last Glance resize</string>
+    <string name="glance_resize_undo_description">Glance back to %1$s, moved apps and widgets back where they were</string>
+    <string name="glance_resize_undo_done">Putting your home screen back</string>
     <string name="glance_reflow_refused">Not enough room on the home screen for a bigger Glance, so it kept its size</string>
-    <string name="dock_search_position">Search bar position</string>
-    <string name="dock_search_position_below">Below dock (Pixel)</string>
-    <string name="dock_search_position_above">Above dock (One UI)</string>
+    <string name="dock_search_position">Position</string>
+    <string name="dock_search_position_below">Below dock</string>
+    <string name="dock_search_position_above">Above dock</string>
 </resources>

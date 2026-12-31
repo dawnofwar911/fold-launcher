@@ -29,6 +29,21 @@
     <string name="origami_update_channel" translatable="false">Origami updates</string>
     <string name="origami_update_notification_title" translatable="false">Origami build %1$d is out</string>
     <string name="origami_update_notification_text" translatable="false">Tap to download and install it</string>
+
+    <!-- Origami look: palette, icon shape, glass paper grain, fold-aware drawer, page dots, empty home -->
+    <string name="origami_palette" translatable="false">Origami</string>
+    <string name="icon_shape_origami" translatable="false">Origami fold</string>
+    <string name="glass_texture_style_label" translatable="false">Texture</string>
+    <string name="glass_texture_style_film" translatable="false">Film grain</string>
+    <string name="glass_texture_style_paper" translatable="false">Paper grain</string>
+    <string name="fold_drawer_fold_aware_heading" translatable="false">Foldable</string>
+    <string name="fold_drawer_fold_aware_label" translatable="false">Fold-aware layout</string>
+    <string name="fold_drawer_fold_aware_description" translatable="false">Inner screen: apps in two panes either side of the fold, under the search bar. Needs an even number of columns</string>
+    <string name="fold_drawer_compact_cover_label" translatable="false">Compact rows on the cover screen</string>
+    <string name="fold_drawer_compact_cover_description" translatable="false">Shorter rows in the app drawer, so more apps fit on the narrow screen</string>
+    <string name="fold_paper_page_dots_label" translatable="false">Folded-paper page dots</string>
+    <string name="fold_empty_home_hint" translatable="false">A blank sheet. Touch and hold to add apps and widgets, or swipe up for all your apps</string>
+
     <!-- Update channel (Settings › System › Updates): which releases the updater offers -->
     <string name="origami_update_channel_label" translatable="false">Update channel</string>
     <string name="origami_update_channel_stable" translatable="false">Stable</string>

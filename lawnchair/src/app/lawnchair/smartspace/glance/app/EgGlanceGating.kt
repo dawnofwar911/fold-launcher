@@ -49,6 +49,8 @@ object EgGlanceGating {
         "glance_placement",
         "glance_height_rows",
         "pref_foldGlanceBoldPlate",
+        // The plate's look (soft / frosted glass), on the plate's row
+        "pref_foldGlanceBoldPlateFrosted",
         // glance-wide v1: "Full width when unfolded" (docs/contracts/glance-wide-v1.md)
         "glance_wide_inner",
         // The built-in Glance's width (Normal / Full across the inner screen)
@@ -58,9 +60,9 @@ object EgGlanceGating {
     /** The Settings anchors (OrigamiAnchor keys) of those rows. */
     val EG_ONLY_ANCHORS: Set<String> = setOf(
         "glance_placement",
-        "glance_height",
-        "glance_plate",
-        "glance_wide",
+        // glance-settings v1: the Glance size sheet: height, width, plate, frosted glass
+        "glance_size",
+        // Settings redesign stage E: Width on Size and position (wide layouts follow it)
         "glance_width",
     )
 

@@ -49,6 +49,7 @@ import androidx.annotation.Px;
 
 import app.lawnchair.blur.GlassSurface;
 import app.lawnchair.theme.blur.BlurTokens;
+import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.theme.drawable.DrawableTokens;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.R;
@@ -146,6 +147,7 @@ public class WidgetsTwoPaneSheet extends WidgetsFullSheet {
         mWidgetRecommendationsView.initParentViews(mWidgetRecommendationsContainer);
         mWidgetRecommendationsView.setWidgetCellLongClickListener(this);
         mWidgetRecommendationsView.setWidgetCellOnClickListener(this);
+        applyOrigamiSurfaces();
         if (!mDeviceProfile.getDeviceProperties().isTwoPanels()) {
             mWidgetRecommendationsView.enableFullPageViewIfLowDensity();
         }
@@ -174,6 +176,42 @@ public class WidgetsTwoPaneSheet extends WidgetsFullSheet {
 
         // Set the fast scroller as not visible for two pane layout.
         mFastScroller.setVisibility(GONE);
+    }
+
+    /**
+     * Origami: one treatment for the inner-screen picker (settings v2 look). The sheet is the
+     * surface (glass when Glass & blur is on), so the left pane's header (search, Suggestions,
+     * Personal / Work) sits straight on it instead of on an opaque band of its own; the app rows
+     * are tonal cards (WidgetsListHeader); and the right pane is a single tonal card with 28 dp
+     * corners rather than three stacked copies of the XML surface colour. The header never
+     * overlaps the list here (they are stacked), so clearing it can't show rows behind it.
+     */
+    private void applyOrigamiSurfaces() {
+        View header = findViewById(R.id.search_and_recommendations_container);
+        if (header != null) {
+            header.setBackground(null);
+            header.setElevation(0f);
+        }
+        View searchBar = findViewById(R.id.search_bar_container);
+        if (searchBar != null) searchBar.setBackground(null);
+        View suggestions = findViewById(R.id.suggestions_header);
+        if (suggestions != null) suggestions.setBackground(null);
+
+        mWidgetRecommendationsContainer.setBackground(null);
+        mWidgetRecommendationsView.setBackground(null);
+        View rightPane = mContent.findViewById(R.id.right_pane);
+        if (rightPane != null) rightPane.setBackground(null);
+        View rightScroll = mContent.findViewById(R.id.right_pane_scroll_view);
+        if (rightScroll != null) {
+            rightScroll.setBackground(
+                    DrawableTokens.WidgetsTwoPaneCardBackground.resolve(getContext()));
+        }
+        TextView pageTitle = mWidgetRecommendationsContainer.findViewById(
+                R.id.recommendations_page_title);
+        if (pageTitle != null) {
+            pageTitle.setTextColor(
+                    ColorTokens.WidgetsTwoPaneHeading.resolveColor(getContext()));
+        }
     }
 
     @Override
@@ -556,6 +594,8 @@ public class WidgetsTwoPaneSheet extends WidgetsFullSheet {
 
                 WidgetsRowViewHolder widgetsRowViewHolder =
                         mWidgetsListTableViewHolderBinder.newViewHolder(mRightPane);
+                // Origami: the right pane is the one card, so the table has no plate of its own.
+                widgetsRowViewHolder.tableContainer.setBackground(null);
                 mWidgetsListTableViewHolderBinder.bindViewHolder(widgetsRowViewHolder,
                         contentEntryToBind,
                         ViewHolderBinder.POSITION_FIRST | ViewHolderBinder.POSITION_LAST,

@@ -69,11 +69,30 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.MONKEY"/>
                 <category android:name="android.intent.category.LAUNCHER_APP" />
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <meta-data
                 android:name="com.android.launcher3.grid.control"
                 android:value="${applicationId}.grid_control" />
+        </activity>
+
+        <!--
+        Origami: the app icon / "Open" entry (MAIN + LAUNCHER). It routes to the one home
+        instance with a HOME intent when Origami is the default home, and opens the launcher
+        directly otherwise, so an icon launch never starts a second launcher in its own task.
+        The launcher above keeps HOME, DEFAULT, MONKEY and LAUNCHER_APP, but not LAUNCHER.
+        -->
+        <activity
+            android:name="app.lawnchair.LauncherEntryActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
 
     </application>

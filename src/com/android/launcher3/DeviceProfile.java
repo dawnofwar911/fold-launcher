@@ -238,9 +238,11 @@ public class DeviceProfile {
     private int mFoldDockBottomSpacePx;
     // Fold: "Dock width": share of the home grid width the dock spans (1 = icons on the columns)
     private float mFoldDockWidthFactor = 1f;
+    // Origami: Dock style Extended row: the dock's icons spread across every panel
+    private boolean mFoldDockFullWidth = false;
     // Fold: "Search bar width": share of the width inside the workspace side padding; < 0 = match
     // the home grid (same edges as the outer icons)
-    private float mFoldQsbWidthFactor = -1f;
+    private float mFoldQsbWidthFactor = app.lawnchair.dock.DockSearchWidth.AUTO;
     public int hotseatBorderSpace;
     // Space required for the bubble bar between the hotseat and the edge of the screen. If there's
     // not enough space, the hotseat will adjust itself for the bubble bar.
@@ -531,6 +533,18 @@ public class DeviceProfile {
         numShownHotseatIcons = displayOptionSpec.numShownHotseatIcons;
         numHotseatRows = Math.max(1, Math.min(2, PreferenceManager.getInstance(context).getHotseatRows().get()));
         numHotseatPages = Math.max(1, Math.min(5, PreferenceManager.getInstance(context).getDockPages().get()));
+        // Origami: Dock style on the inner screen (two panels) derives rows / pages / full width
+        // from the stored Dock settings, never writing them (app.lawnchair.hotseat.HomeDockStyle).
+        // The icons per row already come from it (InvariantDeviceProfile.foldInnerHotseatIcons).
+        if (InvariantDeviceProfile.deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+                && (mTypeIndex == INDEX_TWO_PANEL_PORTRAIT || mTypeIndex == INDEX_TWO_PANEL_LANDSCAPE)) {
+            app.lawnchair.hotseat.HomeDockStyle.Layout dockLayout = app.lawnchair.hotseat.HomeDockStyle.inner(
+                    PreferenceManager.getInstance(context).getFoldHomeDockStyle().get(),
+                    numShownHotseatIcons, numHotseatRows, numHotseatPages);
+            numHotseatRows = dockLayout.getRows();
+            numHotseatPages = dockLayout.getPages();
+            mFoldDockFullWidth = dockLayout.getFullWidth();
+        }
         mHotseatColumnSpan = inv.getLogicalColumns();
 
         numShownAllAppsColumns = displayOptionSpec.numAllAppsColumns;
@@ -984,7 +998,10 @@ public class DeviceProfile {
         updateHotseatWidthAndBorderSpace(inv.getLogicalColumns());
         int numWorkspaceColumns = getPanelCount() * inv.getLogicalColumns();
         if (mDeviceProperties.isTwoPanels()) {
-            updateHotseatWidthAndBorderSpace(inv.numDatabaseHotseatIcons);
+            // Origami: start from the icons per row (the database can hold more: rows x pages), or
+            // every column for Dock style Extended row; never wider than the workspace
+            updateHotseatWidthAndBorderSpace(mFoldDockFullWidth ? numWorkspaceColumns
+                    : Math.min(numShownHotseatIcons, numWorkspaceColumns));
             // If hotseat doesn't fit with current width, increase column span to fit by multiple
             // of 2.
             while (hotseatBorderSpace < getHotseatProfile().getMinIconSpacePx()
@@ -1417,7 +1434,9 @@ public class DeviceProfile {
                     1f, // See comment above
                     iconSizePx,
                     mIconDrawablePaddingOriginalPx,
-                    allAppsCellHeightMultiplier
+                    // Origami: compact drawer rows on a foldable's cover (fold-aware drawer)
+                    allAppsCellHeightMultiplier * app.lawnchair.allapps.FoldDrawerLayout
+                            .cellHeightFactor(context, mDeviceProperties.isTwoPanels())
             );
         }
         updateAllAppsContainerWidth();
@@ -2204,39 +2223,64 @@ public class DeviceProfile {
     }
 
     /**
-     * Fold: width of the dock's search bar from the Search bar width setting, or -1 to keep the
-     * QSB at the dock's width (layouts the setting does not apply to).
+     * Fold: whether the Search bar width setting can size the dock's search bar: the dock along the
+     * bottom with the bar above or below it, on one panel or two (the inner screen's two-page home).
+     * Not for the landscape side bar, fixed landscape, an inline QSB or the taskbar, which keep
+     * Launcher3's own geometry. Unlike {@link #isFoldDockWidthApplied()} this includes two panels.
      */
-    public int getFoldHotseatQsbWidthPx() {
-        if (!isFoldDockWidthApplied()) return -1;
-        int available = getFoldQsbAvailableWidthPx();
-        if (available <= 0) return -1;
-        if (mFoldQsbWidthFactor < 0) {
-            return Math.min(available, getFoldQsbMatchGridWidthPx());
-        }
-        float factor = Math.max(0.6f, Math.min(1f, mFoldQsbWidthFactor));
-        return Math.round(available * factor);
+    private boolean isFoldQsbWidthApplied() {
+        return !isVerticalBarLayout()
+                && !inv.isFixedLandscape
+                && !isQsbInline
+                && !isTaskbarPresent;
     }
 
-    /** Fold: the Search bar width slider's 100%: the width inside the workspace side padding. */
+    /**
+     * Fold: width of the dock's search bar from the Search bar width setting (per screen), or -1 to
+     * keep the QSB at the dock's width (Match dock, the default on two panels, and layouts the
+     * setting does not apply to). See {@link app.lawnchair.dock.DockSearchWidth}.
+     */
+    public int getFoldHotseatQsbWidthPx() {
+        if (!isFoldQsbWidthApplied()) return -1;
+        return app.lawnchair.dock.DockSearchWidth.widthPx(mFoldQsbWidthFactor,
+                mDeviceProperties.isTwoPanels() || getPanelCount() > 1,
+                getFoldQsbAvailableWidthPx(), getFoldQsbMatchGridWidthPx());
+    }
+
+    /**
+     * Fold: the Search bar width slider's 100%: the width inside the workspace side padding (on two
+     * panels, both panels and the gap between them).
+     */
     private int getFoldQsbAvailableWidthPx() {
         return mDeviceProperties.getWidthPx() - workspacePadding.left - workspacePadding.right
                 - mInsets.left - mInsets.right;
     }
 
-    /** Fold: from the left edge of the first column's icon to the right edge of the last's. */
+    /**
+     * Fold: from the left edge of the first column's icon to the right edge of the last's, across
+     * every panel.
+     */
     private int getFoldQsbMatchGridWidthPx() {
-        return getFoldGridWidthPx() - getLogicalCellSize().x + getIconVisibleSizePx(iconSizePx);
+        int panels = Math.max(1, getPanelCount());
+        int gridWidth = panels * getCellLayoutWidth() - cellLayoutPaddingPx.left
+                - cellLayoutPaddingPx.right;
+        return gridWidth - getLogicalCellSize().x + getIconVisibleSizePx(iconSizePx);
     }
 
     /**
-     * Fold: the "match home grid" search bar width as a share of the slider's range, so turning the
-     * match off starts the slider where the bar already is.
+     * Fold: the "match home grid" search bar width as a share of the slider's range, so picking
+     * Custom starts the slider where the bar already is.
      */
     public float getFoldQsbMatchGridFactor() {
         int available = getFoldQsbAvailableWidthPx();
         if (available <= 0) return 0.9f;
-        return Math.max(0.6f, Math.min(1f, (float) getFoldQsbMatchGridWidthPx() / available));
+        return app.lawnchair.dock.DockSearchWidth.factor(
+                (float) getFoldQsbMatchGridWidthPx() / available);
+    }
+
+    /** Fold: whether this profile lays the home screen out on two panels (Search bar width's Automatic). */
+    public boolean isFoldTwoPanelHome() {
+        return mDeviceProperties.isTwoPanels() || getPanelCount() > 1;
     }
 
     /** The margin between the edge of all apps and the edge of the first icon. */
@@ -2286,6 +2330,11 @@ public class DeviceProfile {
                 + hotseatBorderSpace * (numShownHotseatIcons
                     - (getHotseatProfile().getAreNavButtonsInline() ? 0 : 1))
                 + additionalQsbSpace;
+    }
+
+    /** Origami: whether Dock style Extended row spreads the dock across every panel. */
+    public boolean isFoldDockFullWidth() {
+        return mFoldDockFullWidth;
     }
 
     /** Fold: whether the dock's search bar sits above the dock icons (One UI) by the user's choice. */

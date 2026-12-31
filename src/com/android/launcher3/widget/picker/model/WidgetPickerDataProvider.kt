@@ -39,6 +39,14 @@ class WidgetPickerDataProvider {
 
     private var allWidgets: List<WidgetsListBaseEntry> = emptyList()
 
+    /**
+     * Origami: whether the widget list has been given to this launcher at least once (a list
+     * kept from the last completed load counts). Until then the picker shows "Loading widgets…"
+     * rather than "Widgets and shortcuts aren't available".
+     */
+    var widgetsBound: Boolean = false
+        private set
+
     /** Sets a listener to be called back when widget data is updated. */
     fun setChangeListener(changeListener: WidgetPickerDataChangeListener?) {
         this.changeListener = changeListener
@@ -56,6 +64,7 @@ class WidgetPickerDataProvider {
      */
     fun setWidgets(allWidgets: List<WidgetsListBaseEntry>) {
         this.allWidgets = allWidgets
+        widgetsBound = true
 
         val defaultWidgetsFilter = hostSpecifiedDefaultWidgetsFilter
         val defaultWidgets =

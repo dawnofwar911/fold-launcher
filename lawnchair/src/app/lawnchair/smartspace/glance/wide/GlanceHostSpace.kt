@@ -116,12 +116,25 @@ object GlanceHostSpace {
             putInt(GlanceHost.KEY_CONTRACT_VERSION, GlanceWide.VERSION)
             putBoolean(GlanceHost.KEY_HOSTING, s.hosting)
             putBoolean(GlanceHost.KEY_WIDE_ALLOWED, s.wideAllowed)
-            putLong(GlanceHost.KEY_UPDATED_AT, s.updatedAt)
+            putLong(GlanceHost.KEY_UPDATED_AT, maxOf(s.updatedAt, settingsUpdatedAt))
             putParcelableArrayList(
                 GlanceWide.KEY_SURFACES,
                 ArrayList(s.surfaces.map { GlanceWideBundles.bundle(GlanceWideModel.surfaceTree(it)) }),
             )
         }
+    }
+
+    @Volatile private var settingsUpdatedAt = 0L
+
+    /**
+     * glance-settings v1: one of Origami's Glance size / look settings changed (rows, width,
+     * placement, plate, wide layouts): tell Enhanced Glance so its read-only copy follows.
+     */
+    fun hostSettingsChanged(context: Context) {
+        appContext = context.applicationContext
+        settingsUpdatedAt = System.currentTimeMillis()
+        Log.d(TAG, "settings: host settings changed, telling Enhanced Glance")
+        main.post { scheduleBroadcast() }
     }
 
     private fun scheduleBroadcast() {
@@ -135,7 +148,7 @@ object GlanceHostSpace {
             ctx.sendBroadcast(
                 Intent(GlanceHost.ACTION_HOST_CHANGED)
                     .setPackage(Packages.ENHANCED_GLANCE)
-                    .putExtra(GlanceHost.KEY_UPDATED_AT, snapshot.value.updatedAt),
+                    .putExtra(GlanceHost.KEY_UPDATED_AT, maxOf(snapshot.value.updatedAt, settingsUpdatedAt)),
             )
         }.onFailure { Log.w(TAG, "wide: host-changed broadcast failed", it) }
     }

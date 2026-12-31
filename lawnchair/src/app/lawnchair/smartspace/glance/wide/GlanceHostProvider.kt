@@ -30,15 +30,22 @@ import dev.dawnofwar911.core.protocol.GlanceHost
 /**
  * Origami: glance-wide v1 "hosted by Origami" (origami-core GlanceHost). Exported, read-only, no
  * permission: it says only whether Origami draws Enhanced Glance's cards, whether wide is allowed
- * and the size it draws them at. Only ContentResolver.call(getHost) is answered.
+ * and the size it draws them at, plus (glance-settings v1) Origami's Glance size / look settings
+ * with the screen each applies to. Only ContentResolver.call(getHost / getHostSettings) is answered.
  */
 class GlanceHostProvider : ContentProvider() {
 
     override fun onCreate() = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != GlanceHost.METHOD_GET_HOST) return null
         val ctx = context ?: return null
+        // glance-settings v1: Origami's host settings alone (rows, width, placement, plate, screens)
+        if (method == app.lawnchair.smartspace.glance.settings.GlanceSettingsContract.METHOD_GET_HOST_SETTINGS) {
+            return runCatching { app.lawnchair.smartspace.glance.settings.GlanceHostSettings.bundle(ctx) }
+                .onFailure { Log.w("FoldGlance", "settings: getHostSettings failed", it) }
+                .getOrNull()
+        }
+        if (method != GlanceHost.METHOD_GET_HOST) return null
         return try {
             // A cold process (the app asked before home drew): read the state from the settings.
             if (GlanceHostSpace.snapshot.value.generation == 0L) {
@@ -47,7 +54,16 @@ class GlanceHostProvider : ContentProvider() {
                     prefs.smartspaceMode.firstBlocking() == EnhancedGlanceAppSmartspace
                 GlanceHostSpace.setHostState(ctx, hosting, prefs.glanceWideInner.firstBlocking())
             }
-            GlanceHostSpace.hostBundle()
+            GlanceHostSpace.hostBundle().apply {
+                // glance-settings v1 (additive): the host-owned values EG shows read-only
+                putInt(
+                    app.lawnchair.smartspace.glance.settings.GlanceSettingsContract.KEY_SETTINGS_VERSION,
+                    app.lawnchair.smartspace.glance.settings.GlanceSettingsContract.VERSION,
+                )
+                runCatching { app.lawnchair.smartspace.glance.settings.GlanceHostSettings.bundle(ctx) }
+                    .getOrNull()
+                    ?.let { putBundle(app.lawnchair.smartspace.glance.settings.GlanceSettingsContract.KEY_HOST_SETTINGS, it) }
+            }
         } catch (e: Exception) {
             Log.w("FoldGlance", "wide: getHost failed", e)
             null

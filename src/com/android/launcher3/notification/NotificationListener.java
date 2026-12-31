@@ -17,7 +17,6 @@
 package com.android.launcher3.notification;
 
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
-import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 import static com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI;
 
 import android.annotation.TargetApi;
@@ -86,8 +85,18 @@ public class NotificationListener extends NotificationListenerService {
 
     private NotificationManager mNotificationManager;
 
+    /**
+     * Fold: notification dots are worked out on a thread of their own, not the model thread: a
+     * home load holds that thread for seconds (its all-apps icon pass), and dots for a launcher
+     * just shown waited behind it (22:01 log: the dots refresh asked on resume ran 2.8 s later,
+     * when the load ended). Only this listener's own state is touched there.
+     */
+    private static final com.android.launcher3.util.LooperExecutor DOTS_EXECUTOR =
+            new com.android.launcher3.util.LooperExecutor(
+                    "launcher-notification-dots", android.os.Process.THREAD_PRIORITY_DEFAULT);
+
     public NotificationListener() {
-        mWorkerHandler = new Handler(MODEL_EXECUTOR.getLooper(), this::handleWorkerMessage);
+        mWorkerHandler = new Handler(DOTS_EXECUTOR.getLooper(), this::handleWorkerMessage);
         mUiHandler = new Handler(Looper.getMainLooper(), this::handleUiMessage);
         sNotificationListenerInstance = this;
     }
@@ -108,7 +117,7 @@ public class NotificationListener extends NotificationListenerService {
         } else {
             // User turned off dots globally, so we unbound this service;
             // tell the listener that there are no notifications to remove dots.
-            MODEL_EXECUTOR.submit(() -> MAIN_EXECUTOR.submit(() ->
+            DOTS_EXECUTOR.submit(() -> MAIN_EXECUTOR.submit(() ->
                             listener.onNotificationFullRefresh(Collections.emptyList())));
         }
     }

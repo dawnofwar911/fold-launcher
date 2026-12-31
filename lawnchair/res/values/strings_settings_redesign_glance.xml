@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami settings redesign stage E: Glance & Feed (work/settings-full-review/07-glance-feed.png) -->
+<resources>
+    <string name="origami_glance_size_and_position" translatable="false">Size and position</string>
+    <string name="origami_glance_position" translatable="false">Position</string>
+    <string name="origami_glance_size_section" translatable="false">Size</string>
+    <string name="origami_glance_full_width_wide" translatable="false">Full width lets Enhanced Glance use its wide layouts</string>
+    <string name="origami_eg_cards_layout_order" translatable="false">Cards, layout and order</string>
+    <string name="origami_set_in_enhanced_glance" translatable="false">Set in Enhanced Glance</string>
+    <string name="origami_ef_feed_cards" translatable="false">Feed cards</string>
+    <string name="origami_set_in_enhanced_feed" translatable="false">Set in Enhanced Feed</string>
+</resources>

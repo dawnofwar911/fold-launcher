@@ -47,6 +47,7 @@ import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.asState
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.theme.ThemeProvider
+import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.toComposeColorScheme
 import app.lawnchair.ui.preferences.components.ThemeChoice
 import app.lawnchair.wallpaper.WallpaperManagerCompat
@@ -55,9 +56,14 @@ import com.android.launcher3.Utilities
 @Composable
 fun LawnchairTheme(
     darkTheme: Boolean = isSelectedThemeDark,
+    origami: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = getColorScheme(darkTheme = darkTheme)
+    // Origami: Settings wears the crane palette, except with accent System, where it shows the
+    // live system palette of the screen it is on (the same colours as Enhanced Glance / Feed).
+    val origamiPalette = origami && !LocalInspectionMode.current &&
+        preferenceManager2().accentColor.asState().value != ColorOption.SystemAccent
+    val colorScheme = if (origamiPalette) getOrigamiColorScheme(darkTheme) else getColorScheme(darkTheme = darkTheme)
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         typography = Typography,
@@ -134,6 +140,17 @@ fun getColorScheme(darkTheme: Boolean): ColorScheme {
     }
 
     return colorScheme.toComposeColorScheme(isDark = darkTheme)
+}
+
+/**
+ * Origami: Settings wears the crane's navy / paper palette (for every accent but System, which
+ * shows the live system palette), so the settings pages match the Origami home.
+ */
+@Composable
+fun getOrigamiColorScheme(darkTheme: Boolean): ColorScheme {
+    if (LocalInspectionMode.current) return getPreviewColorScheme(darkTheme)
+    val scheme = remember { app.lawnchair.theme.color.OrigamiColorScheme() }
+    return scheme.toComposeColorScheme(isDark = darkTheme)
 }
 
 private fun getPreviewColorScheme(darkTheme: Boolean) = if (darkTheme) {

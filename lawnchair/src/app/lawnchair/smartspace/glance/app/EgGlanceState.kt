@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +33,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -92,6 +95,18 @@ object EgGlanceState {
 
     private fun watch(app: Context, prefs2: PreferenceManager2) {
         val client = EnhancedGlanceAppClient.get(app)
+        // glance-settings v1: Enhanced Glance shows Origami's size settings read-only; tell it on a change
+        scope.launch {
+            combine(
+                prefs2.glanceHeight.get(),
+                prefs2.glanceWidth.get(),
+                prefs2.glancePlacement.get(),
+                prefs2.glanceWideInner.get(),
+            ) { rows, width, placement, wide -> listOf(rows, width, placement.toString(), wide) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { GlanceHostSpace.hostSettingsChanged(app) }
+        }
         scope.launch {
             // installed only signals a package change (it starts false until the client has
             // checked); the value itself is read again from the package manager.

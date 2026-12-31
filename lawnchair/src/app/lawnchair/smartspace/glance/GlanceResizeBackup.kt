@@ -1,0 +1,165 @@
+/*
+ * Copyright (C) 2026 dawnofwar911
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package app.lawnchair.smartspace.glance
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.util.Log
+import androidx.annotation.WorkerThread
+import app.lawnchair.diy.FineGridDb
+import app.lawnchair.preferences2.PreferenceManager2
+import com.android.launcher3.LauncherAppState
+import com.android.launcher3.LauncherSettings.Favorites
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
+import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import com.patrykmichalik.opto.core.setBlocking
+
+/**
+ * Origami: a full copy of the home screen taken right before a Glance resize moves anything
+ * ([GlancePlacementMigration]), so the layout from before can always be put back, whatever
+ * happened since: Settings > System > Backup & restore > "Restore home from before the Glance
+ * resize" ([restoreAsync]). The Undo snackbar ([GlanceReflowUndo]) is the quick way back; this is
+ * the safety net behind it.
+ *
+ * The copy is the whole favorites table (every page, folder contents, dock) in [TABLE] of the
+ * same database file, with the DIY fine grid's multiplier it was written at, and the Glance
+ * size it was laid out for. Restoring puts the table back, the Glance size back, and reloads.
+ * Only the newest copy is kept.
+ */
+object GlanceResizeBackup {
+
+    private const val TAG = "GlancePlacement"
+    const val TABLE = "favorites_glance_resize_backup"
+    private const val PREFS_NAME = "fold_glance_resize_backup"
+    private const val KEY_AT = "at"
+    private const val KEY_ROWS = "rows"
+    private const val KEY_WIDTH = "width"
+    private const val KEY_MULTIPLIER = "multiplier"
+    private const val KEY_MOVED = "moved"
+
+    data class Info(val at: Long, val rows: Int, val width: String, val moved: Int)
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** The copy on file (when it was taken, the Glance size it holds), or null. */
+    @JvmStatic
+    fun info(context: Context): Info? {
+        val p = prefs(context)
+        val at = p.getLong(KEY_AT, 0L)
+        if (at <= 0L) return null
+        return Info(at, p.getInt(KEY_ROWS, 1), p.getString(KEY_WIDTH, GlancePlacement.WIDTH_NORMAL) ?: GlancePlacement.WIDTH_NORMAL, p.getInt(KEY_MOVED, 0))
+    }
+
+    /**
+     * Copies the favorites table of [db] (laid out for a [beforeRows]-row, [beforeWidth] Glance at
+     * fine-grid [multiplier]) before a resize to [afterRows] / [afterWidth] moves [moved] items.
+     * Returns false (and logs) when it couldn't; the resize still checks every write.
+     */
+    @WorkerThread
+    fun save(context: Context, db: SQLiteDatabase, multiplier: Int, beforeRows: Int, beforeWidth: String, afterRows: Int, afterWidth: String, moved: Int): Boolean = try {
+        db.beginTransaction()
+        try {
+            db.execSQL("DROP TABLE IF EXISTS $TABLE")
+            db.execSQL("CREATE TABLE $TABLE AS SELECT * FROM ${Favorites.TABLE_NAME}")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        val count = db.rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        prefs(context).edit()
+            .putLong(KEY_AT, System.currentTimeMillis())
+            .putInt(KEY_ROWS, beforeRows)
+            .putString(KEY_WIDTH, beforeWidth)
+            .putInt(KEY_MULTIPLIER, multiplier.coerceAtLeast(1))
+            .putInt(KEY_MOVED, moved)
+            .commit()
+        Log.i(TAG, "reflow: home copied before the resize ($count rows; Glance $beforeRows rows $beforeWidth -> $afterRows rows $afterWidth, $moved to move)")
+        true
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "reflow: couldn't copy the home screen before the resize", e)
+        false
+    }
+
+    /**
+     * Puts the copy back: the favorites table, the fine grid multiplier it was written at, and the
+     * Glance size it was laid out for; then reloads. [onDone] gets whether there was a copy, on
+     * the main thread.
+     */
+    @JvmStatic
+    fun restoreAsync(context: Context, onDone: (Boolean) -> Unit) {
+        val app = context.applicationContext
+        val info = info(app)
+        MODEL_EXECUTOR.execute {
+            val ok = try {
+                if (info == null) {
+                    false
+                } else {
+                    val model = LauncherAppState.getInstance(app).model
+                    val db = model.modelDbController.db
+                    val multiplier = prefs(app).getInt(KEY_MULTIPLIER, 1)
+                    restore(db, multiplier).also { restored ->
+                        if (restored) {
+                            // The size the copy was laid out for, so nothing moves on the reload
+                            val prefs2 = PreferenceManager2.getInstance(app)
+                            prefs2.glanceHeight.setBlocking(info.rows)
+                            prefs2.glanceWidth.setBlocking(info.width)
+                            GlanceReflowUndo.forget(app)
+                            GlancePlacementMigration.layoutReplaced(app)
+                        }
+                    }
+                }
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "reflow: restoring the copy from before the resize failed", e)
+                false
+            }
+            MAIN_EXECUTOR.execute {
+                if (ok) LauncherAppState.getInstance(app).model.forceReload()
+                onDone(ok)
+            }
+        }
+    }
+
+    @WorkerThread
+    private fun restore(db: SQLiteDatabase, multiplier: Int): Boolean {
+        val exists = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(TABLE)).use { it.moveToFirst() }
+        if (!exists) return false
+        val count = db.rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        if (count == 0) return false
+        val cols = columns(db, Favorites.TABLE_NAME).filter { it in columns(db, TABLE).toSet() }
+        if (cols.isEmpty()) return false
+        val list = cols.joinToString(",") { "\"$it\"" }
+        db.beginTransaction()
+        try {
+            db.execSQL("DELETE FROM ${Favorites.TABLE_NAME}")
+            db.execSQL("INSERT INTO ${Favorites.TABLE_NAME} ($list) SELECT $list FROM $TABLE")
+            FineGridDb.writeMultiplier(db, multiplier.coerceAtLeast(1))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        Log.i(TAG, "reflow: home restored from the copy before the Glance resize ($count rows, x$multiplier)")
+        return true
+    }
+
+    private fun columns(db: SQLiteDatabase, table: String): List<String> =
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            val out = mutableListOf<String>()
+            while (c.moveToNext()) out += c.getString(idx)
+            out
+        }
+}

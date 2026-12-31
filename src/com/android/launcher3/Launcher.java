@@ -679,9 +679,18 @@ public class Launcher extends StatefulActivity<LauncherState>
         mDragController = new LauncherDragController(this);
     }
 
+    /** Fold: why home is bound again in {@link #onHandleConfigurationChanged} (FoldHome log). */
+    private String mRebindCause = null;
+
     @Override
     public void onIdpChanged(boolean modelPropertiesChanged) {
-        onHandleConfigurationChanged();
+        mRebindCause = modelPropertiesChanged
+                ? "grid / icon model changed" : "device profile settings changed";
+        try {
+            onHandleConfigurationChanged();
+        } finally {
+            mRebindCause = null;
+        }
     }
 
     @Override
@@ -698,7 +707,12 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Calling onSaveInstanceState ensures that static cache used by listWidgets is
             // initialized properly.
             onSaveInstanceState(new Bundle());
-            mModel.rebindCallbacks();
+            // Fold: never stops a running load (that read home from the database again on every
+            // fold); binds from memory or leaves it to the load (LauncherModel, FoldHomeReload)
+            mModel.rebindForDeviceProfileChange(mRebindCause != null ? mRebindCause
+                    : (mDeviceProfile.getDeviceProperties().isTablet()
+                            ? "configuration change, now on the inner screen"
+                            : "configuration change, now on the cover screen"));
             updateDisallowBack();
         } finally {
             Trace.endSection();
@@ -760,6 +774,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Fold: separate settings for the cover and the inner screen follow the screen in use
         app.lawnchair.preferences.ScreenScope.onDeviceProfile(
                 mDeviceProfile.getDeviceProperties().isTablet());
+        // Fold: an unfold plays the paper-crease reveal once home is drawn (Fold animations)
+        app.lawnchair.foldmotion.FoldMotion.onDeviceProfile(this);
         return true;
     }
 
@@ -797,10 +813,20 @@ public class Launcher extends StatefulActivity<LauncherState>
                     // Since the view was just bound, also launch the configure activity if needed
                     LauncherAppWidgetProviderInfo provider = mAppWidgetManager
                             .getLauncherAppWidgetInfo(widgetId, info.getTargetComponent());
-                    if (provider != null) {
-                        new WidgetAddFlowHandler(provider)
-                                .startConfigActivity(this, widgetInfo,
-                                        REQUEST_RECONFIGURE_APPWIDGET);
+                    // Origami: a restored widget opens its set-up even when the set-up is
+                    // optional (its settings went with the old id), and one with no set-up is
+                    // finished here; upstream left it on "Tap to finish setup", where a tap
+                    // then did nothing.
+                    boolean configStarted = provider != null
+                            && new WidgetAddFlowHandler(provider)
+                                    .startConfigActivityForRestore(this, widgetInfo,
+                                            REQUEST_RECONFIGURE_APPWIDGET);
+                    Log.i("FoldWidget", "pending widget bound: id=" + widgetId
+                            + " provider=" + (provider == null ? null : provider.provider)
+                            + (configStarted ? " -> opened the widget's set-up"
+                                    : " -> no set-up activity, restore finished"));
+                    if (!configStarted) {
+                        completeRestoreAppWidget(widgetId, LauncherAppWidgetInfo.RESTORE_COMPLETED);
                     }
                 }
                 break;
@@ -924,6 +950,17 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (resultCode == RESULT_OK) {
                 // Update the widget view.
                 completeAdd(requestCode, data, pendingAddWidgetId, requestArgs);
+            } else if (requestCode == REQUEST_RECONFIGURE_APPWIDGET
+                    && requestArgs.getWidgetHandler() != null
+                    && !requestArgs.getWidgetHandler().needsConfigure()) {
+                // Origami: the set-up is optional, so backing out of it still leaves a working
+                // widget; finish the restore instead of leaving it on "Tap to finish setup".
+                Log.i("FoldWidget", "pending widget set-up closed (optional): id="
+                        + pendingAddWidgetId + " result=" + resultCode + " -> restore finished");
+                completeRestoreAppWidget(pendingAddWidgetId, LauncherAppWidgetInfo.RESTORE_COMPLETED);
+            } else {
+                Log.i("FoldWidget", "pending widget request " + requestCode + " closed: id="
+                        + pendingAddWidgetId + " result=" + resultCode + " -> left pending");
             }
             // Leave the widget in the pending state if the user canceled the configure.
             return;
@@ -1020,6 +1057,8 @@ public class Launcher extends StatefulActivity<LauncherState>
             mOverlayManager.onActivityStopped();
         }
         hideKeyboard();
+        // Origami: an Undo snackbar the user hardly saw is offered again on the next resume
+        app.lawnchair.smartspace.glance.GlanceReflowUndo.onLauncherStopped(this);
         logStopAndResume(false /* isResume */);
         mAppWidgetHolder.setActivityStarted(false);
         NotificationListener.removeNotificationsChangedListener(getPopupDataProvider());
@@ -1056,6 +1095,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         NotificationListener.addNotificationsChangedListener(mPopupDataProvider);
 
         DiscoveryBounce.showForHomeIfNeeded(this);
+        // Origami: a Glance resize made while home was away offers its Undo now
+        app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this, "resume");
         mAppWidgetHolder.setActivityResumed(true);
 
         // Listen for IME changes to keep state up to date.
@@ -2164,6 +2205,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 mTouchInProgress = true;
+                // Origami: a running unfold animation snaps to rest before the touch lands
+                app.lawnchair.foldmotion.FoldMotion.onTouchDown();
                 break;
             case MotionEvent.ACTION_UP:
                 mLastTouchUpTime = SystemClock.uptimeMillis();
@@ -2382,6 +2425,14 @@ public class Launcher extends StatefulActivity<LauncherState>
      *
      * @param appWidgetId The app widget id
      */
+    /**
+     * Origami: finishes the restore of a pending ("Tap to finish setup") widget whose id is bound
+     * and that has no set-up activity to open, so it shows the real widget.
+     */
+    public void finishPendingWidgetRestore(int appWidgetId) {
+        completeRestoreAppWidget(appWidgetId, LauncherAppWidgetInfo.RESTORE_COMPLETED);
+    }
+
     private LauncherAppWidgetInfo completeRestoreAppWidget(int appWidgetId, int finalRestoreFlag) {
         LauncherAppWidgetHostView view = mWorkspace.getWidgetForAppWidgetId(appWidgetId);
         if (!(view instanceof PendingAppWidgetHostView)) {
@@ -2404,8 +2455,16 @@ public class Launcher extends StatefulActivity<LauncherState>
         return info;
     }
 
+    /** Fold: Launcher3 still holds this launcher's drawing until its first bind (home check). */
+    public boolean foldIsWaitingForFirstBind() {
+        return mOnInitialBindListener != null;
+    }
+
     /** Called when a new LauncherModel data binding is starting */
-    public void startBinding() { }
+    public void startBinding() {
+        // Fold: during an unfold no half-bound home is drawn (frames held until bindComplete)
+        app.lawnchair.foldmotion.FoldMotion.onBindStarted(this);
+    }
 
     /**
      * Call back when ModelCallbacks finish binding the Launcher data.
@@ -2420,6 +2479,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mStartupLatencyLogger = mStartupLatencyLogger.finishLogs(workspaceItemCount, isBindSync);
         // Fold: a launcher hidden for a per-screen rebuild is shown once this bind is drawn
         app.lawnchair.preferences.ScreenScope.onLauncherBound(this, getRootView());
+        app.lawnchair.foldmotion.FoldMotion.onLauncherBound(this);
 
     }
 
@@ -2432,7 +2492,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         TestEventEmitter.sendEvent(TestEvent.WORKSPACE_FINISH_LOADING);
         app.lawnchair.diy.FoldStickers.bind(this); // Fold: DIY Home stickers on their pages
         // Origami: the Glance's new size moved items: say so, with Undo
-        app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this);
+        // (waits for home to be in front when it isn't: GlanceUndoOffer)
+        app.lawnchair.smartspace.glance.GlanceReflowUndo.offer(this, "bind");
     }
 
     private boolean canAnimatePageChange() {

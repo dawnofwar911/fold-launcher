@@ -24,7 +24,6 @@ import android.content.pm.LauncherApps
 import android.os.Process
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -53,39 +52,30 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
-import app.lawnchair.LawnchairApp
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.observeAsState
 import app.lawnchair.preferences.preferenceManager
-import app.lawnchair.preferences2.firstCached
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.OverflowMenuGrouped
+import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.AnnouncementPreference
-import app.lawnchair.ui.preferences.components.controls.PreferenceCategory
 import app.lawnchair.ui.preferences.components.controls.WarningPreference
 import app.lawnchair.ui.preferences.components.layout.ClickableIcon
-import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
-import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.layout.ProvideDescriptionTextStyle
 import app.lawnchair.ui.preferences.data.liveinfo.SyncLiveInformation
 import app.lawnchair.ui.preferences.navigation.About
-import app.lawnchair.ui.preferences.navigation.AppDrawer
-import app.lawnchair.ui.preferences.navigation.BackupAndRestore
+import app.lawnchair.ui.preferences.navigation.Root
 import app.lawnchair.ui.preferences.navigation.DebugMenu
-import app.lawnchair.ui.preferences.navigation.Dock
 import app.lawnchair.ui.preferences.navigation.ExperimentalFeatures
-import app.lawnchair.ui.preferences.navigation.Folders
-import app.lawnchair.ui.preferences.navigation.General
-import app.lawnchair.ui.preferences.navigation.Gestures
-import app.lawnchair.ui.preferences.navigation.GlassBlur
-import app.lawnchair.ui.preferences.navigation.HomeScreen
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
-import app.lawnchair.ui.preferences.navigation.Quickstep
-import app.lawnchair.ui.preferences.navigation.Search
-import app.lawnchair.ui.preferences.navigation.Smartspace
+import app.lawnchair.ui.preferences.navigation.PreferenceRoute
+import app.lawnchair.ui.preferences.LocalIsExpandedScreen
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.lawnchair.ui.util.addIf
 import app.lawnchair.util.isDefaultLauncher
 import app.lawnchair.util.restartLauncher
@@ -99,142 +89,65 @@ fun PreferencesDashboard(
     currentRoute: PreferenceRootRoute,
     onNavigate: (PreferenceRootRoute) -> Unit,
     modifier: Modifier = Modifier,
+    // Origami: a search result (a page at a row, or a picker page)
+    onNavigateTo: (PreferenceRoute) -> Unit = { route ->
+        if (route is PreferenceRootRoute) onNavigate(route)
+    },
+    // Origami: the inner screen's list pane; the Cover | Inner pill and the ⋮ are at the screen's
+    // top right ([OrigamiScreenCorner]), the header holds the crane and the title only
+    pillInCorner: Boolean = false,
 ) {
     val context = LocalContext.current
+    // Origami: clears any live information an older build stored (never fetched now)
     SyncLiveInformation()
-    val prefs = preferenceManager()
-    val prefs2 = preferenceManager2()
 
-    val aboutDescrption = if (prefs.hideVersionInfo.get()) {
-        prefs.pseudonymVersion.get()
-    } else {
-        context.getString(R.string.origami_tagline)
-    }
-
-    PreferenceLayout(
-        label = stringResource(id = R.string.settings),
-        modifier = modifier,
-        verticalArrangement = Arrangement.Top,
-        backArrowVisible = false,
-        actions = { PreferencesOverflowMenu(currentRoute = currentRoute, onNavigate = onNavigate) },
-    ) {
-        AnnouncementPreference()
-
-        if (BuildConfig.APPLICATION_ID.contains("nightly") || BuildConfig.DEBUG) {
-            PreferencesDebugWarning()
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (!context.isDefaultLauncher()) {
-            PreferencesSetDefaultLauncherWarning()
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        val deckLayout = prefs2.deckLayout.getAdapter()
-        PreferenceGroup {
-            PreferenceCategory(
-                label = stringResource(R.string.general_label),
-                description = stringResource(R.string.general_description),
-                iconResource = R.drawable.ic_general,
-                onNavigate = { onNavigate(General) },
-                isSelected = currentRoute is General,
-            )
-
-            PreferenceCategory(
-                label = stringResource(R.string.home_screen_label),
-                description = stringResource(R.string.home_screen_description),
-                iconResource = R.drawable.ic_home_screen,
-                onNavigate = { onNavigate(HomeScreen) },
-                isSelected = currentRoute is HomeScreen,
-            )
-
-            val isSmartspaceEnabled = prefs2.enableSmartspace.firstCached()
-            PreferenceCategory(
-                label = stringResource(id = R.string.smartspace_widget),
-                description = stringResource(R.string.smartspace_widget_description),
-                iconResource = if (isSmartspaceEnabled) R.drawable.ic_smartspace else R.drawable.ic_smartspace_off,
-                onNavigate = { onNavigate(Smartspace) },
-                isSelected = currentRoute is Smartspace,
-            )
-
-            PreferenceCategory(
-                label = stringResource(R.string.dock_label),
-                description = stringResource(R.string.dock_description),
-                iconResource = R.drawable.ic_dock,
-                onNavigate = { onNavigate(Dock) },
-                isSelected = currentRoute is Dock,
-            )
-
-            ExpandAndShrink(
-                visible = !deckLayout.state.value,
-            ) {
-                PreferenceCategory(
-                    label = stringResource(R.string.app_drawer_label),
-                    description = stringResource(R.string.app_drawer_description),
-                    iconResource = R.drawable.ic_apps,
-                    onNavigate = { onNavigate(AppDrawer) },
-                    isSelected = currentRoute is AppDrawer,
-                )
+    // Origami: what differs between the screens, for the pill's dot and the caption
+    // (the two panes' one, shared with the pill in the screen's corner, when there is one)
+    val differing = LocalOrigamiDiffering.current ?: rememberOrigamiDiffering()
+    androidx.compose.runtime.CompositionLocalProvider(LocalOrigamiDiffering provides differing) {
+        PreferenceLayout(
+            label = stringResource(id = R.string.settings),
+            modifier = modifier,
+            verticalArrangement = Arrangement.Top,
+            backArrowVisible = false,
+            // Origami: the crane header (crane, Settings · Origami, the Cover | Inner pill)
+            header = {
+                OrigamiSettingsHeader(pillInCorner = pillInCorner) {
+                    PreferencesOverflowMenu(currentRoute = currentRoute, onNavigate = onNavigate)
+                }
+            },
+        ) {
+            if (BuildConfig.APPLICATION_ID.contains("nightly") || BuildConfig.DEBUG) {
+                PreferencesDebugWarning()
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            PreferenceCategory(
-                label = stringResource(R.string.search_bar_label),
-                description = stringResource(R.string.drawer_search_description),
-                iconResource = R.drawable.ic_search,
-                onNavigate = { onNavigate(Search()) },
-                isSelected = currentRoute is Search,
-            )
-
-            PreferenceCategory(
-                label = stringResource(R.string.folders_label),
-                description = stringResource(R.string.folders_description),
-                iconResource = R.drawable.ic_folder,
-                onNavigate = { onNavigate(Folders) },
-                isSelected = currentRoute is Folders,
-            )
-
-            PreferenceCategory(
-                label = stringResource(R.string.glass_blur_label),
-                description = stringResource(R.string.glass_blur_description),
-                iconResource = R.drawable.ic_glass_blur,
-                onNavigate = { onNavigate(GlassBlur) },
-                isSelected = currentRoute is GlassBlur,
-            )
-            PreferenceCategory(
-                label = stringResource(id = R.string.gestures_label),
-                description = stringResource(R.string.gestures_description),
-                iconResource = R.drawable.ic_gestures,
-                onNavigate = { onNavigate(Gestures) },
-                isSelected = currentRoute is Gestures,
-            )
-
-            ExpandAndShrink(
-                visible = LawnchairApp.isRecentsEnabled || BuildConfig.DEBUG,
-            ) {
-                PreferenceCategory(
-                    label = stringResource(id = R.string.quickstep_label),
-                    description = stringResource(id = R.string.quickstep_description),
-                    iconResource = R.drawable.ic_quickstep,
-                    onNavigate = { onNavigate(Quickstep) },
-                    isSelected = currentRoute is Quickstep,
-                )
+            if (!context.isDefaultLauncher()) {
+                PreferencesSetDefaultLauncherWarning()
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            PreferenceCategory(
-                label = stringResource(R.string.backup_and_restore_label),
-                description = stringResource(R.string.backup_and_restore_description),
-                iconResource = R.drawable.backup_restore,
-                onNavigate = { onNavigate(BackupAndRestore) },
-                isSelected = currentRoute is BackupAndRestore,
+            // Origami: search, the per-screen caption and the seven entries
+            var query by rememberSaveable { mutableStateOf("") }
+            OrigamiSettingsSearch(
+                query = query,
+                onQueryChange = { query = it },
+                onOpen = { result ->
+                    // Same settings on both screens is the first row here: clear the search to show it
+                    if (result.route == Root) query = "" else onNavigateTo(result.destination())
+                },
             )
-
-            PreferenceCategory(
-                label = stringResource(R.string.about_label),
-                description = aboutDescrption,
-                iconResource = R.drawable.ic_about,
-                onNavigate = { onNavigate(About) },
-                isSelected = currentRoute is About,
-            )
+            // The "Both screens share settings" caption is gone: the switch itself is the first row
+            val expanded = LocalIsExpandedScreen.current
+            if (query.isBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OrigamiSettingsCards(
+                    selected = if (expanded) origamiEntryOf(currentRoute) else null,
+                    onOpen = { entry -> onNavigate(entry.rootRoute) },
+                    aboutSelected = expanded && currentRoute == About,
+                    onOpenAbout = { onNavigate(About) },
+                )
+            }
         }
     }
 }
@@ -245,21 +158,10 @@ fun RowScope.PreferencesOverflowMenu(
     onNavigate: (PreferenceRootRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val enableDebug by preferenceManager().enableDebugMenu.observeAsState()
+    // Origami: no header wrench (Developer options is under System › Advanced, or tap the
+    // version 7 times in About Origami)
     val highlightColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
     val highlightShape = MaterialTheme.shapes.large
-
-    if (enableDebug) {
-        ClickableIcon(
-            imageVector = Icons.Rounded.Build,
-            onClick = { onNavigate(DebugMenu) },
-            modifier = Modifier.addIf(currentRoute == DebugMenu) {
-                Modifier
-                    .clip(highlightShape)
-                    .background(highlightColor)
-            },
-        )
-    }
     val context = LocalContext.current
 
     OverflowMenuGrouped(
@@ -306,22 +208,6 @@ fun RowScope.PreferencesOverflowMenu(
                 },
                 text = {
                     Text(text = stringResource(id = R.string.debug_restart_launcher))
-                },
-            )
-            DropdownMenuItem(
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Science,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                onClick = {
-                    onNavigate(ExperimentalFeatures)
-                    hideMenu()
-                },
-                text = {
-                    Text(text = stringResource(id = R.string.experimental_features_label))
                 },
             )
         }

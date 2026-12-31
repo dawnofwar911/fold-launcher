@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami settings redesign stage F: moves, renames and values (work/settings-full-review/REVIEW.md P15-P19) -->
+<resources>
+    <string name="origami_lock_method" translatable="false">Lock method</string>
+    <string name="origami_taskbar_on_phone" translatable="false">Taskbar on the phone</string>
+    <string name="origami_allow_larger_grids" translatable="false">Allow larger grids</string>
+    <string name="origami_folder_opening_speed" translatable="false">Opening speed</string>
+    <string name="origami_icon_details_summary" translatable="false">Reshape %1$s · shadow %2$s</string>
+    <string name="origami_on_lower" translatable="false">on</string>
+    <string name="origami_off_lower" translatable="false">off</string>
+    <string name="origami_dots_summary_count" translatable="false">Count shown</string>
+    <string name="origami_dots_summary" translatable="false">No count</string>
+</resources>

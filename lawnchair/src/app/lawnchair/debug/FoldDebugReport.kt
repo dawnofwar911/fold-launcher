@@ -111,6 +111,8 @@ object FoldDebugReport {
             file("fold.log", FoldLog.logFile(context))
             file("crash.txt", FoldLog.crashFile(context))
             text("logcat-now.txt", FoldLog.dumpOwnLogcat())
+            // The whole device's log (the system's own fold transition), with READ_LOGS granted over adb
+            FoldLog.dumpSystemLogcat(context)?.let { text("logcat-system.txt", it) }
             // Lawnchair's crash bug reports (cache/logs/<id>/*.txt), newest five.
             val reports = File(context.cacheDir, "logs").listFiles().orEmpty()
                 .filter { it.isDirectory && it.name != "debug" }
@@ -167,6 +169,13 @@ object FoldDebugReport {
         line("version") { "${OrigamiVersion.debugLine(origamiBuild)} (${BuildConfig.VERSION_CODE})" }
         if (OrigamiVersion.showsCommit(origamiBuild)) line("commit") { BuildConfig.COMMIT_HASH }
         line("package") { context.packageName }
+        line("system log") {
+            if (FoldLog.canReadSystemLog(context)) {
+                "included (logcat-system.txt)"
+            } else {
+                "not included (adb shell pm grant ${context.packageName} android.permission.READ_LOGS)"
+            }
+        }
         line("device") { "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}) Android ${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT} ${Build.DISPLAY}" }
         line("display") {
             val c = context.resources.configuration

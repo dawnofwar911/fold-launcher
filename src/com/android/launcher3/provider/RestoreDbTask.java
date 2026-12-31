@@ -101,6 +101,9 @@ public class RestoreDbTask {
     private static final String INFO_COLUMN_NAME = "name";
     private static final String INFO_COLUMN_DEFAULT_VALUE = "dflt_value";
 
+    /** Fold: see {@link #performRestore(Context, ModelDbController, boolean)}. */
+    private boolean mInAppRestore = false;
+
     public static final String APPWIDGET_OLD_IDS = "appwidget_old_ids";
     public static final String APPWIDGET_IDS = "appwidget_ids";
     @VisibleForTesting
@@ -208,14 +211,29 @@ public class RestoreDbTask {
     }
 
     public static boolean performRestore(Context context, ModelDbController controller) {
+        return performRestore(context, controller, false);
+    }
+
+    /**
+     * Fold: [inAppRestore] is a backup restored from Origami's settings (usually on the phone it
+     * was made on), not Android's backup and restore to a new phone: work profile items whose
+     * profile is still on this phone are kept, and widgets whose id is still the launcher's and
+     * still shows the same widget keep that id, so the widget app keeps its settings for it.
+     */
+    public static boolean performRestore(Context context, ModelDbController controller,
+            boolean inAppRestore) {
         SQLiteDatabase db = controller.getDb();
-        FileLog.d(TAG, "performRestore: starting restore from db");
+        FileLog.d(TAG, "performRestore: starting restore from db, inApp=" + inAppRestore);
         try (SQLiteTransaction t = new SQLiteTransaction(db)) {
             RestoreDbTask task = new RestoreDbTask();
+            task.mInAppRestore = inAppRestore;
             BackupManager backupManager = new BackupManager(context);
             LauncherRestoreEventLogger restoreEventLogger =
                     LauncherRestoreEventLogger.Companion.newInstance(context);
             task.sanitizeDB(context, controller, db, backupManager, restoreEventLogger);
+            if (inAppRestore) {
+                app.lawnchair.backup.InAppRestore.keepBoundWidgetIds(context, db);
+            }
             task.restoreAppWidgetIdsIfExists(context, controller, restoreEventLogger,
                     () -> new AppWidgetHost(context, APPWIDGET_HOST_ID));
             t.commit();
@@ -257,6 +275,15 @@ public class RestoreDbTask {
         for (int i = oldManagedProfileIds.size() - 1; i >= 0; --i) {
             long oldManagedProfileId = oldManagedProfileIds.keyAt(i);
             UserHandle user = getUserForAncestralSerialNumber(backupManager, oldManagedProfileId);
+            if (user == null && mInAppRestore) {
+                // Fold: an in-app restore has no ancestral serial numbers; a profile that is
+                // still on this phone keeps its items (the work apps in a Work folder)
+                user = app.lawnchair.backup.InAppRestore.localProfileForSerial(context,
+                        oldManagedProfileId);
+                if (user != null) {
+                    FileLog.d(TAG, "sanitizeDB: in-app restore keeps profile " + oldManagedProfileId);
+                }
+            }
             if (user != null) {
                 long newManagedProfileId = controller.getSerialNumberForUser(user);
                 profileMapping.put(oldManagedProfileId, newManagedProfileId);

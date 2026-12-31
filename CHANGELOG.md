@@ -1,0 +1,126 @@
+# Origami changelog
+
+Newest first. Builds ship on the fold-nightly; a stable tag only after Alex tests on his device.
+
+## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
+
+### Dock split after build 385 (31 Dec 2026)
+- Dropping an app on a split that was in it a moment ago works again: the dock read only the
+  first 20 open apps (the task list was cut at 16 KB), so an app further down, such as one
+  another app had just replaced on a half, counted as "not open" and the dock gave up on it.
+- The first split from one full-screen app no longer waits 2.5 s on a way that never worked here:
+  an app that isn't open goes straight to opening it under the split cover.
+- One failed try no longer stops the dock for that app for the rest of the session; a refusal is
+  for that drop only. Launch behind is skipped on a phone only after it failed twice with a
+  whole task list, and tried again after a system update.
+
+### Review fixes (AI review, 31 Dec 2026)
+- Folding straight back within 2 seconds of an unfold no longer leaves the cover with the inner
+  screen's start-up-only settings (dock corner radius and the like) until the next fold: the
+  rebuild is done once the 2 seconds are up, if the launcher was made for the other screen.
+- An inner-screen folder grid equal to the phone default is no longer ignored on a grid with its
+  own two-panel folder size (none of Origami's grids have one, so nothing changes on screen).
+- Dock › Search bar position is shown for the cover only, like Dock width: on the inner screen's
+  two pages the bar is always above the dock icons. Neither counts as a difference between screens.
+- A launcher shutdown path no longer throws (DeviceProfileOverrides.close).
+
+### Build 380 fixes on the inner screen
+- The search bar's Customise opens Search › Search bar, with Search selected in the list on the
+  left. Any page opened from outside Settings selects its own entry, a sub-page opens above its
+  entry's page (Back goes there first), and the list follows Back and links between pages.
+- The home screen's long-press menu (wallpapers, widgets, DIY Home, apps list, home settings) is
+  the cover's width again instead of stretching across the inner screen.
+- The Glance backdrop (Background plate, Frosted glass) is set per screen. First start: a backup,
+  then both screens keep today's value.
+
+### Fewer settings split between the screens (per-screen trim)
+- With Same settings on both screens off, only sizes, grids, paddings tied to width, the folder grid
+  and panel, the show-labels switches, the whole Dock page, the default page and the recents corner
+  radius keep a value per screen (35 rows). Notification dots, gestures, Glass and blur, the search
+  bar's look, folder and drawer look, status bar and wallpaper, Glance date and time, recents actions
+  and the rest are one value for both screens (85 rows no longer show "Cover x · Inner y").
+- First start: a backup, then one value per row (equal; else the screen changed since the last
+  backup; else the cover's if the inner one is the default; else the inner screen's). "N settings now
+  match on both screens" under Same settings has Undo; Developer options › Restore settings splits
+  them again.
+- Folder style presets set the folder grid on both screens; each screen can still change its own.
+
+### Glass keeps blurring when Shizuku stops (PR #85, build 372)
+- With a live wallpaper, glass (and the wide Glance's frosted plate on the inner screen) blurred
+  only Shizuku's live frames, so the plate vanished whenever Shizuku's session closed. Glass now
+  blurs a still of the live wallpaper (kept at most once a minute, per screen and wallpaper, or the
+  wallpaper's preview) until Shizuku is back. No settings change.
+
+### Settings home header scrolls with the list (build 372)
+- The crane, "Settings · Origami" and the ⋮ were drawn over the list with no background, so the
+  search bar and rows slid under them once the page scrolled. The header is now the first item
+  of the list and scrolls away with it (One UI style); only an opaque strip stays behind the
+  status bar, so nothing passes under the clock either. On the inner screen the ⋮ stays in the
+  screen's top-right corner as before. No settings change.
+
+### Settings home scrolls again (build 370)
+- On the cover the Settings home couldn't scroll, so About Origami was cut off once Same settings
+  on both screens became its first row. The crane header has no app bar to collapse, but the
+  collapse behaviour was still attached and swallowed every upward drag; it is now attached only
+  to pages with the standard top bar. Every other Settings page already scrolled. No settings change.
+
+### Settings: moves, renames and values (stage F)
+- Look: Unfold animation is a row in Motion (inner screen only), not a page; the "Look applies to
+  both screens" line is gone; Glass and blur shows "On · Frosted"; Icon details shows its values.
+- Home: Label colour sits with the labels (was Advanced); Allow larger grids is on Grid (was
+  Advanced); Folders › Opening speed (was Look › Motion); Notification dots shows its value.
+- Gestures: Sleep mode is "Lock method"; Show taskbar moved to System › Advanced › Experimental
+  ("Taskbar on the phone"). Origami Dock: "Cover the split switch" is "Split preview".
+- Same keys everywhere: nothing migrated, search finds every moved row on its new page.
+- Look › Glass and blur is an Origami page: search lands on each of its rows, and with Same
+  settings on both screens off its rows show "Cover x · Inner y" and open the two-value dialog
+  like every other page (P21). Same keys, nothing migrated.
+
+### Settings: Glance › Size and position (stage E)
+- Glance & Feed: one "Size and position" row ("Every page · 3 rows · Full width") and one
+  "Cards, layout and order · Set in Enhanced Glance" row (Allow access / Get kept), in place of
+  Placement, Glance size, the Layout section, Card order and the Enhanced apps section. Feed keeps
+  "Feed cards · Set in Enhanced Feed".
+- Size and position page: Placement moved in; Width "Full width" now also means Enhanced Glance's
+  wide layouts (the separate switch is gone); "Undo last Glance resize" sits here.
+- One-time migration (backup first): `glance_wide_inner` follows Width (your Full width + wide
+  layouts on stays exactly as it is). Restore settings in Developer options puts it back.
+- Enhanced Glance's "Make Glance bigger" still opens this page and returns "not now"
+  (`origami_opened_size_page`); its placement and layout links open it too.
+
+### Settings: Dock and Search bar pages (stage D)
+- Dock: Icons / Rows / Pages; "Search bar" (was "Search bar widget"); Position Below / Above dock;
+  Width Dock / Home icons / Custom; "Search engine and look" shows the engine and opens Search ›
+  Search bar. Colour and opacity reads "Glass" and opens Glass and blur when glass draws the dock.
+- Search › Search bar (was Dock search bar): "In the dock" (opens the Dock page), then What it
+  does: Search engine, Tapping it opens app search, Same buttons as the drawer bar (both moved from
+  Search › App search; same settings, nothing re-keyed), then Look.
+
+### Settings: Same settings on both screens is the first row of Settings (stage C)
+- The switch moved from Home screen to the top of Settings (it changes six pages); its summary is
+  "One layout for the cover and inner screen". The grey caption under the search is gone.
+- Settings search finds it ("same settings", "mirroring").
+- Folder style rows and colour rows (folder plate and panel colour, dock and drawer background,
+  dot colours, search bar outline) now open the same two-value dialog as every other split row,
+  instead of "Fold or unfold to change the other screen" (P20). Colour swatches sit in the dialog;
+  a colour page opens for the screen of that half. Nothing is migrated (same keys).
+
+### Settings: dock icons and drawer columns follow Same settings (stage B)
+- With "Same settings on both screens" on, dock icons and drawer columns are one value used on
+  both screens (like One UI's Cover screen mirroring); off, they show "Cover x · Inner y" and open
+  a slider per screen. Turning the switch on with different counts asks Keep cover / Keep inner.
+- One-time migration (backup first): with Same settings on, each takes the screen the last
+  turn-on kept, else the inner screen's; the per-screen values stay stored (turning the switch off
+  gives them back) and Settings offers Undo. No setting is reset.
+- drawer_columns' unused inner copy is no longer treated as a setting (P2).
+
+### Settings: Dock page fixes (stage A)
+- Dock preview draws the dock as stored for the screen you're holding (icons, Dock style, rows,
+  width, search bar) and redraws on every change.
+- Dock style is the first row and shows its value ("Extended row · one row across the screen").
+- Rows a Dock style decides are hidden (not greyed out), with one grey line saying so.
+- Dock width only on the cover screen, where it does something.
+- Margins only while Show background is on; Space below dock moved up to the Dock page.
+- Developer options: the duplicate Run setup again row is gone (it stays in System); Force screen
+  profile's note names "Same settings on both screens".
+- No setting is re-keyed or reset in this stage.

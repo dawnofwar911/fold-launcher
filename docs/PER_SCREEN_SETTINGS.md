@@ -1,58 +1,65 @@
-# Separate settings for the cover and the inner screen
+# Settings for the cover and the inner screen (B+)
 
-Settings → General → Screens → **Separate settings for cover and inner screen** (off by default).
-
-With it off nothing changes: every setting is read from and written to its usual key.
+Settings › Home screen → **Same settings on both screens** (foldables only, on by default).
+Decided by Alex on 31 Dec 2026 (work/settings-redesign-v2/NOTES.md, "Decision").
 
 ## What it does
 
-When turned on, the current settings are copied to the inner screen, so both screens start
-identical. From then on each screen keeps its own value of every launcher appearance and
-behaviour setting: home screen (icon and label sizes, paddings, page indicator, text colour,
-rounded widgets, Glance look), folders (Lawnchair's folder settings and every Folder style
-value: preset, colours, panel width, icon spacing, columns, rows, title, solid panel…), dock
-(background, search bar, width, labels), app drawer (columns, opacity, sizes, layout options),
-search bar look, Glance look (date/time, max cards, background plate),
-Glass & blur, DIY options and home-screen gestures.
+The switch, **Same settings on both screens** ("One layout for the cover and inner screen"), is the
+first row of Settings itself (foldables only), above Home screen: it changes Home, Apps, Search,
+Gestures, Look and the dock, so it is not on one page (settings redesign, P1). The old caption
+under the search ("Both screens share settings") is gone. Settings search finds it ("mirroring",
+"same settings"); the result clears the search, showing the switch on top.
 
-Pages that hold per-screen settings show a **Cover / Inner toggle** at the top right of the top
-app bar, in the same row as the back button: a two-part pill (40dp tall), a closed phone on the
-left for the cover and an open phone on the right for the inner screen. The lit half (filled with
-the accent colour; the other icon in the muted on-surface-variant colour) is the screen whose
-settings the page shows and changes; the lit half slides across with a light spring and the phone
-gives a light haptic tick. The toggle is there only while the switch is on, on: Home
-screen, Home screen popup menu, Dock, App drawer, Folders (with Folder style), Glass & blur,
-Gestures, At a Glance (its look), Search bar, Quickstep (Recents), Experimental features, and
-the colour pickers for a per-screen colour (dock and drawer background, search bar stroke, folder
-colour, notification dots, work profile tab). Pages with only shared settings don't show it:
-General, About, Acknowledgements, Backup, Debug, the icon pages, fonts, search providers, Home
-screen grid, hidden apps, the feed and Glance source pages, and the Settings home (dashboard).
-General's only per-screen rows are the notification dot's: its colours open their colour pages
-(which have the toggle), and the "Show notification count" row says "For the cover screen" /
-"For the inner screen" while the switch is on.
+- **On:** both screens use one set of settings. Every row shows one value.
+- **Off:** each screen keeps its own value of every per-screen setting (the registry's
+  `PER_SCREEN` list since the per-screen trim: icon and label sizes, show labels, paddings tied to
+  width, the whole Dock page, the folder grid and panel, drawer grid and paddings, the default page,
+  the recents corner radius; see "Per-screen trim"). Each such row shows both values, **Cover 90% · Inner 100%** (always, even when
+  they are equal, so it's clear they're separate). A tap opens a small dialog with the row's own
+  control twice, under "Cover screen" and "Inner screen". There is no per-row "same" switch: to
+  match one row, set both the same.
+- **Turning it off:** both screens start with the current shared values. Nothing moves.
+- **Turning it on:** if nothing differs it just turns on. Otherwise a dialog lists what differs,
+  with both values, and asks **Keep cover** / **Keep inner**; **Cancel** leaves it off. A backup of
+  every store is written first (`SettingsBPlusMigration.backupNow`), then the kept screen's values
+  are copied to the other (`ScreenScope.joinScreens`). Nothing is ever overwritten silently.
 
-**It follows the hinge.** Settings edits the screen the phone is using: open, the inner screen;
-shut, the cover. Folding or unfolding with Settings open switches the edited screen (and every
-value on the page) straight away.
+Stored inverted, as before: `pref_foldPerScreenSettings` true means the screens are separate. The
+cover's values live under each key, the inner screen's under `key__inner`.
 
-**Peeking at the other screen.** Tapping the other half shows and changes the other screen's
-settings: the pill turns the cool tertiary tint (tertiary container, the lit half tertiary) and a
-line under the page title says "Editing Cover screen" / "Editing Inner screen" in that tint. The
-peek holds across pages and Settings search until the phone is folded or unfolded, or Settings is
-opened again (a fresh start, opened again from the launcher or a shortcut, or back after more
-than 10 s away); then it snaps back to the screen in use. Tapping the lit half of the screen in
-use ends it too.
+## Rows
 
-**The dot.** A small accent dot on the pill's top right corner means at least one per-screen
-setting on the page has a different value on the cover and the inner screen. The page's settings
-are the ones its preference adapters read while they're composed (`PerScreenPageKeys`, kept per
-navigation destination), plus every Folder style value on Folders; a setting further down a long
-lazily composed list counts once it has been scrolled into view, and a row that only opens
-another page (a colour, a sub-page) counts on that page.
+How a row is drawn (`SplitRowRule`, `OrigamiAnchor` → `SplitScreenRow` in `OrigamiBPlus.kt`):
 
-TalkBack reads the pill as one button: "Editing settings for inner screen. Double-tap to edit
-cover screen" (or the other way round), adding "Not the screen in use" while peeking and "Some
-settings here differ between the screens" with the dot.
+| Row | Same on both | Separate |
+|---|---|---|
+| Per-screen setting with its own control | the control | label + "Cover x · Inner y"; tap → two-value dialog |
+| Per-screen Folder style or colour row (P20) | the control | label + "Cover x · Inner y"; tap → two-value dialog (swatches in place; a colour page opens for that screen) |
+| Also holds a shared setting | the control | the control for the screen you're holding, with "Cover x · Inner y · Fold or unfold to change the other screen" under it |
+| Dock icons, drawer columns (`ScreenPairRow`) | one value for both screens | "Cover x · Inner y"; tap → a slider per screen |
+| Shared setting | the control | the control |
+| Used on one screen only | shown on its screen, hidden on the other | the same |
+| Opens another page | the row | the row |
+
+The dialog's two halves draw the row's own composable with `LocalSettingsScreen` set to that
+screen. The preference adapters (`PreferenceAdapter.kt`) then read and write that screen's value
+explicitly: SharedPreferences through `ScreenScope.building(screen)` (the thread-local used to
+build a screen's DeviceProfile), the DataStore through the stored key (`ScreenScope.keyFor`,
+`PreferenceManager2.writeRawValue`). Writing the other screen's value never changes what the
+launcher reads now; it is used when you fold or unfold.
+
+No differs dots: a split row already shows both values.
+
+## Settings follow the screen you're holding
+
+There is no Cover / Inner picker and no peek. Settings shows the screen the phone is using: open,
+the inner screen; shut, the cover. Pages with a live preview (Dock, Home screen) preview that
+screen. `ScreenScope.effective()` (what every launcher read resolves to) is the screen in use, or
+the screen whose DeviceProfile is being built on this thread; Settings can no longer change it
+(`setEditScreen` is a no-op), which is what used to make a read on the wrong thread or at the
+wrong moment get the other screen's value. Developer options › Force screen profile still forces
+one screen's settings for testing.
 
 The launcher uses the values of the screen it is on, and switches with the fold itself: the
 launcher's layout for each screen (its DeviceProfile) is built ahead of time with that screen's
@@ -72,8 +79,195 @@ is applied live (no restart), so it can differ between the screens without that 
 Keep those the same on both screens for an instant switch (FoldScreenScope logs which ones
 differ on each fold).
 
-Turning it off makes both screens use the cover's settings again. The inner screen's values stay
-stored but unused; turning it on again copies the current (cover) settings over them.
+## Scope registry
+
+Which screens a setting belongs to is written in one place:
+`app.lawnchair.preferences.scope.SettingScopes`. Every key the preference managers declare
+(PreferenceManager, PreferenceManager2, Folder style) is listed by name in exactly one of
+`SHARED`, `PER_SCREEN`, `INNER_ONLY` or `COVER_ONLY`. `ScreenScope.isPerScreen`,
+`ScreenScope.GLOBAL_KEYS` and `ScreenOnly.INNER` / `COVER` / `INNER_PREFIXES` read it. The family
+rules (`SHARED_PREFIXES`, `SHARED_PARTS`, ids with `:` or `/`) only cover keys made at run time
+(per-app gestures, Glance source accounts).
+
+`SettingScopeRegistryTest` reads the three preference sources and fails the build for a key with
+no scope or with two, and checks every key kept the scope it had before B+ (the lists were
+generated from the old rules by `work/settings-bplus/gen_registry.py`). **A new setting:** add its
+key to one list in `SettingScopes`.
+
+## Per-screen trim (31 Dec 2026)
+
+Alex (31 Dec 12:13, "notification settings overkill split"; answers 12:32): only what the screen's
+size or shape needs stays split. Proposal and full table: work/settings-perscreen-trim/PROPOSAL.md.
+
+**Split (35 rows, 39 keys in `PER_SCREEN`, plus the dock icons and drawer columns pairs):**
+- Home: icon size, show labels, label size; Grid: horizontal and vertical padding.
+- Home › Dock, every row ("Dock should be separate settings"): show dock, show labels, dock width,
+  search bar (Origami / Google / Off), its position and width, show background, colour & opacity,
+  corner radius, space below, left / right / top / bottom margins. Dock icons follow Same settings
+  as before (ScreenPairs).
+- Home › Folders: columns × rows, app labels (show and size), open folder panel width, title
+  size, icon size, spacing.
+- Apps: row height, icon size, show labels, label size, side and top padding; drawer columns (pair).
+- Gestures › Recents: custom screen corner radius (the panels have different corners).
+- No row: the default home page (each screen has its own pages).
+- Glance & Feed › Glance size: Background plate and Frosted glass (added after the trim, see
+  "Glance backdrop per screen").
+
+**Shared now (85 rows, `PerScreenTrim.MOVED`, listed in `SHARED`):** label colour, infinite
+scrolling, tilt, overlap animation, folded-paper dots, page indicator height, the Search › Search
+bar page (provider, tap opens app search, same buttons, accent, corners, opacity, outline), folder
+look and behaviour (style preset, opens, plate and panel colour, preview, name, closed and open
+folder look, buttons), widgets, notification dots, Home › Advanced and pop-up menu, drawer look and
+behaviour (swipe up, list / folders, single-app folders, suggestions, backgrounds, scroll, scrollbar,
+haptics), Search page switches, Glance & Feed content and date & time, Look › Glass and blur (and
+the old wallpaper blur keys), every gesture, recents actions, order and background.
+
+The Folder style preset is shared while its grid stays split: with separate screens a preset sets
+the grid, panel width, title and icon size and spacing on both screens (the other screen's first),
+and each screen can change its own after (`applyPresetBothScreens`).
+
+**Migration** (`PerScreenTrimMigration`, once, after the B+ and redesign steps; logged to fold.log
+under FoldScreenScope, one line per choice):
+1. Backup of every store ("before per-screen trim"); if it fails nothing changes and it is tried
+   again next start. Marker `fold_settings_trim_migrated`: 0 pending, 2 in progress (a stopped run
+   plans again from that backup), 1 done, -1 reverted.
+2. Until it is done the moved keys still read per screen (`SettingScopes.trimPending`), so nothing
+   on screen changes before every value is carried over.
+3. One value per moved key ([PerScreenTrim.plan]): equal → that value; Same settings on → the key's
+   own value (the inner copy was never read); otherwise only one screen changed since the newest
+   earlier backup → that screen's; else the inner screen's is its default and the cover's isn't →
+   the cover's; else the inner screen's. A row with several keys takes one screen for all of them.
+   The `__inner` copies of moved keys are removed.
+4. The value not kept goes to the Undo line `fold_trim_undo`; Settings shows "N settings now match on
+   both screens. OK / Undo" under Same settings. Undo gives each of those rows the other screen's
+   value (they stay shared), with a backup first.
+5. Developer options › Restore settings with the "before per-screen trim" backup puts every value
+   back and splits those rows again (marker -1, the step doesn't run again).
+
+Fewer start-only keys can differ now, so fewer folds recreate the launcher: among split rows only the
+dock background, colour, corners and margins and the recents corner radius still do.
+
+## Glance backdrop per screen (31 Dec 2026)
+
+Alex (31 Dec 17:01): the At a Glance backdrop is set per screen, on for the inner screen and off
+for the cover. Glance & Feed › Glance size › **Background plate** and **Frosted glass**
+(`pref_foldGlanceBoldPlate`, `pref_foldGlanceBoldPlateFrosted`) are in `PER_SCREEN` (41 keys), out
+of `SHARED` and out of `ScreenOnly.NOW_SHARED` (whose start-up step used to drop their inner copies).
+With Same settings on both screens off each row shows **Cover x · Inner y** and a tap sets each
+screen, like the other split rows.
+
+**Migration** (`GlancePlateSplitMigration`, once, after the per-screen trim; logged under
+FoldScreenScope):
+1. Backup of every store, "before Glance backdrop per screen" (files/settings_backup/); if it fails
+   nothing changes and it is tried again next start.
+2. Until it is done the two keys still read shared (`SettingScopes.plateSplitPending`).
+3. The inner screen's copies take the one value both screens read until now
+   (`GlancePlateSplit.plan`); an unset key stays the default on both. Nothing flips: the cover is
+   turned off in Settings by hand. Marker `fold_glance_plate_split_migrated` = 1.
+4. Developer options › Restore settings with that backup puts its one value back on both screens.
+
+## Dock icons and drawer columns (settings redesign, 31 Dec 2026)
+
+These two keep a cover key and an inner key of their own (`ScreenPairs`: `pref_hotseatColumns` /
+`pref_hotseatColumnsUnfolded`, `drawer_columns` / `drawer_columns_unfolded`) and follow the
+master switch like One UI's Cover screen mirroring:
+
+- **Same settings on**: one value used on both screens (`pref_foldDockIconsSame`,
+  `pref_foldDrawerColumnsSame`); the inner screen shows the same counts, larger. The per-screen
+  keys keep their values untouched, so turning Same settings off gives each screen its own values
+  back (One UI restores the main screen's layout when mirroring is turned off). The one value is a
+  key of its own because the cover's dock key names the home database
+  (`launcher_<rows>_<cols>_<hotseat>.db`): writing it from a migration or the switch would switch
+  databases.
+- **Separate**: each screen's own key, shown as "Cover 5 · Inner 10" with a slider per screen.
+- **Turning it on** with different counts lists them in the Keep cover / Keep inner dialog; the
+  one value comes from the kept screen. Settings then shows "Dock icons and drawer columns now
+  match on both screens. OK / Undo" (Undo puts the previous one values back).
+- The dock database never shrinks for it (at least the inner key's count), so no dock item is ever
+  past its end; items a screen can't show stay stored and hidden there (HOME_DOCK.md).
+- `drawer_columns` was in the per-screen list, but the inner screen never read its `__inner` copy
+  (it reads `drawer_columns_unfolded`); it is now shared (the cover's key of the pair). The dead
+  `drawer_columns__inner` copy is left in place (and in the backups), never read.
+
+## Moving to the settings redesign (backup and migration)
+
+`SettingsRedesignMigration` carries every current value forward, once, in steps (marker
+`fold_settings_redesign_migrated`, logged under FoldScreenScope):
+
+1. Backup of every store to `files/settings_backup/` (note "before settings redesign"), after the
+   B+ migration and before anything changes. If it fails nothing changes, tried next start.
+2. Dock icons and drawer columns, once the launcher is up: only while Same settings is on, each
+   pair with no one value takes the shared number when the screens agree; when they differ, the
+   screen the last turn-on kept (the newest backup note "…, keeping COVER/INNER"), else the inner
+   screen's. Only the two one-value keys and the Undo line are written; no key is removed or reset
+   (SettingsRedesignMigrationTest migrates a snapshot and checks every value is still there).
+3. Glance wide layouts (stage E): "Wide layouts on the inner screen" is merged into Width, so
+   `glance_wide_inner` takes the value Width gives it (`GlanceWideFollowsWidth`: Full width on,
+   Normal off; Move anywhere keeps the stored value). A fresh backup first (note "before Glance
+   wide layouts follow Width"), the old value in `fold_redesign_glance_wide_undo`; only that key
+   is written, the Glance's size and placement aren't touched, so nothing on home moves
+   (GlanceWideFollowsWidthTest). Afterwards every width write keeps it in step
+   (PreferenceManager2.glanceWidth / glancePlacement onSet, and the size page's Apply).
+
+Restore settings (Developer options) puts the newest backup back; the redesign's marker and Undo
+line aren't settings, so a restore isn't redone by the migration. The oldest backup (from before
+B+) is never pruned.
+
+## Moving to B+ (backup and migration)
+
+On the first start of a B+ build, `SettingsBPlusMigration` (run from PreferenceManager2, off the
+main thread, logged to fold.log under FoldScreenScope) first writes every settings store
+(launcher SharedPreferences, Folder style, the preferences DataStore, every value with its type)
+to `files/settings_backup/settings-before-bplus-<time>.json` (temp file, read back, renamed; the
+newest five are kept). If the backup fails nothing changes and it is tried on the next start.
+
+Then it sets **Same settings on both screens** (stored inverted, as `pref_foldPerScreenSettings`,
+so nothing moves) from the old switch (`SettingsBPlusPlan`):
+
+| Before | Values differ? | After |
+|---|---|---|
+| Separate settings off | (not read) | Same settings on both screens on |
+| Separate settings on | no | on (both screens already read the same) |
+| Separate settings on | yes | off: each screen keeps its own values |
+
+Inner copies are never removed. `SettingsBPlusMigration.restoreLatest` puts every setting back as
+it was in the newest backup (settings only; Launcher3 state and the home layout are left alone).
+
+It logs "B+ migration: … -> same settings on both screens on/off" to fold.log. (Stage 1 builds ran
+it dry: backup and plan only.) Developer options › Diagnostics and resets › **Restore settings
+from before B+** runs the restore (confirmed first), then rebuilds the launcher.
+
+## Glance size page (B+ stage 3; Size and position since the settings redesign stage E)
+
+Stage E: the page is **Size and position**: Position (Placement, applies at once as before), Size
+(Height; Width, where Full width also means Enhanced Glance's wide layouts), Look, then "Undo last
+Glance resize" while there is one. Glance & Feed keeps one row for it ("Every page · 3 rows · Full
+width") and one row into Enhanced Glance, "Cards, layout and order · Set in Enhanced Glance"
+(Allow access / Get handled on it); the Layout section, its wide switch, EG's options drawn in
+Origami and the Enhanced apps section are gone. Enhanced Glance's placement and layout links open
+this page too.
+
+Glance & Feed › **Glance size** is an ordinary page now (`OrigamiPageId.GLANCE_SIZE`,
+`OrigamiGlanceSizePage`), not a sheet; Enhanced Glance's "Change in Origami" opens it too.
+- **Height** (1-3 rows, "Both screens") and, on the inner screen only, **Width** (Normal / Full
+  width, "Inner screen"; hidden on the cover) are picked first. A **Now / After** drawing of home
+  on this screen and one grey line (apps move down a row / back up / only the width changes) show
+  what Apply will do. **Apply** saves through `GlanceSettingsWrites` (deadline, fold.log, says so
+  if it fails), then home reflows with Undo as before. **Cancel**, back or leaving the page saves
+  nothing (`GlanceSizeDraft`, `GlanceSizeDraftTest`).
+- **Every resize path goes through this page**: "Change in Origami" (`GlanceSettingsLinkActivity`
+  opens the page), Enhanced Glance's "Make Glance bigger" request (`GlanceSizeRequestActivity`
+  opens the page with the asked-for size picked and returns RESULT_CANCELED with
+  `origami_opened_size_page`; EG sees the new size from GLANCE_HOST_CHANGED after Apply), and
+  Origami's own "Make Glance bigger" on an EG layout that doesn't fit (picks the size; the layout
+  choice is set once Apply lands). The page says why ("Dashboard needs a bigger Glance.").
+  Apply, then home reflows with the Undo snackbar (GlanceReflowUndo; the offer and the fallback
+  "Undo last Glance resize" row are owned by fold/reflow-undo-offer).
+- **Background plate** and **Frosted glass** apply at once, per screen ("Glance backdrop per screen").
+- Quiet: the screens a choice applies to are grey words; the chosen chip and Apply use the accent.
+  The coloured "Both screens" / "Inner screen only" tags elsewhere are grey text now too.
+- Not drawn: how many apps move (the mockup's "6 apps move down a row"); the line says what moves
+  without a count.
 
 ## Shared by both screens
 
@@ -93,17 +287,62 @@ account or data source, or are internal state:
 Also shared: the feed backdrop opacity, DIY Home's editor toggles (Snap,
 Grid), and everything in the launcher database.
 
-### One screen's own settings (`ScreenOnly`)
+## Settings for one screen only
 
-A setting that only means something on one screen is never split: one shared value, no "differs"
-dot, never counted in "N settings differ". Settings shows it while editing its own screen and hides
-it while editing the other one (always shown while the switch is off). Listed in
-`ScreenOnly.INNER` / `ScreenOnly.COVER`; a key moved there keeps the value its own screen had (the
-old `key__inner` copy is promoted once by PreferenceManager2, then removed).
+Some settings only mean something on one screen: the inner screen's Origami Dock, the unfold
+motion, the drawer's two panes either side of the hinge; the cover's compact drawer rows. Keeping
+a second copy of them for the other screen would be a value nothing ever reads. One rule, for all
+of them (`app.lawnchair.preferences.ScreenOnly`):
 
-| Screen | Keys |
-|---|---|
-| Inner | `glance_wide_inner` (Wide layouts on the inner screen), `glance_width` (Glance width on the inner screen) |
+- **One value.** A screen-only setting is never split per screen (`ScreenScope.isPerScreen` is
+  false for it): no `__inner` copy, no differs dot on its row, the pill or the nav rows above it,
+  not counted in "N settings differ", not in the per-screen sheet, and Match / Copy Cover → Inner
+  never touch it. It doesn't matter which screen Settings edits when it's changed.
+- **Shown on its screen only.** B+ (One UI style): its row is shown only on the screen it is for,
+  whether or not the screens share their settings, and folds away on the other one; settings
+  search leaves it out there too (`OrigamiRowCondition.INNER_SCREEN` / `COVER_SCREEN`). The page
+  ends with one grey line, **More Dock settings on the inner screen** (`ScreenOnlyMoreLine`). A
+  whole page that is screen-only (Origami Dock, Look › Unfold animation) shows only one grey line
+  on the other screen ("These settings are on the inner screen. Unfold your phone to change
+  them."): never a dimmed page or a switch that looks off; the rows that open it are hidden.
+- **Earlier per-screen copies** are folded into the one value on the next start
+  (`ScreenOnly.migration`, run by `ScreenScope.init` for the launcher SharedPreferences and by
+  `PreferenceManager2` for the DataStore before its first read): an inner-only setting takes the
+  inner screen's value when separate settings were on (with them off its inner copy was never
+  read), a cover-only one keeps the cover's, and every inner copy is removed.
+
+| Screen | Setting (stored key) | Where |
+|---|---|---|
+| Inner | Origami Dock, every setting (`pref_origamiDock*`, by prefix) | Origami Dock (whole page), Developer options › Show trigger strip |
+| Inner | Unfold animation (`pref_foldUnfoldAnimation`) | Look › Unfold animation (whole page, and its row on Look) |
+| Inner | Slow unfold animation (`pref_foldSlowUnfold`), Rest check toast (`pref_debugRestCheckToast`) | Developer options › Unfold motion |
+| Inner | Fold-aware layout: two panes either side of the hinge (`fold_drawer_fold_aware`) | Apps › Layout |
+| Inner | Wide layouts on the inner screen (`glance_wide_inner`) and Glance width on the inner screen (`glance_width`) | Glance & Feed › At a Glance (Enhanced Glance only) |
+| Inner | Dock style (`pref_foldHomeDockStyle`) | Home screen › Dock › Icons ([HOME_DOCK.md](HOME_DOCK.md)); what it sets on Dock icons / rows / pages / width is derived, never stored |
+| Cover | Compact rows on the cover screen (`fold_drawer_compact_cover`) | Apps › Layout |
+
+Compact rows on the cover used to work only while Fold-aware layout was on (on the cover). They
+are now separate settings, each for its own screen; where Fold-aware layout was off on the cover,
+compact rows were turned off once (`ScreenOnly.compactCoverDecoupling`), so the cover's drawer
+looks as it did.
+
+Not screen-only, though they sound like it: **Fold animations** (also the folder sheet, on both
+screens), **Frame stats toast** (also the feed swipe), the dock icons and drawer columns (a pair
+of keys, one per screen, that follow the pill), Home screen rotation and Show taskbar (read by
+Launcher3 directly, shared). Settings' two-pane layout on the inner screen isn't a setting.
+
+Look applies to both screens (its page says so and has no pill), so its two motion rows that
+were per-screen keys, **Folder animation speed** and **App closing animation**, are now shared
+(`ScreenOnly.NOW_SHARED`: the cover's value is kept, the inner copy removed).
+
+**A new screen-only setting:** add its stored key to `ScreenOnly.INNER` / `COVER` (or a prefix
+to `INNER_PREFIXES`), pass `screenOnly = ScreenScope.Screen.INNER` (or `COVER`) to its row's
+`OrigamiAnchor` and give its settings-search entry `shownWhen = OrigamiRowCondition.INNER_SCREEN`
+(or `COVER_SCREEN`); or set `screenOnly` on its `OrigamiPageId` for a whole page (rows that open
+the page take it too). `ScreenOnlyGate` (ui/preferences/components) draws the rule; a row that
+isn't an `OrigamiAnchor` uses `ScreenOnlyGate` or `ScreenOnly.shown(key, ScreenScope.uiState)`. `ScreenOnlyTest` covers the rule and the
+migration; the settings coverage check fails a screen-only key that a per-screen list names or
+whose row isn't gated.
 
 ## Design
 
@@ -112,11 +351,11 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
 - **Keys.** The cover keeps every existing key; the inner screen uses the same key with the
   suffix `__inner` (`folder_columns` → `folder_columns__inner`), stored in the same file. So
   nothing moves when the switch is turned on or off, and no existing value can be lost.
-- **Which keys.** `ScreenScope.isPerScreen(key)`: every key except `GLOBAL_KEYS` and the
-  prefix/substring rules next to it (the table above).
-- **Which screen.** `ScreenScope.effective()`: the cover when the switch is off; while Settings
-  is in front, the screen picked there; otherwise the screen the launcher is on, from its
-  DeviceProfile (`isTablet()`: the inner screen; reported from `Launcher.initDeviceProfile`).
+- **Which keys.** `ScreenScope.isPerScreen(key)`: the registry's `PER_SCREEN` scope
+  (`SettingScopes`, "Scope registry" above).
+- **Which screen.** `ScreenScope.effective()`: the cover when the switch is off; otherwise the
+  screen whose DeviceProfile is being built on this thread, else the screen in use (from the
+  display; Developer options can force one). Settings never picks one of its own (B+).
 - **SharedPreferences** (`PreferenceManager`, Folder style): read and written through
   `ScopedSharedPreferences`, which resolves the key on each call. Change listeners get the base
   key, and only for the screen in use.
@@ -162,23 +401,14 @@ Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenS
   already backed up, and Folder style's file (`fold_folder_style.xml`) is now included too
   (an older backup without it restores everything else and keeps the current Folder style).
 
-- **The toggle in Settings.** `PerScreenPill` (draws nothing unless the switch is on), put in the
-  top app bar's actions by `PreferenceScaffold` when a page opts in with `perScreen = true` on
-  `PreferenceLayout`, `PreferenceLayoutLazyColumn`, `TwoTabPreferenceLayout` or
-  `PreferenceScaffold`, which also gives `TopBar` the peek line (`perScreenSubtitle`); the colour
-  picker sets it from `ScreenScope.isPerScreen(key)`. Nothing is added to the scrolling content.
-  Which screen Settings edits is `ScreenEditState` (pure, unit tested in
-  `fold/tests/.../ScreenEditStateTest`): the screen in use (`ScreenScope.displayScreen`, from the
-  display listener; re-read in `beginEditing`), or a peek set by `ScreenScope.setEditScreen`. Every
-  move of the physical screen (`ScreenScope.moveTo`) ends the peek, and `PreferenceActivity`
-  calls `ScreenScope.resetEditScreen()` on a fresh create, `onNewIntent` and `onRestart` after
-  more than 10 s stopped. `ScreenScope.uiState` carries `editing`, `physical` and `peeking`.
-  While Settings is in front the launcher isn't rebuilt on a fold (unchanged); when a fold happens
-  then and a setting the launcher only reads when created differs, it's rebuilt once Settings
-  leaves the front, as after a peek (`editDiverged`). The dot is
-  `ScreenScope.differsBetweenScreens(keys)` over the page's `PerScreenPageKeys`, recomputed when
-  the launcher SharedPreferences, Folder style or the DataStore change. A new page whose settings
-  are per-screen keys should opt in.
+- **Settings (B+).** No toggle: `ScreenEditState`'s peek is no longer used (`setEditScreen` is a
+  no-op, `ScreenScope.uiState.editing` is the screen in use). Split rows read both screens from
+  storage (`OrigamiDiffers.valueOf`) and edit the other screen through `LocalSettingsScreen`
+  ("Rows" above). While Settings is in front the launcher isn't rebuilt on a fold (unchanged);
+  when a fold happens then and a setting the launcher only reads when created differs, it's
+  rebuilt once Settings leaves the front (`editDiverged`). "N settings differ" is
+  `ScreenScope.differingKeys()` over the stored values (`ScreenEditState.differing` with each
+  store's stored defaults, `FoldFolderStyleValues` for Folder style), never what is composed.
 
 Log tag: `FoldScreenScope` (`adb logcat -s FoldScreenScope`).
 

@@ -12,16 +12,47 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   other source the upstream Lawnchair layout is used (pinned, 1 row, no plate) and the stored
   values come back unchanged; a drop while Enhanced Glance is still chosen settles first
   ([docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md)).
+- `BrandingStringsTest`: no Lawnchair name where it means this app (build 385: Search bar widget read "Cover Lawnchair"): the per-screen summary shows a mode's option label (`OrigamiDiffers.modeLabel`, "Origami") rather than its stored id, and every shown string naming Lawnchair has an Origami override in fold/res, English and each shipped locale, except the attribution ones (credits, sponsored search revenue share, importing a Lawnchair backup).
 - `GlanceReflowTest`: moving the home screen out of the built-in Glance's way when its size changes
-  (`GlanceReflow`): a page with room shifts as a whole (down when the Glance grows, up when it
-  shrinks); otherwise only the items in the way move, to a free cell, the next page with room or new
-  pages, in reading order; nothing is deleted or resized, nothing lands in a Glance row or on another
-  item; a size no page can take moves nothing. Also the inner-screen-only settings (`ScreenOnly`:
-  one shared value, shown while editing the inner screen, the old inner copy promoted once).
+  (`GlanceReflow`): a page moves down as a whole (back up when the Glance shrinks), only the items
+  pushed past the bottom go to the top of the next page in the same columns, cascading page by page
+  and onto new pages; DIY fine grid moves in whole rows; nothing is deleted or resized, nothing
+  lands in a Glance row or on another item, a size no page can take moves nothing, and `verify`
+  rejects a bad plan. The recovery on other loads (`GlanceReflow.recover`) moves only items off the
+  grid, under the Glance or (without overlap) on another item. Also the inner-screen-only settings
+  (`ScreenOnly`: one shared value, shown while editing the inner screen, the old inner copy promoted
+  once).
+- `GlanceReflowUndoTest`: build 332's 26-move layout (Make Glance bigger, 2 -> 3 rows, DIY fine
+  grid): the plan matches the log, adds no overlap and nothing the loader would drop (the Fitbit
+  widget over Chrome was Alex's own, kept as is), Undo (`GlanceReflow.undoPlan`, also used when the
+  size is set straight back) puts all 26 back exactly and never stacks an item on another, and when
+  home shows the Undo offer (`GlanceUndoOffer`: waits until home is in front, valid 10 minutes,
+  offered again if hardly seen).
+- `GlanceSettingsTest`: glance-settings v1 ([docs/contracts/glance-settings-v1.md](../../docs/contracts/glance-settings-v1.md)):
+  Enhanced Glance's settings schema as Origami reads it (versions, unknown types and keys skipped, limits),
+  whether a wide layout fits the Glance (Dashboard at 2 rows needs 3; Normal width needs Full; wide layouts
+  off; Move anywhere; too big), the smallest bigger size offered and that a request only ever grows it,
+  what is drawn meanwhile (Dashboard shown as Card + tiles), who owns each setting and its screen tag, and
+  the plate becoming one value for both screens (kept on if either screen had it on).
+- `DockSearchWidthTest`: the home dock's Search bar width (`DockSearchWidth`): unset keeps each
+  layout's old width (home grid on one panel, dock on two), old stored values mean the same, the
+  inner screen's Home grid spans both pages and Custom 100% is the full width, Dock keeps Launcher3's
+  width, Custom is clamped, and picking a choice stores it ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
+- `HomeDockStyleTest`: the inner screen's Dock style (`HomeDockStyle`): Standard is exactly the
+  stored Dock settings, Extended row / Two rows + pages derive only their minimums and fixed rows
+  (never stored, so back to Standard is the same dock), rank ↔ page/row/column round trip, dock items
+  keep their order and are only hidden (never lost) across style and count switches, each screen shows
+  its own count of the same ordered items, the dock database holds every rank either screen shows, and
+  the style is an inner-screen-only setting ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
   ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+- `SettingsDiffersTest`: Settings' differs dots and "N settings differ" count compare what each
+  screen reads, with an unset key read as its default: a toggle turned on and off again, a slider
+  moved back (within 0.0001), a choice set back, and a Folder style made "Custom" and changed
+  back no longer differ; a default that can't be told keeps the old rule (set on one screen only
+  differs).
 - `FoldStabilityTest`: the launcher hidden for a per-screen rebuild on a fold is always shown
   again (`RevealGate`: first signal or the 1.5 s timeout, once), the Glass & blur maximum
   opacity cap that is applied live (`GlassOpacity`), and the DIY fine grid leaving the layout
@@ -31,6 +62,38 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   frame only on the binder thread that returned it, after its reply is written, so an
   overlapping call (an old and a new glass stream across a fold) never closes a frame still
   waiting to be sent (`ReplyCloser`; the build 278 "HardwareBuffer has been closed" crash).
+- `OrigamiLookTest`: only fresh installs take Origami's look defaults (an update in place keeps
+  the old ones), the fold-aware drawer's two panes either side of the hinge, and the paper grain
+  for glass (stable, translucent, two warm tones).
+- `FoldMotionTest`: Fold animations (`FoldMotionTimeline`, `UnfoldTrigger`): the unfold reveal
+  always ends at rest and its dim never hides home, the folder sheet ends flat and closing
+  reverses it, an unfold plays once, only after a cover-to-inner move, within its window, and
+  (`UnfoldHome`) it plays on the launcher showing home even when per-screen settings are applied
+  live with no recreate (still resumed, no onResume) and a second launcher Activity sits stopped.
+- `UnfoldSpreadTest`: Paper Unfold's start pose (`UnfoldSpread`): the pull toward the hinge keeps
+  Concept A's proportions of the screen width (14 + 10 × ring px at 540 px, 2.6% to 6.3%), the
+  hinge cap lowers a whole half as one so neighbours keep their spacing, and no two neighbours
+  overlap at the start or anywhere in the run on roomy, tight, fine-DIY or touching grids.
+- `UnfoldRestTest`: Paper Unfold ends with home exactly where Launcher puts it (`UnfoldRest`): an
+  item's rest translation is the sum of Launcher's own translate-delegate parts, not a value
+  saved when the run started; the end-of-run check names each view and property not at rest
+  (rotation, scale, translation, a hardware layer or a high frame-rate vote left on), and a
+  relayout mid-run (bounds moved or resized) is detected so the run snaps to rest.
+- `UnfoldSeamTest`: Paper Unfold lands and meets (`UnfoldSeam`, `FoldMotionTimeline`): the last
+  frame before the end is within 0.5 px / 0.1° of rest and arrives with no velocity (120 and
+  60 Hz, normal and the 5× slow debug speed), the crease shadow, ramp, bloom and sheen are gone
+  before the end and fade with no step, the crease is soft (no narrow core), and two halves
+  turning about one shared hinge point are mirror images with no vertical step at the hinge.
+- `UnfoldHingeTest`: Paper Unfold never slices an item at the hinge (`UnfoldHinge`): each item
+  belongs wholly to one half (the one with its centre, or flat as one piece when it really sits
+  across), and the cascade's pull toward the hinge is capped so the item's near edge stays on its
+  own side for the whole run (every ring and row, real curves, the fold's foreshortening).
+- `RestoreLogicTest`: restoring a backup or importing a layout without losing widgets, folders or
+  per-screen settings (`RestoreLogic`): widget minimum sizes in whole cells during a grid
+  migration with the DIY fine grid (and never deleted for being too big), the backup's own grid
+  preferences winning over its grid state (no database rename on the Fold), widgets still bound to
+  the launcher keeping their id (and their settings), a work profile still on the phone keeping its
+  apps, the inner screen's settings kept when the backup has none, and the safety backups kept.
 - `BackupFileNamesTest`: new backups are named `Origami_Backup <date>.origamibackup`, and
   backups made before the rename (`.lawnchairbackup`) are still recognised as restorable.
 - `SystemColorSchemeTest`: accent System reads the system palettes with shade = 1000 - 10 x tone
@@ -68,3 +131,80 @@ failure fails the build. The `Unit test summary` step prints the test counts.
 
 Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed. See
 [docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md).
+- `WidgetPickerSizesTest`: widget picker previews with the DIY fine grid on
+  (`WidgetPreviewContainerSize.forSpans`): the preview container is matched on the whole cells
+  the user sees and handed back in sub-cells, so it is the same at every precision (x2-x4, Free
+  x24) as with the fine grid off; before, a 4x3 *sub-cell* container drew every preview as a dot.
+- `WidgetPickerLoadTest`: opening the widget picker (build 292): a grid change that keeps the
+  icon size and dpi keeps the icon database (`IconParams`; wiping it made the next load draw all
+  ~470 icons again, 14.8 s), "Loading widgets…" rather than "Widgets and shortcuts aren't
+  available" until the widget list has arrived (`PickerListState`), previews held while the sheet
+  slides up then put in two per frame, a recycled cell's held preview dropped (`PreviewQueue`),
+  and the FoldWidget "picker open: first frame, list ready, previews N/N, frames" line
+  (`PickerOpenTimeline`).
+- `OrigamiDockTest`: Origami Dock's pure rules (`app.lawnchair.dock`, work/dock-design/DESIGN.md):
+  the recents list (newest first, max 20, never the app on screen, pinned apps, Origami or
+  unlaunchable packages; Usage access seeding; stored form), every hide rule and its order
+  (folded first; keyboard and picture-in-picture only while the window list is used; the
+  keyboard's 300 ms return), the strip just above the gesture inset and the 24 × 120 dp edge
+  handle, the slot rule (10 slots portrait = drawer + 6 + 3 at 599 dp, 12 landscape at 711 dp,
+  recents shrink first), the reveal gesture (slop, abandon, rubber band, commit and fling) and the
+  long-press menu kept off the crease and the edges.
+- `OrigamiDockPassThroughTest`: tap pass-through on the dock's trigger strip (build 282, the strip
+  sat over Hark's message box): a tap, a still finger (long-press) and a sideways or downward move
+  are replayed in the app underneath; a swipe up is the dock's even when it doesn't open; hold to
+  open is off on the bottom strip by default (600 ms when on, earlier releases are long-presses)
+  and always on for edge handles; replay durations and path thinning.
+- `OrigamiDockSplitTest`: Origami Dock v2 (build 281 feedback): the keyboard side handle (the strip
+  stays, as a handle above the keyboard, instead of hiding; the dock's own drawer search never
+  hides it), overlay windows (Dynamic Island apps, the screen recorder toolbar) not counted as
+  the app in front, the board-04 drag targets and their hit test, the "did it split?" check on the
+  window list, the split plan (Shizuku's WMShell command, then launch adjacent, then a pop-up),
+  the shell commands and task-list parsing, and the dock drawer's A–Z order, search and panel.
+- `OrigamiDockSplitSequenceTest`: Origami Dock build 293 (Alex on 292, a SystemUI restart): the
+  split detector on build 292's own window lists (top | bottom and left | right splits, a half
+  with the divider, windows mid-animation read as settling rather than full screen, pop-ups),
+  the watch that decides only once the screen settled (full screen only after 1.8 s and held,
+  undecided at 4.5 s), and the one-try-at-a-time sequence (no cascade, WMShell's command and the
+  split toggle never while a split is up, cancel when the user moves on).
+- `ScreenOnlyTest`: settings used on one screen only (Origami Dock, unfold motion, the fold-aware
+  drawer's two panes; the cover's compact drawer rows) have one value: they never differ between
+  the screens, are live in Settings only while it edits their screen (always with separate
+  settings off), and per-screen copies from earlier builds are folded into the one value from the
+  screen they apply to; compact cover rows stay as they were when they stop depending on
+  fold-aware ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+- `SettingScopeRegistryTest`: the one scope registry (`SettingScopes`, docs/PER_SCREEN_SETTINGS.md
+  "Scope registry"): every key in PreferenceManager, PreferenceManager2 and Folder style has exactly
+  one scope (a new setting without one fails the build), every key keeps the scope it had before B+,
+  the Origami Dock split keys are inner-only, and `ScreenOnly` reads the registry.
+- `SettingsBPlusMigrationTest`: moving to B+ ("Moving to B+"): Separate settings off, or on with
+  nothing different, becomes Same settings on both screens; on with a difference stays separate;
+  differences are read from storage (defaults where unset, floats within 0.0001, screen-only and
+  shared keys never differ); the backup keeps every value and type exactly and a bad file is never
+  read; a restore puts settings back and leaves Launcher3 state alone; migrate then restore is
+  exactly the stored settings from before.
+- `SettingsBPlusRowsTest`: how B+ draws a row (`SplitRowRule`): with Same settings on both screens
+  every row is its own control; separate, a per-screen row shows both values and opens the
+  two-value dialog, shared / screen-only / pair rows and rows that open a page never split, and a
+  row mixed with a shared setting or read outside the adapters (Folder style, colours) keeps its
+  control with both values under it; screen-only rows are hidden on the other screen whatever
+  the switch says.
+- `FoldRecreateTest`: AI review fixes (31 Dec 2026): a fold back inside the hidden rebuild's 2 s
+  cooldown is deferred to its end and done only if the launcher was made for the other screen
+  (`FoldRecreate`); the start-up-only DataStore keys are all PreferenceManager2 keys that can be per
+  screen (the nine shared ones are gone); the folder grid gives every display size its screen's value
+  (`FoldFolderGrid`, same as before on Origami's grids); Dock width and Search bar position are split
+  but unused on the inner screen (`SettingScopes.NO_EFFECT_ON_INNER`).
+- `PerScreenTrimTest`: the per-screen trim (docs/PER_SCREEN_SETTINGS.md "Per-screen trim"): the
+  rows that stay split, moved keys read per screen until the migration ran, the choice rules on a
+  snapshot shaped like Alex's settings (equal, only one screen changed since the last backup, inner
+  default, both changed, a row's keys together), split rows and other state untouched, no value lost
+  (the one not kept is in the Undo line), Undo puts the other screen's value in place, Same settings on
+  keeps the one value, and a resumed run writes the same. Also the Glance backdrop per screen
+  (`GlancePlateSplit`): split, read shared until seeded, both screens seeded from the one value.
+- `Build380InnerFixesTest`: the home long-press menu is the cover's width on the inner screen
+  (`HomePopupWidth`), and Settings opened at a sub-page puts it above its entry's page (`SettingsDeepLink`).
+- `GlanceSizeDraftTest`: the Glance size page (B+ stage 3): height and width are a draft shown as
+  Now / After until Apply, which saves only what changed (rows kept in 1-3); taller moves apps
+  down, shorter back up, width alone says so; Cancel goes back to what is saved, and once Apply
+  lands nothing is left to apply.

@@ -115,11 +115,9 @@ data object Predictions : PreferenceRoute, PreferenceDeepLink {
 @Serializable
 data object DismissedPredictionApps : PreferenceRoute
 
+// Origami: opens Developer options (System › Advanced › Developer options)
 @Serializable
 data object DebugMenu : PreferenceRootRoute
-
-@Serializable
-data object FeatureFlags : PreferenceRoute
 
 // General section routes
 @Serializable
@@ -217,7 +215,11 @@ data class SelectIcon(
 data class IconPicker(val packageName: String = "") : PreferenceRoute
 
 @Serializable
-data class ColorSelection(val prefKey: String) : PreferenceRoute
+data class ColorSelection(
+    val prefKey: String,
+    /** Settings B+: the screen whose colour this edits (a split row's dialog half), or null for the screen in use. */
+    val screen: String? = null,
+) : PreferenceRoute
 
 @Serializable
 data object CreateBackup : PreferenceRoute, PreferenceDeepLink {
@@ -229,6 +231,21 @@ data class RestoreBackup(val base64Uri: String) : PreferenceRoute
 
 @Serializable
 data class RestoreNovaBackup(val base64Uri: String) : PreferenceRoute
+
+// Origami: a Settings page (PLAN.md tree), by id ("home", "home/dock", "look"...), opened at the
+// row [anchor] when a search result asked for one
+@Serializable
+data class OrigamiPage(val id: String = "home", val anchor: String = "") :
+    PreferenceRootRoute,
+    PreferenceDeepLink {
+    override val deepLink = "$URI/origami"
+}
+
+// Origami: first-run setup (full screen, also Settings → Backup & about → Run setup again)
+@Serializable
+data object OrigamiSetup : PreferenceRoute, PreferenceDeepLink {
+    override val deepLink = "$URI/origami-setup"
+}
 
 // Fold: import a home screen layout file
 @Serializable

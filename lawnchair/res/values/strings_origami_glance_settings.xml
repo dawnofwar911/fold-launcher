@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: glance-settings v1, the At a Glance settings of Origami and Enhanced Glance together
+     (docs/contracts/glance-settings-v1.md). -->
+<resources>
+    <!-- Glance size row and sheet -->
+    <string name="glance_size">Glance size</string>
+    <string name="glance_size_summary_inner">Inner: %1$s · %2$s</string>
+    <string name="glance_size_summary_cover">Cover: %1$s</string>
+    <string name="glance_size_summary_plate">Plate on</string>
+    <string name="glance_size_rows">%1$d rows</string>
+    <string name="glance_size_one_row">1 row</string>
+    <string name="glance_size_inner">Inner screen</string>
+    <string name="glance_size_cover">Cover screen</string>
+    <string name="glance_size_width">Width</string>
+    <string name="glance_size_height">Height</string>
+    <string name="glance_size_width_normal">Normal</string>
+    <string name="glance_size_width_full">Full width</string>
+    <string name="glance_size_height_shared">The same on both screens: the home layout is shared, so both keep these rows free.</string>
+    <string name="glance_size_cover_width">The cover screen\'s Glance is always one screen wide.</string>
+    <string name="glance_size_free">Move anywhere: resize the Glance with its handles on the home screen.</string>
+    <string name="glance_size_look">Look</string>
+    <string name="glance_size_plate_needs_rows">Needs a Glance 2 or 3 rows tall</string>
+    <string name="glance_size_footnote">Apps and widgets move out of the way when the Glance grows, and back when it shrinks. Undo is on the home screen.</string>
+
+    <!-- Screen tags (no differs dot on these rows) -->
+    <string name="glance_tag_both">Both screens</string>
+    <string name="glance_tag_inner">Inner screen only</string>
+    <string name="glance_tag_cover">Cover screen only</string>
+
+    <!-- Layout (Enhanced Glance's options, drawn by Origami) -->
+    <string name="glance_section_layout">Layout</string>
+    <string name="glance_layout_from_eg">From Enhanced Glance</string>
+    <string name="glance_layout_fallback_title">Layout and cards</string>
+    <string name="glance_layout_fallback_summary">Choose the wide layout, tiles and cards in Enhanced Glance</string>
+    <string name="glance_fit_needs_rows">Needs %1$d rows (both screens)</string>
+    <string name="glance_fit_needs_width">Needs Full width on the inner screen</string>
+    <string name="glance_fit_needs_both">Needs Full width and %1$d rows</string>
+    <string name="glance_fit_wide_off">Turn on Wide layouts to use this</string>
+    <string name="glance_fit_free">Resize the Glance on the home screen to use this</string>
+    <string name="glance_fit_too_big">Too big for the Glance on this screen</string>
+    <string name="glance_fit_showing">Showing %1$s until then</string>
+    <string name="glance_fit_showing_card">Showing the usual card until then</string>
+    <string name="glance_make_bigger">Make Glance bigger</string>
+
+    <!-- The confirmation every bigger Glance goes through -->
+    <string name="glance_bigger_title">Make the Glance bigger?</string>
+    <string name="glance_bigger_needs">%1$s needs a bigger Glance.</string>
+    <string name="glance_bigger_rows">Height: %1$d rows, on both screens (the home layout is shared)</string>
+    <string name="glance_bigger_width">Width: Full width across the inner screen</string>
+    <string name="glance_bigger_undo">Apps and widgets in the way move down. You can Undo on the home screen.</string>
+    <string name="glance_bigger_confirm">Make bigger</string>
+    <string name="glance_bigger_not_now">Not now</string>
+
+    <!-- Origami installed but not the home app (Enhanced Glance uses its own settings then) -->
+    <string name="glance_not_home_title">Origami isn\'t your home app</string>
+    <string name="glance_not_home_summary">These apply once Origami is your home app. Until then Enhanced Glance uses its own widget settings.</string>
+
+    <!-- A Glance setting couldn't be saved or Enhanced Glance didn't answer (never silently do nothing) -->
+    <string name="glance_settings_error_save">Couldn\'t save the Glance setting. Nothing changed.</string>
+    <string name="glance_settings_error_eg">Enhanced Glance didn\'t take the change. Nothing changed.</string>
+</resources>

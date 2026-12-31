@@ -65,6 +65,8 @@ object GlanceBold {
         /** Epoch millis the track starts and ends filling: it then advances smoothly by itself. */
         val progressStartAt: Long? = null,
         val progressEndAt: Long? = null,
+        /** Origami: [support] as whole parts (Enhanced Glance `supportParts`), fitted to the line's room. */
+        val supportParts: List<GlanceSubtitle.Part>? = null,
     )
 
     /** Everything the bold layout shows for one card. */
@@ -88,6 +90,14 @@ object GlanceBold {
         /** See [Info.progressStartAt]; both set or neither. */
         val progressStartAt: Long? = null,
         val progressEndAt: Long? = null,
+        /**
+         * Origami: when set, the support line is fitted from these whole parts to its real width
+         * ([GlanceSubtitle.fit] with [supportLead] kept in front) instead of showing [support]
+         * (which is then the full line, every part in full).
+         */
+        val supportParts: List<GlanceSubtitle.Part>? = null,
+        /** The 2-row title's rest, measured first and always kept in front of [supportParts]. */
+        val supportLead: String? = null,
     )
 
     fun contentOf(context: Context, target: SmartspaceTarget): Content {
@@ -104,13 +114,14 @@ object GlanceBold {
                 headline = "",
                 headlineIsDate = true,
                 headlineMaxLines = 1,
-                support = info.support ?: temp,
+                support = info.supportParts?.takeIf { it.isNotEmpty() }?.let(GlanceSubtitle::join) ?: info.support ?: temp,
                 supportIcon = if (temp != null) header?.icon else null,
                 progress = info.progress,
                 visuals = info.visuals,
                 visualStyle = info.visualStyle,
                 numeric = false,
                 sample = info.sample,
+                supportParts = info.supportParts?.takeIf { it.isNotEmpty() },
             )
         }
 
@@ -131,7 +142,12 @@ object GlanceBold {
             titleRest = if (cut > 0) title.substring(cut + SEPARATOR.length).takeIf { it.isNotBlank() } else null
         }
         val eyebrow = info.eyebrow ?: defaultEyebrow(context, target)
-        val support = (info.support?.toString() ?: listOfNotNull(titleRest, subtitle).joinToString(SEPARATOR))
+        // Origami: whole parts when the source sends them (supportParts replace support; else the
+        // subtitle's parts after the title rest), fitted to the line's real width by the view.
+        val fitParts = supportFit(info, header, subtitle, titleRest, eyebrow?.toString())
+        val support = (fitParts?.let { listOfNotNull(it.second, GlanceSubtitle.join(it.first).takeIf { j -> j.isNotEmpty() }).joinToString(SEPARATOR) }
+            ?: info.support?.toString()
+            ?: listOfNotNull(titleRest, subtitle).joinToString(SEPARATOR))
             .let { dropRepeat(it, eyebrow?.toString()) }
             .takeIf { it.isNotBlank() }
         val numeric = info.numeric || target.featureType == SmartspaceTarget.FeatureType.FEATURE_SPORTS
@@ -152,7 +168,35 @@ object GlanceBold {
             countdownEndsAt = info.countdownEndsAt,
             progressStartAt = info.progressStartAt?.takeIf { info.progressEndAt != null && info.progressEndAt > it },
             progressEndAt = info.progressEndAt?.takeIf { info.progressStartAt != null && it > info.progressStartAt },
+            supportParts = fitParts?.first,
+            supportLead = fitParts?.second,
         )
+    }
+
+    /**
+     * Origami: the support line's parts and the lead kept in front of them, or null to show the
+     * plain support line. The bold Bundle's supportParts replace support; otherwise the header's
+     * subtitleParts go after the title rest (the part of the title after the first " · "). Parts
+     * that only repeat the eyebrow are left out, like [dropRepeat] does for the plain line.
+     */
+    private fun supportFit(
+        info: Info,
+        header: app.lawnchair.smartspace.model.SmartspaceAction?,
+        subtitle: String?,
+        titleRest: String?,
+        eyebrow: String?,
+    ): Pair<List<GlanceSubtitle.Part>, String?>? {
+        val bold = info.supportParts?.takeIf { it.isNotEmpty() }
+        if (bold != null) {
+            val parts = GlanceSubtitle.withoutRepeat(bold, eyebrow)
+            return if (parts.isEmpty()) null else parts to null
+        }
+        if (info.support != null) return null
+        val parts = GlanceSubtitle.partsFor(subtitle, header?.subtitleParts) ?: return null
+        val lead = titleRest?.takeIf { !it.trim().equals(eyebrow?.trim(), ignoreCase = true) }
+        val kept = GlanceSubtitle.withoutRepeat(parts, eyebrow)
+        if (kept.isEmpty() && lead == null) return null
+        return kept to lead
     }
 
     /** Labels for card kinds whose source doesn't name one. Null leaves the eyebrow off. */

@@ -26,10 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -37,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
 
@@ -55,81 +56,46 @@ fun TopBar(
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val buttonPadding = 4.dp
 
-    if (isExpandedScreen) {
-        TopAppBar(
-            modifier = modifier,
-            title = {
-                Column {
-                    Text(
-                        text = label,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // Fold: "Editing Cover screen" while a per-screen page peeks at the other screen
-                    subtitle?.invoke()
-                }
-            },
-            actions = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = buttonPadding),
-                ) {
-                    actions()
-                }
-            },
-            navigationIcon = {
-                if (backArrowVisible) {
-                    Box(modifier = Modifier.padding(buttonPadding)) {
-                        ClickableIcon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                            onClick = { backDispatcher?.onBackPressed() },
-                        )
+    // Origami: the large title on both screens (the inner screen's detail pane too, as the mockups)
+    LargeTopAppBar(
+        modifier = modifier,
+        title = {
+            Column {
+                Text(
+                    text = label,
+                    fontWeight = FontWeight.Normal,
+                )
+                // Fold: "Editing Cover screen" while a per-screen page peeks at the other screen
+                subtitle?.invoke()
+            }
+        },
+        actions = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = buttonPadding),
+            ) {
+                actions()
+            }
+        },
+        navigationIcon = {
+            if (backArrowVisible) {
+                Box(modifier = Modifier.padding(horizontal = buttonPadding)) {
+                    // Origami: a tonal round back button, as in Enhanced Glance / Feed
+                    FilledTonalIconButton(
+                        onClick = { backDispatcher?.onBackPressed() },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 }
-            },
-            scrollBehavior = scrollBehavior,
-            colors = TopAppBarDefaults.topAppBarColors().copy(
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        )
-    } else {
-        LargeTopAppBar(
-            modifier = modifier,
-            title = {
-                Column {
-                    Text(
-                        text = label,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    // Fold: "Editing Cover screen" while a per-screen page peeks at the other screen
-                    subtitle?.invoke()
-                }
-            },
-            actions = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = buttonPadding),
-                ) {
-                    actions()
-                }
-            },
-            navigationIcon = {
-                if (backArrowVisible) {
-                    Box(modifier = Modifier.padding(horizontal = buttonPadding)) {
-                        ClickableIcon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                            onClick = { backDispatcher?.onBackPressed() },
-                        )
-                    }
-                }
-            },
-            scrollBehavior = scrollBehavior,
-            colors = TopAppBarDefaults.topAppBarColors().copy(
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
-        )
-    }
+            }
+        },
+        scrollBehavior = scrollBehavior,
+        colors = TopAppBarDefaults.topAppBarColors().copy(
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+    )
 }

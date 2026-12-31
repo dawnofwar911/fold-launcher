@@ -18,7 +18,15 @@ package app.lawnchair.ui.preferences
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +35,8 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -42,7 +52,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.DisplayFeature
 import app.lawnchair.ui.preferences.destinations.PreferencesDashboard
-import app.lawnchair.ui.preferences.navigation.General
+import app.lawnchair.ui.preferences.destinations.PreferencesOverflowMenu
 import app.lawnchair.ui.preferences.navigation.IconPicker
 import app.lawnchair.ui.preferences.navigation.PreferenceNavigation
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
@@ -68,6 +78,8 @@ val LocalIsExpandedScreen = compositionLocalOf { false }
 val twoPaneBlacklist = setOf(
     IconPicker::class,
     SelectIcon::class,
+    // Origami: setup is a full-screen flow, not a page beside the Settings home
+    app.lawnchair.ui.preferences.navigation.OrigamiSetup::class,
 )
 
 @Composable
@@ -84,13 +96,25 @@ fun Preferences(
         windowSizeClass.heightSizeClass in
         setOf(WindowHeightSizeClass.Expanded, WindowHeightSizeClass.Medium)
 
-    val defaultStartingRoute = if (isExpandedScreen) General else Root
+    // Origami: the inner screen opens with Home screen in the detail pane
+    val defaultStartingRoute = if (isExpandedScreen) app.lawnchair.ui.preferences.destinations.OrigamiPageId.HOME.route else Root
     val startingRoute = startDestination ?: defaultStartingRoute
 
     val blacklistedRoute = startingRoute::class in twoPaneBlacklist
     val useTwoPane = !blacklistedRoute && isExpandedScreen
 
-    var currentTopRoute by remember { mutableStateOf(defaultStartingRoute) }
+    // Origami (build 380): Settings opened at a page from the launcher (search bar Customise,
+    // Glance size, …) selects that page's entry in the inner screen's list, and a sub-page opens
+    // on top of its entry's page so Back goes there first, as when you tap your way in.
+    val startTop: PreferenceRootRoute = remember(startingRoute) {
+        app.lawnchair.ui.preferences.navigation.SettingsDeepLink.topRouteOf(startingRoute) ?: defaultStartingRoute
+    }
+    val pushOnTop: PreferenceRoute? = remember(startingRoute, useTwoPane) {
+        startingRoute.takeIf { useTwoPane && startDestination != null && app.lawnchair.ui.preferences.navigation.SettingsDeepLink.opensAboveTop(it, startTop) }
+    }
+    val navStart: PreferenceRoute = if (pushOnTop != null) startTop else startingRoute
+
+    var currentTopRoute by remember { mutableStateOf(startTop) }
 
     Providers {
         Surface(
@@ -114,9 +138,18 @@ fun Preferences(
                 ) {
                     PreferenceNavigation(
                         navController = navController,
-                        startDestination = startingRoute,
+                        startDestination = navStart,
                         intent = intent,
                     )
+                    if (pushOnTop != null) {
+                        var pushed by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            if (!pushed) {
+                                pushed = true
+                                navController.navigate(pushOnTop) { launchSingleTop = true }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -136,23 +169,72 @@ private fun PreferenceScreen(
     val moveableNavHost = remember { movableContentOf { navHost() } }
     when {
         useTwoPane -> {
+            val navigateRoot: (PreferenceRootRoute) -> Unit = {
+                navController.navigate(it) {
+                    launchSingleTop = true
+                    popUpTo(navController.graph.id)
+                }
+                onRouteChange(it)
+            }
+            // Origami: the list follows the page on the right (Back, links between pages)
+            LaunchedEffect(navController) {
+                navController.currentBackStackEntryFlow.collect { entry ->
+                    app.lawnchair.ui.preferences.navigation.SettingsDeepLink.topRouteOf(entry)?.let(onRouteChange)
+                }
+            }
+            // Origami: what differs between the screens, once for the list pane and the pill
+            val differing = app.lawnchair.ui.preferences.destinations.rememberOrigamiDiffering()
             TwoPane(
                 first = {
-                    PreferencesDashboard(
-                        currentRoute = currentTopRoute,
-                        onNavigate = {
-                            navController.navigate(it) {
-                                launchSingleTop = true
-                                popUpTo(navController.graph.id)
-                            }
-                            onRouteChange(it)
-                        },
-                    )
+                    CompositionLocalProvider(
+                        app.lawnchair.ui.preferences.destinations.LocalOrigamiDiffering provides differing,
+                    ) {
+                        PreferencesDashboard(
+                            currentRoute = currentTopRoute,
+                            onNavigate = navigateRoot,
+                            // Origami: a search result opens in the detail pane
+                            onNavigateTo = { route ->
+                                navController.navigate(route) {
+                                    launchSingleTop = true
+                                    popUpTo(navController.graph.id)
+                                }
+                                if (route == app.lawnchair.ui.preferences.navigation.About) {
+                                    onRouteChange(app.lawnchair.ui.preferences.navigation.About)
+                                } else {
+                                    app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
+                                }
+                            },
+                            // Origami: the pill and the ⋮ are at the screen's top right
+                            pillInCorner = true,
+                        )
+                    }
                 },
                 second = {
-                    moveableNavHost()
+                    Column(Modifier.fillMaxSize()) {
+                        // Origami: the Cover | Inner pill then the ⋮ at the top right of the
+                        // screen, centred on the crane header's row, on a strip of their own
+                        // so no page's title or actions sit under them
+                        app.lawnchair.ui.preferences.destinations.OrigamiScreenCorner(
+                            differs = differing.value.isNotEmpty(),
+                        ) {
+                            PreferencesOverflowMenu(currentRoute = currentTopRoute, onNavigate = navigateRoot)
+                        }
+                        // Origami: the open page sits in a rounded panel and scrolls on its own;
+                        // the strip above has taken the status bar, so its top bar doesn't again
+                        Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(end = 12.dp, bottom = 12.dp)
+                                .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                        ) {
+                            moveableNavHost()
+                        }
+                    }
                 },
-                strategy = HorizontalTwoPaneStrategy(splitOffset = 420.dp),
+                strategy = HorizontalTwoPaneStrategy(splitOffset = 360.dp),
                 displayFeatures = displayFeatures,
             )
         }

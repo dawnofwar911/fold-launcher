@@ -20,6 +20,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
+import app.lawnchair.ui.preferences.LocalNavController
+import app.lawnchair.ui.preferences.destinations.OrigamiPageId
 import app.lawnchair.ui.preferences.components.NavigationActionPreference
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
@@ -79,6 +82,34 @@ fun About(
     val scope = rememberCoroutineScope()
 
     val prefs: PreferenceManager = PreferenceManager.getInstance(context)
+    val navController = LocalNavController.current
+    // Origami: tap the version 7 times to turn on Developer options (as Android's build number)
+    var versionTaps by remember { mutableStateOf(0) }
+    var lastToast by remember { mutableStateOf<Toast?>(null) }
+    fun devToast(text: String) {
+        lastToast?.cancel()
+        lastToast = Toast.makeText(context, text, Toast.LENGTH_SHORT).also { it.show() }
+    }
+    val onVersionTap: () -> Unit = {
+        if (prefs.enableDebugMenu.get()) {
+            devToast(context.getString(R.string.origami_dev_already_on))
+            navController.navigate(OrigamiPageId.SYSTEM_DEVELOPER.route)
+        } else {
+            versionTaps++
+            val left = DEV_TAPS - versionTaps
+            when {
+                left <= 0 -> {
+                    versionTaps = 0
+                    prefs.enableDebugMenu.set(true)
+                    devToast(context.getString(R.string.origami_dev_unlocked))
+                    navController.navigate(OrigamiPageId.SYSTEM_DEVELOPER.route)
+                }
+                left == 1 -> devToast(context.getString(R.string.origami_dev_tap_left))
+                left <= 4 -> devToast(context.getString(R.string.origami_dev_taps_left, left))
+                else -> Unit
+            }
+        }
+    }
 
     // Origami: the update notification opens About to download and install the new build
     LaunchedEffect(Unit) {
@@ -177,17 +208,13 @@ fun About(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = if (prefs.hideVersionInfo.get()) {
-                        prefs.pseudonymVersion.get() + " (pseudonym)"
-                    } else {
-                        stringResource(R.string.origami_version, OrigamiVersion.display(OrigamiVersion.current))
-                    },
+                    text = stringResource(R.string.origami_version, OrigamiVersion.display(OrigamiVersion.current)),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .combinedClickable(
-                            onClick = {},
+                            onClick = onVersionTap,
                             onLongClick = {
                                 // Stable: its release page; nightly: its commit
                                 val versionUrl = OrigamiVersion.versionLink(OrigamiVersion.current)
@@ -233,25 +260,13 @@ fun About(
             PreferenceGroupHeading(stringResource(R.string.fold_debug_heading))
         }
         item {
-            PreferenceGroupItem(cutTop = false, cutBottom = true) {
+            PreferenceGroupItem(cutTop = false, cutBottom = false) {
                 ClickablePreference(
                     label = stringResource(R.string.fold_debug_share_logs),
                     subtitle = stringResource(R.string.fold_debug_share_logs_summary),
                     onClick = {
                         scope.launch { app.lawnchair.debug.FoldDebugReport.share(context) }
                     },
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(cutTop = true, cutBottom = false) {
-                ClickablePreference(
-                    label = stringResource(R.string.fold_debug_copy_feed),
-                    subtitle = stringResource(R.string.fold_debug_copy_feed_summary),
-                    onClick = { app.lawnchair.debug.FoldDebugReport.copyFeedDiagnostics(context) },
                 )
             }
         }
@@ -357,3 +372,5 @@ private fun Context.findActivity(): Activity? {
 }
 
 private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/origami/blob/main/docs/PRIVACY.md"
+/** Origami: taps on the version that turn on Developer options. */
+private const val DEV_TAPS = 7

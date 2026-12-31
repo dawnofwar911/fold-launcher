@@ -276,6 +276,18 @@ public class GlassDrawable extends GradientDrawable {
         invalidateSelf();
     }
 
+    /**
+     * Origami: the tint drawn while there is nothing to blur (no wallpaper copy yet, or none at
+     * all), instead of {@link #setColor}'s, for surfaces whose glass tint alone is too faint to
+     * be seen: the At a Glance frosted plate. 0 (the default) keeps the usual tint.
+     */
+    public void setPlainTintColor(int argb) {
+        mPlainTintColor = argb;
+        invalidateSelf();
+    }
+
+    private int mPlainTintColor = 0;
+
     @Override
     public void setColor(@Nullable ColorStateList colors) {
         if (colors != null) setColor(colors.getDefaultColor());
@@ -326,6 +338,22 @@ public class GlassDrawable extends GradientDrawable {
      * Redraws every view with compositor glass, for when the system turns window blur off or on
      * (battery saver). Each draw then picks the blur or the plain tint again.
      */
+    /**
+     * Whether {@code view} or a view inside it holds compositor blur regions. Those regions are
+     * placed from the host's own position each frame, so a hardware layer on the view (as the
+     * unfold uses) would leave them behind; such a view is animated without one.
+     */
+    public static boolean hasCompositorBlurWithin(@NonNull View view) {
+        for (View host : sGlassHosts.keySet()) {
+            View v = host;
+            while (v != null) {
+                if (v == view) return true;
+                v = v.getParent() instanceof View ? (View) v.getParent() : null;
+            }
+        }
+        return false;
+    }
+
     public static void invalidateGlassHosts() {
         java.util.Set<View> hosts = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<>());
@@ -819,14 +847,15 @@ public class GlassDrawable extends GradientDrawable {
         }
 
         // Without blur (bitmap canvas, window blurs off) the surface looks exactly like its default.
-        float tint = Color.alpha(mTintColor) / 255f * (mAlpha / 255f);
+        int tintColor = !blurring && mPlainTintColor != 0 ? mPlainTintColor : mTintColor;
+        float tint = Color.alpha(tintColor) / 255f * (mAlpha / 255f);
         if (blurring) {
             // Origami: the maximum opacity setting applies live (GlassLive), no launcher restart
             float max = mConfig.getFollowLiveOpacity()
                     ? GlassLive.maxOpacity(mConfig.getMaxOpacity()) : mConfig.getMaxOpacity();
             tint = Math.min(tint, max);
         }
-        mTintPaint.setColor(mTintColor);
+        mTintPaint.setColor(tintColor);
         // View alpha is applied by the view's RenderNode; it must not be baked in here, because
         // alpha animations don't redraw this drawable.
         mTintPaint.setAlpha(Math.round(tint * mFade * 255));

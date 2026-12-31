@@ -27,6 +27,15 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         for (i in 0 until holders.size()) holders.valueAt(i).card.setTall(tall)
     }
 
+    // Origami: the wide Glance draws the plate behind all of it (BcSmartspaceView)
+    private var hostPlate = false
+
+    fun setHostPlate(host: Boolean) {
+        if (hostPlate == host) return
+        hostPlate = host
+        for (i in 0 until holders.size()) holders.valueAt(i).card.setHostPlate(host)
+    }
+
     // Fold: space under each tall card's block for the page dots
     private var tallBottomInset = 0
 
@@ -52,6 +61,7 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
     override fun instantiateItem(container: ViewGroup, position: Int): ViewHolder {
         val target = smartspaceTargets[position]
         val card = createBaseCard(container, getFeatureType(target))
+        card.setHostPlate(hostPlate) // Origami
         card.setTall(tall) // Fold
         card.setTallBottomInset(tallBottomInset) // Fold
         val viewHolder = ViewHolder(position, card, target)

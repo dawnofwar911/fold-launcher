@@ -6,17 +6,14 @@ import android.net.Uri
 import android.provider.Settings
 import app.lawnchair.search.algorithms.data.SettingInfo
 import app.lawnchair.ui.preferences.PreferenceActivity
-import app.lawnchair.ui.preferences.navigation.AppDrawer
-import app.lawnchair.ui.preferences.navigation.Dock
-import app.lawnchair.ui.preferences.navigation.Gestures
 import app.lawnchair.ui.preferences.navigation.GeneralIconPack
 import app.lawnchair.ui.preferences.navigation.GlassBlur
-import app.lawnchair.ui.preferences.navigation.HomeScreen
-import app.lawnchair.ui.preferences.navigation.HomeScreenGrid
+import app.lawnchair.ui.preferences.navigation.OrigamiSetup
+import app.lawnchair.ui.preferences.navigation.OrigamiPage
+import app.lawnchair.ui.preferences.destinations.OrigamiPageId
+import app.lawnchair.ui.preferences.destinations.OrigamiSettingsIndex
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
 import app.lawnchair.ui.preferences.navigation.Root
-import app.lawnchair.ui.preferences.navigation.Search
-import app.lawnchair.ui.preferences.navigation.Smartspace
 import com.android.launcher3.R
 import com.android.launcher3.model.data.AppInfo
 
@@ -92,20 +89,24 @@ object FoldSettingsIndex {
 
     private class LauncherPage(val id: String, val title: String, val keywords: String, val route: PreferenceRoute)
 
+    // Origami: the Settings pages (PLAN.md tree); each opens the Origami page, never an old one
     private val launcherPages = listOf(
         LauncherPage("root", "Launcher settings", "launcher settings, home settings, origami, fold launcher", Root),
-        LauncherPage("home", "Home screen", "home screen, launcher, layout, search bar position, glance height, dock width, search bar width", HomeScreen), // Fold: + new layout options
-        // Fold: the DIY fine grid switch lives in Home screen > Layout
-        LauncherPage("diy", "DIY fine grid", "diy, fine grid, diy grid, free placement, freeform, home up, good lock, sub grid, precision, small grid", HomeScreen),
-        LauncherPage("grid", "Home screen grid", "grid, columns, rows, icon size", HomeScreenGrid),
-        LauncherPage("dock", "Dock", "dock, hotseat, search bar", Dock),
-        LauncherPage("drawer", "App drawer", "app drawer, drawer, hidden apps", AppDrawer),
-        LauncherPage("search", "Search", "search, keyboard, search bar", Search()),
+        LauncherPage("home", "Home screen", "home screen, launcher, layout, icons, labels, behaviour", OrigamiPageId.HOME.route),
+        LauncherPage("diy", "DIY fine grid", "diy, fine grid, diy grid, free placement, freeform, home up, good lock, sub grid, precision, small grid", OrigamiPage(OrigamiPageId.HOME_GRID.id, "fine_grid")),
+        LauncherPage("grid", "Home screen grid", "grid, columns, rows, padding, page dots", OrigamiPageId.HOME_GRID.route),
+        LauncherPage("dock", "Dock", "dock, hotseat, search bar position, dock width, search bar width", OrigamiPageId.HOME_DOCK.route),
+        LauncherPage("folders", "Folders", "folders, folder style, folder colour, folder shape", OrigamiPageId.HOME_FOLDERS.route),
+        LauncherPage("drawer", "App drawer", "app drawer, drawer, hidden apps, deck, apps on home", OrigamiPageId.APPS.route),
+        LauncherPage("search", "Search", "search, keyboard, search bar", OrigamiPageId.SEARCH.route),
         LauncherPage("glass", "Glass & blur", "glass, blur, liquid glass, transparency", GlassBlur),
-        LauncherPage("gestures", "Gestures", "gestures, swipe, double tap", Gestures),
-        LauncherPage("glance", "At a Glance", "enhanced glance, at a glance, glance, smartspace, glance height, glance provider", Smartspace),
-        LauncherPage("feed", "Feed provider", "enhanced feed, feed, discover, news, minus one, feed provider", HomeScreen),
+        LauncherPage("gestures", "Gestures", "gestures, swipe, double tap, pinch, recents, recents screen", OrigamiPageId.GESTURES.route),
+        LauncherPage("glance", "Glance & Feed", "enhanced glance, at a glance, glance, smartspace, glance height, glance provider", OrigamiPageId.GLANCE.route),
+        LauncherPage("feed", "Feed provider", "enhanced feed, feed, discover, news, minus one, feed provider", OrigamiPage(OrigamiPageId.GLANCE.id, "feed")),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
+        LauncherPage("look", "Look", "look, theme, colours, colors, accent, font, fonts, origami sans, dark mode, icon shape, motion, fold animations, unfold animation", OrigamiPageId.LOOK.route),
+        LauncherPage("system", "System", "backup, restore, import layout, one ui layout, updates, update, update channel, stable, nightly, experimental, advanced, system", OrigamiPageId.SYSTEM.route),
+        LauncherPage("setup", "Origami setup", "setup, set up, welcome, onboarding, first run", OrigamiSetup),
     )
 
     /** Lower is better; null means no match. */
@@ -165,7 +166,19 @@ object FoldSettingsIndex {
                 intent = PreferenceActivity.createIntent(context, page.route),
             )
         }
-        return (system + launcher)
+        // Origami: every row of the Settings pages (opens its page at the row)
+        val rows = OrigamiSettingsIndex.shownEntries(context).mapNotNull { entry ->
+            val title = runCatching { context.getString(entry.label) }.getOrNull() ?: return@mapNotNull null
+            val s = score(query, title, entry.keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }) ?: return@mapNotNull null
+            s + 2 to SettingInfo(
+                id = "fold_launcher_row_${entry.page?.id ?: "settings"}_${entry.anchor}",
+                name = title,
+                action = Intent.ACTION_MAIN,
+                title = String.format(launcherTitleFormat, title),
+                intent = PreferenceActivity.createIntent(context, entry.destination()),
+            )
+        }
+        return (system + launcher + rows)
             .sortedBy { it.first }
             .map { it.second }
             .distinctBy { it.intent?.action + it.title }

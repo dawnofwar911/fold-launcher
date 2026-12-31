@@ -25,3 +25,7 @@ val dynamicColors: List<ColorPreferenceEntry<ColorOption>> =
 
 val dynamicColorsWithDefault: List<ColorPreferenceEntry<ColorOption>> =
     (dynamicColors.asSequence() + ColorOption.Default.colorPreferenceEntry).toList()
+
+/** Accent colour only: Origami's palette first, then the system and wallpaper colours. */
+val accentDynamicColors: List<ColorPreferenceEntry<ColorOption>> =
+    (sequenceOf(ColorOption.Origami.colorPreferenceEntry) + dynamicColors.asSequence()).toList()

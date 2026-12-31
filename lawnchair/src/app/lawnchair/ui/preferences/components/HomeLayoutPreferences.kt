@@ -47,6 +47,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HomeLayoutSettings(
     modifier: Modifier = Modifier,
+    // Origami: shown as "Apps screen: App drawer / On Home (Beta)" in App drawer › Layout
+    label: String? = null,
+    drawerLabel: String? = null,
+    deckLabel: String? = null,
 ) {
     val prefs2 = preferenceManager2()
     val prefs = preferenceManager()
@@ -109,7 +113,7 @@ fun HomeLayoutSettings(
     }
 
     SwitchPreferenceWithPreview(
-        label = stringResource(R.string.layout),
+        label = label ?: stringResource(R.string.layout),
         checked = deskLayout.state.value,
         onCheckedChange = { newValue ->
             isLoading = true
@@ -142,13 +146,13 @@ fun HomeLayoutSettings(
                 }
             }
         },
-        disabledLabel = stringResource(R.string.feed_default),
+        disabledLabel = drawerLabel ?: stringResource(R.string.feed_default),
         disabledContent = {
             PreviewLayout(
                 loading = isLoading,
             )
         },
-        enabledLabel = stringResource(R.string.home_lawn_deck_label_beta),
+        enabledLabel = deckLabel ?: stringResource(R.string.home_lawn_deck_label_beta),
         enabledContent = {
             PreviewLayout(
                 topQsb = false,

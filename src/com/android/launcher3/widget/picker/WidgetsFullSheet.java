@@ -393,9 +393,26 @@ public class WidgetsFullSheet extends BaseWidgetSheet
                 && mActivityContext.getStringCache() != null) {
             mNoWidgetsView.setText(mActivityContext.getStringCache().workProfilePausedTitle);
         } else {
-            mNoWidgetsView.setText(R.string.no_widgets_available);
+            // Origami: before the launcher has been given the widget list at all, an empty list
+            // means it is still being read, not that there are none (build 292, 23:16)
+            app.lawnchair.widgetpicker.PickerListState state =
+                    app.lawnchair.widgetpicker.PickerListState.of(
+                            mActivityContext.getWidgetPickerDataProvider() == null
+                                    || mActivityContext.getWidgetPickerDataProvider()
+                                            .getWidgetsBound(),
+                            isWidgetAvailable);
+            mNoWidgetsView.setText(state == app.lawnchair.widgetpicker.PickerListState.LOADING
+                    ? R.string.origami_widgets_loading : R.string.no_widgets_available);
         }
         mNoWidgetsView.setVisibility(isWidgetAvailable ? GONE : VISIBLE);
+        if (adapterHolder.mAdapterType != AdapterHolder.SEARCH) {
+            app.lawnchair.widgetpicker.PickerOpenMonitor.onListState(
+                    app.lawnchair.widgetpicker.PickerListState.of(
+                            mActivityContext.getWidgetPickerDataProvider() == null
+                                    || mActivityContext.getWidgetPickerDataProvider()
+                                            .getWidgetsBound(),
+                            isWidgetAvailable));
+        }
     }
 
     private void reset() {
@@ -429,12 +446,29 @@ public class WidgetsFullSheet extends BaseWidgetSheet
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        onWidgetsBound();
+        // Origami: setupSheet has just bound this same list; binding it again here rebuilt the
+        // lists (and the right pane) a second time in the open's first frame. A list that
+        // changed in between (or a sheet attached again) is still bound.
+        if (!isBoundToCurrentWidgets()) {
+            onWidgetsBound();
+        }
+        // Origami: a FoldWidget "picker open" line (pane and preview sizes) once the previews
+        // have had time to load.
+        removeCallbacks(mFoldLogOpen);
+        postDelayed(mFoldLogOpen, 1200);
     }
+
+    /** Origami: see onAttachedToWindow. */
+    private final Runnable mFoldLogOpen = () -> app.lawnchair.debug.WidgetPickerLog.logOpen(
+            this, isTwoPane(), mDeviceProfile,
+            findViewById(R.id.recycler_view_container),
+            findViewById(R.id.right_pane_scroll_view),
+            mRecommendedWidgetsCount);
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeCallbacks(mFoldLogOpen);
         mAdapters.get(AdapterHolder.PRIMARY).mWidgetsRecyclerView
                 .removeOnAttachStateChangeListener(mBindScrollbarInSearchMode);
         if (mHasWorkProfile) {
@@ -572,10 +606,29 @@ public class WidgetsFullSheet extends BaseWidgetSheet
         return mActivityContext.getWidgetPickerDataProvider().get().getAllWidgets();
     }
 
+    /** Origami: the lists the last {@link #onWidgetsBound} bound (identity, not contents). */
+    @Nullable private List<WidgetsListBaseEntry> mBoundAllWidgets;
+    @Nullable private List<WidgetsListBaseEntry> mBoundDefaultWidgets;
+
+    private boolean isBoundToCurrentWidgets() {
+        if (mIsInSearchMode || mBoundAllWidgets == null) return false;
+        com.android.launcher3.widget.picker.model.WidgetPickerDataProvider provider =
+                mActivityContext.getWidgetPickerDataProvider();
+        if (provider == null) return false;
+        WidgetPickerData data = provider.get();
+        return data.getAllWidgets() == mBoundAllWidgets
+                && data.getDefaultWidgets() == mBoundDefaultWidgets;
+    }
+
     @Override
     public void onWidgetsBound() {
         if (mIsInSearchMode) {
             return;
+        }
+        if (mActivityContext.getWidgetPickerDataProvider() != null) {
+            WidgetPickerData bound = mActivityContext.getWidgetPickerDataProvider().get();
+            mBoundAllWidgets = bound.getAllWidgets();
+            mBoundDefaultWidgets = bound.getDefaultWidgets();
         }
         List<WidgetsListBaseEntry> widgets;
         List<WidgetsListBaseEntry> defaultWidgets = emptyList();
@@ -746,7 +799,23 @@ public class WidgetsFullSheet extends BaseWidgetSheet
             Animator animator = mOpenCloseAnimation.getAnimationPlayer();
             animator.setInterpolator(AnimationUtils.loadInterpolator(
                     getContext(), android.R.interpolator.linear_out_slow_in));
-            post(() -> {
+            // Origami: widget previews wait until the sheet is up (PickerOpenMonitor)
+            app.lawnchair.widgetpicker.PickerOpenMonitor.onOpenStart(this, describeWidgetSource());
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    animation.removeListener(this);
+                    app.lawnchair.widgetpicker.PickerOpenMonitor.onOpenAnimationEnd();
+                }
+            });
+            // Origami: the slide-up starts once the sheet's first layout is done (inflating and
+            // laying out the lists, the suggestions and their cells), so that frame's work isn't
+            // inside the animation: started from a plain post() it ran before that layout, and
+            // the first frame of the slide-up came 100+ ms late and jumped (build 292 video).
+            final boolean[] started = {false};
+            final Runnable startOpen = () -> {
+                if (started[0] || !mIsOpen) return;
+                started[0] = true;
                 animator.setDuration(
                                 mActivityContext
                                         .getDeviceProfile()
@@ -754,11 +823,33 @@ public class WidgetsFullSheet extends BaseWidgetSheet
                                         .getBottomSheetOpenDuration()
                         ).start();
                 mContent.animate().alpha(1).setDuration(FADE_IN_DURATION);
-            });
+            };
+            getViewTreeObserver().addOnPreDrawListener(
+                    new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        @Override
+                        public boolean onPreDraw() {
+                            if (getViewTreeObserver().isAlive()) {
+                                getViewTreeObserver().removeOnPreDrawListener(this);
+                            }
+                            startOpen.run();
+                            return true;
+                        }
+                    });
+            // In case no frame comes (the sheet already laid out): as before, a little later
+            postDelayed(startOpen, 150);
         } else {
             setTranslationShift(TRANSLATION_SHIFT_OPENED);
             post(this::announceAccessibilityChanges);
         }
+    }
+
+    /** Origami: where the picker's widget list came from, for the FoldWidget open line. */
+    private String describeWidgetSource() {
+        com.android.launcher3.widget.picker.model.WidgetPickerDataProvider provider =
+                mActivityContext.getWidgetPickerDataProvider();
+        if (provider == null) return "?";
+        if (!provider.getWidgetsBound()) return "nowhere yet (the model hasn't bound them)";
+        return "the model (" + provider.get().getAllWidgets().size() + " entries)";
     }
 
     @Override
@@ -920,6 +1011,7 @@ public class WidgetsFullSheet extends BaseWidgetSheet
     @Override
     protected void onCloseComplete() {
         super.onCloseComplete();
+        app.lawnchair.widgetpicker.PickerOpenMonitor.onClosed();
         AccessibilityManagerCompat.sendStateEventToTest(getContext(), NORMAL_STATE_ORDINAL);
     }
 

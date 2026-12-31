@@ -233,6 +233,12 @@ public class InvariantDeviceProfile {
      * sizes that share the same DB.
      */
     public int numDatabaseHotseatIcons;
+    /**
+     * Origami: the inner screen's (two-panel) dock icons per row, from Dock icons and Dock style
+     * (HomeDockStyle); -1 = numDatabaseHotseatIcons, as Launcher3 does. The database can be larger
+     * (rows x pages), so it no longer doubles as the icons per row.
+     */
+    public int foldInnerHotseatIcons = -1;
 
     public float[] hotseatBarBottomSpace;
     public float[] hotseatQsbSpace;
@@ -653,6 +659,18 @@ public class InvariantDeviceProfile {
         });
     }
 
+    private static final String[] MODEL_STATE_NAMES = {
+            "numColumns", "numRows", "numSearchContainerColumns", "numDatabaseHotseatIcons",
+            "iconBitmapSize", "allAppsIconBitmapSize", "fillResIconDpi", "numDatabaseAllAppsColumns",
+            "dbFile"};
+
+    /** Fold: "name old -> new" for each model value that differs (see {@link #toModelState}). */
+    private static String describeModelStateChange(Object[] oldState, Object[] newState) {
+        String change = app.lawnchair.foldmotion.FoldHomeReload.modelStateChange(
+                MODEL_STATE_NAMES, oldState, newState);
+        return change.isEmpty() ? "?" : change;
+    }
+
     private Object[] toModelState() {
         return new Object[]{
                 numColumns, numRows, numSearchContainerColumns, numDatabaseHotseatIcons,
@@ -667,7 +685,14 @@ public class InvariantDeviceProfile {
         // Re-init grid
         initGrid(context, getCurrentGridName(context));
 
-        boolean modelPropsChanged = !Arrays.equals(oldState, toModelState());
+        Object[] newState = toModelState();
+        boolean modelPropsChanged = !Arrays.equals(oldState, newState);
+        if (modelPropsChanged) {
+            // Fold: this reloads home from the database and binds every item and widget again
+            // (an unfold waits for it posed); which model value changed, for the next log
+            String change = describeModelStateChange(oldState, newState);
+            android.util.Log.d("FoldHome", "device profile change reloads home: " + change);
+        }
         for (OnIDPChangeListener listener : mChangeListeners) {
             listener.onIdpChanged(modelPropsChanged);
         }
@@ -1181,8 +1206,9 @@ public class InvariantDeviceProfile {
                     typeIndex = INDEX_DEFAULT;
                 }
             }
-            numShownHotseatIcons =
-                    isTwoPanels ? inv.numDatabaseHotseatIcons : inv.numShownHotseatIcons;
+            numShownHotseatIcons = !isTwoPanels ? inv.numShownHotseatIcons
+                    : inv.foldInnerHotseatIcons > 0 ? inv.foldInnerHotseatIcons // Origami
+                    : inv.numDatabaseHotseatIcons;
             numAllAppsColumns = isTwoPanels ? inv.numDatabaseAllAppsColumns : inv.numAllAppsColumns;
             hotseatSpecsId = isTwoPanels ? inv.hotseatSpecsTwoPanelId : inv.hotseatSpecsId;
             workspaceCellSpecsId = isTwoPanels ? inv.workspaceCellSpecsTwoPanelId

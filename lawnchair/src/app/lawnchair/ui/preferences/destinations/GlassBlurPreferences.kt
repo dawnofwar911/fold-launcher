@@ -18,7 +18,21 @@ package app.lawnchair.ui.preferences.destinations
 
 import android.os.Build
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.CallToAction
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Grain
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Texture
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +46,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.blur.FoldScreenWallpapers
 import app.lawnchair.blur.GLASS_STYLE_LIQUID
 import app.lawnchair.blur.GLASS_STYLE_STANDARD
+import app.lawnchair.blur.GLASS_TEXTURE_FILM
+import app.lawnchair.blur.GLASS_TEXTURE_PAPER
 import app.lawnchair.blur.LiveWallpaperCapture
+import app.lawnchair.blur.LiveWallpaperStill
+import app.lawnchair.blur.glassSource
 import app.lawnchair.blur.hasCompositorBlur
 import app.lawnchair.blur.isGlassBlurSupported
 import app.lawnchair.blur.isLauncherGlassSupported
@@ -40,7 +58,6 @@ import app.lawnchair.blur.isLiveWallpaper
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
-import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.WallpaperAccessPermissionDialog
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
@@ -69,27 +86,41 @@ fun GlassBlurPreferences(
     PreferenceLayout(
         label = stringResource(id = R.string.glass_blur_label),
         perScreen = true,
-        backArrowVisible = !LocalIsExpandedScreen.current,
+        // Origami: Look › Glass & blur, a sub-page (back arrow on both screens)
+        backArrowVisible = true,
         modifier = modifier,
     ) {
-        if (!isGlassBlurSupported) {
-            WarningPreference(
-                text = stringResource(id = R.string.glass_blur_unsupported),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                standalone = true,
-            )
-        }
+        GlassBlurContent()
+    }
+}
 
-        MainSwitchPreference(
-            adapter = prefs.glassBlurEnabled.getAdapter(),
-            label = stringResource(id = R.string.glass_blur_enable),
-            enabled = isGlassBlurSupported,
-        ) {
-            GlassWallpaperGroup(prefs)
-            GlassStyleGroup(prefs)
-            GlassHomeScreenGroup(prefs)
-            GlassPanelsGroup(prefs)
-        }
+/**
+ * The Glass and blur page's rows: Settings › Look › Glass and blur is an Origami page now
+ * (settings review P21, [OrigamiPageId.LOOK_GLASS]), so search lands on its rows and each row
+ * splits per screen like any other while Same settings on both screens is off. The old route
+ * (deep links) draws the same rows.
+ */
+@Composable
+internal fun GlassBlurContent() {
+    val prefs = preferenceManager()
+    if (!isGlassBlurSupported) {
+        WarningPreference(
+            text = stringResource(id = R.string.glass_blur_unsupported),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            standalone = true,
+        )
+    }
+
+    MainSwitchPreference(
+        adapter = prefs.glassBlurEnabled.getAdapter(),
+        label = stringResource(id = R.string.glass_blur_enable),
+        enabled = isGlassBlurSupported,
+    ) {
+        // Origami: Style, Home screen, Menus & panels, then Live wallpaper (when it applies)
+        GlassStyleGroup(prefs)
+        GlassHomeScreenGroup(prefs)
+        GlassPanelsGroup(prefs)
+        GlassWallpaperGroup(prefs)
     }
 }
 
@@ -102,43 +133,62 @@ private fun GlassStyleGroup(prefs: PreferenceManager) {
         heading = stringResource(id = R.string.style),
         description = stringResource(id = R.string.glass_blur_max_opacity_description),
     ) {
-        ListPreference(
-            adapter = styleAdapter,
-            entries = glassStyleEntries,
-            label = stringResource(id = R.string.glass_blur_style_label),
-            description = if (styleAdapter.state.value == GLASS_STYLE_LIQUID) {
-                stringResource(id = R.string.glass_blur_style_liquid_note)
-            } else {
-                null
-            },
-        )
-        SliderPreference(
-            label = stringResource(id = R.string.glass_blur_radius),
-            adapter = prefs.glassBlurRadius.getAdapter(),
-            step = 2,
-            valueRange = 4..64,
-            showUnit = "dp",
-        )
-        SliderPreference(
-            label = stringResource(id = R.string.glass_blur_max_opacity),
-            adapter = prefs.glassMaxOpacity.getAdapter(),
-            step = 5,
-            valueRange = 5..100,
-            showUnit = "%",
-        )
-        SwitchPreference(
-            adapter = textureAdapter,
-            label = stringResource(id = R.string.glass_texture_enable),
-            description = stringResource(id = R.string.glass_texture_enable_description),
-        )
-        ExpandAndShrink(visible = textureAdapter.state.value) {
+        OrigamiAnchor("glass_style", segmented = true) {
+            ListPreference(
+                adapter = styleAdapter,
+                entries = glassStyleEntries,
+                label = stringResource(id = R.string.glass_blur_style_label),
+                description = if (styleAdapter.state.value == GLASS_STYLE_LIQUID) {
+                    stringResource(id = R.string.glass_blur_style_liquid_note)
+                } else {
+                    null
+                },
+            )
+        }
+        OrigamiAnchor("glass_radius") {
             SliderPreference(
-                label = stringResource(id = R.string.glass_texture_intensity),
-                adapter = prefs.glassTextureIntensity.getAdapter(),
+                label = stringResource(id = R.string.glass_blur_radius),
+                adapter = prefs.glassBlurRadius.getAdapter(),
+                step = 2,
+                valueRange = 4..64,
+                showUnit = "dp",
+            )
+        }
+        OrigamiAnchor("glass_opacity") {
+            SliderPreference(
+                label = stringResource(id = R.string.glass_blur_max_opacity),
+                adapter = prefs.glassMaxOpacity.getAdapter(),
                 step = 5,
-                valueRange = 5..60,
+                valueRange = 5..100,
                 showUnit = "%",
             )
+        }
+        OrigamiAnchor("glass_texture", icon = Icons.Outlined.Grain) {
+            SwitchPreference(
+                adapter = textureAdapter,
+                label = stringResource(id = R.string.glass_texture_enable),
+                description = stringResource(id = R.string.glass_texture_enable_description),
+            )
+        }
+        ExpandAndShrink(visible = textureAdapter.state.value) {
+            OrigamiAnchor("glass_texture_style", icon = Icons.Outlined.Texture) {
+                ListPreference(
+                    adapter = prefs.glassTextureStyle.getAdapter(),
+                    entries = glassTextureEntries,
+                    label = stringResource(id = R.string.glass_texture_style_label),
+                )
+            }
+        }
+        ExpandAndShrink(visible = textureAdapter.state.value) {
+            OrigamiAnchor("glass_texture_intensity") {
+                SliderPreference(
+                    label = stringResource(id = R.string.glass_texture_intensity),
+                    adapter = prefs.glassTextureIntensity.getAdapter(),
+                    step = 5,
+                    valueRange = 5..60,
+                    showUnit = "%",
+                )
+            }
         }
     }
 }
@@ -150,28 +200,36 @@ private fun GlassHomeScreenGroup(prefs: PreferenceManager) {
         heading = stringResource(id = R.string.home_screen_label),
         description = stringResource(id = R.string.glass_blur_system_note),
     ) {
-        SwitchPreference(
-            adapter = prefs.glassSurfaceWallpaper.getAdapter(),
-            label = stringResource(id = R.string.glass_surface_wallpaper),
-            description = stringResource(id = R.string.glass_surface_wallpaper_description),
-            enabled = isLauncherGlassSupported,
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceDock.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_dock),
-            description = stringResource(id = R.string.glass_surface_dock_description),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceSearch.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_search),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceFolders.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_folders),
-        )
+        OrigamiAnchor("glass_wallpaper", icon = Icons.Outlined.Wallpaper) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceWallpaper.getAdapter(),
+                label = stringResource(id = R.string.glass_surface_wallpaper),
+                description = stringResource(id = R.string.glass_surface_wallpaper_description),
+                enabled = isLauncherGlassSupported,
+            )
+        }
+        OrigamiAnchor("glass_dock", icon = Icons.Outlined.CallToAction) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceDock.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_dock),
+                description = stringResource(id = R.string.glass_surface_dock_description),
+            )
+        }
+        OrigamiAnchor("glass_search", icon = Icons.Outlined.Search) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceSearch.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_search),
+            )
+        }
+        OrigamiAnchor("glass_folders", icon = Icons.Outlined.Folder) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceFolders.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_folders),
+            )
+        }
     }
 }
 
@@ -179,26 +237,34 @@ private fun GlassHomeScreenGroup(prefs: PreferenceManager) {
 @Composable
 private fun GlassPanelsGroup(prefs: PreferenceManager) {
     PreferenceGroup(heading = stringResource(id = R.string.glass_panels_label)) {
-        SwitchPreference(
-            adapter = prefs.glassSurfacePopups.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_popups),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceWidgets.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_widgets),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceDrawer.getAdapter(),
-            enabled = isLauncherGlassSupported,
-            label = stringResource(id = R.string.glass_surface_drawer),
-            description = stringResource(id = R.string.glass_surface_drawer_description),
-        )
-        SwitchPreference(
-            adapter = prefs.glassSurfaceSheets.getAdapter(),
-            label = stringResource(id = R.string.glass_surface_sheets),
-        )
+        OrigamiAnchor("glass_popups", icon = Icons.Outlined.Menu) {
+            SwitchPreference(
+                adapter = prefs.glassSurfacePopups.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_popups),
+            )
+        }
+        OrigamiAnchor("glass_widgets", icon = Icons.Outlined.Widgets) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceWidgets.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_widgets),
+            )
+        }
+        OrigamiAnchor("glass_drawer", icon = Icons.Outlined.Apps) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceDrawer.getAdapter(),
+                enabled = isLauncherGlassSupported,
+                label = stringResource(id = R.string.glass_surface_drawer),
+                description = stringResource(id = R.string.glass_surface_drawer_description),
+            )
+        }
+        OrigamiAnchor("glass_sheets", icon = Icons.Outlined.CallToAction) {
+            SwitchPreference(
+                adapter = prefs.glassSurfaceSheets.getAdapter(),
+                label = stringResource(id = R.string.glass_surface_sheets),
+            )
+        }
     }
 }
 
@@ -246,7 +312,7 @@ private fun GlassWallpaperGroup(prefs: PreferenceManager) {
     val otherScreenOnly = otherScreenLive && !liveWallpaper
     val showAccess = launcherGlass && wallpaperAccess == FileAccessState.Denied && !showCapture
     ExpandAndShrink(visible = showCapture || showAccess) {
-        PreferenceGroup(heading = stringResource(id = R.string.wallpaper)) {
+        PreferenceGroup(heading = stringResource(id = if (showCapture) R.string.origami_section_live_wallpaper else R.string.wallpaper)) {
             if (showCapture) {
                 LiveWallpaperCaptureSettings(
                     prefs,
@@ -294,6 +360,8 @@ private fun LiveWallpaperCaptureSettings(
     val context = LocalContext.current
     val capture = prefs.glassLiveWallpaperCapture.getAdapter()
     val on = capture.state.value
+    // Origami: Shizuku coming and going while the page is open (null until it is first heard)
+    val shizukuRunningLive = remember { mutableStateOf<Boolean?>(null) }
     ExpandAndShrink(visible = !on) {
         WarningPreference(
             text = stringResource(
@@ -305,35 +373,58 @@ private fun LiveWallpaperCaptureSettings(
             ),
         )
     }
-    // On, but Shizuku stopped (after a reboot, say): glass can't blur the live wallpaper meanwhile.
-    ExpandAndShrink(visible = on && !shizukuRunning) {
-        WarningPreference(text = stringResource(id = R.string.glass_live_wallpaper_shizuku_stopped))
+    // On, but Shizuku stopped (after a reboot, or its session closed): live frames are back by
+    // themselves when it returns. Origami: a quiet line, not a warning; meanwhile glass blurs a
+    // still of the wallpaper when there is one (GlassSource), else its plain tint.
+    var stillForLive by remember { mutableStateOf(false) }
+    DisposableEffect(on) {
+        val update = Runnable {
+            shizukuRunningLive.value = LiveWallpaperCapture.isShizukuRunning()
+            stillForLive = glassSource(context).isStillForLive
+        }
+        update.run()
+        LiveWallpaperCapture.addListener(update)
+        onDispose { LiveWallpaperCapture.removeListener(update) }
     }
-    SwitchPreference(
-        checked = on,
-        onCheckedChange = { checked ->
-            when {
-                !checked -> {
-                    capture.onChange(false)
-                    LiveWallpaperCapture.disconnect()
+    val running = shizukuRunningLive.value ?: shizukuRunning
+    ExpandAndShrink(visible = on && !running) {
+        WarningPreference(
+            text = stringResource(
+                id = if (stillForLive) R.string.glass_live_wallpaper_shizuku_still else R.string.glass_live_wallpaper_shizuku_stopped,
+            ),
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+            textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    OrigamiAnchor("glass_capture", icon = Icons.Outlined.PhotoLibrary) {
+        SwitchPreference(
+            checked = on,
+            onCheckedChange = { checked ->
+                when {
+                    !checked -> {
+                        capture.onChange(false)
+                        LiveWallpaperCapture.disconnect()
+                        // Origami: no kept frames of the wallpaper once the capture is off
+                        LiveWallpaperStill.clear(context)
+                    }
+
+                    LiveWallpaperCapture.hasPermission() -> capture.onChange(true)
+
+                    // The result turns the setting on.
+                    else -> LiveWallpaperCapture.requestPermission()
                 }
-
-                LiveWallpaperCapture.hasPermission() -> capture.onChange(true)
-
-                // The result turns the setting on.
-                else -> LiveWallpaperCapture.requestPermission()
-            }
-        },
-        label = stringResource(id = R.string.glass_live_wallpaper_capture_label),
-        description = stringResource(
-            id = if (shizukuRunning || on) {
-                R.string.glass_live_wallpaper_capture_description
-            } else {
-                R.string.glass_live_wallpaper_capture_no_shizuku
             },
-        ),
-        enabled = shizukuRunning || on,
-    )
+            label = stringResource(id = R.string.glass_live_wallpaper_capture_label),
+            description = stringResource(
+                id = if (shizukuRunning || on) {
+                    R.string.glass_live_wallpaper_capture_description
+                } else {
+                    R.string.glass_live_wallpaper_capture_no_shizuku
+                },
+            ),
+            enabled = shizukuRunning || on,
+        )
+    }
     // Frame by frame needs API 31; below it the capture runs twice a second.
     ExpandAndShrink(visible = on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val entries = remember {
@@ -343,16 +434,23 @@ private fun LiveWallpaperCaptureSettings(
                 ListPreferenceEntry(fps) { stringResource(id = R.string.glass_live_wallpaper_fps_value, fps) }
             }
         }
-        ListPreference(
-            adapter = prefs.glassLiveWallpaperFps.getAdapter(),
-            entries = entries,
-            // No description, so the row shows the chosen rate.
-            label = stringResource(id = R.string.glass_live_wallpaper_fps_label),
-        )
+        OrigamiAnchor("glass_fps", icon = Icons.Outlined.Speed) {
+            ListPreference(
+                adapter = prefs.glassLiveWallpaperFps.getAdapter(),
+                entries = entries,
+                // No description, so the row shows the chosen rate.
+                label = stringResource(id = R.string.glass_live_wallpaper_fps_label),
+            )
+        }
     }
 }
 
-private val glassStyleEntries = listOf(
+private val glassTextureEntries = listOf(
+    ListPreferenceEntry(GLASS_TEXTURE_FILM) { stringResource(id = R.string.glass_texture_style_film) },
+    ListPreferenceEntry(GLASS_TEXTURE_PAPER) { stringResource(id = R.string.glass_texture_style_paper) },
+)
+
+internal val glassStyleEntries = listOf(
     ListPreferenceEntry(GLASS_STYLE_STANDARD) { stringResource(id = R.string.glass_blur_style_standard) },
     ListPreferenceEntry(GLASS_STYLE_LIQUID) { stringResource(id = R.string.glass_blur_style_liquid) },
 )

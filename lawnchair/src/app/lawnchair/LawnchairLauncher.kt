@@ -193,6 +193,8 @@ class LawnchairLauncher : QuickstepLauncher() {
     val gestureController by unsafeLazy { GestureController(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Fold: note which screen's create-only settings this launcher reads (ScreenScope)
+        runCatching { app.lawnchair.preferences.ScreenScope.onLauncherCreated(this) }
         // Origami: a feed provider still saved as the removed built-in feed moves to Enhanced Feed
         // (or the stock default) before the overlay client reads it; never throws
         app.lawnchair.util.LegacyGlanceFeedCleanup.fixFeedProvider(this)
@@ -553,6 +555,8 @@ class LawnchairLauncher : QuickstepLauncher() {
         // and a launcher hidden for it is shown after this first frame (or by its timeout)
         app.lawnchair.preferences.ScreenScope.onLauncherReady()
         app.lawnchair.preferences.ScreenScope.onLauncherResumed(this)
+        // Fold animations: an unfold seen while home was away plays once home is back and drawn
+        app.lawnchair.foldmotion.FoldMotion.onLauncherResumed(this)
         restartIfPending()
         refreshPredictionContainersFromModel()
         // Wallpaper access may have been granted in settings since.
@@ -560,6 +564,8 @@ class LawnchairLauncher : QuickstepLauncher() {
         recheckGlassBlur()
         // Origami: at most one update check a day (returns at once otherwise; never throws)
         app.lawnchair.ui.preferences.about.OrigamiUpdater.maybeAutoCheck(this)
+        // Origami: first-run setup, once, for a fresh install only (never throws)
+        app.lawnchair.ui.preferences.destinations.OrigamiSetupGate.maybeStart(this)
 
         dragLayer.viewTreeObserver.addOnDrawListener(
             object : ViewTreeObserver.OnDrawListener {
@@ -590,6 +596,7 @@ class LawnchairLauncher : QuickstepLauncher() {
         super.onPause()
         LauncherVisibility.setVisible(false)
         homeBackdrop?.onPause()
+        app.lawnchair.foldmotion.FoldMotion.onLauncherPaused(this)
     }
 
     /**
@@ -629,6 +636,8 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun onDestroy() {
+        // Origami: nothing held on this Activity (frames, home hidden, widget updates) outlives it
+        app.lawnchair.foldmotion.FoldMotion.onLauncherDestroyed(this)
         super.onDestroy()
         LiveWallpaperCapture.removeListener(liveCaptureListener)
         // Only actually closes if required, safe to call if not enabled
@@ -683,7 +692,20 @@ class LawnchairLauncher : QuickstepLauncher() {
         if (
             preferenceManager2.alwaysReloadIcons.firstCached()
         ) {
-            LauncherAppState.getInstance(this).model.reloadIfActive()
+            val model = LauncherAppState.getInstance(this).model
+            // Fold: a home load already running is reading every icon now; a reload would stop it
+            // and read home again (22:01 log: the recreated launcher waited 2.4 s for that)
+            val startedAt = model.runningLoadStartedAt()
+            if (model.isLoadRunning()) {
+                android.util.Log.d(
+                    "FoldHome",
+                    "always reload icons: not reloaded, a home load is running" +
+                        (if (startedAt > 0L) " (${android.os.SystemClock.uptimeMillis() - startedAt} ms in)" else "") +
+                        " and reads every icon",
+                )
+                return
+            }
+            model.reloadIfActive()
         }
     }
 

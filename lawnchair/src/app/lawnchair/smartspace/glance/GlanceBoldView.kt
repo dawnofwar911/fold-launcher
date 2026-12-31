@@ -66,6 +66,15 @@ class GlanceBoldView @JvmOverloads constructor(
     private var reserveButtons = false
     private var plate = false
 
+    // Origami: the plate's padding without drawing it (the wide Glance draws one plate behind all of it)
+    private var plateDrawn = true
+
+    // Origami: room for the page dots inside the plate's bottom edge (BcSmartspaceCard.setTallBottomInset):
+    // [dotsRoom] wanted (dots + gap), down to [dotsMinRoom] (dots alone) when the slot is short
+    private var dotsRoom = 0
+    private var dotsMinRoom = 0
+    private var dotsRoomUsed = 0
+
     private var textColor = Color.WHITE
     private var accentColor = Color.WHITE
     private var colorsSet = false
@@ -184,11 +193,18 @@ class GlanceBoldView @JvmOverloads constructor(
         // 3. supporting line
         val supportText = content.support
         support.isVisible = !supportText.isNullOrEmpty()
-        val supportChanged = !TextUtils.equals(support.text, supportText)
-        if (supportChanged) {
-            support.text = supportText
-            layoutChanged = true
+        // Origami: with parts, the line shows what fits its real width (refitted on every measure,
+        // so fold/unfold and Normal/Full width refit it); whole parts only, never a mid-word "…".
+        val fitView = support as? GlanceFitTextView
+        val supportChanged = if (fitView != null) {
+            fitView.fit.set(supportText, content.supportParts, content.supportLead)
+        } else {
+            !TextUtils.equals(support.text, supportText).also { same -> if (!same) support.text = supportText }
         }
+        if (supportChanged) layoutChanged = true
+        // TalkBack reads the whole line, whatever was dropped to fit
+        val supportDescription = if (content.supportParts != null) supportText else null
+        if (!TextUtils.equals(support.contentDescription, supportDescription)) support.contentDescription = supportDescription
         if (content.supportIcon == null) {
             supportIcon = null
             supportIconSource = null
@@ -457,15 +473,51 @@ class GlanceBoldView @JvmOverloads constructor(
         requestLayout()
     }
 
-    /** A soft translucent plate behind the block (Glass and blur on for widgets). */
-    fun setPlate(on: Boolean) {
-        if (plate == on) return
+    /**
+     * A soft translucent plate behind the block (Glass and blur on for widgets). [drawn] false
+     * keeps the plate's spacing but leaves the drawing to the host (the wide Glance's one plate).
+     */
+    @JvmOverloads
+    fun setPlate(on: Boolean, drawn: Boolean = true) {
+        if (plate == on && plateDrawn == drawn) {
+            // The look (soft / frosted) may have changed
+            if (on && drawn) applyColors()
+            return
+        }
         plate = on
-        val h = if (on) resources.getDimensionPixelSize(R.dimen.glance_bold_plate_padding_horizontal) else 0
-        val v = if (on) resources.getDimensionPixelSize(R.dimen.glance_bold_plate_padding_vertical) else 0
-        setPadding(h, v, h, v)
+        plateDrawn = drawn
+        applyPlatePadding()
         applyColors()
         requestLayout()
+    }
+
+    /** The plate's own top/bottom padding (0 with no plate); the dots sit this far above its bottom. */
+    val plateInset: Int
+        get() = if (plate) resources.getDimensionPixelSize(R.dimen.glance_bold_plate_padding_vertical) else 0
+
+    /** Origami: the page dots sit inside this block's plate, at its bottom-left. */
+    val dotsInside: Boolean
+        get() = plate && dotsRoom > 0
+
+    /**
+     * Origami: keeps [room] px (the dots and their gap) free inside the plate's bottom edge, so the
+     * page dots sit inside it; shrinks to [minRoom] (the dots alone) before the headline gives way.
+     */
+    fun setDotsRoom(room: Int, minRoom: Int) {
+        val r = room.coerceAtLeast(0)
+        val m = minRoom.coerceIn(0, r)
+        if (dotsRoom == r && dotsMinRoom == m) return
+        dotsRoom = r
+        dotsMinRoom = m
+        dotsRoomUsed = r
+        applyPlatePadding()
+        requestLayout()
+    }
+
+    private fun applyPlatePadding() {
+        val h = if (plate) resources.getDimensionPixelSize(R.dimen.glance_bold_plate_padding_horizontal) else 0
+        val v = plateInset
+        setPadding(h, v, h, v + if (plate) dotsRoomUsed else 0)
     }
 
     fun setTextColor(color: Int) {
@@ -488,15 +540,7 @@ class GlanceBoldView @JvmOverloads constructor(
         content?.let { c -> (0 until visual.childCount).forEach { styleVisual(visual.getChildAt(it) as ImageView, c.visualStyle) } }
         // Fold: feathered plate, no stroke, drawn inside the view so no bound clips it into a line.
         // Dark glass under light text, light glass under dark text.
-        background = if (plate) {
-            FeatheredPlateDrawable(
-                color = if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT,
-                radius = resources.getDimension(R.dimen.glance_bold_plate_corner),
-                feather = resources.getDimension(R.dimen.glance_bold_plate_feather),
-            )
-        } else {
-            null
-        }
+        background = if (plate && plateDrawn) plateDrawable(context, textColor) else null
     }
 
     private fun styleButton(view: TextView) {
@@ -542,6 +586,17 @@ class GlanceBoldView @JvmOverloads constructor(
         val heightMode = MeasureSpec.getMode(heightMeasureSpec)
         val heightLimit = MeasureSpec.getSize(heightMeasureSpec)
         // Squeezed (a short 2-row slot): the headline gives up the difference first.
+        if (plate && dotsRoom > 0) {
+            // Origami: dots inside the plate: a short slot takes the gap above the dots first
+            val full = wanted - dotsRoomUsed + dotsRoom
+            val over = if (heightMode != MeasureSpec.UNSPECIFIED && heightLimit in 1 until full) full - heightLimit else 0
+            val used = (dotsRoom - over).coerceAtLeast(dotsMinRoom)
+            if (used != dotsRoomUsed) {
+                dotsRoomUsed = used
+                applyPlatePadding()
+            }
+            wanted = blockHeight()
+        }
         val deficit = if (heightMode != MeasureSpec.UNSPECIFIED && heightLimit in 1 until wanted) wanted - heightLimit else 0
         if (deficit > 0) wanted = heightLimit
         if (c != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
@@ -592,6 +647,53 @@ class GlanceBoldView @JvmOverloads constructor(
     }
 
     companion object {
+        /**
+         * Origami: the Glance's background plate for text in [textColor]: the soft feathered plate,
+         * or with "Frosted glass" on, the same frosted home-backdrop glass as the wide layouts'
+         * small cards ([app.lawnchair.theme.blur.BlurTokens.GlanceWideTileBackground], the
+         * widgets' Glass & blur switch; a plain translucent plate when glass is off).
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun plateDrawable(context: Context, textColor: Int, underGlass: Boolean = false): Drawable {
+            val res = context.resources
+            val frosted = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlateFrosted.get() }.getOrDefault(false)
+            // Origami (build 332): the wide Glance's one plate ([underGlass]) is the one frosted
+            // layer again, as the cover's; the small cards on it are a light tint only (no second
+            // blur, GlanceWideStyle.tintOnly), which is what build 328's "frosted on frosted" needed.
+            if (frosted) {
+                val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { context.getColor(if (isLight(textColor)) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50) }
+                        .getOrDefault(if (isLight(textColor)) Color.BLACK else Color.WHITE)
+                } else {
+                    if (isLight(textColor)) Color.BLACK else Color.WHITE
+                }
+                val d = runCatching { app.lawnchair.theme.blur.BlurTokens.GlanceWideTileBackground.resolve(context) }.getOrNull() ?: GradientDrawable()
+                d.cornerRadius = res.getDimension(R.dimen.glance_bold_plate_corner)
+                // Origami (build 372): with nothing to blur (a live wallpaper and Shizuku not
+                // running, and no still of it yet) a 20% tint alone was invisible and the plate
+                // looked gone. Then it is the soft plate's tint, so it never disappears.
+                val plain = ColorUtils.setAlphaComponent(if (isLight(textColor)) Color.BLACK else Color.WHITE, Color.alpha(if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT))
+                if (d is app.lawnchair.theme.blur.GlassDrawable) {
+                    d.setColor(ColorUtils.setAlphaComponent(base, FROSTED_ALPHA))
+                    d.setPlainTintColor(plain)
+                } else {
+                    d.setColor(plain)
+                }
+                return d
+            }
+            // Fold: feathered plate, no stroke, drawn inside the view so no bound clips it into a line.
+            // Dark glass under light text, light glass under dark text.
+            return FeatheredPlateDrawable(
+                color = if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT,
+                radius = res.getDimension(R.dimen.glance_bold_plate_corner),
+                feather = res.getDimension(R.dimen.glance_bold_plate_feather),
+            )
+        }
+
+        /** As the wide layouts' small cards (GlanceWideStyle.plate, not strong). */
+        private const val FROSTED_ALPHA = 0x33
+
         private const val SUPPORT_ALPHA = 0.8f
         private const val TRACK_ALPHA = 0.28f
         private const val TONAL_ALPHA = 0x47

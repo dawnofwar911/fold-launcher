@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: the Settings home cards and first-run setup. English only for now. -->
+<resources>
+    <!-- Settings home: cards -->
+    <string name="origami_card_home" translatable="false">Home</string>
+    <string name="origami_card_home_summary" translatable="false">Grid, dock, page dots, folders and widgets</string>
+    <string name="origami_card_glance_feed" translatable="false">Glance &amp; Feed</string>
+    <string name="origami_card_glance_feed_summary" translatable="false">At a Glance, Enhanced Glance and Enhanced Feed</string>
+    <string name="origami_card_cover" translatable="false">Cover screen</string>
+    <string name="origami_card_cover_summary" translatable="false">Settings for the folded phone</string>
+    <string name="origami_card_inner" translatable="false">Inner screen</string>
+    <string name="origami_card_inner_summary" translatable="false">Settings for the unfolded phone</string>
+    <string name="origami_card_screens_off_summary" translatable="false">Both screens share settings. Turn on separate settings to change this screen on its own</string>
+    <string name="origami_card_look" translatable="false">Look</string>
+    <string name="origami_card_look_summary" translatable="false">Theme, colours, icons, fonts, glass and motion</string>
+    <string name="origami_look_theme_icons" translatable="false">Theme &amp; icons</string>
+    <string name="origami_look_theme_summary" translatable="false">Accent colour (including Origami), icon packs, notification dots</string>
+    <string name="origami_look_icon_shape_summary" translatable="false">Including the Origami fold shape</string>
+    <string name="origami_look_font" translatable="false">Font</string>
+    <string name="origami_look_font_summary" translatable="false">Origami Sans and other fonts</string>
+    <string name="origami_look_glass_summary" translatable="false">Liquid glass, blur, film or paper grain</string>
+    <string name="origami_look_motion_summary" translatable="false">Motion: home unfolds like paper, folders open like a sheet</string>
+    <string name="origami_card_dock_summary" translatable="false">Search bar, icon count, folded-paper page dots</string>
+    <string name="origami_card_app_drawer_summary" translatable="false">Hidden apps, columns, fold-aware layout</string>
+    <string name="origami_card_gestures" translatable="false">Gestures</string>
+    <string name="origami_card_gestures_summary" translatable="false">Swipes, double tap and recents</string>
+    <string name="origami_card_backup_about" translatable="false">Backup &amp; about</string>
+    <string name="origami_card_backup_about_summary" translatable="false">Backups, layout import, updates and credits</string>
+    <string name="origami_card_app_open" translatable="false">Open its settings</string>
+    <string name="origami_card_app_get" translatable="false">Not installed · get the nightly build</string>
+    <string name="origami_setup_again" translatable="false">Run Origami setup again</string>
+    <string name="origami_setup_again_summary" translatable="false">Layout import, Enhanced apps and permissions</string>
+
+    <!-- Origami pages (each card opens one; every setting lives on one of them) -->
+    <string name="origami_card_app_drawer" translatable="false">App drawer</string>
+    <string name="origami_card_app_drawer_page_summary" translatable="false">Columns, fold-aware panes, hidden apps and drawer folders</string>
+    <string name="origami_card_search" translatable="false">Search</string>
+    <string name="origami_card_search_summary" translatable="false">Swipe-up keyboard, dock bar, results and provider</string>
+    <string name="origami_section_enhanced_apps" translatable="false">Enhanced apps</string>
+    <string name="origami_section_glance" translatable="false">At a Glance</string>
+    <string name="origami_section_advanced" translatable="false">Advanced</string>
+    <string name="origami_section_origami" translatable="false">Origami</string>
+    <!-- The last entry on the Settings home (below System) -->
+    <string name="origami_about_entry" translatable="false">About Origami</string>
+    <string name="origami_search_path_settings" translatable="false">Settings</string>
+
+    <!-- First-run setup -->
+    <string name="origami_setup_welcome_title" translatable="false">Welcome to Origami</string>
+    <string name="origami_setup_skip" translatable="false">Skip</string>
+    <string name="origami_setup_back" translatable="false">Back</string>
+    <string name="origami_setup_start" translatable="false">Get started</string>
+    <string name="origami_setup_next" translatable="false">Next</string>
+    <string name="origami_setup_finish" translatable="false">Done</string>
+    <string name="origami_setup_layout_title" translatable="false">Your home screen</string>
+    <string name="origami_setup_layout_body" translatable="false">Bring over the layout you have on One UI Home, or start with a clean home screen.</string>
+    <string name="origami_setup_layout_import" translatable="false">Import One UI layout</string>
+    <string name="origami_setup_layout_fresh" translatable="false">Start fresh</string>
+    <string name="origami_setup_layout_fresh_body" translatable="false">Begin with an empty home screen and add apps yourself</string>
+    <string name="origami_setup_apps_title" translatable="false">Enhanced Glance &amp; Feed</string>
+    <string name="origami_setup_apps_body" translatable="false">At a Glance cards and the feed come from two companion apps. Install them to get the full Origami home screen.</string>
+    <string name="origami_setup_apps_glance_missing" translatable="false">Not installed. Cards for your day at the top of the home screen</string>
+    <string name="origami_setup_apps_feed_missing" translatable="false">Not installed. The feed to the left of your home screen</string>
+    <string name="origami_setup_installed" translatable="false">Installed · %1$s</string>
+    <string name="origami_setup_open" translatable="false">Open</string>
+    <string name="origami_setup_get" translatable="false">Get</string>
+    <string name="origami_setup_permissions_title" translatable="false">Permissions</string>
+    <string name="origami_setup_permissions_body" translatable="false">A few things Origami needs to work well. You can change them later in Settings.</string>
+    <string name="origami_setup_allow" translatable="false">Allow</string>
+    <string name="origami_setup_perm_home" translatable="false">Default home app</string>
+    <string name="origami_setup_perm_home_body" translatable="false">Make Origami your home screen</string>
+    <string name="origami_setup_perm_listener" translatable="false">Notification access</string>
+    <string name="origami_setup_perm_listener_body" translatable="false">For notification dots and what\'s playing in At a Glance</string>
+    <string name="origami_setup_perm_post" translatable="false">Notifications</string>
+    <string name="origami_setup_perm_post_body" translatable="false">So Origami can tell you when an update is ready</string>
+    <string name="origami_setup_done_title" translatable="false">You\'re all set</string>
+    <string name="origami_setup_done_body" translatable="false">Long-press an empty spot on the home screen any time to open Origami settings.</string>
+
+    <!-- Settings home (PLAN.md): entries, search, the per-screen caption and sheet -->
+    <string name="origami_entry_home" translatable="false">Home screen</string>
+    <string name="origami_entry_home_summary" translatable="false">Grid, dock, folders, widgets</string>
+    <string name="origami_entry_apps_summary" translatable="false">Drawer, hidden apps, suggestions</string>
+    <string name="origami_entry_search_summary" translatable="false">Search bar, results, web</string>
+    <string name="origami_entry_glance_summary" translatable="false">At a Glance, Enhanced apps</string>
+    <string name="origami_entry_look_summary" translatable="false">Theme, icons, glass, motion</string>
+    <string name="origami_entry_gestures_summary" translatable="false">Swipes, buttons, recents</string>
+    <string name="origami_entry_system" translatable="false">System</string>
+    <string name="origami_entry_system_summary" translatable="false">Backup, updates, advanced</string>
+    <string name="origami_search_settings" translatable="false">Search settings</string>
+    <string name="origami_search_clear" translatable="false">Clear search</string>
+    <string name="origami_search_no_results" translatable="false">No settings match</string>
+    <string name="origami_screens_shared" translatable="false">Both screens share settings</string>
+    <plurals name="origami_settings_differ">
+        <item quantity="one">%1$d setting differs</item>
+        <item quantity="other">%1$d settings differ</item>
+    </plurals>
+    <string name="origami_per_screen_copy_cover_to_inner" translatable="false">Copy Cover → Inner</string>
+    <string name="origami_per_screen_copy_cover_to_inner_confirm" translatable="false">The inner screen takes every setting the cover screen has now.</string>
+    <string name="origami_per_screen_copy_inner_to_cover" translatable="false">Copy Inner → Cover</string>
+    <string name="origami_per_screen_copy_inner_to_cover_confirm" translatable="false">The cover screen takes every setting the inner screen has now.</string>
+    <string name="origami_per_screen_copied" translatable="false">Settings copied</string>
+    <string name="origami_per_screen_copy_failed" translatable="false">Couldn\'t copy the settings</string>
+
+    <!-- Pages and sections -->
+    <string name="origami_page_dock_spacing" translatable="false">Spacing</string>
+    <string name="origami_page_dock_search_bar" translatable="false">Search bar</string>
+    <!-- Settings redesign stage D: Dock and Search bar pages -->
+    <string name="origami_dock_icons" translatable="false">Icons</string>
+    <string name="origami_dock_rows" translatable="false">Rows</string>
+    <string name="origami_dock_pages" translatable="false">Pages</string>
+    <string name="origami_search_engine_and_look" translatable="false">Search engine and look</string>
+    <string name="origami_search_bar_in_dock" translatable="false">In the dock</string>
+    <string name="origami_section_what_it_does" translatable="false">What it does</string>
+    <string name="origami_section_look_short" translatable="false">Look</string>
+    <string name="origami_search_tap_opens_app_search" translatable="false">Tapping it opens app search</string>
+    <string name="origami_search_same_buttons" translatable="false">Same buttons as the drawer bar</string>
+    <string name="origami_value_glass" translatable="false">Glass</string>
+    <string name="origami_dock_search_off" translatable="false">Off</string>
+    <string name="origami_page_what_to_search" translatable="false">What to search</string>
+    <string name="origami_page_icon_details" translatable="false">Icon details</string>
+    <string name="origami_section_behaviour" translatable="false">Behaviour</string>
+    <string name="origami_section_fine_grid" translatable="false">Fine grid (DIY)</string>
+    <string name="origami_section_page_dots" translatable="false">Page dots</string>
+    <string name="origami_section_background" translatable="false">Background</string>
+    <string name="origami_section_margins" translatable="false">Margins</string>
+    <string name="origami_section_position" translatable="false">Position</string>
+    <string name="origami_section_preview_icons" translatable="false">Preview icons</string>
+    <string name="origami_section_plate" translatable="false">Plate</string>
+    <string name="origami_section_panel" translatable="false">Panel</string>
+    <string name="origami_section_title" translatable="false">Title</string>
+    <string name="origami_section_apps" translatable="false">Apps</string>
+    <string name="origami_section_header_buttons" translatable="false">Header buttons</string>
+    <string name="origami_section_dot" translatable="false">Dot</string>
+    <string name="origami_section_reset" translatable="false">Reset</string>
+    <string name="origami_section_grid_icons" translatable="false">Grid &amp; icons</string>
+    <string name="origami_section_your_apps" translatable="false">Your apps</string>
+    <string name="origami_section_look" translatable="false">Look</string>
+    <string name="origami_section_spacing" translatable="false">Spacing</string>
+    <string name="origami_section_app_search" translatable="false">App search</string>
+    <string name="origami_section_results" translatable="false">Results</string>
+    <string name="origami_section_privacy" translatable="false">Privacy</string>
+    <string name="origami_section_provider" translatable="false">Provider</string>
+    <string name="origami_section_on_this_phone" translatable="false">On this phone</string>
+    <string name="origami_section_history_web" translatable="false">History &amp; web</string>
+    <string name="origami_section_content" translatable="false">Content</string>
+    <string name="origami_section_cards" translatable="false">Cards</string>
+    <string name="origami_section_date" translatable="false">Date</string>
+    <string name="origami_section_time" translatable="false">Time</string>
+    <string name="origami_section_surfaces" translatable="false">Surfaces</string>
+    <string name="origami_section_on_home" translatable="false">On Home</string>
+    <string name="origami_section_buttons_sleep" translatable="false">Buttons &amp; sleep</string>
+    <string name="origami_section_feedback" translatable="false">Feedback</string>
+    <string name="origami_section_backup" translatable="false">Backup</string>
+    <string name="origami_section_experimental" translatable="false">Experimental</string>
+    <string name="origami_section_developer" translatable="false">Developer</string>
+    <string name="origami_section_live_wallpaper" translatable="false">Live wallpaper</string>
+
+    <!-- Rows -->
+    <string name="origami_on" translatable="false">On</string>
+    <string name="origami_off" translatable="false">Off</string>
+    <string name="origami_more" translatable="false">More</string>
+    <string name="origami_grid_size" translatable="false">Grid size</string>
+    <string name="origami_lock_layout" translatable="false">Lock layout</string>
+    <string name="origami_dock_background_note" translatable="false">Colour, corners and margins appear when the background is on.</string>
+    <string name="origami_dock_summary_below" translatable="false">%1$d icons · search below</string>
+    <string name="origami_dock_summary_above" translatable="false">%1$d icons · search above</string>
+    <string name="origami_home_advanced_summary" translatable="false">Wallpaper, status bar, pop-up menu, reset</string>
+    <string name="origami_look_and_provider" translatable="false">Look &amp; provider</string>
+    <string name="origami_colour" translatable="false">Colour</string>
+    <string name="origami_colour_and_opacity" translatable="false">Colour &amp; opacity</string>
+    <string name="origami_background" translatable="false">Background</string>
+    <string name="origami_columns_by_rows" translatable="false">Columns × rows</string>
+    <string name="origami_app_labels" translatable="false">App labels</string>
+    <string name="origami_folder_shape_custom" translatable="false">Custom…</string>
+    <string name="origami_apps_screen" translatable="false">Apps screen</string>
+    <string name="origami_apps_on_home_beta" translatable="false">On Home (Beta)</string>
+    <string name="origami_apps_advanced_summary" translatable="false">Background, spacing, scrolling</string>
+    <string name="origami_what_to_search_summary" translatable="false">Apps, people, files, web…</string>
+    <string name="origami_dock_search_unavailable" translatable="false">The dock search bar is off</string>
+    <string name="origami_dock_search_unavailable_summary" translatable="false">Turn on the dock and choose the Origami search bar in Home screen › Dock to style it here</string>
+    <string name="origami_look_both_screens" translatable="false">Look applies to both screens.</string>
+    <string name="origami_system_advanced_summary" translatable="false">Experimental and developer options</string>
+    <string name="origami_debug_menu" translatable="false">Developer options</string>
+    <string name="origami_debug_menu_summary" translatable="false">Logs, unfold motion and diagnostics for testing Origami</string>
+    <string name="origami_slow_unfold" translatable="false">Slow unfold animation (5×)</string>
+    <string name="origami_slow_unfold_summary" translatable="false">Plays the unfold five times slower, so you can screenshot it mid-way</string>
+
+    <!-- Settings v2 (work/settings-design/v2): differs dots, the per-screen sheet, choice rows -->
+    <string name="origami_value_default" translatable="false">Default</string>
+    <string name="origami_value_auto" translatable="false">Auto</string>
+    <string name="origami_value_custom" translatable="false">Custom</string>
+    <string name="origami_cover_screen" translatable="false">Cover screen</string>
+    <string name="origami_inner_screen" translatable="false">Inner screen</string>
+    <string name="origami_differs_use_on_both" translatable="false">Use %1$s on both</string>
+    <string name="origami_differs_compare_all" translatable="false">Compare all</string>
+    <string name="origami_sheet_title" translatable="false">Cover &amp; Inner</string>
+    <string name="origami_sheet_editing_cover" translatable="false">Editing Cover</string>
+    <string name="origami_sheet_editing_inner" translatable="false">Editing Inner</string>
+    <string name="origami_sheet_separate" translatable="false">Separate settings per screen</string>
+    <string name="origami_sheet_separate_summary" translatable="false">Each screen keeps its own layout</string>
+    <string name="origami_sheet_review" translatable="false">Review</string>
+    <string name="origami_sheet_hide" translatable="false">Hide</string>
+    <string name="origami_sheet_match" translatable="false">Match</string>
+    <string name="origami_sheet_match_all" translatable="false">Match all</string>
+    <string name="origami_sheet_match_cover" translatable="false">Match copies the Cover value to Inner.</string>
+    <string name="origami_sheet_match_inner" translatable="false">Match copies the Inner value to Cover.</string>
+    <string name="origami_sheet_always_per_screen" translatable="false">always per screen</string>
+    <string name="origami_sheet_shared_note" translatable="false">Look, icons, fonts and accounts are always shared.</string>
+    <string name="origami_sheet_none_differ" translatable="false">Both screens have the same settings</string>
+    <string name="origami_sheet_done" translatable="false">Done</string>
+    <plurals name="origami_sheet_on_pages">
+        <item quantity="one">on %1$d page</item>
+        <item quantity="other">on %1$d pages</item>
+    </plurals>
+    <plurals name="origami_sheet_more_below">
+        <item quantity="one">%1$d more below</item>
+        <item quantity="other">%1$d more below</item>
+    </plurals>
+    <string name="origami_editing_cover_screen" translatable="false">Editing Cover screen</string>
+    <string name="origami_editing_inner_screen" translatable="false">Editing Inner screen</string>
+    <string name="origami_accent_system" translatable="false">System colours</string>
+    <string name="origami_accent_origami" translatable="false">Origami persimmon</string>
+    <string name="origami_accent_custom" translatable="false">Custom colour</string>
+    <string name="origami_accent_more" translatable="false">More colours</string>
+    <string name="origami_folder_style_label" translatable="false">Style</string>
+    <string name="origami_section_apply_to" translatable="false">Apply to</string>
+    <string name="origami_unfold_page_note" translatable="false">Shown under Look › Motion while Fold animations is on.</string>
+    <string name="origami_drawer_style" translatable="false">Drawer style</string>
+    <string name="origami_drawer_style_list" translatable="false">List</string>
+    <string name="origami_drawer_style_folders" translatable="false">Folders</string>
+    <string name="origami_glance_built_in_only_title" translatable="false">For Origami\'s built-in Glance</string>
+    <string name="origami_glance_built_in_only_eg" translatable="false">Enhanced Glance is showing its own cards, so its settings decide what they show. These apply only when Origami\'s built-in Glance is in use. Tap to open Enhanced Glance\'s settings.</string>
+    <string name="origami_glance_built_in_only_other" translatable="false">These apply only when Origami\'s built-in Glance is the provider.</string>
+    <string name="origami_enhanced_feed_off" translatable="false">Show feed is off</string>
+    <!-- Settings used on one screen only (ScreenOnly, docs/PER_SCREEN_SETTINGS.md) -->
+    <string name="origami_screen_only_inner" translatable="false">Inner screen only</string>
+    <string name="origami_screen_only_cover" translatable="false">Cover screen only</string>
+    <string name="origami_screen_only_edit_inner" translatable="false">Edit inner screen</string>
+    <string name="origami_screen_only_edit_cover" translatable="false">Edit cover screen</string>
+    <string name="origami_screen_only_page_inner" translatable="false">These settings are on the inner screen. Unfold your phone to change them.</string>
+    <string name="origami_screen_only_page_cover" translatable="false">These settings are on the cover screen. Fold your phone to change them.</string>
+</resources>

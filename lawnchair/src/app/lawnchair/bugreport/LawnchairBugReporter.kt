@@ -64,6 +64,13 @@ class LawnchairBugReporter(private val context: Context) {
         val bugReport = Report(BugReport.TYPE_UNCAUGHT_EXCEPTION, throwable)
             .generateBugReport() ?: return
 
+        // Origami: Developer options › Crash notification (on by default). The report is saved
+        // either way, for Share debug logs.
+        val notify = runCatching {
+            // Read raw: this runs in the crash handler, on any thread (PreferenceManager.debugCrashNotification)
+            com.android.launcher3.LauncherPrefs.getPrefs(context).getBoolean("pref_debugCrashNotification", true)
+        }.getOrDefault(true)
+        if (!notify) return
         val notifications = notificationManager.activeNotifications
         val hasNotification = notifications.any { it.id == bugReport.id }
         if (hasNotification || notifications.size > 3) {

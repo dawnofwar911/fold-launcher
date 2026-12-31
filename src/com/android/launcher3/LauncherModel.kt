@@ -233,10 +233,51 @@ constructor(
         }
     }
 
+    /**
+     * Fold: home bound again for a new device profile (a fold or unfold; Launcher's configuration
+     * change). Like [rebindCallbacks], except that a running load is never stopped: stopping it
+     * meant reading home from the database again, and as a load runs 5-6 s on Alex's phone
+     * (apps, shortcuts and widgets after home), folding every few seconds reloaded home on every
+     * fold and the load never finished. See [app.lawnchair.foldmotion.FoldHomeReload].
+     * Writes nothing: only binds what is in memory, or leaves it to the running load.
+     */
+    fun rebindForDeviceProfileChange(cause: String) {
+        if (!hasCallbacks()) return
+        val decision = synchronized(mLock) {
+            val task = mLoaderTask
+            app.lawnchair.foldmotion.FoldHomeReload.decide(
+                hasLoader = task != null,
+                loaderBoundHome = task?.hasStartedWorkspaceBind() == true,
+                modelLoaded = mModelLoaded,
+            )
+        }
+        android.util.Log.d("FoldHome", decision.logLine(cause))
+        when (decision.action) {
+            app.lawnchair.foldmotion.FoldHomeReload.Action.BIND_KEEP_LOADING -> {
+                // Same as Launcher3's bind from memory (startLoader's bindDirectly), workspace
+                // only: the running load binds apps, shortcuts and widgets itself. The bind id
+                // isn't incremented, so the load's later binds aren't dropped as obsolete; this
+                // bind replaces the load's own workspace bind if that is still being applied.
+                installQueue.pauseModelPush(ItemInstallQueue.FLAG_LOADER_RUNNING)
+                val cbs = callbacks
+                if (cbs.isNotEmpty()) {
+                    binderFactory.createBinder(cbs)
+                        .bindWorkspace(/* incrementBindId= */ false, /* isBindSync= */ true)
+                }
+            }
+            app.lawnchair.foldmotion.FoldHomeReload.Action.LET_LOAD_BIND -> Unit
+            app.lawnchair.foldmotion.FoldHomeReload.Action.BIND_LOADED,
+            app.lawnchair.foldmotion.FoldHomeReload.Action.LOAD -> rebindCallbacks()
+        }
+    }
+
     /** Removes an existing callback */
     fun removeCallbacks(callbacks: BgDataModel.Callbacks) {
         synchronized(mCallbacksList) {
             if (mCallbacksList.remove(callbacks)) {
+                // Fold: a running home load is kept (its binds go to the callbacks left); stopping
+                // it made a recreated launcher wait seconds for a new load (FoldHomeReload)
+                if (keepRunningLoad(emptyArray(), "launcher callbacks removed") != null) return
                 if (stopLoader()) {
                     // Rebind existing callbacks
                     startLoader()
@@ -244,6 +285,52 @@ constructor(
             }
         }
     }
+
+    /**
+     * Fold: when a home load is running, keeps it for a change of the launcher's callbacks instead
+     * of stopping it (see [app.lawnchair.foldmotion.FoldHomeReload.decideCallbacksChange]): its
+     * binds go to the callbacks registered now, and [newCallbacks] are bound from memory at once
+     * if it has bound home. Null when Launcher3's own path applies; else whether [newCallbacks]
+     * were bound synchronously.
+     */
+    private fun keepRunningLoad(newCallbacks: Array<BgDataModel.Callbacks>, event: String): Boolean? {
+        synchronized(mLock) {
+            if (mModelDestroyed) return null
+            val task = mLoaderTask
+            val decision = app.lawnchair.foldmotion.FoldHomeReload.decideCallbacksChange(
+                hasLoader = task != null,
+                isHomeLoad = task?.isHomeLoad == true,
+                stopped = task?.isStopped == true,
+                loaderBoundHome = task?.hasStartedWorkspaceBind() == true,
+                newCallbacks = newCallbacks.size,
+            )
+            if (task == null || decision.action == app.lawnchair.foldmotion.FoldHomeReload.CallbacksAction.RELOAD) {
+                return null
+            }
+            // Its binds from now on (and those posted, when they run) go to the current callbacks
+            task.retargetCallbacks(callbacks)
+            val age = if (task.startedAt() > 0L) android.os.SystemClock.uptimeMillis() - task.startedAt() else 0L
+            android.util.Log.d("FoldHome", decision.logLine(event) + ", load ${age} ms in")
+            if (!decision.bindsNow) return false
+            // As Launcher3's own bind from memory (bindDirectly), with the bind id kept so the
+            // load's later binds aren't dropped as obsolete; what the load has already bound
+            // (to the callbacks before) is bound again for the new ones
+            val binder = binderFactory.createBinder(newCallbacks)
+            binder.bindWorkspace(/* incrementBindId= */ false, /* isBindSync= */ true)
+            if (task.hasBoundAllApps()) binder.bindAllApps()
+            if (task.hasBoundDeepShortcuts()) binder.bindDeepShortcuts()
+            // Fold: the widget list kept from the last load too, so the new launcher's picker
+            // isn't empty until this load reaches its widget step (build 292, 23:16)
+            if (task.hasBoundWidgets() || task.hasBoundEarlyWidgets()) binder.bindWidgets()
+            return true
+        }
+    }
+
+    /** Fold: whether a home load is queued or running (its icons are being read now). */
+    fun isLoadRunning(): Boolean = synchronized(mLock) { mLoaderTask != null || mIsLoaderTaskRunning }
+
+    /** Fold: uptime the running home load started at, or 0 (none, or not started yet). */
+    fun runningLoadStartedAt(): Long = synchronized(mLock) { mLoaderTask?.startedAt() ?: 0L }
 
     /**
      * Adds a callbacks to receive model updates
@@ -273,6 +360,11 @@ constructor(
         // Enable queue before starting loader. It will get disabled in Launcher#finishBindingItems
         installQueue.pauseModelPush(ItemInstallQueue.FLAG_LOADER_RUNNING)
         synchronized(mLock) {
+            // Fold: a launcher Activity added while a home load runs (a recreate) keeps that load
+            // and is bound from memory, instead of waiting for a new load from the database
+            if (newCallbacks.isNotEmpty()) {
+                keepRunningLoad(newCallbacks, "launcher added while home loads")?.let { return it }
+            }
             // If there is already one running, tell it to stop.
             val wasRunning = stopLoader()
             val bindDirectly = mModelLoaded && !mIsLoaderTaskRunning
@@ -293,6 +385,8 @@ constructor(
                 } else {
                     val task = loaderFactory.newLoaderTask(launcherBinder, UserManagerState())
                     mLoaderTask = task
+                    // Fold: an unfold waits (posed) for this load's bind; logged with its caller
+                    app.lawnchair.foldmotion.FoldMotion.onModelReload()
 
                     // Always post the loader task, instead of running directly
                     // (even on same thread) so that we exit any nested synchronized blocks

@@ -21,6 +21,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Origami: debug report only; granted over adb, lets it include the system's fold transition log -->
+    <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="com.google.android.apps.nexuslauncher.permission.QSB" />
@@ -84,7 +86,7 @@
             android:exported="true"
             android:label="@string/settings_button_text"
             android:icon="@mipmap/ic_settings"
-            android:theme="@style/Theme.Lawnchair"
+            android:theme="@style/Theme.Origami.Settings"
             android:windowSoftInputMode="adjustResize"
             android:enableOnBackInvokedCallback="true">
             <intent-filter android:priority="1">
@@ -178,6 +180,21 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!-- Origami Dock (work/dock-design/DESIGN.md): the dock over apps on the inner screen. Its own
+             service and consent, separate from Lawnchair's sleep / recents one above. -->
+        <service
+            android:name="app.lawnchair.dock.OrigamiDockService"
+            android:exported="false"
+            android:label="@string/origami_dock_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/origami_dock_service" />
+        </service>
+
         <provider
             android:name="app.lawnchair.bugreport.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -201,6 +218,31 @@
              for Origami dev.dawnofwar911.foldlauncher.glancehost). Whether Origami draws Enhanced
              Glance's cards and the size it draws them at; no personal data, so no permission. Only
              ContentResolver.call(getHost) is answered. -->
+        <!-- Origami: glance-settings v1 (docs/contracts/glance-settings-v1.md). Enhanced Glance's
+             "Change in Origami" opens Origami's At a Glance settings at a section; "Make Glance
+             bigger" asks for a bigger Glance, which Origami always confirms with the user first. -->
+        <activity
+            android:name="app.lawnchair.smartspace.glance.settings.GlanceSettingsLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="dev.dawnofwar911.origami.action.OPEN_GLANCE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="app.lawnchair.smartspace.glance.settings.GlanceSizeRequestActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="dev.dawnofwar911.origami.action.REQUEST_GLANCE_SIZE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="app.lawnchair.smartspace.glance.wide.GlanceHostProvider"
             android:authorities="${applicationId}.glancehost"
@@ -217,17 +259,8 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="${applicationId}.bugreport.COPY" />
-                <action android:name="${applicationId}.bugreport.UPLOAD" />
-                <action android:name="${applicationId}.bugreport.UPLOAD_COMPLETE" />
             </intent-filter>
         </receiver>
-
-        <service
-            android:name="app.lawnchair.bugreport.UploaderService"
-            android:enabled="true"
-            android:exported="false"
-            android:process=":bugReport"
-            android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name="app.lawnchair.smartspace.SmartspaceAppWidgetProvider"

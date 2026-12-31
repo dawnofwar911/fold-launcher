@@ -179,6 +179,14 @@ object ColorTokens {
 
     @JvmField val WidgetListRowColor = DayNightColorToken(Neutral1_10, Neutral2_800)
 
+    // Origami: inner-screen (two-pane) widget picker, in the settings v2 look: tonal cards, the
+    // selected app on the secondary container, accent page headings.
+    @JvmField val WidgetsTwoPaneCard = DayNightColorToken(Neutral2_500.setLStar(94.0), Neutral2_500.setLStar(15.0))
+
+    @JvmField val WidgetsTwoPaneSelected = DayNightColorToken(Accent2_500.setLStar(88.0), Accent2_500.setLStar(30.0))
+
+    @JvmField val WidgetsTwoPaneHeading = DayNightColorToken(Accent1_600, Accent1_200)
+
     @JvmField val PrimaryButton = DayNightColorToken(Accent1_600, Accent1_200)
 
     @JvmField val WidgetAddButtonBackgroundColor = PrimaryButton

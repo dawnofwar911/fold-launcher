@@ -184,6 +184,11 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     // Fold: run once the widget shows content from its provider (not its loading layout)
     private Runnable mFoldOnFirstContent;
 
+    /** Fold: whether an update arrived while updates were deferred (applied by endDeferringUpdates). */
+    public boolean foldHasDeferredUpdate() {
+        return mReapplyOnResumeUpdates;
+    }
+
     /** Fold: whether the provider has sent this view its content yet. */
     public boolean foldHasContent() {
         return mLastRemoteViews != null;
@@ -253,6 +258,30 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
      */
     public void beginDeferringUpdates() {
         mDeferUpdatesUntilMillis = SystemClock.uptimeMillis() + UPDATE_LOCK_TIMEOUT_MILLIS;
+        // Fold: a deferral that runs out by itself (nobody called endDeferringUpdates: a view
+        // replaced or an animation cut short) still applies the update it held back; before, that
+        // update was dropped until the provider sent another (a widget left without content)
+        removeCallbacks(mFoldDeferralTimeout);
+        postDelayed(mFoldDeferralTimeout, UPDATE_LOCK_TIMEOUT_MILLIS + 20);
+    }
+
+    /** Fold: applies an update held by a deferral that ran out without endDeferringUpdates. */
+    private final Runnable mFoldDeferralTimeout = () -> {
+        if (!isDeferringUpdates() && mReapplyOnResumeUpdates) {
+            Log.d("FoldWidget", "widget " + getAppWidgetId()
+                    + ": update held by a deferral that ran out, applied now");
+            endDeferringUpdates();
+        }
+    };
+
+    /** Fold: whether provider updates are held now (see {@link #beginDeferringUpdates}). */
+    public boolean foldIsDeferringUpdates() {
+        return isDeferringUpdates();
+    }
+
+    /** Fold: an update arrived while held and was never applied (the hold ran out unreleased). */
+    public boolean foldHasUnappliedUpdate() {
+        return mReapplyOnResumeUpdates && !isDeferringUpdates();
     }
 
     /**
@@ -261,6 +290,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
      */
     public void endDeferringUpdates() {
         mDeferUpdatesUntilMillis = 0;
+        removeCallbacks(mFoldDeferralTimeout);
         if (mReapplyOnResumeUpdates) {
             updateAppWidget(mLastRemoteViews);
         }

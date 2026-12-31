@@ -113,8 +113,30 @@ val isLauncherGlassSupported: Boolean
  * with it turned off in developer options, and no access) the surfaces keep their normal
  * drawables, so the opacity caps and clear layers that assume a blur behind them don't apply.
  */
-fun canBlurLauncherSurfaces(): Boolean = hasCompositorBlur() ||
-    if (isLiveWallpaper()) LiveWallpaperCapture.canCapture(LawnchairApp.instance) else hasWallpaperAccess()
+fun canBlurLauncherSurfaces(): Boolean = glassSource().blurs
+
+/**
+ * Origami: what launcher glass blurs here now ([GlassSource]). Without the compositor, a live
+ * wallpaper is blurred from Shizuku frames, or while Shizuku isn't there from a still of it
+ * ([LiveWallpaperStill]), so glass doesn't vanish whenever Shizuku's session closes.
+ */
+fun glassSource(context: Context = LawnchairApp.instance): GlassSource {
+    if (hasCompositorBlur()) return GlassSource.COMPOSITOR
+    val live = isLiveWallpaper()
+    if (!live) return if (hasWallpaperAccess()) GlassSource.STATIC_COPY else GlassSource.NONE
+    val captureOn = PreferenceManager.getInstance(context).glassLiveWallpaperCapture.get()
+    val ready = captureOn && LiveWallpaperCapture.canCapture(context)
+    val still = captureOn && !ready && LiveWallpaperStill.hasStill(context)
+    return GlassSource.decide(
+        compositor = false,
+        live = true,
+        staticAccess = false,
+        captureOn = captureOn,
+        captureReady = ready,
+        hasStill = still,
+        hasThumbnail = captureOn && !ready && !still && LiveWallpaperStill.hasThumbnail(context),
+    )
+}
 
 /**
  * Whether the wallpaper is live. A live wallpaper animates in its own window and can't be read as
@@ -294,11 +316,21 @@ fun Modifier.glassTexture(intensity: Float, progress: () -> Float = { 1f }): Mod
     }
 }
 
-/** A small tileable black and white noise bitmap. Black and white grains balance out, so the overlay does not shift brightness. */
+/**
+ * The grain drawn over glass, as a small tileable bitmap.
+ *
+ * Film grain (the default): black and white grains that balance out, so the overlay does not
+ * shift brightness. Origami's paper grain ([GLASS_TEXTURE_PAPER]): soft mottling with short
+ * fibres, in light and dark warm paper tones, like a sheet of washi. Both are made once, 128 px.
+ */
 object GlassNoise {
     private const val SIZE = 128
 
-    val bitmap: android.graphics.Bitmap by lazy {
+    /** The grain for the current Glass & blur texture style. */
+    val bitmap: android.graphics.Bitmap
+        get() = if (isPaperStyle()) paperBitmap else filmBitmap
+
+    private val filmBitmap: android.graphics.Bitmap by lazy {
         val random = Random(SEED)
         val pixels = IntArray(SIZE * SIZE) {
             val alpha = random.nextInt(256)
@@ -308,7 +340,74 @@ object GlassNoise {
         android.graphics.Bitmap.createBitmap(pixels, SIZE, SIZE, android.graphics.Bitmap.Config.ARGB_8888)
     }
 
+    private val paperBitmap: android.graphics.Bitmap by lazy {
+        android.graphics.Bitmap.createBitmap(
+            OrigamiPaperGrain.pixels(SIZE, SEED),
+            SIZE,
+            SIZE,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+    }
+
+    private fun isPaperStyle(): Boolean = runCatching {
+        app.lawnchair.preferences.PreferenceManager.getInstance(app.lawnchair.LawnchairApp.instance)
+            .glassTextureStyle.get() == GLASS_TEXTURE_PAPER
+    }.getOrDefault(false)
+
     private const val SEED = 20260101
+}
+
+const val GLASS_TEXTURE_FILM = "film"
+const val GLASS_TEXTURE_PAPER = "paper"
+
+/** Origami's paper grain, as ARGB pixels of a tileable square. Pure, so it is unit tested. */
+object OrigamiPaperGrain {
+    // Warm paper tones from the crane icon: a light fibre and a dark one.
+    private const val LIGHT = 0xFFF6EFE2.toInt()
+    private const val DARK = 0xFF6B5638.toInt()
+
+    fun pixels(size: Int, seed: Int): IntArray {
+        val random = Random(seed)
+        val field = FloatArray(size * size)
+        // Mottling: a few tileable waves with whole periods across the tile, so edges meet.
+        repeat(5) {
+            val fx = random.nextInt(1, 4)
+            val fy = random.nextInt(1, 4)
+            val phase = random.nextFloat() * 6.2831855f
+            val amp = 0.25f + random.nextFloat() * 0.25f
+            for (y in 0 until size) {
+                for (x in 0 until size) {
+                    val t = 6.2831855f * (fx * x + fy * y) / size + phase
+                    field[y * size + x] += amp * kotlin.math.sin(t)
+                }
+            }
+        }
+        // Fine tooth.
+        for (i in field.indices) field[i] += (random.nextFloat() - 0.5f) * 0.9f
+        // Fibres: short, mostly horizontal strokes, wrapped at the edges.
+        repeat(size / 2) {
+            val length = random.nextInt(6, 18)
+            val sign = if (random.nextBoolean()) 1f else -1f
+            var x = random.nextFloat() * size
+            var y = random.nextFloat() * size
+            val angle = (random.nextFloat() - 0.5f) * 0.9f
+            val dx = kotlin.math.cos(angle)
+            val dy = kotlin.math.sin(angle)
+            repeat(length) {
+                val px = Math.floorMod(x.toInt(), size)
+                val py = Math.floorMod(y.toInt(), size)
+                field[py * size + px] += sign * 1.2f
+                x += dx
+                y += dy
+            }
+        }
+        return IntArray(size * size) { i ->
+            val v = field[i].coerceIn(-1.6f, 1.6f) / 1.6f
+            val alpha = (kotlin.math.abs(v) * 200f).toInt().coerceIn(0, 255)
+            val rgb = (if (v >= 0f) LIGHT else DARK) and 0x00FFFFFF
+            (alpha shl 24) or rgb
+        }
+    }
 }
 
 /**

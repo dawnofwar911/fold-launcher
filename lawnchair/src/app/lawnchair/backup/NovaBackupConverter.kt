@@ -138,6 +138,9 @@ class NovaBackupConverter(
     }
 
     suspend fun convertAndRestore(info: NovaBackupInfo) = withContext(Dispatchers.IO) {
+        // Origami: a safety backup of the current layout and settings first (Backup & restore >
+        // Undo last restore)
+        SafetyBackups.take(context, SafetyBackups.REASON_RESTORE)
         val tempDir = File(context.cacheDir, "$NOVA_TEMP_DIR_PREFIX${UUID.randomUUID()}")
         tempDir.mkdirs()
 

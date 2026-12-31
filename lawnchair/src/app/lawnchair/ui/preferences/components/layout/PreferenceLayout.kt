@@ -18,6 +18,9 @@ package app.lawnchair.ui.preferences.components.layout
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -60,6 +63,7 @@ fun PreferenceLayout(
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = { BottomSpacer() },
     perScreen: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PreferenceScaffold(
@@ -70,13 +74,26 @@ fun PreferenceLayout(
         actions = actions,
         bottomBar = bottomBar,
         perScreen = perScreen,
+        hasOwnHeader = header != null,
     ) {
+        val headerInList = header != null && PreferenceScaffoldScroll.headerScrollsWithContent(hasHeader = true)
         PreferenceColumn(
             contentPadding = it,
             verticalArrangement = verticalArrangement,
             horizontalAlignment = horizontalAlignment,
             scrollState = scrollState,
+            // Origami: the header sits flush under the status bar, as it did as the top bar; the
+            // usual 8 dp gap goes under it instead
+            topPadding = if (headerInList) 0.dp else 8.dp,
         ) {
+            if (headerInList) {
+                // Origami: the page's own header (the crane) is the list's first item, so it
+                // scrolls away with the rows (One UI) and nothing is drawn over them
+                Column(horizontalAlignment = Alignment.Start) {
+                    header!!.invoke()
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
             content()
         }
     }

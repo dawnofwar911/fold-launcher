@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: the system splash for Settings shows the paper crane on navy, not the app's
+     settings icon (Lawnchair's logo). -->
+<resources>
+    <style name="Theme.Origami.Settings" parent="Theme.Lawnchair">
+        <item name="android:windowBackground">@color/origami_settings_window</item>
+        <item name="android:colorBackground">@color/origami_settings_window</item>
+        <item name="android:windowSplashScreenBackground">@color/origami_settings_window</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_origami_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/origami_icon_background</item>
+    </style>
+</resources>

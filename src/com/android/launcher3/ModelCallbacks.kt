@@ -559,7 +559,15 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         val onCompleteSignal = RunnableList()
         onCompleteSignal.add { Log.d(TAG, "Calling onCompleteSignal") }
 
-        if (Flags.enableWorkspaceInflation()) {
+        // Fold: a bind from memory while a home load runs (a fold, a recreated launcher) inflates
+        // the other pages on this thread: the model thread is busy with the load for seconds, and
+        // an async inflation queued behind it left those pages, the bind's completion and its
+        // pending tasks (widgets restored, stickers, install queue) waiting until the load ended
+        // (22:01 log: onCompleteSignal 3.0 s after the bind)
+        val modelBusy =
+            !Executors.MODEL_EXECUTOR.looper.isCurrentThread &&
+                runCatching { launcher.model.isLoadRunning() }.getOrDefault(false)
+        if (Flags.enableWorkspaceInflation() && !modelBusy) {
             Log.d(TAG, "Starting async inflation")
             Executors.MODEL_EXECUTOR.execute {
                 inflateAsyncAndBind(otherWorkspaceItems, pendingExecutor)
@@ -571,7 +579,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 MAIN_EXECUTOR.execute { onCompleteSignal.executeAllAndDestroy() }
             }
         } else {
-            Log.d(TAG, "Starting sync inflation")
+            Log.d(TAG, if (modelBusy) "Starting sync inflation (the model thread is loading home)" else "Starting sync inflation")
             bindItemsInChunks(otherWorkspaceItems, ITEMS_CHUNK, pendingExecutor)
             bindItemsInChunks(otherAppWidgets, 1, pendingExecutor)
             setupPendingBind(pendingExecutor)

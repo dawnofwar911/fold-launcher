@@ -40,6 +40,9 @@ import com.android.launcher3.views.BaseDragLayer
 class GlanceOverlay(private val workspace: Workspace<*>, private val glance: View) :
     ViewTreeObserver.OnPreDrawListener {
 
+    /** The Glance itself, drawn over the slot of the page in view (the unfold reads its content). */
+    val glanceView: View get() = glance
+
     private val layer = FrameLayout(workspace.context)
     private val coord = FloatArray(2)
     private val pairCoord = FloatArray(2)

@@ -54,6 +54,37 @@ class ScreenEditStateTest {
         assertEquals(Screen.COVER, s.editing(Screen.COVER))
     }
 
+    @Test fun aForcedProfileHoldsThroughFoldsAndReopening() {
+        val s = ScreenEditState()
+        s.force(Screen.COVER)
+        assertEquals(Screen.COVER, s.editing(Screen.INNER))
+        assertTrue(s.isPeeking(Screen.INNER))
+        // A fold, an unfold and Settings opened afresh keep it
+        assertFalse(s.onPhysicalChanged())
+        assertEquals(Screen.COVER, s.editing(Screen.COVER))
+        assertFalse(s.isPeeking(Screen.COVER))
+        s.onPhysicalChanged()
+        s.reset()
+        assertEquals(Screen.COVER, s.editing(Screen.INNER))
+        // The pill changes the forced screen instead of peeking
+        s.pick(Screen.INNER, physical = Screen.COVER)
+        assertEquals(Screen.INNER, s.forced)
+        assertNull(s.peek)
+        assertEquals(Screen.INNER, s.editing(Screen.COVER))
+        // Automatic: follows the hinge again
+        s.force(null)
+        assertEquals(Screen.COVER, s.editing(Screen.COVER))
+        assertEquals(Screen.INNER, s.editing(Screen.INNER))
+    }
+
+    @Test fun forcingEndsAPeek() {
+        val s = ScreenEditState()
+        s.pick(Screen.COVER, physical = Screen.INNER)
+        s.force(Screen.INNER)
+        assertNull(s.peek)
+        assertFalse(s.isPeeking(Screen.INNER))
+    }
+
     @Test fun differsOnlyForPerScreenKeysWithDifferentValues() {
         val perScreen = { key: String -> key != "shared" }
         val main = mapOf<String, Any?>(

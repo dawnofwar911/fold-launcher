@@ -44,16 +44,49 @@ data class WidgetPreviewContainerSize(@JvmField val spanX: Int, @JvmField val sp
                 } else {
                     HANDHELD_WIDGET_PREVIEW_SIZES
                 }
+            // Origami: with the DIY fine grid on, item spans count sub-cells (x2-x4, or x24 for
+            // Free) while the container templates are in whole cells. Matching the raw spans
+            // picked a 4x3 *sub-cell* container (a few dp across), so every preview drew as a
+            // dot. Match on the whole cells the user sees, then hand back sub-cell spans so
+            // WidgetSizes#getWidgetSizePx (which works in sub-cells then) sizes it right.
+            return forSpans(item.spanX, item.spanY, sizes, dp.inv.foldGridMultiplier)
+        }
 
+        /**
+         * [forItem] on plain spans: [spanX] x [spanY] in grid units, [multiplier] sub-cells per
+         * cell (1 = fine grid off). Pure, so it is unit tested (fold/tests).
+         */
+        @JvmStatic
+        fun forSpans(
+            spanX: Int,
+            spanY: Int,
+            sizes: List<WidgetPreviewContainerSize>,
+            multiplier: Int,
+        ): WidgetPreviewContainerSize {
+            val m = multiplier.coerceAtLeast(1)
+            if (m == 1) return forCellSpans(spanX, spanY, sizes)
+            val shown = forCellSpans(displaySpan(spanX, m), displaySpan(spanY, m), sizes)
+            return WidgetPreviewContainerSize(shown.spanX * m, shown.spanY * m)
+        }
+
+        /** A span in sub-cells as whole cells, rounded up (same as FineGrid.displaySpan). */
+        private fun displaySpan(span: Int, m: Int): Int = ((span + m - 1) / m).coerceAtLeast(1)
+
+        private fun forCellSpans(
+            spanX: Int,
+            spanY: Int,
+            sizes: List<WidgetPreviewContainerSize>,
+        ): WidgetPreviewContainerSize {
             for ((index, containerSize) in sizes.withIndex()) {
-                if (containerSize.spanX == item.spanX && containerSize.spanY == item.spanY) {
+                if (containerSize.spanX == spanX && containerSize.spanY == spanY) {
                     return containerSize // Exact match!
                 }
-                if (containerSize.spanX <= item.spanX && containerSize.spanY <= item.spanY) {
+                if (containerSize.spanX <= spanX && containerSize.spanY <= spanY) {
                     return findClosestFittingContainer(
-                        containerSizes = sizes.toList(),
+                        containerSizes = sizes,
                         startIndex = index,
-                        item = item,
+                        spanX = spanX,
+                        spanY = spanY,
                     )
                 }
             }
@@ -64,22 +97,23 @@ data class WidgetPreviewContainerSize(@JvmField val spanX: Int, @JvmField val sp
         private fun findClosestFittingContainer(
             containerSizes: List<WidgetPreviewContainerSize>,
             startIndex: Int,
-            item: WidgetItem,
+            spanX: Int,
+            spanY: Int,
         ): WidgetPreviewContainerSize {
             // Checks if it's a smaller container, but close enough to keep the down-scale minimal.
             fun hasAcceptableSize(currentIndex: Int): Boolean {
                 val container = containerSizes[currentIndex]
                 val isSmallerThanItem =
-                    container.spanX <= item.spanX && container.spanY <= item.spanY
+                    container.spanX <= spanX && container.spanY <= spanY
                 val isCloseToItemSize =
-                    (item.spanY - container.spanY <= 1) && (item.spanX - container.spanX <= 1)
+                    (spanY - container.spanY <= 1) && (spanX - container.spanX <= 1)
 
                 return isSmallerThanItem && isCloseToItemSize
             }
 
             var currentIndex = startIndex
             var match = containerSizes[currentIndex]
-            val itemCellSizeRatio = item.spanX.toFloat() / item.spanY
+            val itemCellSizeRatio = spanX.toFloat() / spanY
             var lastCellSizeRatioDiff = Float.MAX_VALUE
 
             // Look for a smaller container (up to an acceptable extent) with closest cell size

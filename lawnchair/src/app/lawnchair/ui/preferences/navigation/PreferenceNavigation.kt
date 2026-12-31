@@ -27,36 +27,25 @@ import app.lawnchair.ui.preferences.components.colorpreference.ColorSelection
 import app.lawnchair.ui.preferences.components.search.SearchProviderId
 import app.lawnchair.ui.preferences.components.search.SearchProviderPreferenceScreen
 import app.lawnchair.ui.preferences.destinations.AppDrawerFoldersPreference
-import app.lawnchair.ui.preferences.destinations.AppDrawerPreferences
-import app.lawnchair.ui.preferences.destinations.BackupAndRestorePreference
 import app.lawnchair.ui.preferences.destinations.CustomIconShapePreference
-import app.lawnchair.ui.preferences.destinations.DebugMenuPreferences
 import app.lawnchair.ui.preferences.destinations.DismissedPredictionAppsPreferences
-import app.lawnchair.ui.preferences.destinations.DockPreferences
 import app.lawnchair.ui.preferences.destinations.DummyPreference
-import app.lawnchair.ui.preferences.destinations.ExperimentalFeaturesPreferences
-import app.lawnchair.ui.preferences.destinations.FeatureFlagsPreference
-import app.lawnchair.ui.preferences.destinations.FolderPreferences
 import app.lawnchair.ui.preferences.destinations.FontSelection
-import app.lawnchair.ui.preferences.destinations.GeneralPreferences
-import app.lawnchair.ui.preferences.destinations.GesturePreferences
-import app.lawnchair.ui.preferences.destinations.GlassBlurPreferences
 import app.lawnchair.ui.preferences.destinations.HiddenAppsPreferences
 import app.lawnchair.ui.preferences.destinations.HomeScreenGridPreferences
-import app.lawnchair.ui.preferences.destinations.HomeScreenPreferences
 import app.lawnchair.ui.preferences.destinations.IconPickerPreference
 import app.lawnchair.ui.preferences.destinations.LauncherPopupPreference
+import app.lawnchair.ui.preferences.destinations.GlassBlurPreferences
+import app.lawnchair.ui.preferences.destinations.OrigamiPageId
+import app.lawnchair.ui.preferences.destinations.OrigamiPageScreen
 import app.lawnchair.ui.preferences.destinations.PickAppForGesture
 import app.lawnchair.ui.preferences.destinations.PredictionsPreferences
 import app.lawnchair.ui.preferences.destinations.PreferencesDashboard
-import app.lawnchair.ui.preferences.destinations.QuickstepPreferences
-import app.lawnchair.ui.preferences.destinations.SearchPreferences
 import app.lawnchair.ui.preferences.destinations.SearchProviderPreferences
 import app.lawnchair.ui.preferences.destinations.SelectAppsForDrawerFolder
 import app.lawnchair.ui.preferences.destinations.SelectIconPreference
 import app.lawnchair.ui.preferences.destinations.ShapePreference
 import app.lawnchair.ui.preferences.destinations.SmartspacePreferences
-import app.lawnchair.ui.preferences.destinations.icons.AdvancedIconPreferences
 import app.lawnchair.ui.preferences.destinations.icons.IconPackPreferences
 import app.lawnchair.ui.preferences.destinations.icons.ThemedIconsPreferences
 import com.android.launcher3.util.ComponentKey
@@ -79,6 +68,9 @@ fun PreferenceNavigation(
         intent?.let { navController.handleDeepLink(it) }
     }
 
+    // Origami: every Settings page is an Origami page (OrigamiPage, OrigamiSettingsPages.kt); the old
+    // top-level routes (deep links, links inside pickers) open the Origami page that now holds
+    // their settings. None of Lawnchair's old pages can be reached.
     // TODO: navigate to nav3: https://developer.android.com/guide/navigation/navigation-3
     NavHost(
         navController = navController,
@@ -98,11 +90,13 @@ fun PreferenceNavigation(
                 onNavigate = {
                     navController.navigate(it)
                 },
+                // Origami: a search result (a page at its row, or a picker page)
+                onNavigateTo = { navController.navigate(it) },
             )
 
             LaunchedEffect(isExpandedScreen) {
                 if (isExpandedScreen) {
-                    navController.navigate(General) {
+                    navController.navigate(OrigamiPageId.HOME.route) {
                         launchSingleTop = true
                         popUpTo(navController.graph.id)
                     }
@@ -113,9 +107,16 @@ fun PreferenceNavigation(
             DummyPreference()
         }
 
+        composable<OrigamiPage>(
+            deepLinks = getDeepLink(OrigamiPage()),
+        ) { backStackEntry ->
+            val route: OrigamiPage = backStackEntry.toRoute()
+            OrigamiPageScreen(OrigamiPageId.of(route.id), route.anchor)
+        }
+
         composable<General>(
             deepLinks = getDeepLink(General),
-        ) { GeneralPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.LOOK) }
         composable<GeneralFontSelection> { backStackEntry ->
             val route: GeneralFontSelection = backStackEntry.toRoute()
             val pref = preferenceManager().prefsMap[route.prefKey]
@@ -130,7 +131,7 @@ fun PreferenceNavigation(
         ) { ThemedIconsPreferences() }
         composable<GeneralAdvancedIcons>(
             deepLinks = getDeepLink(GeneralAdvancedIcons),
-        ) { AdvancedIconPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.LOOK_ICON_DETAILS) }
         composable<GeneralIconShape> { backStackEntry ->
             val route: GeneralIconShape = backStackEntry.toRoute()
             ShapePreference(currentTab = route.selectedId)
@@ -144,7 +145,7 @@ fun PreferenceNavigation(
 
         composable<HomeScreen>(
             deepLinks = getDeepLink(HomeScreen),
-        ) { HomeScreenPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.HOME) }
         composable<HomeScreenGrid>(
             deepLinks = getDeepLink(HomeScreenGrid),
         ) { HomeScreenGridPreferences() }
@@ -154,19 +155,19 @@ fun PreferenceNavigation(
 
         composable<Dock>(
             deepLinks = getDeepLink(Dock),
-        ) { DockPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.HOME_DOCK) }
         composable<DockSearchProvider>(
             deepLinks = getDeepLink(DockSearchProvider),
         ) { SearchProviderPreferences() }
 
         composable<Smartspace>(
             deepLinks = getDeepLink(Smartspace),
-        ) { SmartspacePreferences(fromWidget = false) }
+        ) { OrigamiPageScreen(OrigamiPageId.GLANCE) }
         composable<SmartspaceWidget> { SmartspacePreferences(fromWidget = true) }
 
         composable<AppDrawer>(
             deepLinks = getDeepLink(AppDrawer),
-        ) { AppDrawerPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.APPS) }
         composable<AppDrawerHiddenApps>(
             deepLinks = getDeepLink(AppDrawerHiddenApps),
         ) { HiddenAppsPreferences() }
@@ -181,10 +182,7 @@ fun PreferenceNavigation(
 
         composable<Search>(
             deepLinks = getDeepLink(Search()),
-        ) { backStackEntry ->
-            val route: Search = backStackEntry.toRoute()
-            SearchPreferences(currentTab = route.selectedId)
-        }
+        ) { OrigamiPageScreen(OrigamiPageId.SEARCH) }
         composable<SearchProviderPreference>(
             deepLinks = getDeepLink(SearchProviderPreference(SearchProviderId.entries.first())),
         ) { backStackEntry ->
@@ -194,23 +192,23 @@ fun PreferenceNavigation(
 
         composable<Folders>(
             deepLinks = getDeepLink(Folders),
-        ) { FolderPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.HOME_FOLDERS) }
 
         composable<GlassBlur>(
             deepLinks = getDeepLink(GlassBlur),
-        ) { GlassBlurPreferences() }
+        ) { GlassBlurPreferences() } // Origami: Look › Glass & blur
 
         composable<Gestures>(
             deepLinks = getDeepLink(Gestures),
-        ) { GesturePreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.GESTURES) }
         composable<GesturesPickApp> { PickAppForGesture() }
 
         composable<Quickstep>(
             deepLinks = getDeepLink(Quickstep),
-        ) { QuickstepPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.GESTURES_RECENTS) }
         composable<BackupAndRestore>(
             deepLinks = getDeepLink(BackupAndRestore),
-        ) { BackupAndRestorePreference() }
+        ) { OrigamiPageScreen(OrigamiPageId.SYSTEM) }
 
         composable<About>(
             deepLinks = getDeepLink(About),
@@ -219,8 +217,8 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(AboutLicenses),
         ) { Acknowledgements() }
 
-        composable<DebugMenu> { DebugMenuPreferences() }
-        composable<FeatureFlags> { FeatureFlagsPreference() }
+        // Origami: the old debug menu route opens Developer options (System › Advanced)
+        composable<DebugMenu> { OrigamiPageScreen(OrigamiPageId.SYSTEM_DEVELOPER) }
 
         composable<SelectIcon> { backStackEntry ->
             val args: SelectIcon = backStackEntry.toRoute()
@@ -235,7 +233,7 @@ fun PreferenceNavigation(
 
         composable<ExperimentalFeatures>(
             deepLinks = getDeepLink(ExperimentalFeatures),
-        ) { ExperimentalFeaturesPreferences() }
+        ) { OrigamiPageScreen(OrigamiPageId.SYSTEM_ADVANCED) }
         composable<Predictions>(
             deepLinks = getDeepLink(Predictions),
         ) { PredictionsPreferences() }
@@ -244,18 +242,36 @@ fun PreferenceNavigation(
             val screen: ColorSelection = backStackEntry.toRoute()
             val modelList = ColorPreferenceModelList.INSTANCE.get(LocalContext.current)
             val model = modelList[screen.prefKey]
-            ColorSelection(
-                label = stringResource(id = model.labelRes),
-                preference = model.prefObject,
-                dynamicEntries = model.dynamicEntries,
-                // Fold: Cover | Inner only for a colour kept per screen (not the accent colour)
-                perScreen = app.lawnchair.preferences.ScreenScope.isPerScreen(screen.prefKey),
-            )
+            // Settings B+ (P20): opened from one half of a split row's dialog, it edits that screen
+            val pinned = screen.screen?.let { name ->
+                app.lawnchair.preferences.ScreenScope.Screen.entries.firstOrNull { it.name == name }
+            }
+            val baseLabel = stringResource(id = model.labelRes)
+            val label = if (pinned == null) {
+                baseLabel
+            } else {
+                baseLabel + " · " + stringResource(
+                    if (pinned == app.lawnchair.preferences.ScreenScope.Screen.INNER) com.android.launcher3.R.string.bplus_inner_screen else com.android.launcher3.R.string.bplus_cover_screen,
+                )
+            }
+            androidx.compose.runtime.CompositionLocalProvider(app.lawnchair.preferences.LocalSettingsScreen provides pinned) {
+                ColorSelection(
+                    label = label,
+                    preference = model.prefObject,
+                    dynamicEntries = model.dynamicEntries,
+                    // Fold: Cover | Inner only for a colour kept per screen (not the accent colour)
+                    perScreen = pinned == null && app.lawnchair.preferences.ScreenScope.isPerScreen(screen.prefKey),
+                )
+            }
         }
 
         composable<CreateBackup>(
             deepLinks = getDeepLink(CreateBackup),
         ) { CreateBackupScreen(viewModel()) }
+
+        composable<OrigamiSetup>(
+            deepLinks = getDeepLink(OrigamiSetup),
+        ) { app.lawnchair.ui.preferences.destinations.OrigamiSetupScreen() }
 
         restoreBackupGraph()
         restoreNovaBackupGraph()

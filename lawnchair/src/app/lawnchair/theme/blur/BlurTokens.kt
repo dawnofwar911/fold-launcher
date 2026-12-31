@@ -145,6 +145,16 @@ object BlurTokens {
         return GlassOpacity.capColor(color, glass.maxOpacity)
     }
 
+    /**
+     * Origami: [color] for a readable card on a glass [surface]: capped at the glass opacity, but
+     * never below [minOpacity] (see [GlassOpacity.capColorAtLeast]). Unchanged with glass off.
+     */
+    @JvmStatic
+    fun glassCardColor(context: Context, surface: GlassSurface, color: Int, minOpacity: Float): Int {
+        val glass = PreferenceManager.getInstance(context).glassConfigFor(surface) ?: return color
+        return GlassOpacity.capColorAtLeast(color, glass.maxOpacity, minOpacity)
+    }
+
     /** Whether Glass & blur is on for [surface]. */
     @JvmStatic
     fun isGlass(context: Context, surface: GlassSurface): Boolean = PreferenceManager.getInstance(context).glassConfigFor(surface) != null

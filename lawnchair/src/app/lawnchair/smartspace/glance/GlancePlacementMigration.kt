@@ -25,12 +25,16 @@ import com.android.launcher3.widget.custom.CustomWidgetManager
  *   is full.
  *
  * Changing the Glance size (height 1-3 rows, width normal / full) moves the home screen out of its
- * way with [GlanceReflow]: a page shifts as a whole when it has room, otherwise the items in the
- * way move to a free cell, then to the next page with room, then to new pages; nothing is deleted
- * or resized, every move is logged (tag GlancePlacement, "reflow:") and the last reflow can be
- * undone from the snackbar ([GlanceReflowUndo]). A size that can't fit is kept back
- * ([GlancePlacement.held]) and the setting returns to the size the layout has. In "Move anywhere"
- * the widget grows to / shrinks from the new height instead.
+ * way with [GlanceReflow]: each page moves down as a whole and only what is pushed past the bottom
+ * goes to the top of the next page (same columns, cascading, new pages at the end). Before anything
+ * moves the whole home screen is copied ([GlanceResizeBackup], Backup & restore); the moves are
+ * written in one transaction and read back, and anything unexpected rolls it all back and keeps
+ * the old size. Nothing is deleted or resized, every move is logged (tag GlancePlacement,
+ * "reflow:"), and the last reflow can be undone from the snackbar ([GlanceReflowUndo]). A size that
+ * can't fit is kept back ([GlancePlacement.held]) and the setting returns to the size the layout
+ * has. In "Move anywhere" the widget grows to / shrinks from the new height instead. Every other
+ * load runs the recovery ([GlanceReflow.recover]): an item off the grid, under the Glance or on
+ * another item, which the loader would drop, moves to a free spot.
  *
  * Everything except adding the widget is idempotent and runs on every load, so a widget the user
  * removed in "Move anywhere" is not added back.
@@ -45,6 +49,7 @@ object GlancePlacementMigration {
     private const val KEY_STORED_ROWS = "stored_rows" // Origami: the Glance height setting last applied
     private const val KEY_STORED_WIDTH = "stored_width" // Origami: the Glance width setting last applied
     private const val OFF = "off"
+    private const val KEY_REPLACED = "layout_replaced" // Origami: a restored layout, already laid out for the size in the settings
 
     internal class Item(
         val id: Int,
@@ -66,19 +71,22 @@ object GlancePlacementMigration {
         // work below is in sub-cells.
         val m = idp.foldGridMultiplier.coerceAtLeast(1)
         val applied = prefs.getString(KEY_APPLIED, null)
-        val samePlacement = applied == (placement?.toString() ?: OFF)
+        // A layout put back from a copy is already laid out for the settings it came with: that
+        // load only recovers (no reflow, nothing to undo)
+        val replaced = prefs.getBoolean(KEY_REPLACED, false)
+        val samePlacement = replaced || applied == (placement?.toString() ?: OFF)
         // A size the layout couldn't take earlier is held back; try the asked-for size again
         GlancePlacement.held = null
         var rows = GlancePlacement.rows(context)
         var full = GlancePlacement.fullWidth(context)
-        val appliedRows = if (prefs.contains(KEY_ROWS)) prefs.getInt(KEY_ROWS, rows) else rows
-        val appliedFull = prefs.getBoolean(KEY_FULL, false)
+        val appliedRows = if (replaced || !prefs.contains(KEY_ROWS)) rows else prefs.getInt(KEY_ROWS, rows)
+        val appliedFull = if (replaced) full else prefs.getBoolean(KEY_FULL, false)
         // The stored settings (whatever the source), to tell the user's own size change apart
         val prefs2 = app.lawnchair.preferences2.PreferenceManager2.INSTANCE.get(context)
         val storedRows = prefs2.glanceHeight.firstCached(prefs2)
         val storedWidth = prefs2.glanceWidth.firstCached(prefs2)
-        val lastStoredRows = prefs.getInt(KEY_STORED_ROWS, storedRows)
-        val lastStoredWidth = prefs.getString(KEY_STORED_WIDTH, storedWidth) ?: storedWidth
+        val lastStoredRows = if (replaced) storedRows else prefs.getInt(KEY_STORED_ROWS, storedRows)
+        val lastStoredWidth = if (replaced) storedWidth else prefs.getString(KEY_STORED_WIDTH, storedWidth) ?: storedWidth
         try {
             if (placement == GlancePlacement.FREE) {
                 if (applied != placement.toString()) {
@@ -94,50 +102,69 @@ object GlancePlacementMigration {
                 )
                 if (placement != null) {
                     val sizeChanged = samePlacement && (appliedRows != rows || appliedFull != full)
-                    // Undo of the last reflow: items go back where they were first
-                    val undone = GlanceReflowUndo.restoreIfAsked(context, db, storedRows, storedWidth)
                     val oldReserved: (Int) -> Int = { screen ->
                         if (!samePlacement) 0 else reservedFor(placement, screen, appliedRows, appliedFull) * m
                     }
                     val newReserved: (Int) -> Int = { screen -> GlancePlacement.reservedRows(context, screen) * m }
+                    // Set straight back to the size before the last resize: that is Undo, so the
+                    // items go back exactly (not a second reflow, and the last copy is kept)
+                    if (sizeChanged && (storedRows != lastStoredRows || storedWidth != lastStoredWidth)) {
+                        GlanceReflowUndo.armIfReverse(context, lastStoredRows, lastStoredWidth, storedRows, storedWidth)
+                    }
+                    // Undo of the last reflow: items go back where they were first
+                    val undone = GlanceReflowUndo.restoreIfAsked(
+                        context, db, storedRows, storedWidth, idp.numColumns, idp.numRows, newReserved, m,
+                    )
                     val items = readDesktopItems(db).filter { !it.isGlance }.map {
                         GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY)
                     }
-                    var plan = GlanceReflow.plan(
-                        items, idp.numColumns, idp.numRows, oldReserved, newReserved,
-                        allowShift = samePlacement && !undone, firstNewScreen = db.newScreenId,
-                    )
-                    if (!plan.ok && sizeChanged) {
-                        // Keep the size the layout has: nothing moves, the setting goes back
-                        Log.w(TAG, "reflow: can't fit the home screen around a ${rows}-row${if (full) " full-width" else ""} Glance (${plan.reason}); keeping $appliedRows rows${if (appliedFull) " full width" else ""}")
-                        GlancePlacement.held = GlancePlacement.Companion.Held(
-                            GlancePlacement.wantedRows(context), GlancePlacement.wantsFullWidth(context), appliedRows, appliedFull,
+                    val reflow = sizeChanged || !samePlacement
+                    var plan = if (reflow) {
+                        GlanceReflow.plan(
+                            items, idp.numColumns, idp.numRows, oldReserved, newReserved,
+                            allowShift = samePlacement && !undone, firstNewScreen = db.newScreenId, step = m,
                         )
-                        GlanceReflowUndo.refused(context, lastStoredRows, lastStoredWidth)
-                        rows = GlancePlacement.rows(context)
-                        full = GlancePlacement.fullWidth(context)
-                        plan = GlanceReflow.plan(
-                            items, idp.numColumns, idp.numRows, oldReserved,
-                            { screen -> GlancePlacement.reservedRows(context, screen) * m },
-                            allowShift = false, firstNewScreen = db.newScreenId,
+                    } else {
+                        // Every other load: anything the loader would drop (off the grid, under the
+                        // Glance, on another item) moves on its own; the rest stays put
+                        GlanceReflow.recover(
+                            items, idp.numColumns, idp.numRows, newReserved,
+                            allowOverlap = allowsOverlap(context, m), firstNewScreen = db.newScreenId, step = m,
                         )
                     }
+                    if (!plan.ok && sizeChanged) {
+                        plan = keepSize(context, items, idp, m, rows, full, appliedRows, appliedFull, lastStoredRows, lastStoredWidth, oldReserved, db, plan.reason)
+                        rows = GlancePlacement.rows(context)
+                        full = GlancePlacement.fullWidth(context)
+                    }
                     if (plan.ok) {
-                        applyPlan(db, plan)
                         val userChanged = storedRows != lastStoredRows || storedWidth != lastStoredWidth
-                        if (sizeChanged && userChanged && !undone && plan.moved > 0) {
+                        val keepForUndo = sizeChanged && userChanged && !undone && plan.moved > 0 && GlancePlacement.held == null
+                        // A copy of the whole home screen before a resize moves anything (Backup &
+                        // restore > Restore home from before the Glance resize)
+                        if (keepForUndo) GlanceResizeBackup.save(context, db.db, m, lastStoredRows, lastStoredWidth, storedRows, storedWidth, plan.moved)
+                        val written = applyPlanChecked(db, items, plan, idp, newReserved, allowsOverlap(context, m))
+                        if (written && keepForUndo) {
                             GlanceReflowUndo.record(context, plan.moves, lastStoredRows, lastStoredWidth, storedRows, storedWidth)
+                        } else if (!written && sizeChanged && GlancePlacement.held == null) {
+                            // Nothing was written: the layout is still the old size's, so keep it
+                            keepSize(context, items, idp, m, rows, full, appliedRows, appliedFull, lastStoredRows, lastStoredWidth, oldReserved, db, "the written layout failed its checks")
+                            rows = GlancePlacement.rows(context)
+                            full = GlancePlacement.fullWidth(context)
                         }
-                    } else {
+                    } else if (!samePlacement) {
                         // Last resort (a placement switch only, never a size change): the old rules,
                         // which may shorten a widget taller than the page below the Glance rather
                         // than leave it where the loader would drop it.
                         Log.e(TAG, "reflow: ${plan.reason}; falling back to moving items out of the Glance rows")
                         moveItemsOutOfTopRow(context, db, idp, rows * m)
+                    } else {
+                        Log.w(TAG, "reflow: ${plan.reason}; nothing moved")
                     }
                 }
             }
             prefs.edit()
+                .remove(KEY_REPLACED)
                 .putString(KEY_APPLIED, placement?.toString() ?: OFF)
                 .putInt(KEY_ROWS, rows)
                 .putBoolean(KEY_FULL, full)
@@ -149,6 +176,17 @@ object GlancePlacementMigration {
         }
     }
 
+    /**
+     * The home screen was replaced by a copy laid out for the Glance size now in the settings
+     * ([GlanceResizeBackup]): the next load takes it as it is (only the recovery runs).
+     */
+    @JvmStatic
+    fun layoutReplaced(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_REPLACED, true)
+            .commit()
+    }
+
     /** The Glance rows page [screen] keeps for [placement] at [rows] rows and full width [full]. */
     private fun reservedFor(placement: GlancePlacement, screen: Int, rows: Int, full: Boolean): Int = when (placement) {
         GlancePlacement.PINNED ->
@@ -157,20 +195,115 @@ object GlancePlacementMigration {
         else -> 0
     }
 
-    /** Writes [plan]'s moves: only the page and cell change, never the size; each one logged. */
-    private fun applyPlan(db: ModelDbController, plan: GlanceReflow.Plan) {
-        for (move in plan.moves) {
-            val values = ContentValues().apply {
-                put(Favorites.SCREEN, move.toScreen)
-                put(Favorites.CELLX, move.toX)
-                put(Favorites.CELLY, move.toY)
+    /**
+     * The asked-for size can't be laid out: nothing moves, the size the layout has is held and the
+     * setting goes back to it. Returns the plan for the kept size (normally nothing to move).
+     */
+    private fun keepSize(
+        context: Context,
+        items: List<GlanceReflow.Item>,
+        idp: InvariantDeviceProfile,
+        m: Int,
+        rows: Int,
+        full: Boolean,
+        appliedRows: Int,
+        appliedFull: Boolean,
+        lastStoredRows: Int,
+        lastStoredWidth: String,
+        oldReserved: (Int) -> Int,
+        db: ModelDbController,
+        reason: String,
+    ): GlanceReflow.Plan {
+        Log.w(TAG, "reflow: can't fit the home screen around a $rows-row${if (full) " full-width" else ""} Glance ($reason); keeping $appliedRows rows${if (appliedFull) " full width" else ""}")
+        GlancePlacement.held = GlancePlacement.Companion.Held(
+            GlancePlacement.wantedRows(context), GlancePlacement.wantsFullWidth(context), appliedRows, appliedFull,
+        )
+        GlanceReflowUndo.refused(context, lastStoredRows, lastStoredWidth)
+        return GlanceReflow.recover(
+            items, idp.numColumns, idp.numRows, oldReserved,
+            allowOverlap = allowsOverlap(context, m), firstNewScreen = db.newScreenId, step = m,
+        )
+    }
+
+    /** Whether the loader keeps items that overlap (DIY fine grid / free canvas, or the overlap setting). */
+    private fun allowsOverlap(context: Context, m: Int): Boolean = m > 1 || runCatching {
+        val prefs2 = app.lawnchair.preferences2.PreferenceManager2.INSTANCE.get(context)
+        prefs2.allowWidgetOverlap.firstCached(prefs2)
+    }.getOrDefault(false)
+
+    /**
+     * Writes [plan]'s moves in one transaction: only the page and cell change, never the size;
+     * each one logged. Then reads the table back: every item still there, at its size, where the
+     * plan put it, inside the grid and below the Glance. Anything else rolls the whole write back
+     * (nothing changes) and returns false.
+     */
+    private fun applyPlanChecked(
+        db: ModelDbController,
+        items: List<GlanceReflow.Item>,
+        plan: GlanceReflow.Plan,
+        idp: InvariantDeviceProfile,
+        reserved: (Int) -> Int,
+        allowOverlap: Boolean,
+    ): Boolean {
+        if (plan.moves.isEmpty()) return true
+        val problems = GlanceReflow.verify(items, plan, idp.numColumns, idp.numRows) {
+            reserved(it).coerceIn(0, idp.numRows - 1)
+        }
+        if (problems.isNotEmpty()) {
+            Log.e(TAG, "reflow: plan rejected before writing (${problems.size} problem(s), first: ${problems.first()}); nothing moved")
+            return false
+        }
+        val sql = db.db
+        sql.beginTransaction()
+        try {
+            for (move in plan.moves) {
+                val values = ContentValues().apply {
+                    put(Favorites.SCREEN, move.toScreen)
+                    put(Favorites.CELLX, move.toX)
+                    put(Favorites.CELLY, move.toY)
+                }
+                sql.update(Favorites.TABLE_NAME, values, "${BaseColumns._ID}=?", arrayOf(move.id.toString()))
             }
-            db.update(values, "${BaseColumns._ID}=?", arrayOf(move.id.toString()))
-            Log.i(TAG, "reflow: $move")
+            // Read back: the same items, where the plan says
+            val expected = items.associateBy { it.id }.toMutableMap()
+            plan.moves.forEach { mv -> expected[mv.id]?.let { expected[mv.id] = it.copy(screen = mv.toScreen, x = mv.toX, y = mv.toY) } }
+            val now = readDesktopItems(db).filter { !it.isGlance }.associateBy { it.id }
+            val wrong = expected.values.firstOrNull { e ->
+                val n = now[e.id]
+                n == null || n.screen != e.screen || n.x != e.x || n.y != e.y || n.spanX != e.spanX || n.spanY != e.spanY
+            }
+            if (wrong != null) {
+                Log.e(TAG, "reflow: item ${wrong.id} isn't where the plan put it after writing; rolled back, nothing moved")
+                return false
+            }
+            // The written layout, checked again as the loader will read it: no new overlap, nothing
+            // under the Glance or off the grid, and nothing the loader would drop that it kept before
+            val written = now.values.map { GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY) }
+            val res: (Int) -> Int = { reserved(it).coerceIn(0, idp.numRows - 1) }
+            val again = GlanceReflow.overlappingPairs(written) - GlanceReflow.overlappingPairs(items)
+            val dropsBefore = GlanceReflow.loaderDrops(items, idp.numColumns, idp.numRows, allowOverlap) { 0 }
+            val dropsAfter = GlanceReflow.loaderDrops(written, idp.numColumns, idp.numRows, allowOverlap, res)
+            val under = written.firstOrNull { it.y < res(it.screen) }
+            val newDrops = dropsAfter - dropsBefore
+            if (again.isNotEmpty() || under != null || newDrops.isNotEmpty()) {
+                Log.e(
+                    TAG,
+                    "reflow: the written layout failed the loader's checks (" +
+                        (again.firstOrNull()?.let { "items ${it.first} and ${it.second} overlap" } ?: under?.let { "item ${it.id} under the Glance" } ?: "the loader would drop ${newDrops.first()}") +
+                        "); rolled back, nothing moved",
+                )
+                return false
+            }
+            sql.setTransactionSuccessful()
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "reflow: writing failed; rolled back, nothing moved", e)
+            return false
+        } finally {
+            sql.endTransaction()
         }
-        if (plan.moves.isNotEmpty()) {
-            Log.i(TAG, "reflow: ${plan.moved} item(s) moved${if (plan.newScreens.isNotEmpty()) ", new pages ${plan.newScreens}" else ""}")
-        }
+        plan.moves.forEach { Log.i(TAG, "reflow: $it") }
+        Log.i(TAG, "reflow: ${plan.moved} item(s) moved${if (plan.newScreens.isNotEmpty()) ", new pages ${plan.newScreens}" else ""}; checked, all ${items.size} items in place")
+        return true
     }
 
     private fun addWidgetIfMissing(context: Context, db: ModelDbController, idp: InvariantDeviceProfile, rows: Int) {

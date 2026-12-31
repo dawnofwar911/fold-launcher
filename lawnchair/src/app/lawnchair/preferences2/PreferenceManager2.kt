@@ -41,7 +41,9 @@ import app.lawnchair.icons.shape.IconShape
 import app.lawnchair.icons.shape.IconShapeManager
 import app.lawnchair.predictions.PredictionMode
 import app.lawnchair.preferences.PreferenceManager as LawnchairPreferenceManager
+import app.lawnchair.preferences.ScreenOnly
 import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.preferences.SettingsBPlusMigration
 import app.lawnchair.qsb.providers.QsbSearchProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
 import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
@@ -56,6 +58,7 @@ import app.lawnchair.ui.popup.LauncherOptionsPopup
 import app.lawnchair.ui.popup.toOptionOrderString
 import app.lawnchair.ui.preferences.components.HiddenAppsInSearch
 import app.lawnchair.ui.preferences.data.liveinfo.LiveInformationManager
+import app.lawnchair.util.OrigamiLook
 import app.lawnchair.util.kotlinxJson
 import app.lawnchair.views.overlay.FullScreenOverlayMode
 import com.android.launcher3.BuildConfig
@@ -123,10 +126,42 @@ class PreferenceManager2 @Inject constructor(
 
     override val preferencesDataStore: DataStore<Preferences> = ScopedPreferencesDataStore(rawDataStore)
 
-    // Fold: the stored values; getCachedPreferences gives the current screen's view of them
+    // Fold: the stored values; getCachedPreferences gives the current screen's view of them.
+    // Settings used on one screen only are folded into their one value first (ScreenOnly).
     @Volatile
     private var cachedPreferences: Preferences = runBlocking {
+        runCatching { migrateScreenOnly() }.onFailure { Log.e("FoldScreenScope", "screen-only migration failed", it) }
         rawDataStore.data.first()
+    }
+
+    /**
+     * Fold: settings used on one screen only ([ScreenOnly]) keep one value: per-screen copies are
+     * folded into it from the screen it applies to, and (once) compact cover rows stop depending
+     * on the now inner-only fold-aware layout ([ScreenOnly.compactCoverDecoupling]).
+     */
+    private suspend fun migrateScreenOnly() {
+        val before = rawDataStore.data.first().asMap().entries.associate { it.key.name to it.value }
+        val needsDecoupling = before[ScreenOnly.KEY_COMPACT_COVER_MIGRATED] != true
+        val plan = ScreenOnly.migration(before, ScreenScope.isEnabled())
+        if (plan.isEmpty && !needsDecoupling) return
+        val foldAwareDefault = OrigamiLook.usesOrigamiDefaults(context)
+        rawDataStore.edit { prefs ->
+            val byName = prefs.asMap().entries.associate { it.key.name to it }
+            with(ScreenScope) {
+                // Before the fold-aware value can become the inner screen's
+                val values = byName.mapValues { it.value.value }
+                for ((name, value) in ScreenOnly.compactCoverDecoupling(values, foldAwareDefault)) {
+                    byName[name]?.let { prefs.remove(it.key) }
+                    prefs.putRaw(name, value)
+                }
+                for (name in plan.remove) byName[name]?.let { prefs.remove(it.key) }
+                for ((name, value) in plan.put) {
+                    byName[name]?.let { prefs.remove(it.key) }
+                    prefs.putRaw(name, value)
+                }
+            }
+        }
+        if (!plan.isEmpty) Log.d("FoldScreenScope", "screen-only settings: one value for ${plan.remove.map(ScreenScope::baseKeyOf)}")
     }
 
     fun getCachedPreferences(): Preferences = ScreenScope.viewOf(cachedPreferences)
@@ -159,26 +194,85 @@ class PreferenceManager2 @Inject constructor(
     }
 
     /**
-     * Origami: a setting that became screen-only (ScreenOnly) used to be split per screen. Keep the
-     * value its own screen had ("key__inner" for an inner-only key) as the one shared value, and
-     * drop the old copy so nothing compares it any more. Runs once per key (no copy left after).
+     * Origami: each preference's stored key name -> its default value (typed, as the preference
+     * reads it), for Settings' per-screen sheet to show a setting that isn't set on a screen.
      */
-    private fun promoteScreenOnlyKeys() {
-        scope.launch {
+    internal val defaultsByKeyName: Map<String, Any?> by lazy {
+        javaClass.declaredFields.mapNotNull { field ->
             runCatching {
-                rawDataStore.edit { prefs ->
-                    val byName = prefs.asMap().entries.associate { it.key.name to it }
-                    for (key in app.lawnchair.preferences.ScreenOnly.INNER + app.lawnchair.preferences.ScreenOnly.COVER) {
-                        val inner = byName[key + ScreenScope.INNER_SUFFIX] ?: continue
-                        val from = app.lawnchair.preferences.ScreenOnly.promoteFrom(key, hasInnerCopy = true)
-                        if (from != null) {
-                            with(ScreenScope) { prefs.putRaw(key, inner.value) }
-                        }
-                        prefs.remove(inner.key)
-                        android.util.Log.i("FoldScreenScope", "screen-only: $key now one value (from ${from ?: key})")
+                field.isAccessible = true
+                val pref = field.get(this) as? com.patrykmichalik.opto.domain.Preference<*, *, *>
+                val name = (pref?.key as? Preferences.Key<*>)?.name
+                if (pref == null || name == null) null else name to pref.defaultValue
+            }.getOrNull()
+        }.toMap()
+    }
+
+    /**
+     * Origami: each preference's stored key name -> its default in the form it is stored (what
+     * the DataStore holds when it is set to the default: an enum's or option's saved string), for
+     * Settings to tell whether a setting reads differently on the two screens. A default whose
+     * stored form can't be told is left out.
+     */
+    internal val storedDefaultsByKeyName: Map<String, Any> by lazy {
+        javaClass.declaredFields.mapNotNull { field ->
+            runCatching {
+                field.isAccessible = true
+                val pref = field.get(this) as? com.patrykmichalik.opto.domain.Preference<*, *, *>
+                val name = (pref?.key as? Preferences.Key<*>)?.name ?: return@runCatching null
+                val default = pref.defaultValue
+                // opto's Preference.save (the preference's own conversion), else a plain value as is
+                val save = pref.javaClass.methods.firstOrNull { it.name == "save" && it.parameterCount == 1 }
+                val stored = runCatching { save?.invoke(pref, default) }.getOrNull() ?: when (default) {
+                    is Boolean, is Int, is Long, is Float, is Double, is String, is Set<*> -> default
+                    else -> null
+                }
+                stored?.let { name to it }
+            }.getOrNull()
+        }.toMap()
+    }
+
+    /**
+     * Origami: copies the per-screen values among [names] from one screen to the other (Settings'
+     * Match): to the inner screen's keys when [coverToInner], else to the cover's. A value that
+     * isn't set on the source is removed on the other screen, so it reads as the default there too.
+     */
+    internal suspend fun copyKeys(names: Collection<String>, coverToInner: Boolean) {
+        rawDataStore.edit { prefs ->
+            val byName = prefs.asMap().entries.associate { it.key.name to it }
+            with(ScreenScope) {
+                for (name in names) {
+                    if (!ScreenScope.isPerScreen(name)) continue
+                    val inner = name + ScreenScope.INNER_SUFFIX
+                    val source = if (coverToInner) name else inner
+                    val target = if (coverToInner) inner else name
+                    val value = byName[source]?.value
+                    if (value == null) {
+                        byName[target]?.let { prefs.remove(it.key) }
+                    } else {
+                        prefs.putRaw(target, value)
                     }
                 }
-            }.onFailure { android.util.Log.w("FoldScreenScope", "screen-only: promoting keys failed", it) }
+            }
+        }
+    }
+
+    /** Origami: the inner screen's values become the cover's (Settings' per-screen sheet). */
+    internal suspend fun copyInnerToCover() {
+        rawDataStore.edit { prefs ->
+            val snapshot = prefs.asMap().toMap()
+            for (key in snapshot.keys) {
+                val name = key.name
+                if (!name.endsWith(ScreenScope.INNER_SUFFIX) && ScreenScope.isPerScreen(name)) prefs.remove(key)
+            }
+            with(ScreenScope) {
+                for ((key, value) in snapshot) {
+                    val name = key.name
+                    if (name.endsWith(ScreenScope.INNER_SUFFIX) && ScreenScope.isPerScreen(ScreenScope.baseKeyOf(name))) {
+                        prefs.putRaw(ScreenScope.baseKeyOf(name), value)
+                    }
+                }
+            }
         }
     }
 
@@ -218,12 +312,18 @@ class PreferenceManager2 @Inject constructor(
         save = { it.toString() },
     )
 
+    // Origami: fresh installs default to the folded-corner Origami shape; existing installs keep
+    // the default they had (OrigamiLook).
     val iconShape = preference(
         key = stringPreferencesKey(name = "icon_shape"),
-        defaultValue = IconShape.fromString(
-            value = context.getString(R.string.config_default_icon_shape),
-            context = context,
-        ) ?: IconShape.Circle,
+        defaultValue = if (OrigamiLook.usesOrigamiDefaults(context)) {
+            IconShape.Origami
+        } else {
+            IconShape.fromString(
+                value = context.getString(R.string.config_default_icon_shape),
+                context = context,
+            ) ?: IconShape.Circle
+        },
         parse = {
             IconShape.fromString(value = it, context = context)
                 ?: IconShapeManager.getSystemIconShape(context)
@@ -401,12 +501,18 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = context.resources.getBoolean(R.bool.config_default_dock_search_bar_force_website),
     )
 
+    // Origami: fresh installs default to the Origami palette; existing installs keep the default
+    // they had (OrigamiLook).
     val accentColor = preference(
         key = stringPreferencesKey(name = "accent_color"),
         parse = ColorOption::fromString,
         save = ColorOption::toString,
         onSet = { reloadHelper.recreate() },
-        defaultValue = ColorOption.fromString(context.getString(R.string.config_default_accent_color)),
+        defaultValue = if (OrigamiLook.usesOrigamiDefaults(context)) {
+            ColorOption.Origami
+        } else {
+            ColorOption.fromString(context.getString(R.string.config_default_accent_color))
+        },
     )
 
     val hiddenApps = preference(
@@ -590,6 +696,29 @@ class PreferenceManager2 @Inject constructor(
     val dockSearchOpensDrawer = preference(
         key = booleanPreferencesKey(name = "fold_dock_search_opens_drawer"),
         defaultValue = app.lawnchair.util.OrigamiBuild.isOrigami(context),
+    )
+
+    // Origami: fold-aware app drawer. On the inner screen the app grid splits into two panes
+    // either side of the hinge, under the search bar; on the cover the drawer can use compact
+    // rows. On by default for fresh installs only (OrigamiLook).
+    val foldAwareDrawer = preference(
+        key = booleanPreferencesKey(name = "fold_drawer_fold_aware"),
+        defaultValue = OrigamiLook.usesOrigamiDefaults(context),
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    val foldDrawerCompactCover = preference(
+        key = booleanPreferencesKey(name = "fold_drawer_compact_cover"),
+        defaultValue = true,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    // Origami: page indicator dots drawn as folded paper (diamonds, and a pointed strip for the
+    // current page). On by default for fresh installs only (OrigamiLook).
+    val foldPaperPageDots = preference(
+        key = booleanPreferencesKey(name = "fold_paper_page_dots"),
+        defaultValue = OrigamiLook.usesOrigamiDefaults(context),
+        onSet = { reloadHelper.recreate() },
     )
 
     val workspaceTextColor = preference(
@@ -883,7 +1012,11 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = GlancePlacement.PINNED,
         parse = { GlancePlacement.fromString(it) },
         save = { it.toString() },
-        onSet = { reloadHelper.reloadWorkspace() },
+        onSet = {
+            reloadHelper.reloadWorkspace()
+            // Back from Move anywhere: wide layouts follow Width again (stage E)
+            syncGlanceWide()
+        },
     )
 
     // Fold: how many grid rows At a Glance takes (1, or 2 like One UI/Pixel's large Glance)
@@ -908,8 +1041,33 @@ class PreferenceManager2 @Inject constructor(
     val glanceWidth = preference(
         key = stringPreferencesKey("glance_width"),
         defaultValue = app.lawnchair.smartspace.glance.GlancePlacement.WIDTH_NORMAL,
-        onSet = { reloadHelper.reloadWorkspace() },
+        onSet = {
+            reloadHelper.reloadWorkspace()
+            // Settings redesign stage E: wide layouts follow Width (Full width = wide layouts)
+            syncGlanceWide()
+        },
     )
+
+    /**
+     * Settings redesign stage E: `glance_wide_inner` follows `glance_width` (and placement) after
+     * any width write: Settings' Apply, Enhanced Glance's request, Undo, a restore
+     * ([app.lawnchair.smartspace.glance.GlanceWideFollowsWidth]). Read from the DataStore itself.
+     */
+    private fun syncGlanceWide() {
+        scope.launch {
+            runCatching {
+                val raw = rawDataStore.data.first().asMap().entries.associate { it.key.name to it.value }
+                app.lawnchair.smartspace.glance.GlanceWideFollowsWidth.target(
+                    raw["glance_width"] as? String,
+                    raw["glance_placement"] as? String,
+                    raw["glance_wide_inner"] as? Boolean,
+                )?.let { wide ->
+                    android.util.Log.i("FoldGlance", "settings: wide layouts follow width -> $wide")
+                    glanceWideInner.set(wide)
+                }
+            }
+        }
+    }
 
     // Fold: the dock's search bar below the dock icons (Pixel) or above them (One UI)
     val dockSearchAboveDock = preference(
@@ -926,11 +1084,12 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadGrid() },
     )
 
-    // Fold: dock search bar width as a share of the width inside the home screen's side padding;
-    // below 0 means "match the home grid" (same edges as the outer icons)
+    // Fold: dock search bar width (per screen), see app.lawnchair.dock.DockSearchWidth: above 0 a
+    // share of the width inside the home screen's side padding (Custom), -1 the home grid, -2 the
+    // dock icons' width, -3 (default) what each layout always had (grid on one panel, dock on two)
     val dockSearchWidthFactor = preference(
         key = floatPreferencesKey("fold_dock_search_width_factor"),
-        defaultValue = -1f,
+        defaultValue = app.lawnchair.dock.DockSearchWidth.AUTO,
         onSet = { reloadHelper.reloadGrid() },
     )
 
@@ -1080,8 +1239,6 @@ class PreferenceManager2 @Inject constructor(
             .onEach { cachedPreferences = it }
             .launchIn(scope)
 
-        promoteScreenOnlyKeys()
-
         initializeIconShape(iconShape.firstCached(this))
         iconShape.get()
             .drop(1)
@@ -1119,7 +1276,33 @@ class PreferenceManager2 @Inject constructor(
             .distinctUntilChanged()
             .onEach { reloadHelper.reloadGrid() }
             .launchIn(scope)
+
+        // Origami settings B+: back up every settings store, then the master switch from the old
+        // "Separate settings" one (SettingsBPlusMigration; never throws, off the main thread)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            SettingsBPlusMigration.run(context, rawDataStore, storedDefaultsByKeyName)
+            // Settings redesign: a backup before its one-time steps (SettingsRedesignMigration)
+            app.lawnchair.preferences.SettingsRedesignMigration.runBackup(context, rawDataStore)
+            // Per-screen trim: one value for the settings no longer split (backup first; PerScreenTrimMigration)
+            app.lawnchair.preferences.PerScreenTrimMigration.run(context, rawDataStore, storedDefaultsByKeyName)
+            // Glance backdrop per screen: both screens keep today's value (backup first; GlancePlateSplitMigration)
+            app.lawnchair.preferences.GlancePlateSplitMigration.run(context)
+        }
     }
+
+    /**
+     * Origami settings B+: stores [value] under the stored key [name] as it is (null removes it),
+     * for a split row's other screen ([ScreenScope.keyFor]); the screen in use isn't touched.
+     */
+    suspend fun writeRawValue(name: String, value: Any?) {
+        rawDataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey(name))
+            if (value != null) with(ScreenScope) { prefs.putRaw(name, value) }
+        }
+    }
+
+    /** Origami settings B+: Developer options › Restore settings from before B+. */
+    suspend fun restoreSettingsFromBeforeBPlus(): String = SettingsBPlusMigration.restoreLatest(context, rawDataStore)
 
     suspend fun setGestureForApp(
         key: ComponentKey,
@@ -1173,16 +1356,9 @@ class PreferenceManager2 @Inject constructor(
         scope.cancel()
     }
 
-    private fun getRemoteDefault(key: String): String? = liveInformationManager.liveInformation
-        .firstBlocking()
-        .features[key]
-        .also { value ->
-            if (value == null) {
-                Log.d(TAG, "getRemoteDefault: $key -> no remote default")
-            } else {
-                Log.d(TAG, "getRemoteDefault: $key -> $value")
-            }
-        }
+    // Origami: no remote defaults (Lawnchair's live information is never fetched or read)
+    @Suppress("UNUSED_PARAMETER")
+    private fun getRemoteDefault(key: String): String? = null
 
     companion object {
         private val Context.preferencesDataStore by preferencesDataStore(

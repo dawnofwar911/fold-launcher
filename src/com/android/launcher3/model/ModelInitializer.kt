@@ -129,15 +129,34 @@ constructor(
     }
 
     fun initializeDisplayEvents(model: LauncherModel) {
+        // Fold: the icon size and dpi the icon cache was last set up for. updateIconParams wipes
+        // the icon database (every app's icon is then drawn again from its package: build 292,
+        // 23:16, a grid change "numSearchContainerColumns 5 -> 4" made the next load take 14.8 s
+        // with "Database bulk icon loading failed" for all 472 apps), so an IDP change that
+        // keeps the icon size and dpi reloads home without it.
+        var iconParams = app.lawnchair.widgetpicker.IconParams(idp.fillResIconDpi, idp.iconBitmapSize)
+
         fun refreshAndReloadLauncher() {
             iconPool.clear()
+            iconParams = app.lawnchair.widgetpicker.IconParams(idp.fillResIconDpi, idp.iconBitmapSize)
             iconCache.updateIconParams(idp.fillResIconDpi, idp.iconBitmapSize)
             model.forceReload()
         }
 
         // IDP changes
         val idpChangeListener = OnIDPChangeListener { modelChanged ->
-            if (modelChanged) refreshAndReloadLauncher()
+            if (!modelChanged) return@OnIDPChangeListener
+            val now = app.lawnchair.widgetpicker.IconParams(idp.fillResIconDpi, idp.iconBitmapSize)
+            if (app.lawnchair.widgetpicker.IconParams.needsIconDbReset(iconParams, now)) {
+                android.util.Log.d("FoldHome", "icon cache: cleared for the new icon size " +
+                    "(${iconParams.describe()} -> ${now.describe()}), every icon is read again")
+                refreshAndReloadLauncher()
+            } else {
+                android.util.Log.d("FoldHome", "icon cache: kept (icon size and dpi unchanged, " +
+                    "${now.describe()}); home reloads from the database with the cached icons")
+                iconPool.clear()
+                model.forceReload()
+            }
         }
         idp.addOnChangeListener(idpChangeListener)
         lifeCycle.addCloseable { idp.removeOnChangeListener(idpChangeListener) }

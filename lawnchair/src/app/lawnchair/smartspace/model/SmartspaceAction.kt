@@ -15,6 +15,8 @@ data class SmartspaceAction(
     val intent: Intent? = null,
     val onClick: Runnable? = null,
     val extras: Bundle? = null,
+    /** Origami: [subtitle] as whole parts (Enhanced Glance `subtitleParts`), fitted to the room it is drawn in. */
+    val subtitleParts: List<app.lawnchair.smartspace.glance.GlanceSubtitle.Part>? = null,
 )
 
 val SmartspaceAction?.hasIntent get() = this != null && (intent != null || pendingIntent != null || onClick != null)

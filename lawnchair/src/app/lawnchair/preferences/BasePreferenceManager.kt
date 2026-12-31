@@ -136,6 +136,12 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
             loaded = false
         }
 
+        /**
+         * Fold: the default as it would be stored (what a screen that doesn't set this key
+         * reads), or null when it can't be told; Settings compares the screens with it.
+         */
+        open fun storedDefault(): Any? = null
+
         /** Fold: the screen in use changed; re-read on next get and refresh the settings UI. */
         fun onScopeChanged() {
             loaded = false
@@ -195,6 +201,8 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
 
         protected abstract fun parse(stringValue: String): T
         protected abstract fun stringify(value: T): String
+
+        override fun storedDefault(): Any? = runCatching { stringify(defaultValue) }.getOrNull()
     }
 
     inner class StringPref(
@@ -231,6 +239,8 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
             currentValue = newValue
             editSp { putBoolean(key, newValue) }
         }
+
+        override fun storedDefault(): Any = defaultValue
     }
 
     open inner class IntPref(
@@ -264,6 +274,9 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
             currentValue = newValue
             editSp { putInt(key, newValue) }
         }
+
+        // IdpIntPref: -1, stored for "the grid's own"
+        override fun storedDefault(): Any = defaultValueInternal
     }
 
     inner class IdpIntPref(
@@ -329,6 +342,8 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
             currentValue = newValue
             editSp { putFloat(key, newValue) }
         }
+
+        override fun storedDefault(): Any = defaultValue
     }
 
     inner class StringSetPref(
@@ -356,6 +371,8 @@ sealed class BasePreferenceManager(private val context: Context) : SharedPrefere
             currentValue = newValue
             editSp { putStringSet(key, newValue) }
         }
+
+        override fun storedDefault(): Any = defaultValue
     }
 
     inner class FontPref(

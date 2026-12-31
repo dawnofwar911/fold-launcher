@@ -21,6 +21,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
+import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.preferences.scope.FoldRecreate
+import app.lawnchair.preferences.scope.GlancePlateSplit
+import app.lawnchair.preferences.scope.PerScreenTrim
+import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences2.PreferenceManager2
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
@@ -44,10 +49,11 @@ import kotlinx.coroutines.withContext
  * - The inner screen uses the same key with [INNER_SUFFIX] ("folder_columns__inner"), in the same
  *   file (launcher SharedPreferences, the preferences DataStore, Folder style's SharedPreferences),
  *   so backups carry both.
- * - [isPerScreen] decides which keys are split: every key except [GLOBAL_KEYS] / [isGlobal]
+ * - [isPerScreen] decides which keys are split: every key the registry ([SettingScopes]) calls PER_SCREEN, not [GLOBAL_KEYS]
  *   (accounts, API keys and tokens, the home screen grid and dock size that pick the layout
  *   database, icon pack / shape / theme that the shared icon cache is built for, search engines,
- *   feed and Glance data sources, migrations and other internal state).
+ *   feed and Glance data sources, migrations and other internal state) and the settings used on
+ *   one screen only ([ScreenOnly]: Origami Dock, unfold motion, the fold-aware drawer).
  *
  * Which screen a read or write goes to is [effective]: the cover when the switch is off;
  * otherwise the screen being edited while Settings is in front ([beginEditing]), else the screen
@@ -76,7 +82,7 @@ object ScreenScope {
     private const val KEY_CRASHES = "fold_screen_scope_crashes_debug"
     private const val KEY_SUSPENDED = "fold_screen_scope_suspended_debug"
     private const val BLOCK_TOUCHES_MAX_MS = 2500L
-    private const val MIN_RECREATE_INTERVAL_MS = 2000L
+    private const val MIN_RECREATE_INTERVAL_MS = FoldRecreate.MIN_INTERVAL_MS
 
     /** The launcher hidden for a rebuild is always shown again after this, whatever happens. */
     private const val REVEAL_TIMEOUT_MS = 1500L
@@ -93,88 +99,19 @@ object ScreenScope {
     }
 
     /**
-     * Keys that stay shared by both screens. See docs/PER_SCREEN_SETTINGS.md for why each group
-     * is shared.
+     * Keys that stay shared by both screens: the registry's list ([SettingScopes.SHARED]). See
+     * docs/PER_SCREEN_SETTINGS.md for why each group is shared.
      */
     @JvmField
-    val GLOBAL_KEYS: Set<String> = setOf(
-        KEY_ENABLED,
-        "version",
-        // Layout database: grid, dock size and pages pick and fill the shared workspace database
-        "pref_workspaceColumns", "pref_workspaceRows", "pref_hotseatColumns",
-        "pref_hotseatColumnsUnfolded", "pref_hotseatRows", "pref_dockPages",
-        "pref_workspace_increase_max_grid_size", "pref_foldFineGrid", "pref_foldFineGridLast",
-        "drawer_columns_unfolded", "enable_lawn_deck", "show_deck_layout", "lock_home_screen",
-        "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
-        "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
-        // The Glance on/off switch adds or removes the Glance on the first page (workspace DB)
-        "enable_smartspace",
-        // Icons, shapes and theme: the icon cache is shared, rebuilding it on every fold is slow
-        "icon_shape", "custom_icon_shape", "folder_shape", "custom_folder_shape",
-        "always_reload_icons", "color_style", "accent_color",
-        "pref_iconPackPackage", "pref_themedIconPackPackage", "themed_icons", "drawer_themed_icons",
-        "prefs_wrapAdaptive", "prefs_transparentIconBackground", "pref_shadowBGIcons",
-        "pref_forceIconMonochrome", "pref_prioritizeThemedIconSource",
-        "pref_coloredBackgroundLightness", "pref_launcherTheme", "shape_follows_icon",
-        // Fonts are cached for the whole app
-        "enable_font_selection", "additional_fonts", "pref_workspaceFont", "pref_fontHeading",
-        "pref_fontHeadingMedium", "pref_fontBody", "pref_fontBodyMedium",
-        // Apps and search: app data and search engines, not looks
-        "hidden_apps", "hidden_apps_in_search", "hide_private_space_in_search", "pref_appNameMap",
-        "pref_hideFolderApps", "enable_global_prediction", "prediction_mode",
-        "lawnchair_prediction_use_weighted_usage", "search_algorithm", "enable_fuzzy_search",
-        "web_suggestion_provider", "web_suggestion_provider_url",
-        "web_suggestions_provider_suggestions_url", "web_suggestion_provider_name",
-        "max_search_result_count", "max_suggestion_result_count", "max_files_result_count",
-        "max_people_result_count", "max_web_suggestion_delay", "max_settings_entry_result_count",
-        "max_recent_result_count", "device_search",
-        // Feed and Glance sources (data, accounts, polling)
-        "enable_feed", "pref_feedProvider", "pref_ignoreFeedWhitelist", "smartspace_mode",
-        // System-wide or read raw by Launcher3 (rotation, taskbar, two-line toggle, haptics)
-        "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
-        "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
-        "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
-        // Debug, updater, migrations and other state
-        "show_component_names", "pref_enableDebugMenu", "enable_nightly_auto_updater", "pref_updateChannel",
-        "legacy_popup_options_migrated", "pref_hideVersionInfo", "pref_pseudonymVersion",
-        "pref_enableGnc", "pref_hasOpenedSettings", "pref_lawnchairMajorVersion",
-        "workspace_screen_order",
-    )
+    val GLOBAL_KEYS: Set<String> = SettingScopes.SHARED
 
-    // Lower case: compared with the lower-cased key
-    private val GLOBAL_PREFIXES = listOf(
-        "pref_searchresult",
-        // Glance sources: which cards exist and their accounts / teams / regions
-        "enable_smartspace_",
-        "smartspace_house_", "smartspace_football_", "smartspace_octopus_",
-        "smartspace_weather_warning", "smartspace_leave_by", "smartspace_alarm_app",
-        "feed_", "fold_feed",
-    )
-
-    private val GLOBAL_PARTS = listOf(
-        "token", "api_key", "apikey", "secret", "password", "home_assistant", "homeassistant",
-        "backup", "debug", "migrat", "notification_access", "onboarding",
-    )
-
-    /** Whether [key] has a separate value per screen (when the switch is on). */
+    /**
+     * Whether [key] has a separate value per screen (when the switch is on): its scope in the
+     * registry is [SettingScopes.Scope.PER_SCREEN]. Screen-only settings (Origami Dock, unfold
+     * motion, the fold-aware drawer...) and shared ones have one value.
+     */
     @JvmStatic
-    fun isPerScreen(key: String?): Boolean {
-        if (key.isNullOrEmpty() || key.endsWith(INNER_SUFFIX)) return false
-        return !isGlobal(key)
-    }
-
-    private fun isGlobal(key: String): Boolean {
-        if (key in GLOBAL_KEYS) return true
-        // Origami: one screen's own settings keep one value (ScreenOnly)
-        if (ScreenOnly.screenOf(key) != null) return true
-        // Per-app entries ("<component>:<gesture>") and anything keyed by an id
-        if (':' in key || '/' in key) return true
-        val lower = key.lowercase()
-        if (GLOBAL_PREFIXES.any { lower.startsWith(it) }) {
-            return true
-        }
-        return GLOBAL_PARTS.any { lower.contains(it) }
-    }
+    fun isPerScreen(key: String?): Boolean = SettingScopes.isPerScreen(key)
 
     /** The key [key] is stored under on [screen]. */
     @JvmStatic
@@ -211,6 +148,10 @@ object ScreenScope {
     private val stateFlow = MutableStateFlow(Token(false, Screen.COVER))
     val state: StateFlow<Token> get() = stateFlow
 
+    /** Bumped when which keys are per screen changes ([onScopesChanged]): DataStore readers read again. */
+    private val scopesFlow = MutableStateFlow(0)
+    val scopesVersion: StateFlow<Int> get() = scopesFlow
+
     private val uiFlow = MutableStateFlow(UiState(false, Screen.COVER))
     val uiState: StateFlow<UiState> get() = uiFlow
 
@@ -240,7 +181,16 @@ object ScreenScope {
             val sp = LauncherPrefs.getPrefs(app)
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+            // Per-screen trim: the moved keys read per screen until its migration has run
+            SettingScopes.trimPending = runCatching {
+                sp.getInt(PerScreenTrim.KEY_DONE, 0) != PerScreenTrim.DONE
+            }.getOrDefault(true)
+            // Glance backdrop per screen: one shared value until the inner copies are seeded
+            SettingScopes.plateSplitPending = runCatching {
+                sp.getInt(GlancePlateSplit.KEY_DONE, 0) != GlancePlateSplit.DONE
+            }.getOrDefault(true)
             checkCrashLoop(sp)
+            migrateScreenOnly(sp)
             displayScreen = physicalScreen(app) ?: screenOf(app.resources.configuration)
             sp.registerOnSharedPreferenceChangeListener(enabledListener)
             registerDisplayListener(app)
@@ -255,6 +205,23 @@ object ScreenScope {
     /** Whether per-screen settings are on. */
     @JvmStatic
     fun isEnabled(): Boolean = enabled
+
+    /**
+     * Folds per-screen copies of settings used on one screen only into their one value, from the
+     * screen they apply to ([ScreenOnly.migration]); the DataStore's are folded by
+     * PreferenceManager2. Nothing to do once done.
+     */
+    private fun migrateScreenOnly(sp: SharedPreferences) {
+        runCatching {
+            val plan = ScreenOnly.migration(sp.all, enabled)
+            if (plan.isEmpty) return
+            val editor = sp.edit()
+            plan.remove.forEach { editor.remove(it) }
+            plan.put.forEach { (key, value) -> putAny(editor, key, value) }
+            editor.commit()
+            Log.d(TAG, "screen-only settings: one value for ${plan.remove.map(::baseKeyOf)}")
+        }.onFailure { Log.e(TAG, "screen-only migration failed", it) }
+    }
 
     /** The screen whose values are read and written now ([Screen.COVER] when the switch is off). */
     @JvmStatic
@@ -311,18 +278,8 @@ object ScreenScope {
      * ([markNeedsRecreate]); the DataStore ones are listed here.
      */
     private val recreateKeys: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply {
-        addAll(
-            listOf(
-                "hotseat_bg_corner_radius", "app_drawer_bg_color", "all_apps_search_bar_background",
-                "work_profile_tab_background_color", "work_profile_tab_container_background",
-                "all_apps_show_scrollbar", "hide_app_drawer_search_bar",
-                "show_suggested_apps_at_drawer_top", "fold_pixel_search", "workspace_text_color",
-                "use_drawer_search_icon", "smartspace_max_count", "enable_wallpaper_depth_effect",
-                "stroke_color", "color_style", "accent_color", "icon_shape", "folder_shape",
-                "hidden_apps_in_search", "search_algorithm", "web_suggestion_provider",
-                "smartspace_mode", "enable_lawn_deck",
-            ),
-        )
+        // Only keys that can be per screen (FoldRecreate.DATASTORE_KEYS, FoldRecreateTest)
+        addAll(FoldRecreate.DATASTORE_KEYS)
     }
 
     @JvmStatic
@@ -341,17 +298,19 @@ object ScreenScope {
 
     private fun computeToken(): Token {
         if (!enabled || suspended) return Token(false, Screen.COVER)
-        val screen = if (editing) editState.editing(displayScreen) else displayScreen
+        // Developer options › Force screen profile: the forced screen's settings, Settings open or not.
+        // B+: Settings never picks a screen of its own (no peek): it shows the screen you're
+        // holding, which is the one the launcher is on, so Settings can't change what it reads.
+        val screen = editState.forced ?: displayScreen
         return Token(true, screen)
     }
 
-    private fun uiStateNow() = UiState(enabled, editState.editing(displayScreen), displayScreen)
+    private fun uiStateNow() = UiState(enabled, displayScreen, displayScreen)
 
     private fun publish() {
         val old = stateFlow.value
         val token = computeToken()
         uiFlow.value = uiStateNow()
-        if (editing && enabled && editState.isPeeking(displayScreen)) editDiverged = true
         if (token == old) return
         stateFlow.value = token
         Log.d(TAG, "scope $old -> $token (display=$displayScreen editing=$editing)")
@@ -360,6 +319,23 @@ object ScreenScope {
 
     private fun runOnMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else handler.post(block)
+    }
+
+    /**
+     * Which keys are per screen changed (per-screen trim, its Undo or a restore): every preference
+     * reads its value again and, when [rebuild] and the screens are separate, the launcher is
+     * rebuilt once so settings it only reads at start take the new value.
+     */
+    @JvmStatic
+    fun onScopesChanged(rebuild: Boolean) {
+        memoRaw = null
+        memoView = null
+        scopesFlow.value = scopesFlow.value + 1
+        runOnMain {
+            uiFlow.value = uiStateNow()
+            listeners.forEach { runCatching { it.run() }.onFailure { e -> Log.e(TAG, "listener", e) } }
+            if (rebuild && enabled && LawnchairLauncher.instance != null) scheduleReapply()
+        }
     }
 
     /** [listener] runs on the main thread each time [effective] changes. */
@@ -584,6 +560,8 @@ object ScreenScope {
     /** The rebuilt launcher is showing: touches go through again, and the rebuild didn't crash. */
     @JvmStatic
     fun onLauncherReady() {
+        // Settings redesign, dock icons and drawer columns step (once; needs the grid)
+        appContext?.let { runCatching { SettingsRedesignMigration.runPairsLater(it) } }
         if (blockTouchesUntil != 0L) {
             // Leave a frame or two for the first page to be bound and laid out
             blockTouchesUntil = minOf(blockTouchesUntil, SystemClock.uptimeMillis() + 250)
@@ -625,6 +603,7 @@ object ScreenScope {
     private fun fallBackToShared(reason: String, t: Throwable?) {
         Log.e(TAG, "$reason; using the cover's (shared) settings on both screens", t)
         handler.removeCallbacks(reapplyRunnable)
+        handler.removeCallbacks(deferredRecreate)
         reapplyPending = false
         blockTouchesUntil = 0L
         runCatching { reveal("fell back to shared settings") }
@@ -674,13 +653,34 @@ object ScreenScope {
      */
     @JvmStatic
     fun setEditScreen(screen: Screen) {
-        editState.pick(screen, displayScreen)
+        Log.d(TAG, "setEditScreen($screen) ignored: Settings follows the screen in use")
+    }
+
+    /** Developer options › Force screen profile: the forced screen, or null (Automatic). */
+    @JvmStatic
+    fun forcedProfile(): Screen? = editState.forced
+
+    /**
+     * Developer options › Force screen profile: uses [screen]'s settings whichever way the phone
+     * is (null: Automatic, follows the hinge). In memory only, so Origami starts on Automatic.
+     * The device profiles stay built per screen (grid and sizes follow the real screen); the
+     * launcher is rebuilt with the forced screen's other settings once Settings leaves the front.
+     */
+    @JvmStatic
+    fun setForcedProfile(screen: Screen?) {
+        if (editState.forced == screen) return
+        val was = effective()
+        editState.force(screen)
+        Log.d(TAG, "forced screen profile: ${screen ?: "automatic"}")
         publish()
+        if (enabled && !suspended && was != effective()) {
+            if (editing) editDiverged = true else scheduleReapply()
+        }
     }
 
     /**
-     * Whether any per-screen setting among [keys] (a Settings page's) has a different value on
-     * the two screens. Reads the stored values of the launcher SharedPreferences, Folder style and
+     * Whether any per-screen setting among [keys] (a Settings page's) reads differently on the
+     * two screens. Reads the stored values of the launcher SharedPreferences, Folder style and
      * the DataStore ([dataStore]: its stored values, both screens' keys; the cached ones when
      * null); false when they can't be read.
      */
@@ -688,15 +688,8 @@ object ScreenScope {
     fun differsBetweenScreens(keys: Collection<String>, dataStore: Preferences? = null): Boolean {
         if (keys.isEmpty()) return false
         val app = appContext ?: return false
-        return runCatching {
-            val raw = (dataStore ?: PreferenceManager2.getInstance(app).getRawCachedPreferences()).asMap()
-            val stores = listOf<Map<String, Any?>>(
-                LauncherPrefs.getPrefs(app).all,
-                FoldFolderStyle.rawPrefs(app).all,
-                raw.entries.associate { it.key.name to it.value },
-            )
-            ScreenEditState.anyDiffers(keys, stores, ::isPerScreen)
-        }.onFailure { Log.e(TAG, "comparing a page's settings failed", it) }.getOrDefault(false)
+        return runCatching { differingAmong(app, keys, dataStore).isNotEmpty() }
+            .onFailure { Log.e(TAG, "comparing a page's settings failed", it) }.getOrDefault(false)
     }
 
     /**
@@ -727,6 +720,9 @@ object ScreenScope {
             val ok = runCatching {
                 if (on && !enabled) copyCurrentToInner(app)
                 withContext(Dispatchers.IO) {
+                    // Same settings on (only called when nothing differs): dock icons and drawer
+                    // columns take their one value (ScreenPairs); the per-screen keys stay as they are
+                    if (!on) ScreenPairsStore.join(app, keepInner = false, recordUndo = false)
                     rawSp?.edit()?.putBoolean(KEY_ENABLED, on)?.remove(KEY_SUSPENDED)
                         ?.remove(KEY_REAPPLY_AT)?.remove(KEY_CRASHES)?.commit()
                 }
@@ -735,10 +731,139 @@ object ScreenScope {
                 val wasInnerDifferent = !on && displayScreen == Screen.INNER && screensDiffer()
                 enabled = on
                 publish()
+                // Dock icons and drawer columns read the switch (ScreenPairs): rebuild the profiles
+                reloadProfiles(app)
                 if (wasInnerDifferent) scheduleReapply()
             }
             onDone?.invoke()
         }
+    }
+
+    /**
+     * B+: "Same settings on both screens" turned on while some settings differ, with the screen
+     * whose values to keep ([keep], the turn-on dialog's Keep cover / Keep inner). Backs up every
+     * store first, copies [keep]'s per-screen values to the other screen, then turns separate
+     * settings off. The launcher is rebuilt when the screen it is on takes the other's values.
+     * [onDone] runs on the main thread with whether it worked; on failure nothing is turned off.
+     */
+    fun joinScreens(context: Context, keep: Screen, onDone: ((Boolean) -> Unit)? = null) {
+        init(context)
+        val app = context.applicationContext
+        scope.launch {
+            val ok = runCatching {
+                val backup = SettingsBPlusMigration.backupNow(app, "before Same settings on both screens, keeping $keep")
+                check(backup != null) { "backup failed" }
+                // Dock icons and drawer columns: the one value from the kept screen (with an Undo line)
+                withContext(Dispatchers.IO) { check(ScreenPairsStore.join(app, keepInner = keep == Screen.INNER)) { "pairs" } }
+                if (keep == Screen.COVER) {
+                    copyCurrentToInner(app)
+                } else {
+                    val prefs = PreferenceManager.getInstance(app)
+                    withContext(Dispatchers.IO) {
+                        copyInnerToBase(LauncherPrefs.getPrefs(app), prefs.prefsMap.keys)
+                        copyInnerToBase(FoldFolderStyle.rawPrefs(app), FoldFolderStyle.ALL_KEYS)
+                    }
+                    PreferenceManager2.getInstance(app).copyInnerToCover()
+                }
+                withContext(Dispatchers.IO) {
+                    rawSp?.edit()?.putBoolean(KEY_ENABLED, false)?.remove(KEY_SUSPENDED)
+                        ?.remove(KEY_REAPPLY_AT)?.remove(KEY_CRASHES)?.commit()
+                }
+            }.onFailure { Log.e(TAG, "joinScreens($keep) failed; screens stay separate", it) }.isSuccess
+            if (ok) {
+                Log.d(TAG, "same settings on both screens, kept the $keep screen's")
+                enabled = false
+                publish()
+                reloadProfiles(app)
+                if (keep != displayScreen) scheduleReapply()
+            }
+            onDone?.invoke(ok)
+        }
+    }
+
+    /**
+     * Origami: copies every per-screen setting from [from] to the other screen (Settings' per-screen
+     * sheet: "Copy Cover → Inner" / "Copy Inner → Cover"), then rebuilds the launcher with the
+     * screen it is on. [onDone] runs on the main thread with whether it worked.
+     */
+    fun copyScreen(context: Context, from: Screen, onDone: ((Boolean) -> Unit)? = null) {
+        init(context)
+        val app = context.applicationContext
+        scope.launch {
+            val ok = runCatching {
+                if (from == Screen.COVER) {
+                    copyCurrentToInner(app)
+                } else {
+                    val prefs = PreferenceManager.getInstance(app)
+                    withContext(Dispatchers.IO) {
+                        copyInnerToBase(LauncherPrefs.getPrefs(app), prefs.prefsMap.keys)
+                        copyInnerToBase(FoldFolderStyle.rawPrefs(app), FoldFolderStyle.ALL_KEYS)
+                    }
+                    PreferenceManager2.getInstance(app).copyInnerToCover()
+                    Log.d(TAG, "copied the inner screen's settings to the cover")
+                }
+            }.onFailure { Log.e(TAG, "copyScreen($from) failed", it) }.isSuccess
+            if (ok && enabled) {
+                publish()
+                scheduleReapply()
+            }
+            onDone?.invoke(ok)
+        }
+    }
+
+    /**
+     * Origami: copies the per-screen settings [keys] (stored keys, as [differingKeys] gives them)
+     * from [from] to the other screen (Settings' Match on one setting or one page), then rebuilds
+     * the launcher with the screen it is on. [onDone] runs on the main thread with whether it worked.
+     */
+    fun copyKeys(context: Context, keys: Collection<String>, from: Screen, onDone: ((Boolean) -> Unit)? = null) {
+        init(context)
+        val app = context.applicationContext
+        val perScreen = keys.filter(::isPerScreen)
+        scope.launch {
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    copyBetween(LauncherPrefs.getPrefs(app), perScreen, from)
+                    copyBetween(FoldFolderStyle.rawPrefs(app), perScreen.filter { it in FoldFolderStyle.ALL_KEYS }, from)
+                }
+                PreferenceManager2.getInstance(app).copyKeys(perScreen, coverToInner = from == Screen.COVER)
+                Log.d(TAG, "copied ${perScreen.size} settings from $from")
+            }.onFailure { Log.e(TAG, "copyKeys($from) failed", it) }.isSuccess
+            if (ok && enabled) {
+                publish()
+                scheduleReapply()
+            }
+            onDone?.invoke(ok)
+        }
+    }
+
+    /** Copies each of [keys] that [sp] holds from [from]'s key to the other screen's. */
+    private fun copyBetween(sp: SharedPreferences, keys: Collection<String>, from: Screen) {
+        val all = sp.all
+        val editor = sp.edit()
+        var changed = false
+        for (key in keys) {
+            val inner = key + INNER_SUFFIX
+            if (!all.containsKey(key) && !all.containsKey(inner)) continue
+            val source = if (from == Screen.COVER) key else inner
+            val target = if (from == Screen.COVER) inner else key
+            val value = all[source]
+            if (value == null) editor.remove(target) else putAny(editor, target, value)
+            changed = true
+        }
+        if (changed) editor.commit()
+    }
+
+    /** Copies each per-screen key's inner value in [keys] to the key itself (or removes it when unset). */
+    private fun copyInnerToBase(sp: SharedPreferences, keys: Collection<String>) {
+        val all = sp.all
+        val editor = sp.edit()
+        for (key in keys) {
+            if (!isPerScreen(key)) continue
+            val value = all[key + INNER_SUFFIX]
+            if (value == null) editor.remove(key) else putAny(editor, key, value)
+        }
+        editor.commit()
     }
 
     private suspend fun copyCurrentToInner(app: Context) {
@@ -777,50 +902,55 @@ object ScreenScope {
         }
     }
 
-    /** The per-screen settings whose values differ between the two screens. */
+    /**
+     * The per-screen settings that read differently on the two screens (see [differingAmong]);
+     * [dataStore]: the DataStore's stored values to compare (the cached ones when null).
+     */
     @JvmStatic
-    fun differingKeys(): Set<String> {
+    @JvmOverloads
+    fun differingKeys(dataStore: Preferences? = null): Set<String> {
         val app = appContext ?: return emptySet()
-        val out = HashSet<String>()
-        runCatching {
-            val main = LauncherPrefs.getPrefs(app).all
-            PreferenceManager.getInstance(app).prefsMap.keys.filterTo(out) {
-                isPerScreen(it) && !sameValue(main[it], main[it + INNER_SUFFIX])
-            }
-            val folder = FoldFolderStyle.rawPrefs(app).all
-            FoldFolderStyle.ALL_KEYS.filterTo(out) {
-                isPerScreen(it) && !sameValue(folder[it], folder[it + INNER_SUFFIX])
-            }
-            val raw = PreferenceManager2.getInstance(app).getRawCachedPreferences().asMap()
-            val byName = raw.entries.associate { it.key.name to it.value }
-            byName.keys.forEach { name ->
-                val base = baseKeyOf(name)
-                if (isPerScreen(base) && !sameValue(byName[base], byName[base + INNER_SUFFIX])) out += base
-            }
-        }.onFailure { Log.e(TAG, "comparing screens failed", it) }
-        return out
+        return runCatching { differingAmong(app, null, dataStore) }
+            .onFailure { Log.e(TAG, "comparing screens failed", it) }.getOrDefault(emptySet())
     }
 
-    /** Whether any per-screen setting has a different value on the two screens. */
+    /** Whether any per-screen setting reads differently on the two screens. */
     @JvmStatic
     fun screensDiffer(): Boolean {
         val app = appContext ?: return false
-        return runCatching {
-            val main = LauncherPrefs.getPrefs(app).all
-            if (spDiffers(main, PreferenceManager.getInstance(app).prefsMap.keys)) return@runCatching true
-            if (spDiffers(FoldFolderStyle.rawPrefs(app).all, FoldFolderStyle.ALL_KEYS)) return@runCatching true
-            val raw = PreferenceManager2.getInstance(app).getRawCachedPreferences().asMap()
-            val byName = raw.entries.associate { it.key.name to it.value }
-            byName.keys.any { name ->
-                val base = baseKeyOf(name)
-                isPerScreen(base) && !sameValue(byName[base], byName[base + INNER_SUFFIX])
-            }
-        }.getOrDefault(true)
+        return runCatching { differingAmong(app, null, null).isNotEmpty() }.getOrDefault(true)
     }
 
-    private fun spDiffers(all: Map<String, *>, keys: Collection<String>): Boolean =
-        keys.any { isPerScreen(it) && !sameValue(all[it], all[it + INNER_SUFFIX]) }
+    /**
+     * The per-screen settings among [keys] (every one when null) whose value reads differently on
+     * the two screens: what each screen reads, with a key that isn't set on a screen read as its
+     * default there ([ScreenEditState.differing]), not whether the inner screen has a key of its
+     * own. A setting changed and changed back, or set to the other screen's value, no longer
+     * differs. Folder style compares what its getters read ([FoldFolderStyleValues]).
+     */
+    private fun differingAmong(app: Context, keys: Collection<String>?, dataStore: Preferences?): Set<String> {
+        val out = LinkedHashSet<String>()
+        val prefsMap = PreferenceManager.getInstance(app).prefsMap
+        val main = ScreenEditState.Store(LauncherPrefs.getPrefs(app).all) { key ->
+            prefsMap[key]?.let { pref -> runCatching { pref.storedDefault() }.getOrNull() }
+        }
+        out += ScreenEditState.differing(keys ?: prefsMap.keys, listOf(main), ::isPerScreen)
 
+        val folderKeys = keys?.filter { it in FoldFolderStyle.ALL_KEYS } ?: FoldFolderStyle.ALL_KEYS
+        if (folderKeys.isNotEmpty()) {
+            out += FoldFolderStyleValues.differing(FoldFolderStyle.rawPrefs(app).all, folderKeys, ::isPerScreen)
+        }
+
+        val prefs2 = PreferenceManager2.getInstance(app)
+        val raw = (dataStore ?: prefs2.getRawCachedPreferences()).asMap()
+        val byName = raw.entries.associate { it.key.name to it.value }
+        val defaults = prefs2.storedDefaultsByKeyName
+        val dataStoreKeys = keys ?: byName.keys.mapTo(LinkedHashSet()) { baseKeyOf(it) }
+        out += ScreenEditState.differing(dataStoreKeys, listOf(ScreenEditState.Store(byName) { defaults[it] }), ::isPerScreen)
+        return out
+    }
+
+    /** Exactly the same stored value (an edit to write back, not a comparison of the screens). */
     private fun sameValue(a: Any?, b: Any?): Boolean = when {
         a is ByteArray && b is ByteArray -> a.contentEquals(b)
         else -> a == b
@@ -853,12 +983,24 @@ object ScreenScope {
      */
     private fun recreateHidden() {
         val now = SystemClock.uptimeMillis()
-        // At most one rebuild per fold: a second request soon after is a fold back (or a bounce)
-        // and the recreated launcher reads the screen in use anyway when it starts.
-        if (now - lastRecreateAt < MIN_RECREATE_INTERVAL_MS || reapplyPending) {
-            Log.d(TAG, "rebuild already done ${now - lastRecreateAt} ms ago; not again")
-            return
+        // At most one rebuild per MIN_RECREATE_INTERVAL_MS. A second request soon after is a fold
+        // back (or a bounce): it waits for the end of the window and is done then only if the
+        // launcher in front was created for the other screen (AI review 31 Dec 2026, item 4;
+        // before, it was dropped and the cover kept the inner screen's create-only settings).
+        when (val decision = FoldRecreate.decide(now, lastRecreateAt, reapplyPending, MIN_RECREATE_INTERVAL_MS)) {
+            FoldRecreate.Decision.AlreadyQueued -> {
+                Log.d(TAG, "rebuild already queued; not again")
+                return
+            }
+            is FoldRecreate.Decision.Defer -> {
+                Log.d(TAG, "rebuild done ${now - lastRecreateAt} ms ago; checking again in ${decision.delayMs} ms")
+                handler.removeCallbacks(deferredRecreate)
+                handler.postDelayed(deferredRecreate, decision.delayMs)
+                return
+            }
+            FoldRecreate.Decision.Now -> Unit
         }
+        handler.removeCallbacks(deferredRecreate)
         lastRecreateAt = now
         blockTouchesUntil = now + BLOCK_TOUCHES_MAX_MS
         val launcher = LawnchairLauncher.instance ?: return
@@ -883,6 +1025,44 @@ object ScreenScope {
         } catch (t: Throwable) {
             reveal("hide failed")
             fallBackToShared("hidden recreate failed", t)
+        }
+    }
+
+    /** The screen whose settings the launcher in front was created with (null before the first). */
+    @Volatile private var launcherBuiltFor: Screen? = null
+
+    /**
+     * The launcher is being created: it reads its create-only settings ([recreateKeys]) for the
+     * screen in use now. Called first thing in LawnchairLauncher.onCreate.
+     */
+    @JvmStatic
+    fun onLauncherCreated(context: Context) {
+        init(context)
+        launcherBuiltFor = effective()
+    }
+
+    /** A rebuild that came inside the cooldown, checked again once it has passed. */
+    private val deferredRecreate = Runnable {
+        try {
+            if (!enabled || suspended || editing || LawnchairLauncher.instance == null) return@Runnable
+            val current = effective()
+            val differs = differingKeys().any { it in recreateKeys }
+            if (FoldRecreate.needsCatchUp(launcherBuiltFor, current, differs)) {
+                Log.d(TAG, "launcher was created for $launcherBuiltFor, now on $current; rebuilding hidden")
+                recreateHidden()
+            } else {
+                Log.d(TAG, "deferred rebuild not needed (created for $launcherBuiltFor, on $current)")
+            }
+        } catch (t: Throwable) {
+            fallBackToShared("deferred rebuild failed", t)
+        }
+    }
+
+    /** Rebuilds the device profiles (a grid reload when they changed), as a setting change does. */
+    private fun reloadProfiles(app: Context) {
+        handler.post {
+            runCatching { InvariantDeviceProfile.INSTANCE.get(app).onPreferencesChanged(app) }
+                .onFailure { Log.e(TAG, "profile reload failed", it) }
         }
     }
 

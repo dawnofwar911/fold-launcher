@@ -25,6 +25,7 @@ import android.os.Bundle
 import android.util.Base64
 import android.util.Log
 import app.lawnchair.smartspace.glance.GlanceBold
+import app.lawnchair.smartspace.glance.GlanceSubtitle
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import java.io.ByteArrayOutputStream
@@ -83,6 +84,7 @@ internal class EnhancedGlanceCardCache(private val context: Context) {
         .put("id", a.id)
         .put("title", a.title.toString())
         .putOpt("subtitle", a.subtitle?.toString())
+        .putOpt("subtitleParts", a.subtitleParts?.let(::partsJson))
         .putOpt("cd", a.contentDescription?.toString())
         .putOpt("icon", a.icon?.let(::iconJson))
         .putOpt("titleFormat", a.extras?.getString(EnhancedGlanceAppCards.EXTRA_TITLE_FORMAT))
@@ -92,6 +94,7 @@ internal class EnhancedGlanceCardCache(private val context: Context) {
         .putOpt("eyebrow", b.eyebrow?.toString())
         .putOpt("headline", b.headline?.toString())
         .putOpt("support", b.support?.toString())
+        .putOpt("supportParts", b.supportParts?.let(::partsJson))
         .putOpt("progress", b.progress?.toDouble())
         .put("visuals", JSONArray().apply { b.visuals.mapNotNull(::iconJson).forEach { put(it) } })
         .put("visualStyle", b.visualStyle.name)
@@ -99,6 +102,18 @@ internal class EnhancedGlanceCardCache(private val context: Context) {
         .putOpt("countdownEndsAt", b.countdownEndsAt)
         .putOpt("progressStartAt", b.progressStartAt)
         .putOpt("progressEndAt", b.progressEndAt)
+
+    private fun partsJson(parts: List<GlanceSubtitle.Part>): JSONArray = JSONArray().apply {
+        parts.forEach { p -> put(JSONObject().put("text", p.text).putOpt("short", p.short).put("priority", p.priority)) }
+    }
+
+    private fun parts(a: JSONArray?): List<GlanceSubtitle.Part>? = a?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { o ->
+                GlanceSubtitle.part(o.optString("text"), o.optString("short").takeIf { o.has("short") }, o.optInt("priority", GlanceSubtitle.MEDIUM))
+            }
+        }.takeIf { it.isNotEmpty() }
+    }
 
     private fun iconJson(icon: Icon): JSONObject? = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && icon.type == Icon.TYPE_RESOURCE) {
@@ -155,6 +170,7 @@ internal class EnhancedGlanceCardCache(private val context: Context) {
             icon = icon(o.optJSONObject("icon")),
             title = o.optString("title"),
             subtitle = o.optString("subtitle").takeIf { o.has("subtitle") },
+            subtitleParts = parts(o.optJSONArray("subtitleParts")),
             contentDescription = o.optString("cd").takeIf { o.has("cd") },
             extras = extras,
         )
@@ -166,6 +182,7 @@ internal class EnhancedGlanceCardCache(private val context: Context) {
             eyebrow = o.optString("eyebrow").takeIf { o.has("eyebrow") },
             headline = o.optString("headline").takeIf { o.has("headline") },
             support = o.optString("support").takeIf { o.has("support") },
+            supportParts = parts(o.optJSONArray("supportParts")),
             progress = if (o.has("progress")) o.getDouble("progress").toFloat() else null,
             visuals = if (visuals == null) emptyList() else (0 until visuals.length()).mapNotNull { icon(visuals.optJSONObject(it)) },
             visualStyle = runCatching { GlanceBold.VisualStyle.valueOf(o.getString("visualStyle")) }.getOrDefault(GlanceBold.VisualStyle.PLAIN),

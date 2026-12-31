@@ -24,4 +24,13 @@ object GlassOpacity {
         val alpha = (color ushr 24) and 0xFF
         return (capAlpha(alpha, maxOpacity) shl 24) or (color and 0x00FFFFFF)
     }
+
+    /**
+     * [color] capped at [maxOpacity] but never below [minOpacity]: for a surface that must stay
+     * readable under glass (the inner-screen widget picker's rows and preview card), so a low
+     * glass opacity can't turn it into a window onto the coloured blur behind it.
+     */
+    @JvmStatic
+    fun capColorAtLeast(color: Int, maxOpacity: Float, minOpacity: Float): Int =
+        capColor(color, maxOf(maxOpacity.coerceIn(0f, 1f), minOpacity.coerceIn(0f, 1f)))
 }

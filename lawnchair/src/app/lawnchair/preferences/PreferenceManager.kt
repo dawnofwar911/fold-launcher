@@ -120,8 +120,19 @@ class PreferenceManager @Inject constructor(
 
     val hotseatColumns = IntPref("pref_hotseatColumns", calculatedGridSpec.hotseatColumns, reloadGrid)
     val hotseatColumnsUnfolded = IntPref("pref_hotseatColumnsUnfolded", calculatedGridSpec.hotseatColumnsUnfolded, reloadGrid)
+    // Origami: the one dock icon count while "Same settings on both screens" is on, used on both
+    // screens (One UI's Cover screen mirroring); -1 until set: the two keys above are used.
+    // Never the database's key (pref_hotseatColumns names it), see ScreenPairs.
+    val foldDockIconsSame = IntPref("pref_foldDockIconsSame", -1, reloadGrid)
+
+    // Origami: the one drawer column count while Same settings is on (-1 until set), ScreenPairs
+    val foldDrawerColumnsSame = IntPref("pref_foldDrawerColumnsSame", -1, reloadGrid)
     val hotseatRows = IntPref("pref_hotseatRows", 1, reloadGrid)
     val dockPages = IntPref("pref_dockPages", 1, reloadGrid)
+
+    // Origami: Dock style on the inner screen (app.lawnchair.hotseat.HomeDockStyle): standard,
+    // extended (one full-width row), two_rows (two rows + pages). Inner screen only (ScreenOnly).
+    val foldHomeDockStyle = StringPref("pref_foldHomeDockStyle", "standard", reloadGrid)
     val workspaceColumns = IntPref("pref_workspaceColumns", calculatedGridSpec.workspaceColumns)
     val workspaceRows = IntPref("pref_workspaceRows", calculatedGridSpec.workspaceRows)
     val workspaceIncreaseMaxGridSize = BoolPref("pref_workspace_increase_max_grid_size", false)
@@ -135,11 +146,64 @@ class PreferenceManager @Inject constructor(
 
     // Fold: DIY Home - items over an app move aside while it opens (One UI 8 Home Up toggle)
     val foldDiyOverlapAnimation = BoolPref("pref_foldDiyOverlapAnimation", false)
+
+    // Fold animations: unfold paper-crease reveal and folders that open like a sheet (on by default)
+    val foldAnimations = BoolPref("pref_foldAnimations", true)
+
+    // Origami: which unfold animation plays (app.lawnchair.foldmotion.UnfoldStyle id); more styles can be added
+    val foldUnfoldAnimation = StringPref("pref_foldUnfoldAnimation", "paper")
+
+    // Origami (debug): plays the unfold animation 5x slower, to screenshot it mid-way (Developer options)
+    val foldSlowUnfold = BoolPref("pref_foldSlowUnfold", false)
+
+    // Origami: Developer options (System > Advanced > Developer options). "debug" in the key keeps
+    // each one shared by both screens (ScreenScope).
+    // FoldLog tags left out of fold.log (stored as the ones turned off, so a new tag starts on)
+    val debugFoldLogTagsOff = StringSetPref("pref_debugFoldLogTagsOff", emptySet())
+
+    // fold.log keeps verbose lines too (off: debug and up)
+    val debugFoldLogVerbose = BoolPref("pref_debugFoldLogVerbose", true)
+
+    // After a crash, the "Bug reports" notification with Share and Copy (the report is saved either way)
+    val debugCrashNotification = BoolPref("pref_debugCrashNotification", true)
+
+    // A toast after each unfold: did every moving item land at rest (FoldMotion's rest check)
+    val debugRestCheckToast = BoolPref("pref_debugRestCheckToast", false)
+
+    // A toast with frames / janky / worst after an unfold or a feed swipe
+    val debugFrameStatsToast = BoolPref("pref_debugFrameStatsToast", false)
+
+    // Origami Dock (work/dock-design/DESIGN.md §9): a dock over apps on the inner screen, drawn by
+    // OrigamiDockService (app.lawnchair.dock). "pref_origamiDock" keys are shared by both screens
+    // (ScreenScope); the service reads them straight from the shared preferences and listens for
+    // changes, nothing polls.
+    val origamiDockEnabled = BoolPref("pref_origamiDockEnabled", false)
+    val origamiDockTrigger = StringPref("pref_origamiDockTrigger", "bottom")
+    val origamiDockStripHeight = IntPref("pref_origamiDockStripHeight", 14)
+    val origamiDockStripWidth = IntPref("pref_origamiDockStripWidth", 60)
+    val origamiDockHandleHint = BoolPref("pref_origamiDockHandleHint", false)
+    val origamiDockHoldToOpen = BoolPref("pref_origamiDockHoldToOpen", false)
+    val origamiDockDebugStrip = BoolPref("pref_origamiDockDebugStrip", false)
+    val origamiDockShellSplit = BoolPref("pref_origamiDockShellSplit", true)
+    val origamiDockSplitCover = BoolPref("pref_origamiDockSplitCover", true)
+    val origamiDockPinned = StringPref("pref_origamiDockPinned", "home")
+    val origamiDockRecents = IntPref("pref_origamiDockRecents", 3)
+    val origamiDockDrawerButton = BoolPref("pref_origamiDockDrawerButton", true)
+    val origamiDockAutoHide = IntPref("pref_origamiDockAutoHide", 4)
+    val origamiDockHideKeyboard = BoolPref("pref_origamiDockHideKeyboard", true)
+    val origamiDockKeyboardMode = StringPref("pref_origamiDockKeyboardMode", "handle")
+    val origamiDockHideFullscreen = BoolPref("pref_origamiDockHideFullscreen", true)
+    val origamiDockHaptics = BoolPref("pref_origamiDockHaptics", true)
+
+    // The disclosure (board 07) agreed to: "<text version>@<yyyy-MM-dd>"; a new text version asks again
+    val origamiDockConsent = StringPref("pref_origamiDockConsent", "")
     val folderRows = IdpIntPref("pref_folderRows", { numFolderRows[INDEX_DEFAULT] }, reloadGrid)
 
     val drawerOpacity = FloatPref("pref_drawerOpacity", .5f, recreate)
     val coloredBackgroundLightness = FloatPref("pref_coloredBackgroundLightness", 1F)
     val feedProvider = StringPref("pref_feedProvider", "")
+    // Origami: "Trust any feed app" (Developer options, debug builds only). Release builds never
+    // read it as on (FeedBridge) and clear it at start (OrigamiDevTools.enforceReleaseDefaults).
     val ignoreFeedWhitelist = BoolPref("pref_ignoreFeedWhitelist", false)
     val launcherTheme = StringPref("pref_launcherTheme", "system")
     val overrideWindowCornerRadius = BoolPref("pref_overrideWindowCornerRadius", false, recreate)
@@ -164,11 +228,15 @@ class PreferenceManager @Inject constructor(
     val recentActionOrder = StringPref("pref_recentActionOrder", "0,1,2,3,4", recreate)
 
     private val fontCache = FontCache.INSTANCE.get(context)
-    val fontWorkspace = FontPref("pref_workspaceFont", fontCache.uiText, recreate)
-    val fontHeading = FontPref("pref_fontHeading", fontCache.uiRegular, recreate)
-    val fontHeadingMedium = FontPref("pref_fontHeadingMedium", fontCache.uiMedium, recreate)
-    val fontBody = FontPref("pref_fontBody", fontCache.uiText, recreate)
-    val fontBodyMedium = FontPref("pref_fontBodyMedium", fontCache.uiTextMedium, recreate)
+
+    // Origami: fresh installs default to Origami Sans; existing installs keep the default they
+    // had (OrigamiLook).
+    private val origamiFonts = app.lawnchair.util.OrigamiLook.usesOrigamiDefaults(context)
+    val fontWorkspace = FontPref("pref_workspaceFont", if (origamiFonts) fontCache.origamiText else fontCache.uiText, recreate)
+    val fontHeading = FontPref("pref_fontHeading", if (origamiFonts) fontCache.origamiText else fontCache.uiRegular, recreate)
+    val fontHeadingMedium = FontPref("pref_fontHeadingMedium", if (origamiFonts) fontCache.origamiTextMedium else fontCache.uiMedium, recreate)
+    val fontBody = FontPref("pref_fontBody", if (origamiFonts) fontCache.origamiText else fontCache.uiText, recreate)
+    val fontBodyMedium = FontPref("pref_fontBodyMedium", if (origamiFonts) fontCache.origamiTextMedium else fontCache.uiTextMedium, recreate)
 
     // TODO REMOVE
     val deviceSearch = BoolPref("device_search", false, recreate)
@@ -222,6 +290,8 @@ class PreferenceManager @Inject constructor(
     }
     val glassTextureEnabled = BoolPref("pref_glassTextureEnabled", false, recreate)
     val glassTextureIntensity = IntPref("pref_glassTextureIntensity", 20, recreate)
+    // Origami: film grain (as before) or Origami's paper grain. Only drawn when the texture is on.
+    val glassTextureStyle = StringPref("pref_glassTextureStyle", app.lawnchair.blur.GLASS_TEXTURE_FILM, recreate)
     val glassSurfaceSheets = BoolPref("pref_glassSurfaceSheets", true, recreate)
     val glassSurfaceFolders = BoolPref("pref_glassSurfaceFolders", true, recreate)
     val glassSurfaceDock = BoolPref("pref_glassSurfaceDock", true, recreate)
@@ -230,6 +300,9 @@ class PreferenceManager @Inject constructor(
     // faint plate read as a box around Glance, so it is opt-in (At a Glance settings).
     // Applied live by each Glance card (BcSmartspaceCard listens), no launcher restart.
     val glanceBoldPlate = BoolPref("pref_foldGlanceBoldPlate", false)
+
+    // Origami: the plate in the frosted glass of the wide layouts' small cards (Alex, build 313)
+    val glanceBoldPlateFrosted = BoolPref("pref_foldGlanceBoldPlateFrosted", false)
     val glassSurfaceSearch = BoolPref("pref_glassSurfaceSearch", true, recreate)
     val glassSurfaceDrawer = BoolPref("pref_glassSurfaceDrawer", true, recreate)
     val glassSurfacePopups = BoolPref("pref_glassSurfacePopups", true, recreate)

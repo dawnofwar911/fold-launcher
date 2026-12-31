@@ -32,6 +32,6 @@
 
     <!-- Origami: glance-wide v1 (docs/contracts/glance-wide-v1.md) -->
     <string name="glance_wide_inner">Wide layouts on the inner screen</string>
-    <string name="glance_wide_inner_description">When the Glance is at least 600 dp wide (Glance width: Full width, or a widget stretched that wide), it uses the wide layout chosen in Enhanced Glance (Wide card, Card + tiles or Dashboard). Off: the usual card. Inner screen only.</string>
+    <string name="glance_wide_inner_description">Uses Enhanced Glance\'s wide layout when the Glance is at least 600 dp wide. Off: the usual card.</string>
     <string name="glance_wide_inner_hint">Wide layouts need a Glance at least 600 dp wide: set Glance width to Full width.</string>
 </resources>

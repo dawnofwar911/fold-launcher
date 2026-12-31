@@ -43,4 +43,14 @@ object GlanceSourceMigration {
      */
     fun fallsBackToBuiltIn(storedMode: String, appUsable: Boolean, appSupplyingCards: Boolean): Boolean =
         storedMode == MODE_ENHANCED_GLANCE && (!appUsable || !appSupplyingCards)
+
+    /**
+     * Whether the built-in Glance's content settings (What to show, Date & time) apply, so
+     * Settings shows them: the built-in provider is chosen, or Enhanced Glance is chosen but its
+     * cards aren't there and the built-in (stock) cards are drawn in their place. While Enhanced
+     * Glance supplies the cards its own settings decide what they show, and any other provider
+     * (Google, Smartspacer) draws its own.
+     */
+    fun builtInContentApplies(storedMode: String, appSupplyingCards: Boolean): Boolean =
+        storedMode == MODE_BUILT_IN || (storedMode == MODE_ENHANCED_GLANCE && !appSupplyingCards)
 }

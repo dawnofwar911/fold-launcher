@@ -64,7 +64,9 @@ public class BaseLauncherBinder {
     protected final BgDataModel mBgDataModel;
     private final AllAppsList mBgAllAppsList;
 
-    final Callbacks[] mCallbacksList;
+    // Fold: not final; a running load's binds follow a recreated launcher Activity
+    // (setCallbacks, see FoldHomeReload.decideCallbacksChange)
+    volatile Callbacks[] mCallbacksList;
 
     private int mMyBindingId;
 
@@ -81,6 +83,15 @@ public class BaseLauncherBinder {
         mBgDataModel = dataModel;
         mBgAllAppsList = allAppsList;
         mCallbacksList = callbacksList;
+    }
+
+    /**
+     * Fold: this binder's later binds go to {@code callbacks} (a launcher Activity recreated while
+     * a load runs; the load keeps going instead of reading the database again). Binds already
+     * posted run against the list current when they run.
+     */
+    public void setCallbacks(Callbacks[] callbacks) {
+        mCallbacksList = callbacks.clone();
     }
 
     /**
@@ -105,7 +116,7 @@ public class BaseLauncherBinder {
                 stringCache = mBgDataModel.stringCache.clone();
             }
 
-            for (Callbacks cb : mCallbacksList) {
+            for (Callbacks cb : mCallbacksList.clone()) {
                 cb.bindCompleteModelAsync(itemsIdMap, isBindSync);
             }
 
@@ -161,7 +172,7 @@ public class BaseLauncherBinder {
                 Log.d(TAG, "Too many consecutive reloads, skipping obsolete data-bind");
                 return;
             }
-            for (Callbacks cb : mCallbacksList) {
+            for (Callbacks cb : mCallbacksList.clone()) {
                 task.execute(cb);
             }
         });

@@ -36,7 +36,10 @@ import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import app.lawnchair.blur.GlassSurface
+import app.lawnchair.blur.GlassSource
 import app.lawnchair.blur.LiveWallpaperCapture
+import app.lawnchair.blur.LiveWallpaperStill
+import app.lawnchair.blur.glassSource
 import app.lawnchair.blur.glassConfigFor
 import app.lawnchair.blur.hasCompositorBlur
 import app.lawnchair.blur.isLiveWallpaper
@@ -147,8 +150,75 @@ private constructor(
 
     private var observedRoot: View? = null
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        invalidateMovedHosts()
+        // Held for the unfold: moving glass surfaces aren't redrawn each frame (see holdForAnimation)
+        if (!held) invalidateMovedHosts()
         true
+    }
+
+    /** Renders and captures started by [load] that haven't come back to the main thread yet. */
+    private var inFlight = 0
+
+    /**
+     * Whether work that will redraw the glass surfaces is still to come: the first load, a copy
+     * for a new window size (the old one stretched meanwhile), or a render in flight. The unfold
+     * waits for it a little before it starts.
+     */
+    val isSettling: Boolean get() = !destroyed && (isLoading || stretchWidth != 0 || inFlight > 0)
+
+    /** Held for an animation; see [holdForAnimation]. */
+    private var held = false
+    private val deferred = ArrayList<Runnable>()
+    private val autoRelease = Runnable { releaseHold() }
+
+    /**
+     * Holds the glass still while home animates (the unfold): surfaces that move aren't redrawn
+     * every frame to follow the wallpaper behind them, a live-wallpaper stream pauses, captures
+     * don't start, and a copy that finishes meanwhile is applied when [releaseHold] is called.
+     * Released by itself after [maxMs] (at least [MAX_HOLD_MS]) whatever happens. Main thread.
+     * False if not held.
+     */
+    fun holdForAnimation(maxMs: Long = 0L): Boolean {
+        if (destroyed || held) return false
+        held = true
+        if (resumed) stream?.pause()
+        handler.removeCallbacks(autoRelease)
+        handler.postDelayed(autoRelease, maxOf(maxMs, MAX_HOLD_MS))
+        return true
+    }
+
+    /**
+     * While held, redraws the glass surfaces that moved once, so their slices are recorded at
+     * where the views are now (a slice is recorded with its view's window matrix when drawn, and
+     * the hold otherwise keeps the one from the start of the animation until [releaseHold]). The
+     * unfold calls it as the motion nears rest, so the end has nothing left to correct.
+     */
+    fun refreshHeld() {
+        if (!held || destroyed) return
+        invalidateMovedHosts()
+    }
+
+    /** Ends [holdForAnimation]: applies what came meanwhile and redraws surfaces that moved. */
+    fun releaseHold() {
+        if (!held) return
+        held = false
+        handler.removeCallbacks(autoRelease)
+        val runs = deferred.toList()
+        deferred.clear()
+        runs.forEach { r ->
+            try {
+                r.run()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Deferred backdrop update failed", t)
+            }
+        }
+        if (destroyed) return
+        if (resumed) stream?.resume()
+        invalidateMovedHosts()
+    }
+
+    /** Runs [r] now, or after the hold when held. */
+    private fun deliver(r: Runnable) {
+        if (held) deferred += r else r.run()
     }
 
     private val colorsListener = WallpaperManager.OnColorsChangedListener { _, which ->
@@ -167,26 +237,43 @@ private constructor(
     /** Whether the last load captured a live wallpaper, so it keeps refreshing even if one failed. */
     private var captureMode = false
 
+    /**
+     * Origami: whether the current copy is a still of the live wallpaper (Shizuku isn't there,
+     * [GlassSource.LIVE_STILL] / [GlassSource.LIVE_THUMBNAIL]). Live frames replace it as soon as
+     * Shizuku is back ([captureListener]).
+     */
+    private var fromStill = false
+
+    /** When the last live frame was kept for [LiveWallpaperStill] (uptime), 0 for never. */
+    private var stillSavedAt = 0L
+    private var stillSaving = false
+
     /** Whether a capture is being taken or blurred, so refreshes don't pile up. */
     private var capturing = false
 
     private val refreshCapture = Runnable {
         if (destroyed || !resumed) return@Runnable
-        if (!isShown || capturing) scheduleCaptureRefresh() else load()
+        if (!isShown || capturing || held) scheduleCaptureRefresh() else load()
     }
 
-    // The capture service connected, or capture was allowed or revoked.
+    // The capture service connected, or capture was allowed or revoked, or Shizuku came or went.
     private val captureListener = Runnable {
         if (destroyed) return@Runnable
         if (usesCapture()) {
             if (LiveWallpaperCapture.isConnected) {
+                // Origami: Shizuku is back: live frames again (they replace the still)
                 if (!capturing) load()
             } else {
                 LiveWallpaperCapture.connect(context)
             }
-        } else if (fromCapture) {
+        } else if (fromCapture || streamReady) {
+            // Origami: Shizuku went away: glass keeps a still of the live wallpaper instead of
+            // vanishing (frames failing now were Shizuku, not the device: try them again later)
+            Log.i(LOG_TAG, "glass: live wallpaper capture stopped (Shizuku not running); using ${glassSource(context)}")
+            streamFailed = false
             generation++
             apply(null, 0, 0)
+            load()
         }
     }
 
@@ -203,6 +290,11 @@ private constructor(
      */
     fun onResume() {
         resumed = true
+        if (usesStill()) {
+            // Origami: a still of the live wallpaper while Shizuku isn't there
+            if ((!isReady || !fromStill) && !isLoading) load()
+            return
+        }
         if (usesCapture()) {
             // The live wallpaper moved on while the launcher was away.
             val s = stream
@@ -230,7 +322,37 @@ private constructor(
     fun onPause() {
         resumed = false
         handler.removeCallbacks(refreshCapture)
+        // Origami: the live wallpaper as home last showed it, for when Shizuku isn't there
+        keepStill(force = true)
         stream?.pause()
+    }
+
+    /**
+     * Origami: keeps a blurred frame of the live wallpaper ([LiveWallpaperStill]) while the
+     * capture runs, at most once a minute ([force]: when home goes to the background).
+     */
+    private fun keepStill(force: Boolean = false) {
+        if (destroyed || stillSaving || !LiveWallpaperCapture.isConnected || !(fromCapture || streamReady)) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!force && !GlassSource.stillDue(stillSavedAt, now)) return
+        val (width, height) = windowSize()
+        if (width <= 0 || height <= 0) return
+        stillSaving = true
+        stillSavedAt = now
+        val radiusPx = blurRadiusPx
+        THREAD_POOL_EXECUTOR.execute {
+            try {
+                val shot = renderCapture(width, height, radiusPx)
+                if (shot != null) {
+                    LiveWallpaperStill.save(context, shot.bitmap, width, height)
+                    shot.bitmap.recycle()
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Couldn't keep a live wallpaper frame", t)
+            } finally {
+                MAIN_EXECUTOR.execute { stillSaving = false }
+            }
+        }
     }
 
     /**
@@ -261,7 +383,7 @@ private constructor(
             blurRadius = radiusPx / factor,
             frameRate = { LiveWallpaperCapture.frameRate(context) },
             listener = object : LiveWallpaperStream.Listener {
-                override fun onFirstFrame() = showStream(width, height)
+                override fun onFirstFrame() = deliver(Runnable { if (!destroyed) showStream(width, height) })
 
                 // The node draws the frame node, so a frame of the window is all it needs.
                 override fun onFrame() {
@@ -284,6 +406,8 @@ private constructor(
         old?.recycle()
         streamReady = true
         fromCapture = true
+        fromStill = false
+        if (stillSavedAt == 0L) handler.postDelayed({ keepStill() }, STILL_FIRST_DELAY_MS)
         stretchWidth = 0
         stretchHeight = 0
         screenWidth = width
@@ -312,6 +436,12 @@ private constructor(
      * launcher to capture it through Shizuku.
      */
     private fun usesCapture(): Boolean = isLiveWallpaper(refresh = true) && !hasCompositorBlur() && LiveWallpaperCapture.canCapture(context)
+
+    /**
+     * Origami: whether glass blurs a still of the live wallpaper now: the capture is on but
+     * Shizuku isn't there ([GlassSource.isStillForLive]).
+     */
+    private fun usesStill(): Boolean = isLiveWallpaper(refresh = true) && glassSource(context).isStillForLive
 
     private fun scheduleCaptureRefresh() {
         handler.removeCallbacks(refreshCapture)
@@ -399,7 +529,8 @@ private constructor(
 
     private fun load() {
         val capture = !destroyed && usesCapture()
-        if (destroyed || !(capture || hasWallpaperAccess())) {
+        val still = !destroyed && !capture && usesStill()
+        if (destroyed || !(capture || still || hasWallpaperAccess())) {
             finishWaiting()
             return
         }
@@ -413,6 +544,8 @@ private constructor(
         if (!isReady) isLoading = true
         if (capture && !LiveWallpaperCapture.isConnected) {
             // captureListener loads once the service is up; surfaces stop waiting if it isn't.
+            // Origami: meanwhile a kept still, so glass isn't plain while Shizuku's service starts
+            if (!isReady) loadStill(width, height, radiusPx)
             LiveWallpaperCapture.connect(context)
             handler.postDelayed({ if (!isReady && !LiveWallpaperCapture.isConnected) finishWaiting() }, CONNECT_TIMEOUT_MS)
             return
@@ -421,9 +554,15 @@ private constructor(
             startStream(width, height, radiusPx)
             return
         }
+        if (still) {
+            captureMode = false
+            loadStill(width, height, radiusPx)
+            return
+        }
         val gen = ++generation
         capturing = capture
         captureMode = capture
+        inFlight++
         THREAD_POOL_EXECUTOR.execute {
             val result = try {
                 if (capture) renderCapture(width, height, radiusPx) else render(width, height, radiusPx)
@@ -431,30 +570,100 @@ private constructor(
                 Log.w(TAG, "Wallpaper backdrop unavailable", t)
                 null
             }
-            MAIN_EXECUTOR.execute {
-                if (gen != generation || destroyed) {
-                    result?.bitmap?.recycle()
-                    return@execute
-                }
-                capturing = false
-                // Rendered for a size the window no longer has, or access was revoked meanwhile.
-                if (windowSize() != (width to height)) {
-                    result?.bitmap?.recycle()
-                    load()
-                } else if (result != null && !result.fromCapture && !hasWallpaperAccess()) {
-                    result.bitmap.recycle()
-                    apply(null, 0, 0)
-                } else if (result == null && capture && isReady) {
-                    // One capture failed, for example while the wallpaper was hidden; keep the last.
-                    scheduleCaptureRefresh()
-                } else if (result != null && result.fromCapture && fromCapture && isReady) {
-                    swapFrame(result)
-                    scheduleCaptureRefresh()
-                } else {
-                    apply(result, width, height)
-                    scheduleCaptureRefresh()
-                }
+            MAIN_EXECUTOR.execute { deliver(Runnable { onLoaded(gen, capture, width, height, result) }) }
+        }
+    }
+
+    /**
+     * Origami: loads the still of the live wallpaper ([renderStill]) for glass while Shizuku isn't
+     * there. Live frames that arrive meanwhile win (the generation moves on).
+     */
+    private fun loadStill(width: Int, height: Int, radiusPx: Float) {
+        val gen = ++generation
+        inFlight++
+        THREAD_POOL_EXECUTOR.execute {
+            val result = try {
+                renderStill(width, height, radiusPx)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Live wallpaper still unavailable", t)
+                null
             }
+            MAIN_EXECUTOR.execute {
+                deliver(
+                    Runnable {
+                        inFlight = (inFlight - 1).coerceAtLeast(0)
+                        if (gen != generation || destroyed) {
+                            result?.bitmap?.recycle()
+                            return@Runnable
+                        }
+                        if (result == null) {
+                            finishWaiting()
+                            return@Runnable
+                        }
+                        Log.i(LOG_TAG, "glass: blurring a still of the live wallpaper (${glassSource(context)}) until Shizuku is back")
+                        apply(result, width, height)
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * Origami: the kept, blurred frame of the live wallpaper for this window ([LiveWallpaperStill]),
+     * else its preview image blurred here, or null. Fills the window like a capture (no pan).
+     */
+    private fun renderStill(width: Int, height: Int, radiusPx: Float): Rendered? {
+        LiveWallpaperStill.load(context, width, height)?.let { kept ->
+            return Rendered(kept, width, 0, height, fromStill = true)
+        }
+        val drawable = LiveWallpaperStill.thumbnail(context) ?: return null
+        val dw = drawable.intrinsicWidth
+        val dh = drawable.intrinsicHeight
+        if (!GlassSource.usableThumbnail(dw, dh)) return null
+        val factor = (radiusPx / 3f).toInt().coerceIn(1, 4)
+        val w = ceil(width / factor.toFloat()).toInt()
+        val h = ceil(height / factor.toFloat()).toInt()
+        val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(small).apply {
+            // Cover the window, centred, like the wallpaper itself
+            val scale = max(w / dw.toFloat(), h / dh.toFloat())
+            val sw = (dw * scale).roundToInt()
+            val sh = (dh * scale).roundToInt()
+            val left = (w - sw) / 2
+            val top = (h - sh) / 2
+            drawable.setBounds(left, top, left + sw, top + sh)
+            drawable.draw(this)
+        }
+        val blurred = blur(small, radiusPx / factor)
+        if (blurred !== small) small.recycle()
+        return Rendered(blurred, width, 0, height, fromStill = true)
+    }
+
+    /** A render or capture from [load] is back on the main thread (after any animation hold). */
+    private fun onLoaded(gen: Int, capture: Boolean, width: Int, height: Int, result: Rendered?) {
+        inFlight = (inFlight - 1).coerceAtLeast(0)
+        if (gen != generation || destroyed) {
+            result?.bitmap?.recycle()
+            return
+        }
+        capturing = false
+        // Rendered for a size the window no longer has, or access was revoked meanwhile.
+        if (windowSize() != (width to height)) {
+            result?.bitmap?.recycle()
+            load()
+        } else if (result != null && !result.fromCapture && !result.fromStill && !hasWallpaperAccess()) {
+            result.bitmap.recycle()
+            apply(null, 0, 0)
+        } else if (result == null && capture && isReady) {
+            // One capture failed, for example while the wallpaper was hidden; keep the last.
+            scheduleCaptureRefresh()
+        } else if (result != null && result.fromCapture && fromCapture && isReady) {
+            swapFrame(result)
+            scheduleCaptureRefresh()
+            keepStill()
+        } else {
+            apply(result, width, height)
+            scheduleCaptureRefresh()
         }
     }
 
@@ -465,6 +674,8 @@ private constructor(
         val fullHeight: Int,
         /** A capture of a live wallpaper, from LiveWallpaperCapture. */
         val fromCapture: Boolean = false,
+        /** Origami: a still of a live wallpaper (Shizuku isn't there), see [renderStill]. */
+        val fromStill: Boolean = false,
     )
 
     /**
@@ -636,6 +847,7 @@ private constructor(
         stretchHeight = 0
         val old = bitmap
         fromCapture = result?.fromCapture == true
+        fromStill = result?.fromStill == true
         if (result == null) {
             bitmap = null
             renderedWidth = 0
@@ -682,7 +894,7 @@ private constructor(
         // The system scales the wallpaper about the display center for the depth zoom
         // (WallpaperService): from its max scale at home down to 1 when fully zoomed out.
         // A capture already shows the wallpaper as the system scaled it.
-        val scale = if (fromCapture) 1f else maxWallpaperScale + (1f - maxWallpaperScale) * zoom.coerceIn(0f, 1f)
+        val scale = if (fromCapture || fromStill) 1f else maxWallpaperScale + (1f - maxWallpaperScale) * zoom.coerceIn(0f, 1f)
         node.pivotX = renderedWidth / 2f - tx
         node.pivotY = renderedHeight / 2f
         node.scaleX = scale
@@ -800,6 +1012,11 @@ private constructor(
     private fun destroy() {
         destroyed = true
         generation++
+        // Anything held for an animation only frees its bitmaps now (destroyed is set)
+        held = false
+        val runs = deferred.toList()
+        deferred.clear()
+        runs.forEach { runCatching { it.run() } }
         WallpaperManager.getInstance(context).removeOnColorsChangedListener(colorsListener)
         LiveWallpaperCapture.removeListener(captureListener)
         handler.removeCallbacksAndMessages(null)
@@ -818,8 +1035,17 @@ private constructor(
         /** How often a captured live wallpaper is taken again while the launcher is in front. */
         private const val CAPTURE_INTERVAL_MS = 500L
 
+        /** Origami: fold.log tag for glass. */
+        private const val LOG_TAG = "FoldGlass"
+
+        /** Origami: the first live frame is kept as a still this long after frames start. */
+        private const val STILL_FIRST_DELAY_MS = 3_000L
+
         /** How long surfaces wait for the capture service before they stop waiting. */
         private const val CONNECT_TIMEOUT_MS = 3_000L
+
+        /** The longest [holdForAnimation] lasts if nobody releases it. */
+        private const val MAX_HOLD_MS = 2_000L
 
         /** Glass surfaces over the home wallpaper that draw slices of the backdrop. */
         private val HOME_SURFACES = listOf(

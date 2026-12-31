@@ -167,6 +167,26 @@ public class LoaderTask implements Runnable {
 
     private boolean mStopped;
 
+    /**
+     * Fold: this load has bound home (its workspace is in memory and its bind is posted). A fold
+     * after that binds home again from memory and leaves this load running instead of stopping
+     * it and reading the database again (see FoldHomeReload, LauncherModel).
+     */
+    private volatile boolean mWorkspaceBindStarted;
+
+    /** Fold: when this load started (uptime), for the FoldHome log. */
+    private volatile long mStartedAt;
+
+    /**
+     * Fold: which of this load's later binds have gone out (all apps, deep shortcuts, the widget
+     * list). A launcher Activity created while this load runs is bound those from memory and the
+     * load is kept (see FoldHomeReload.decideCallbacksChange, LauncherModel.startLoader).
+     */
+    private volatile boolean mAllAppsBound;
+    private volatile boolean mDeepShortcutsBound;
+    private volatile boolean mWidgetsBound;
+    private volatile boolean mEarlyWidgetsBound;
+
     private final Set<PackageUserKey> mPendingPackages = new HashSet<>();
     private String mDbName;
     private final Provider<FolderNameProvider> mFolderNameProviderFactory;
@@ -288,13 +308,24 @@ public class LoaderTask implements Runnable {
         }
 
         verifyNotStopped();
+        mWorkspaceBindStarted = true;
         mLauncherBinder.bindWorkspace(true /* incrementBindId */, /* isBindSync= */ false);
         logASplit("bindWorkspace finished");
+        if (mParams.getSanitizeData()) {
+            android.util.Log.d("FoldHome", "home load: home bound "
+                    + (android.os.SystemClock.uptimeMillis() - mStartedAt)
+                    + " ms after the load started; apps, shortcuts and widgets next");
+        }
 
         if (!mParams.getLoadNonWorkspaceItems()) {
             logASplit("Skipping remaining items");
             return;
         }
+
+        // Fold: the widget list from the last load (this process) goes to the launcher now, so a
+        // picker opened while this load reads every app's icon isn't empty; this load's own list
+        // replaces it at its widget step (build 292, 23:16: picker empty for 7 s after a fold).
+        bindLastWidgetsEarly();
 
         mModelDelegate.workspaceLoadComplete();
         // Notify the installer packages of packages with active installs on the first screen.
@@ -317,6 +348,7 @@ public class LoaderTask implements Runnable {
 
         verifyNotStopped();
         mLauncherBinder.bindAllApps();
+        mAllAppsBound = true;
         logASplit("bindAllApps finished");
 
         verifyNotStopped();
@@ -343,6 +375,7 @@ public class LoaderTask implements Runnable {
 
         verifyNotStopped();
         mLauncherBinder.bindDeepShortcuts();
+        mDeepShortcutsBound = true;
         logASplit("bindDeepShortcuts finished");
 
         verifyNotStopped();
@@ -364,7 +397,14 @@ public class LoaderTask implements Runnable {
 
         verifyNotStopped();
         mLauncherBinder.bindWidgets();
+        mWidgetsBound = true;
         logASplit("bindWidgets finished");
+        if (mParams.getSanitizeData()) {
+            android.util.Log.d("FoldWidget", "widget list: " + widgetsModel.packageCount()
+                    + " apps read and bound "
+                    + (android.os.SystemClock.uptimeMillis() - mStartedAt) + " ms after the load"
+                    + " started" + (mEarlyWidgetsBound ? " (replaces the last load's list)" : ""));
+        }
         verifyNotStopped();
 
         logASplit("saving all widgets in icon cache");
@@ -399,10 +439,16 @@ public class LoaderTask implements Runnable {
         if (enableLauncherBrMetricsFixed()) {
             restoreEventLogger = mRestoreEventLoggerProvider.get();
         }
+        mStartedAt = android.os.SystemClock.uptimeMillis();
         try (LauncherModel.LoaderTransaction transaction = mModel.beginLoader(this)) {
             loadAllSurfacesOrdered(memoryLogger, restoreEventLogger);
 
             transaction.commit();
+            if (mParams.getSanitizeData()) {
+                android.util.Log.d("FoldHome", "home load: finished in "
+                        + (android.os.SystemClock.uptimeMillis() - mStartedAt)
+                        + " ms; folds now bind home from memory");
+            }
             memoryLogger.clearLogs();
             if (mIsRestoreFromBackup) {
                 mIsRestoreFromBackup = false;
@@ -414,12 +460,82 @@ public class LoaderTask implements Runnable {
         } catch (CancellationException e) {
             // Loader stopped, ignore
             FileLog.w(TAG, "LoaderTask cancelled");
+            if (mParams.getSanitizeData()) {
+                android.util.Log.d("FoldHome", "home load: stopped after "
+                        + (android.os.SystemClock.uptimeMillis() - mStartedAt) + " ms (home bound: "
+                        + mWorkspaceBindStarted + "); a new load reads the database again");
+            }
         } catch (Exception e) {
             memoryLogger.printLogs();
             throw e;
         }
         MODEL_EXECUTOR.restorePriority(CALLER_LOADER_TASK);
         TraceHelper.INSTANCE.endSection();
+    }
+
+    /** Fold: whether this load has bound home (see {@link #mWorkspaceBindStarted}). */
+    public boolean hasStartedWorkspaceBind() {
+        return mWorkspaceBindStarted;
+    }
+
+    /** Fold: whether this load has bound all apps (see {@link #mAllAppsBound}). */
+    public boolean hasBoundAllApps() {
+        return mAllAppsBound;
+    }
+
+    /** Fold: whether this load has bound the deep shortcuts (see {@link #mAllAppsBound}). */
+    public boolean hasBoundDeepShortcuts() {
+        return mDeepShortcutsBound;
+    }
+
+    /** Fold: whether this load has bound the widget list (see {@link #mAllAppsBound}). */
+    private void bindLastWidgetsEarly() {
+        WidgetsModel widgetsModel = mBgDataModel.widgetsModel;
+        if (mWidgetsBound || !widgetsModel.hasPickerWidgets()) {
+            if (mParams.getSanitizeData()) {
+                android.util.Log.d("FoldWidget", "widget list: none from an earlier load to bind"
+                        + " early; the picker shows \"Loading widgets\" until this load reads them");
+            }
+            return;
+        }
+        mLauncherBinder.bindWidgets();
+        mEarlyWidgetsBound = true;
+        android.util.Log.d("FoldWidget", "widget list: " + widgetsModel.packageCount()
+                + " apps bound from the last load "
+                + (android.os.SystemClock.uptimeMillis() - mStartedAt)
+                + " ms in (before apps and icons); this load's list follows");
+    }
+
+    /** Fold: whether the last load's widget list was bound before this load read its own. */
+    public boolean hasBoundEarlyWidgets() {
+        return mEarlyWidgetsBound;
+    }
+
+    public boolean hasBoundWidgets() {
+        return mWidgetsBound;
+    }
+
+    /** Fold: whether this is the main home load (not a grid preview's), see FoldHomeReload. */
+    public boolean isHomeLoad() {
+        return mParams.getSanitizeData();
+    }
+
+    /** Fold: uptime this load started at (0: not started yet). */
+    public long startedAt() {
+        return mStartedAt;
+    }
+
+    /**
+     * Fold: this load's binds from now on go to {@code callbacks} (the launcher Activity was
+     * recreated while it ran). Writes nothing; see FoldHomeReload.decideCallbacksChange.
+     */
+    public void retargetCallbacks(BgDataModel.Callbacks[] callbacks) {
+        mLauncherBinder.setCallbacks(callbacks);
+    }
+
+    /** Fold: whether stopLocked was called. */
+    public synchronized boolean isStopped() {
+        return mStopped;
     }
 
     public synchronized void stopLocked() {
