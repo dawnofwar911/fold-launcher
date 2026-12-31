@@ -27,6 +27,4 @@
     <string name="bplus_glance_moves_down" translatable="false">Apps and widgets under the Glance move down a row. Nothing is removed, and Undo is on the home screen.</string>
     <string name="bplus_glance_moves_up" translatable="false">Apps and widgets move back up into the space. Undo is on the home screen.</string>
     <string name="bplus_glance_width_only" translatable="false">Only the Glance\'s width changes. Apps beside it on the inner screen move out of its way.</string>
-    <string name="bplus_glance_undo_last" translatable="false">Undo last Glance resize</string>
-    <string name="bplus_glance_undo_last_summary" translatable="false">Puts the Glance and the apps it moved back where they were</string>
 </resources>

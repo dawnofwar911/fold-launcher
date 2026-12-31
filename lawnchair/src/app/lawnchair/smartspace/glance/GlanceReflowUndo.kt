@@ -123,10 +123,6 @@ object GlanceReflowUndo {
         }.onFailure { Log.w(TAG, "reflow: snackbar failed", it) }
     }
 
-    /** Whether the last reflow's snapshot is still kept (Settings' fallback "Undo last Glance resize" row). */
-    @JvmStatic
-    fun hasSnapshot(context: Context): Boolean = runCatching { prefs(context).contains(KEY_SNAPSHOT) }.getOrDefault(false)
-
     /** Undo: the settings go back to the snapshot's; the next load puts the items back. */
     fun undo(context: Context) {
         val snapshot = prefs(context).getString(KEY_SNAPSHOT, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return

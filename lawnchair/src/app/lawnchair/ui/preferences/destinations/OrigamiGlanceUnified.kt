@@ -372,25 +372,7 @@ internal fun OrigamiGlanceSizePage() {
             )
         }
     }
-    // The fallback to home's Undo snackbar: while the last resize's snapshot is kept
-    var canUndo by remember { mutableStateOf(app.lawnchair.smartspace.glance.GlanceReflowUndo.hasSnapshot(context)) }
-    LifecycleResumeEffect(Unit) {
-        canUndo = app.lawnchair.smartspace.glance.GlanceReflowUndo.hasSnapshot(context)
-        onPauseOrDispose { }
-    }
-    if (canUndo) {
-        PreferenceGroup {
-            ClickablePreference(
-                label = stringResource(R.string.bplus_glance_undo_last),
-                subtitle = stringResource(R.string.bplus_glance_undo_last_summary),
-            ) {
-                android.util.Log.i("FoldGlance", "settings: size page Undo last Glance resize")
-                val appContext = context.applicationContext
-                thread(name = "glance-undo") { app.lawnchair.smartspace.glance.GlanceReflowUndo.undo(appContext) }
-                canUndo = false
-            }
-        }
-    }
+    // The fallback "Undo last Glance resize" row is reflow-undo-missing's (GlanceResizeUndoRow), added on its merge
     Text(
         text = stringResource(R.string.glance_size_footnote),
         style = MaterialTheme.typography.bodySmall,
