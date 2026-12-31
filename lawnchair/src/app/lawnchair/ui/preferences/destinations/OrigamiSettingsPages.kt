@@ -157,7 +157,7 @@ enum class OrigamiPageId(
     GLANCE_DATE_TIME("glance/date-time", R.string.smartspace_date_and_time, GLANCE),
 
     /** B+ stage 3: Glance size with a Now / After preview and Apply (was a sheet). One value for both screens. */
-    GLANCE_SIZE("glance/size", R.string.glance_size, GLANCE, perScreen = false),
+    GLANCE_SIZE("glance/size", R.string.origami_glance_size_and_position, GLANCE, perScreen = false),
 
     LOOK("look", R.string.origami_card_look, perScreen = false),
     LOOK_ICON_DETAILS("look/icon-details", R.string.origami_page_icon_details, LOOK, perScreen = false),

@@ -128,6 +128,13 @@ master switch like One UI's Cover screen mirroring:
    screen the last turn-on kept (the newest backup note "…, keeping COVER/INNER"), else the inner
    screen's. Only the two one-value keys and the Undo line are written; no key is removed or reset
    (SettingsRedesignMigrationTest migrates a snapshot and checks every value is still there).
+3. Glance wide layouts (stage E): "Wide layouts on the inner screen" is merged into Width, so
+   `glance_wide_inner` takes the value Width gives it (`GlanceWideFollowsWidth`: Full width on,
+   Normal off; Move anywhere keeps the stored value). A fresh backup first (note "before Glance
+   wide layouts follow Width"), the old value in `fold_redesign_glance_wide_undo`; only that key
+   is written, the Glance's size and placement aren't touched, so nothing on home moves
+   (GlanceWideFollowsWidthTest). Afterwards every width write keeps it in step
+   (PreferenceManager2.glanceWidth / glancePlacement onSet, and the size page's Apply).
 
 Restore settings (Developer options) puts the newest backup back; the redesign's marker and Undo
 line aren't settings, so a restore isn't redone by the migration. The oldest backup (from before
@@ -157,7 +164,15 @@ It logs "B+ migration: … -> same settings on both screens on/off" to fold.log.
 it dry: backup and plan only.) Developer options › Diagnostics and resets › **Restore settings
 from before B+** runs the restore (confirmed first), then rebuilds the launcher.
 
-## Glance size page (B+ stage 3)
+## Glance size page (B+ stage 3; Size and position since the settings redesign stage E)
+
+Stage E: the page is **Size and position**: Position (Placement, applies at once as before), Size
+(Height; Width, where Full width also means Enhanced Glance's wide layouts), Look, then "Undo last
+Glance resize" while there is one. Glance & Feed keeps one row for it ("Every page · 3 rows · Full
+width") and one row into Enhanced Glance, "Cards, layout and order · Set in Enhanced Glance"
+(Allow access / Get handled on it); the Layout section, its wide switch, EG's options drawn in
+Origami and the Enhanced apps section are gone. Enhanced Glance's placement and layout links open
+this page too.
 
 Glance & Feed › **Glance size** is an ordinary page now (`OrigamiPageId.GLANCE_SIZE`,
 `OrigamiGlanceSizePage`), not a sheet; Enhanced Glance's "Change in Origami" opens it too.

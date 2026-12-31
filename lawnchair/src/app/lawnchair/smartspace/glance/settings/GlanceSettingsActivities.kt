@@ -98,8 +98,8 @@ class GlanceSettingsLinkActivity : Activity() {
         val anchor = anchorFor(section)
         Log.i("FoldGlance", "settings: opened from Enhanced Glance (section ${section ?: "-"})")
         runCatching {
-            if (section == C.SECTION_SIZE || section == C.SECTION_LOOK) {
-                // B+ stage 3: straight to the Glance size page
+            if (section == C.SECTION_SIZE || section == C.SECTION_LOOK || section == C.SECTION_PLACEMENT || section == C.SECTION_LAYOUT) {
+                // Straight to Size and position (placement, height, width = wide layouts, look)
                 startActivity(GlanceSizeSheetRequest.pageIntent(this))
             } else {
                 startActivity(
