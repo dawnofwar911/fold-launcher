@@ -198,6 +198,30 @@ android {
         generateLocaleConfig = true
     }
 
+    // Origami: Settings screenshot tests (fold/tests/test/.../SettingsScreenshotTest.kt) render the
+    // real Settings under Robolectric and compare them with the images in fold/tests/screenshots
+    // (Roborazzi, verify). A missing or changed image fails the test and leaves the new image
+    // (*_actual.png) and a side-by-side diff (*_compare.png) in the unit test results, which CI
+    // uploads when tests fail. Record new images locally with -PorigamiRecordScreenshots.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all { test ->
+                def record = project.hasProperty('origamiRecordScreenshots')
+                test.systemProperty 'roborazzi.test.record', record ? 'true' : 'false'
+                test.systemProperty 'roborazzi.test.verify', record ? 'false' : 'true'
+                test.systemProperty 'roborazzi.compare.output.dir',
+                    "${project.layout.buildDirectory.get().asFile}/test-results/${test.name}/screenshots"
+                test.systemProperty 'robolectric.logging', 'stdout'
+                test.inputs.files(project.fileTree('fold/tests/screenshots'))
+                    .withPropertyName('origamiScreenshots')
+                    .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+                test.maxHeapSize = '3g'
+                test.classpath = project.configurations.origamiTestBouncyCastle + test.classpath
+            }
+        }
+    }
+
     buildFeatures {
         aidl = true
         buildConfig = true
@@ -443,9 +467,25 @@ composeCompiler {
 
 addFrameworkJar('framework-16.jar')
 
+// Origami: Robolectric loads BouncyCastle (a signed jar) on the unit test classpath. The refine
+// plugin instruments every class of every component's dependencies (InstrumentationScope.ALL),
+// which rewrites bcprov but keeps its signature, so the JVM refuses it ("SHA-256 digest error").
+// The untouched jar goes first on the unit test classpath (testOptions.unitTests.all below, which
+// AGP applies after it sets the classpath), so BouncyCastle loads from it.
+configurations {
+    origamiTestBouncyCastle {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+
 dependencies {
     // Origami: unit tests (fold/tests/test)
     testImplementation libs.junit
+    // Origami: Settings screenshot tests (Robolectric renders, Roborazzi compares)
+    testImplementation libs.robolectric
+    origamiTestBouncyCastle(libs.bouncycastle.bcprov) { transitive = false }
+    testImplementation libs.roborazzi
 
     implementation projects.iconloaderlib
     implementation projects.searchuilib

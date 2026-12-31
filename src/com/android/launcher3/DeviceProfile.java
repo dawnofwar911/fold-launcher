@@ -240,6 +240,10 @@ public class DeviceProfile {
     private float mFoldDockWidthFactor = 1f;
     // Origami: Dock style Extended row: the dock's icons spread across every panel
     private boolean mFoldDockFullWidth = false;
+    // Origami: the inner screen's dock as its Dock style lays it out (null = not the inner
+    // screen's two panels); its tray ranks, search bar in the row and Split dock come from here
+    @Nullable
+    private app.lawnchair.hotseat.HomeDockStyle.Layout mFoldDockStyleLayout = null;
     // Fold: "Search bar width": share of the width inside the workspace side padding; < 0 = match
     // the home grid (same edges as the outer icons)
     private float mFoldQsbWidthFactor = app.lawnchair.dock.DockSearchWidth.AUTO;
@@ -538,12 +542,15 @@ public class DeviceProfile {
         // The icons per row already come from it (InvariantDeviceProfile.foldInnerHotseatIcons).
         if (InvariantDeviceProfile.deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY
                 && (mTypeIndex == INDEX_TWO_PANEL_PORTRAIT || mTypeIndex == INDEX_TWO_PANEL_LANDSCAPE)) {
+            PreferenceManager foldPrefs = PreferenceManager.getInstance(context);
             app.lawnchair.hotseat.HomeDockStyle.Layout dockLayout = app.lawnchair.hotseat.HomeDockStyle.inner(
-                    PreferenceManager.getInstance(context).getFoldHomeDockStyle().get(),
-                    numShownHotseatIcons, numHotseatRows, numHotseatPages);
+                    foldPrefs.getFoldHomeDockStyle().get(),
+                    numShownHotseatIcons, numHotseatRows, numHotseatPages,
+                    app.lawnchair.hotseat.HomeDockStyleSettings.options(foldPrefs));
             numHotseatRows = dockLayout.getRows();
             numHotseatPages = dockLayout.getPages();
             mFoldDockFullWidth = dockLayout.getFullWidth();
+            mFoldDockStyleLayout = dockLayout;
         }
         mHotseatColumnSpan = inv.getLogicalColumns();
 
@@ -598,7 +605,7 @@ public class DeviceProfile {
                 hotseatProfile,
                 mDeviceProperties,
                 mIsScalableGrid
-        );
+        ) || isFoldDockSearchInRow(isQsbEnable); // Origami: Dock style, search bar in the row
 
         // Fold: only where the QSB would otherwise sit below the icons (not inline, not the
         // landscape side bar), and only with a QSB and a dock to put it above.
@@ -2173,6 +2180,16 @@ public class DeviceProfile {
         if (isFoldDockWidthApplied()) {
             applyFoldDockWidth(hotseatBarPadding);
         }
+        // Origami: Split dock: the icons are the pinned side only (HomeDockSplit)
+        app.lawnchair.hotseat.HomeDockSplit.Geometry split = getFoldDockSplitGeometry();
+        if (split != null) {
+            boolean rtl = Utilities.isRtl(context.getResources());
+            int width = mDeviceProperties.getWidthPx();
+            int start = split.getPinnedLeft();
+            int end = Math.max(0, width - split.getPinnedRight());
+            hotseatBarPadding.left = rtl ? end : start;
+            hotseatBarPadding.right = rtl ? start : end;
+        }
         return hotseatBarPadding;
     }
 
@@ -2335,6 +2352,68 @@ public class DeviceProfile {
     /** Origami: whether Dock style Extended row spreads the dock across every panel. */
     public boolean isFoldDockFullWidth() {
         return mFoldDockFullWidth;
+    }
+
+    /**
+     * Origami: whether the inner screen's Dock style puts the search bar in the dock's row
+     * (Extended row with Search bar in the row, or Split dock): Launcher3's inline search bar,
+     * only on a scalable grid with a search bar, the dock along the bottom and no taskbar.
+     */
+    private boolean isFoldDockSearchInRow(boolean isQsbEnable) {
+        return mFoldDockStyleLayout != null
+                && mFoldDockStyleLayout.getInlineSearch()
+                && isQsbEnable
+                && mIsScalableGrid
+                && !isTaskbarPresent
+                && !inv.isFixedLandscape
+                && !isVerticalBarLayout()
+                && hotseatProfile.getQsbHeight() > 0;
+    }
+
+    /** Origami: the inner screen's dock as its Dock style lays it out, or null. */
+    @Nullable
+    public app.lawnchair.hotseat.HomeDockStyle.Layout getFoldDockStyleLayout() {
+        return mFoldDockStyleLayout;
+    }
+
+    /** Origami: whether this dock opens a tray (Swipe-up tray, or Two rows + pages at one row). */
+    public boolean isFoldDockTray() {
+        return mFoldDockStyleLayout != null && mFoldDockStyleLayout.getHasTray()
+                && !isVerticalBarLayout() && !isTaskbarPresent;
+    }
+
+    /** Origami: whether the Dock style put the search bar in the dock's row here (A inline, C). */
+    public boolean isFoldDockSearchRow() {
+        return mFoldDockStyleLayout != null && mFoldDockStyleLayout.getInlineSearch() && isQsbInline;
+    }
+
+    /** Origami: whether this dock is the Split dock (pinned | search bar | recents) laid out here. */
+    public boolean isFoldDockSplit() {
+        return mFoldDockStyleLayout != null && mFoldDockStyleLayout.getSplit() && isQsbInline;
+    }
+
+    /**
+     * Origami: the Split dock's geometry (app.lawnchair.hotseat.HomeDockSplit), in hotseat
+     * coordinates, or null when this dock isn't the Split dock.
+     */
+    @Nullable
+    public app.lawnchair.hotseat.HomeDockSplit.Geometry getFoldDockSplitGeometry() {
+        if (!isFoldDockSplit()) return null;
+        int width = mDeviceProperties.getWidthPx();
+        int iconExtra = (iconSizePx - getIconVisibleSizePx(iconSizePx)) / 2;
+        int left = workspacePadding.left + cellLayoutPaddingPx.left + mInsets.left;
+        int right = width - (workspacePadding.right + cellLayoutPaddingPx.right + mInsets.right);
+        int gap = Math.max(hotseatBorderSpace, getHotseatProfile().getMinIconSpacePx());
+        return app.lawnchair.hotseat.HomeDockSplit.layout(width, left - iconExtra, right + iconExtra,
+                iconSizePx, gap, numShownHotseatIcons, mFoldDockStyleLayout.getSplitRecents(),
+                getHotseatProfile().getMinQsbWidthPx(), getFoldHotseatQsbMaxWidthPx());
+    }
+
+    /** Origami: the Split dock's widest search bar: the Search bar width setting's, else none. */
+    private int getFoldHotseatQsbMaxWidthPx() {
+        if (mFoldQsbWidthFactor <= 0f) return 0;
+        return app.lawnchair.dock.DockSearchWidth.widthPx(mFoldQsbWidthFactor, true,
+                getFoldQsbAvailableWidthPx(), getFoldQsbMatchGridWidthPx());
     }
 
     /** Fold: whether the dock's search bar sits above the dock icons (One UI) by the user's choice. */
