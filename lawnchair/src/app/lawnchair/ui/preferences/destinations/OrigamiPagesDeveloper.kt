@@ -326,6 +326,21 @@ internal fun OrigamiDeveloperToolsPage() {
                 onClick = importLayoutOpener(),
             )
         }
+        // Origami settings B+: every setting back as it was before the update (its first start's backup)
+        val restoreScope = rememberCoroutineScope()
+        OrigamiAnchor("restore_bplus", icon = Icons.Outlined.History, tone = OrigamiRowDecor.Tone.DANGER, splittable = false) {
+            ClickablePreference(
+                label = stringResource(R.string.bplus_restore_label),
+                subtitle = stringResource(R.string.bplus_restore_summary),
+                confirmationText = stringResource(R.string.bplus_restore_confirm),
+            ) {
+                restoreScope.launch {
+                    val line = prefs2.restoreSettingsFromBeforeBPlus()
+                    android.widget.Toast.makeText(context, line, android.widget.Toast.LENGTH_LONG).show()
+                    app.lawnchair.preferences.ScreenScope.scheduleReapply()
+                }
+            }
+        }
         OrigamiRouteRow(
             label = R.string.origami_dev_safety_backups,
             destination = app.lawnchair.ui.preferences.navigation.OrigamiPage(OrigamiPageId.SYSTEM.id, "safety_backups"),

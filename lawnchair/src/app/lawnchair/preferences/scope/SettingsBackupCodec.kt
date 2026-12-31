@@ -168,3 +168,46 @@ object SettingsBPlusPlan {
         else -> Plan(true, differing, "separate settings were on, ${differing.size} settings differ")
     }
 }
+
+/**
+ * Origami settings B+: how Settings draws one row (docs/PER_SCREEN_SETTINGS.md, "Rows"). Pure, so
+ * it is unit tested.
+ */
+object SplitRowRule {
+
+    enum class Mode {
+        /** One value: the row's own control, for the screen you're holding. */
+        PLAIN,
+
+        /** Separate screens: label and "Cover x · Inner y"; a tap opens the two-value dialog. */
+        DIALOG,
+
+        /**
+         * Separate screens, but the row's control can't be drawn for the other screen (it also
+         * holds a shared setting, opens a page of its own, or is read outside the preference
+         * adapters): the control for the screen you're holding, with both values under it.
+         */
+        OWN_CONTROL,
+    }
+
+    /** The per-screen keys among [rowKeys] that show split (pairs kept per fold state never do). */
+    fun splitKeys(rowKeys: List<String>, isPerScreen: (String) -> Boolean, isPair: (String) -> Boolean): List<String> =
+        rowKeys.filter { isPerScreen(it) && !isPair(it) }
+
+    fun mode(
+        separate: Boolean,
+        splittable: Boolean,
+        screenOnly: Boolean,
+        rowKeys: List<String>,
+        isPerScreen: (String) -> Boolean,
+        isPair: (String) -> Boolean,
+        ownControl: (String) -> Boolean,
+        hasLabel: Boolean,
+    ): Mode {
+        if (!separate || !splittable || screenOnly) return Mode.PLAIN
+        val split = splitKeys(rowKeys, isPerScreen, isPair)
+        if (split.isEmpty()) return Mode.PLAIN
+        val mixed = rowKeys.any { it !in split }
+        return if (mixed || !hasLabel || split.any(ownControl)) Mode.OWN_CONTROL else Mode.DIALOG
+    }
+}

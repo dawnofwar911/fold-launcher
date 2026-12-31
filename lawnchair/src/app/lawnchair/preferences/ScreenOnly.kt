@@ -79,12 +79,16 @@ object ScreenOnly {
     fun isScreenOnly(key: String?): Boolean = screenOf(key) != null
 
     /**
-     * Whether a row for [screen] (null: both screens) is live in Settings: always with separate
-     * settings off ([enabled] false), else only while Settings edits that screen ([editing]).
+     * Whether a row for [screen] (null: both screens) is shown in Settings: B+ (One UI style,
+     * settings follow the screen you're holding) only on that screen ([editing] is the screen in
+     * use), whether or not the screens share their settings ([enabled] is kept for callers). On the
+     * other screen it is hidden, never drawn as a dimmed or "off" row; the page says "More …
+     * settings on the inner screen" instead.
      */
     @JvmStatic
+    @Suppress("UNUSED_PARAMETER")
     fun applies(screen: Screen?, enabled: Boolean, editing: Screen): Boolean =
-        screen == null || !enabled || editing == screen
+        screen == null || editing == screen
 
     /** [applies] for Settings' [ui] state. */
     @JvmStatic
@@ -94,10 +98,7 @@ object ScreenOnly {
     @JvmStatic
     fun shownWhileEditing(key: String, editing: Screen): Boolean = applies(screenOf(key), enabled = true, editing = editing)
 
-    /**
-     * Whether Settings shows the setting stored as [key] in [state]: always while the screens share
-     * their settings (the switch off), otherwise only while editing [key]'s own screen.
-     */
+    /** Whether Settings shows the setting stored as [key] in [state]: only on [key]'s own screen (B+). */
     @JvmStatic
     fun shown(key: String, state: ScreenScope.UiState): Boolean = applies(screenOf(key), state)
 

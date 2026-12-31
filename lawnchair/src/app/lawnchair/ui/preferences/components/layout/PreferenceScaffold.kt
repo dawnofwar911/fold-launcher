@@ -26,9 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import app.lawnchair.preferences.PerScreenPageKeys
-import app.lawnchair.preferences.currentPerScreenPageKeys
-import app.lawnchair.ui.preferences.components.PerScreenPill
-import app.lawnchair.ui.preferences.components.perScreenSubtitle
 
 /**
  * @param perScreen whether this screen holds settings that can differ between the cover and the
@@ -62,13 +59,9 @@ fun PreferenceScaffold(
                     backArrowVisible = backArrowVisible,
                     label = label,
                     isExpandedScreen = isExpandedScreen,
-                    subtitle = if (perScreen) perScreenSubtitle() else null,
-                    actions = {
-                        // Fold: Cover / Inner pill (draws nothing unless separate settings are on)
-                        // Origami: on the inner screen's two panes the one pill is the list pane's
-                        if (perScreen && !isExpandedScreen) PerScreenPill(pageKeys = currentPerScreenPageKeys())
-                        actions()
-                    },
+                    // B+: no screen picker; Settings follows the screen you're holding
+                    subtitle = null,
+                    actions = { actions() },
                     scrollBehavior = scrollBehavior,
                 )
             }

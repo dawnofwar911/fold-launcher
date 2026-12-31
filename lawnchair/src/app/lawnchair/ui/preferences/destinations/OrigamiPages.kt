@@ -63,9 +63,9 @@ import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.SpaceBar
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ViewColumn
+import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.WidthNormal
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
@@ -89,8 +89,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.LawnchairApp
 import app.lawnchair.data.iconoverride.IconOverrideRepository
 import app.lawnchair.folderstyle.FoldFolderStyle
-import app.lawnchair.preferences.RegisterPerScreenKeys
 import app.lawnchair.hotseat.HomeDockStyle
+import app.lawnchair.preferences.RegisterPerScreenKeys
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
@@ -246,6 +246,12 @@ private fun OrigamiHomePage() {
     val dockShown = prefs2.isHotseatEnabled.getAdapter().state.value
     val searchAbove = prefs2.dockSearchAboveDock.getAdapter().state.value
     rememberFolderStyleVersion()
+    // B+: "Same settings on both screens", first on the page (foldables only)
+    if (isFoldableDevice) {
+        PreferenceGroup {
+            OrigamiAnchor("same_on_both", splittable = false) { SameOnBothScreensSwitch() }
+        }
+    }
     PreferenceGroup(heading = stringResource(R.string.layout)) {
         OrigamiRouteRow(
             label = R.string.grid,

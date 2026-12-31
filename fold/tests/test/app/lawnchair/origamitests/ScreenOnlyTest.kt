@@ -58,10 +58,12 @@ class ScreenOnlyTest {
     }
 
     @Test fun liveOnlyWhileEditingItsScreen() {
-        // Separate settings off: one set of settings, every row as usual
-        assertTrue(ScreenOnly.applies(Screen.INNER, enabled = false, editing = Screen.COVER))
-        assertTrue(ScreenOnly.applies(Screen.COVER, enabled = false, editing = Screen.INNER))
-        // On: only for the screen being edited (the pill, a peek, or the screen in use)
+        // B+: a screen-only row is shown only on its screen, whether or not the screens share
+        // their settings (One UI style: settings follow the screen you're holding)
+        assertFalse(ScreenOnly.applies(Screen.INNER, enabled = false, editing = Screen.COVER))
+        assertFalse(ScreenOnly.applies(Screen.COVER, enabled = false, editing = Screen.INNER))
+        assertTrue(ScreenOnly.applies(Screen.INNER, enabled = false, editing = Screen.INNER))
+        // Separate: the same
         assertTrue(ScreenOnly.applies(Screen.INNER, enabled = true, editing = Screen.INNER))
         assertFalse(ScreenOnly.applies(Screen.INNER, enabled = true, editing = Screen.COVER))
         assertTrue(ScreenOnly.applies(Screen.COVER, enabled = true, editing = Screen.COVER))
@@ -79,7 +81,7 @@ class ScreenOnlyTest {
         val off = ScreenScope.UiState(enabled = false, editing = Screen.COVER, physical = Screen.COVER)
         assertFalse(ScreenOnly.shown("pref_origamiDockTrigger", coverEditing))
         assertTrue(ScreenOnly.shown("pref_origamiDockTrigger", innerEditing))
-        assertTrue(ScreenOnly.shown("pref_origamiDockTrigger", off))
+        assertFalse(ScreenOnly.shown("pref_origamiDockTrigger", off))
         assertTrue(ScreenOnly.shown("fold_drawer_compact_cover", coverEditing))
         assertFalse(ScreenOnly.shown("fold_drawer_compact_cover", innerEditing))
         // Both screens: always

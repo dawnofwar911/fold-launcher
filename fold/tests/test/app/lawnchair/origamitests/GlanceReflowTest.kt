@@ -230,8 +230,9 @@ class GlanceReflowTest {
             assertEquals(ScreenScope.Screen.INNER, ScreenOnly.screenOf(key))
             assertTrue(ScreenOnly.shownWhileEditing(key, ScreenScope.Screen.INNER))
             assertFalse(ScreenOnly.shownWhileEditing(key, ScreenScope.Screen.COVER))
-            // Shown whenever the screens share their settings
-            assertTrue(ScreenOnly.shown(key, ScreenScope.UiState(false, ScreenScope.Screen.COVER)))
+            // B+: hidden on the cover whether or not the screens share their settings
+            assertFalse(ScreenOnly.shown(key, ScreenScope.UiState(false, ScreenScope.Screen.COVER)))
+            assertTrue(ScreenOnly.shown(key, ScreenScope.UiState(false, ScreenScope.Screen.INNER)))
             assertFalse(ScreenOnly.shown(key, ScreenScope.UiState(true, ScreenScope.Screen.COVER)))
             // The inner screen's old copy wins once
             assertEquals(key + ScreenScope.INNER_SUFFIX, ScreenOnly.promoteFrom(key, hasInnerCopy = true))

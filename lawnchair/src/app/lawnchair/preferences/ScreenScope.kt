@@ -293,18 +293,19 @@ object ScreenScope {
 
     private fun computeToken(): Token {
         if (!enabled || suspended) return Token(false, Screen.COVER)
-        // Developer options › Force screen profile: the forced screen's settings, Settings open or not
-        val screen = editState.forced ?: if (editing) editState.editing(displayScreen) else displayScreen
+        // Developer options › Force screen profile: the forced screen's settings, Settings open or not.
+        // B+: Settings never picks a screen of its own (no peek): it shows the screen you're
+        // holding, which is the one the launcher is on, so Settings can't change what it reads.
+        val screen = editState.forced ?: displayScreen
         return Token(true, screen)
     }
 
-    private fun uiStateNow() = UiState(enabled, editState.editing(displayScreen), displayScreen)
+    private fun uiStateNow() = UiState(enabled, displayScreen, displayScreen)
 
     private fun publish() {
         val old = stateFlow.value
         val token = computeToken()
         uiFlow.value = uiStateNow()
-        if (editing && enabled && editState.isPeeking(displayScreen)) editDiverged = true
         if (token == old) return
         stateFlow.value = token
         Log.d(TAG, "scope $old -> $token (display=$displayScreen editing=$editing)")
@@ -627,8 +628,7 @@ object ScreenScope {
      */
     @JvmStatic
     fun setEditScreen(screen: Screen) {
-        editState.pick(screen, displayScreen)
-        publish()
+        Log.d(TAG, "setEditScreen($screen) ignored: Settings follows the screen in use")
     }
 
     /** Developer options › Force screen profile: the forced screen, or null (Automatic). */
@@ -706,6 +706,45 @@ object ScreenScope {
                 if (wasInnerDifferent) scheduleReapply()
             }
             onDone?.invoke()
+        }
+    }
+
+    /**
+     * B+: "Same settings on both screens" turned on while some settings differ, with the screen
+     * whose values to keep ([keep], the turn-on dialog's Keep cover / Keep inner). Backs up every
+     * store first, copies [keep]'s per-screen values to the other screen, then turns separate
+     * settings off. The launcher is rebuilt when the screen it is on takes the other's values.
+     * [onDone] runs on the main thread with whether it worked; on failure nothing is turned off.
+     */
+    fun joinScreens(context: Context, keep: Screen, onDone: ((Boolean) -> Unit)? = null) {
+        init(context)
+        val app = context.applicationContext
+        scope.launch {
+            val ok = runCatching {
+                val backup = SettingsBPlusMigration.backupNow(app, "before Same settings on both screens, keeping $keep")
+                check(backup != null) { "backup failed" }
+                if (keep == Screen.COVER) {
+                    copyCurrentToInner(app)
+                } else {
+                    val prefs = PreferenceManager.getInstance(app)
+                    withContext(Dispatchers.IO) {
+                        copyInnerToBase(LauncherPrefs.getPrefs(app), prefs.prefsMap.keys)
+                        copyInnerToBase(FoldFolderStyle.rawPrefs(app), FoldFolderStyle.ALL_KEYS)
+                    }
+                    PreferenceManager2.getInstance(app).copyInnerToCover()
+                }
+                withContext(Dispatchers.IO) {
+                    rawSp?.edit()?.putBoolean(KEY_ENABLED, false)?.remove(KEY_SUSPENDED)
+                        ?.remove(KEY_REAPPLY_AT)?.remove(KEY_CRASHES)?.commit()
+                }
+            }.onFailure { Log.e(TAG, "joinScreens($keep) failed; screens stay separate", it) }.isSuccess
+            if (ok) {
+                Log.d(TAG, "same settings on both screens, kept the $keep screen's")
+                enabled = false
+                publish()
+                if (keep != displayScreen) scheduleReapply()
+            }
+            onDone?.invoke(ok)
         }
     }
 

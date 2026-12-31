@@ -223,6 +223,6 @@
     <string name="origami_screen_only_cover" translatable="false">Cover screen only</string>
     <string name="origami_screen_only_edit_inner" translatable="false">Edit inner screen</string>
     <string name="origami_screen_only_edit_cover" translatable="false">Edit cover screen</string>
-    <string name="origami_screen_only_page_inner" translatable="false">These settings are only used on the inner screen, and are the same whichever screen you edit. You\'re editing the cover screen\'s settings.</string>
-    <string name="origami_screen_only_page_cover" translatable="false">These settings are only used on the cover screen, and are the same whichever screen you edit. You\'re editing the inner screen\'s settings.</string>
+    <string name="origami_screen_only_page_inner" translatable="false">These settings are on the inner screen. Unfold your phone to change them.</string>
+    <string name="origami_screen_only_page_cover" translatable="false">These settings are on the cover screen. Fold your phone to change them.</string>
 </resources>

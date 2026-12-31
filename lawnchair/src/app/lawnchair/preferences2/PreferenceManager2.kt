@@ -1255,6 +1255,17 @@ class PreferenceManager2 @Inject constructor(
         }
     }
 
+    /**
+     * Origami settings B+: stores [value] under the stored key [name] as it is (null removes it),
+     * for a split row's other screen ([ScreenScope.keyFor]); the screen in use isn't touched.
+     */
+    suspend fun writeRawValue(name: String, value: Any?) {
+        rawDataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey(name))
+            if (value != null) with(ScreenScope) { prefs.putRaw(name, value) }
+        }
+    }
+
     /** Origami settings B+: Developer options › Restore settings from before B+. */
     suspend fun restoreSettingsFromBeforeBPlus(): String = SettingsBPlusMigration.restoreLatest(context, rawDataStore)
 

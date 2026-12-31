@@ -73,7 +73,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.lawnchair.preferences.ScreenScope
-import app.lawnchair.ui.preferences.components.PerScreenSwitchPreference
 import app.lawnchair.ui.preferences.components.closedPhoneIcon
 import app.lawnchair.ui.preferences.components.layout.origamiDotColor
 import app.lawnchair.ui.preferences.components.openPhoneIcon
@@ -137,30 +136,6 @@ internal fun OrigamiPerScreenSheetContent(navController: NavController?, onDone:
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            if (ui.enabled) {
-                val cover = editing == ScreenScope.Screen.COVER
-                Surface(
-                    shape = CircleShape,
-                    color = colors.surfaceContainerHighest,
-                    onClick = { ScreenScope.setEditScreen(if (cover) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER) },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (cover) closedPhoneIcon else openPhoneIcon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(if (cover) R.string.origami_sheet_editing_cover else R.string.origami_sheet_editing_inner),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
         }
 
         // The list: scrolls between the title and the footer
@@ -179,14 +154,7 @@ internal fun OrigamiPerScreenSheetContent(navController: NavController?, onDone:
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
-                item(key = "switch") {
-                    Column(Modifier.clip(MaterialTheme.shapes.large)) {
-                        PerScreenSwitchPreference(
-                            label = stringResource(R.string.origami_sheet_separate),
-                            description = stringResource(R.string.origami_sheet_separate_summary),
-                        )
-                    }
-                }
+                // B+: the master switch lives at the top of Settings › Home screen
                 if (ui.enabled) {
                     if (count == 0) {
                         item(key = "none") {

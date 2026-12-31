@@ -35,8 +35,8 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CallToAction
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search as OutlinedSearch
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Search as OutlinedSearch
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,7 +49,9 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -275,19 +277,29 @@ fun OrigamiAnchor(
      * hidden while Settings edits the other screen ([ScreenOnlyGate]).
      */
     screenOnly: ScreenScope.Screen? = null,
+    /**
+     * B+: whether the row's own control may be split per screen while the screens are separate
+     * ([SplitScreenRow]); false for rows that only open another page.
+     */
+    splittable: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val page = LocalOrigamiPage.current
     val rowKeys = remember(page, key, keys) {
         keys ?: page?.let { OrigamiSettingsKeys.keysOf(it, key) }.orEmpty()
     }
-    val differing = if (rowKeys.isEmpty()) emptyList() else origamiDiffering().filter { it in rowKeys }
-    val decor = remember(icon, differing.isNotEmpty(), segmented, tone) { OrigamiRowDecor(icon, differing.isNotEmpty(), segmented, tone) }
-    if (differing.isNotEmpty()) decor.tooltip = origamiDotTooltip(differing)
+    val ui by ScreenScope.uiState.collectAsState()
+    // B+: no differs dots (a split row shows both values instead)
+    val decor = remember(icon, segmented, tone) { OrigamiRowDecor(icon, false, segmented, tone) }
+    val splitKeys = if (splittable && ui.enabled && screenOnly == null && rowKeys.isNotEmpty()) splitKeysOf(rowKeys) else emptyList()
     CompositionLocalProvider(LocalOrigamiRowDecor provides decor) {
-        // Used on one screen only: hidden while Settings edits the other screen
+        // Used on one screen only: hidden on the other screen
         ScreenOnlyGate(screenOnly) {
-            AnchorBox(key, content)
+            if (splitKeys.isEmpty()) {
+                AnchorBox(key, content)
+            } else {
+                AnchorBox(key) { SplitScreenRow(rowKeys, splitKeys, content) }
+            }
         }
     }
 }
@@ -417,10 +429,12 @@ fun OrigamiPageScreen(page: OrigamiPageId, anchor: String = "") {
             LocalOrigamiDiffering provides differing,
         ) {
             Column(modifier = Modifier.onGloballyPositioned { anchors.content = it }) {
-                // A page used on one screen only: "Inner screen only" while editing the other one
+                // A page used on one screen only: one grey line on the other screen
                 ScreenOnlyGate(page.screenOnly, page = true) {
                     OrigamiPageContent(page)
                 }
+                // B+: "More Dock settings on the inner screen" when rows here are hidden
+                ScreenOnlyMoreLine(page)
             }
         }
     }
@@ -450,7 +464,7 @@ fun OrigamiNavRow(
     icon: ImageVector? = null,
 ) {
     // Its dot: a setting on the page it opens (or under it) differs; a page for one screen says so
-    OrigamiAnchor(anchor, icon = icon, keys = remember(page) { OrigamiSettingsKeys.keysUnder(page) }, screenOnly = page.screenOnly) {
+    OrigamiAnchor(anchor, icon = icon, keys = remember(page) { OrigamiSettingsKeys.keysUnder(page) }, screenOnly = page.screenOnly, splittable = false) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = page.route,
@@ -472,7 +486,7 @@ fun OrigamiRouteRow(
 ) {
     val opens = (destination as? OrigamiPage)?.let { OrigamiPageId.of(it.id) }
     val opensKeys = remember(opens) { opens?.let { OrigamiSettingsKeys.keysUnder(it) } }
-    OrigamiAnchor(anchor, icon = icon, keys = opensKeys, tone = tone, screenOnly = opens?.screenOnly) {
+    OrigamiAnchor(anchor, icon = icon, keys = opensKeys, tone = tone, screenOnly = opens?.screenOnly, splittable = false) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = destination,

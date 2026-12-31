@@ -55,10 +55,10 @@ object SettingsBPlusMigration {
     const val VERSION = 1
 
     /**
-     * Whether the migration changes the switch. Stage 1 (storage and registry only) runs it dry:
-     * backup and plan, logged, nothing changed and not marked done.
+     * Whether the migration changes the switch (stage 1 ran it dry: backup and plan logged,
+     * nothing changed, not marked done).
      */
-    const val APPLY = false
+    const val APPLY = true
 
     private const val DIR = "settings_backup"
     private const val PREFIX = "settings-before-bplus-"
@@ -125,6 +125,21 @@ object SettingsBPlusMigration {
         out += FoldFolderStyleValues.differing(folder, FoldFolderStyle.ALL_KEYS, ScreenScope::isPerScreen)
         out += ScreenEditState.differing(base(ds), listOf(ScreenEditState.Store(ds) { dataStoreDefaults[it] }), ScreenScope::isPerScreen)
         return out
+    }
+
+    /**
+     * A backup of every settings store now (before "Same settings on both screens" copies one
+     * screen's values over the other's). Null when it couldn't be written.
+     */
+    suspend fun backupNow(context: Context, note: String): File? {
+        val app = context.applicationContext ?: context
+        return runCatching {
+            val ds = app.lawnchair.preferences2.PreferenceManager2.getInstance(app).rawPreferencesFlow().first()
+                .asMap().entries.associate { it.key.name to it.value }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                writeBackup(app, LauncherPrefs.getPrefs(app).all, FoldFolderStyle.rawPrefs(app).all, ds, note)
+            }
+        }.onFailure { Log.e(TAG, "B+ backup failed", it) }.getOrNull()
     }
 
     private fun writeBackup(

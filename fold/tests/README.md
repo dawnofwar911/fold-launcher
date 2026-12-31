@@ -176,3 +176,9 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   shared keys never differ); the backup keeps every value and type exactly and a bad file is never
   read; a restore puts settings back and leaves Launcher3 state alone; migrate then restore is
   exactly the stored settings from before.
+- `SettingsBPlusRowsTest`: how B+ draws a row (`SplitRowRule`): with Same settings on both screens
+  every row is its own control; separate, a per-screen row shows both values and opens the
+  two-value dialog, shared / screen-only / pair rows and rows that open a page never split, and a
+  row mixed with a shared setting or read outside the adapters (Folder style, colours) keeps its
+  control with both values under it; screen-only rows are hidden on the other screen whatever
+  the switch says.
