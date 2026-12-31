@@ -120,6 +120,7 @@ class OrigamiDockService :
     private var insetZeroLogged = false
     private var ignoredOverlayLogs = 0
     private lateinit var splitter: DockSplitter
+    private lateinit var cover: DockSplitCover
     private var lastReason: DockHideReason? = DockHideReason.DISABLED
     private var imePackages: Set<String> = emptySet()
     private var feedPackage: String? = null
@@ -152,6 +153,7 @@ class OrigamiDockService :
                 Intent.ACTION_SCREEN_OFF -> {
                     screenOn = false
                     splitter.cancel("screen off")
+                    cover.removeNow("screen off")
                     overlay.removeNow("screen off")
                 }
                 Intent.ACTION_SCREEN_ON -> {
@@ -179,6 +181,7 @@ class OrigamiDockService :
         sp = OrigamiDock.prefs(this)
         overlay = DockOverlay(this, wm, this)
         splitter = DockSplitter(this)
+        cover = DockSplitCover(this, wm) { log(it) }
         settings = OrigamiDock.settings(this)
         sp.registerOnSharedPreferenceChangeListener(this)
         mru = DockRecents.decode(getSharedPreferences(OrigamiDock.MRU_FILE, MODE_PRIVATE).getString(OrigamiDock.MRU_KEY, ""))
@@ -241,6 +244,7 @@ class OrigamiDockService :
         runCatching { splitter.cancel(why) }
         main.removeCallbacksAndMessages(null)
         runCatching { overlay.removeNow(why) }
+        runCatching { cover.removeNow(why) }
         removeTrigger()
         runCatching { sp.unregisterOnSharedPreferenceChangeListener(this) }
         runCatching { unregisterReceiver(screenReceiver) }
@@ -782,6 +786,26 @@ class OrigamiDockService :
     }
 
     override fun popupAvailable(): Boolean = DockShell.availableCached()
+
+    override fun coverOn(): Boolean = settings?.splitCover != false
+
+    override fun showCover(app: DockApp, keepPkg: String, side: DockSplitSide, onShown: (Boolean) -> Unit) {
+        if (!connected || !screenOn) return onShown(false)
+        val dropped = DockSplitCover.Half(copyOf(app.icon), app.label, dropped = true)
+        val kept = apps.apps[keepPkg]?.let { DockSplitCover.Half(copyOf(it.icon), it.label, dropped = false) } ?: runCatching {
+            val info = packageManager.getApplicationInfo(keepPkg, 0)
+            DockSplitCover.Half(packageManager.getApplicationIcon(info), packageManager.getApplicationLabel(info), dropped = false)
+        }.getOrElse { DockSplitCover.Half(null, keepPkg, dropped = false) }
+        val (left, right) = if (side == DockSplitSide.LEFT) dropped to kept else kept to dropped
+        val sc = screen()
+        cover.show(left, right, sc.width, sc.height, DockStyle.from(this), "${app.pkg} to the ${side.name.lowercase()} of $keepPkg", onShown)
+    }
+
+    override fun liftCover(why: String) = cover.lift(why)
+
+    /** A drawable of its own for the cover (the dock's icons share theirs with its views). */
+    private fun copyOf(d: android.graphics.drawable.Drawable?): android.graphics.drawable.Drawable? =
+        d?.constantState?.newDrawable(resources)?.mutate() ?: d
 
     override fun onDragStarted(app: DockApp) = splitter.prefetch("drag of ${app.pkg}")
 

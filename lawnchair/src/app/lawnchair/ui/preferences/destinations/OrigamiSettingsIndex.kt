@@ -310,6 +310,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dock_hide_fullscreen, OrigamiPageId.DOCK, "dock_hide_fullscreen", "full screen, fullscreen, games, video", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_haptics, OrigamiPageId.DOCK, "dock_haptics", "haptics, vibration, dock", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_shell_split, OrigamiPageId.DOCK, "dock_shell_split", "dock, split, split view, split screen, wmshell, shizuku, systemui, left, right", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_split_cover, OrigamiPageId.DOCK, "dock_split_cover", "dock, split, flash, full screen, cover, preview, animation", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_service, OrigamiPageId.DOCK, "dock_service", "accessibility, accessibility service, permission, restricted settings", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_usage, OrigamiPageId.DOCK, "dock_usage", "usage access, usage stats, recents", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_what_it_uses, OrigamiPageId.DOCK, "dock_what_it_uses", "privacy, disclosure, what it uses, permissions", shownWhen = OrigamiRowCondition.DOCK_ON),

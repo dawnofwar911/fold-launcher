@@ -306,6 +306,15 @@ private fun OrigamiDockBehaviourGroup() {
                 description = stringResource(R.string.origami_dock_shell_split_summary),
             )
         }
+        // Build 316 ("Can we remove that flash?"): the split preview over the switch for an app
+        // that has no task yet (DockSplitCover)
+        OrigamiAnchor("dock_split_cover", icon = Icons.Outlined.VerticalSplit) {
+            SwitchPreference(
+                adapter = prefs.origamiDockSplitCover.getAdapter(),
+                label = stringResource(R.string.origami_dock_split_cover),
+                description = stringResource(R.string.origami_dock_split_cover_summary),
+            )
+        }
     }
 }
 

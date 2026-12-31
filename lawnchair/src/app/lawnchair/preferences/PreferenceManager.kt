@@ -174,6 +174,7 @@ class PreferenceManager @Inject constructor(
     val origamiDockHoldToOpen = BoolPref("pref_origamiDockHoldToOpen", false)
     val origamiDockDebugStrip = BoolPref("pref_origamiDockDebugStrip", false)
     val origamiDockShellSplit = BoolPref("pref_origamiDockShellSplit", true)
+    val origamiDockSplitCover = BoolPref("pref_origamiDockSplitCover", true)
     val origamiDockPinned = StringPref("pref_origamiDockPinned", "home")
     val origamiDockRecents = IntPref("pref_origamiDockRecents", 3)
     val origamiDockDrawerButton = BoolPref("pref_origamiDockDrawerButton", true)

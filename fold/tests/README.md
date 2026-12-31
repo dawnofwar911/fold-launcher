@@ -27,6 +27,10 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   off; Move anywhere; too big), the smallest bigger size offered and that a request only ever grows it,
   what is drawn meanwhile (Dashboard shown as Card + tiles), who owns each setting and its screen tag, and
   the plate becoming one value for both screens (kept on if either screen had it on).
+- `DockSearchWidthTest`: the home dock's Search bar width (`DockSearchWidth`): unset keeps each
+  layout's old width (home grid on one panel, dock on two), old stored values mean the same, the
+  inner screen's Home grid spans both pages and Custom 100% is the full width, Dock keeps Launcher3's
+  width, Custom is clamped, and picking a choice stores it ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit

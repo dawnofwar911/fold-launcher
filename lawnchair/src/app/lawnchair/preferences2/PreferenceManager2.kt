@@ -1054,11 +1054,12 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadGrid() },
     )
 
-    // Fold: dock search bar width as a share of the width inside the home screen's side padding;
-    // below 0 means "match the home grid" (same edges as the outer icons)
+    // Fold: dock search bar width (per screen), see app.lawnchair.dock.DockSearchWidth: above 0 a
+    // share of the width inside the home screen's side padding (Custom), -1 the home grid, -2 the
+    // dock icons' width, -3 (default) what each layout always had (grid on one panel, dock on two)
     val dockSearchWidthFactor = preference(
         key = floatPreferencesKey("fold_dock_search_width_factor"),
-        defaultValue = -1f,
+        defaultValue = app.lawnchair.dock.DockSearchWidth.AUTO,
         onSet = { reloadHelper.reloadGrid() },
     )
 
