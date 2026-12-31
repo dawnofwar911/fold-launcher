@@ -2,7 +2,7 @@
 <!-- Origami settings B+ (docs/PER_SCREEN_SETTINGS.md): the master switch, split rows and their dialogs. -->
 <resources>
     <string name="bplus_same_label" translatable="false">Same settings on both screens</string>
-    <string name="bplus_same_on" translatable="false">The cover and the inner screen use one set of settings</string>
+    <string name="bplus_same_on" translatable="false">One layout for the cover and inner screen</string>
     <string name="bplus_same_off" translatable="false">Each screen has its own values. Rows show both</string>
     <string name="bplus_cover_inner" translatable="false">Cover %1$s · Inner %2$s</string>
     <string name="bplus_cover_screen" translatable="false">Cover screen</string>

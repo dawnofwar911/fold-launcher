@@ -190,6 +190,12 @@ object SplitRowRule {
         OWN_CONTROL,
     }
 
+    /**
+     * Settings redesign P20: every row's control can be drawn for either screen (Folder style and
+     * colour rows follow LocalSettingsScreen too), so none keeps its own control for that reason.
+     */
+    val DRAWN_FOR_EITHER_SCREEN: (String) -> Boolean = { false }
+
     /** The per-screen keys among [rowKeys] that show split (pairs kept per fold state never do). */
     fun splitKeys(rowKeys: List<String>, isPerScreen: (String) -> Boolean, isPair: (String) -> Boolean): List<String> =
         rowKeys.filter { isPerScreen(it) && !isPair(it) }

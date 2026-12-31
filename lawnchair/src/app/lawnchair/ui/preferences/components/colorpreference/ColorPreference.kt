@@ -49,10 +49,12 @@ fun ColorPreference(
     val model = modelList[preference.key.name]
     val adapter: PreferenceAdapter<ColorOption> = model.prefObject.getAdapter()
     val navController = LocalNavController.current
+    // Settings B+ (P20): in one half of a split row's dialog, the colour page edits that half's screen
+    val pinned = app.lawnchair.preferences.pinnedScreen(model.prefObject.key.name)
     ColorPreference(
         label = stringResource(id = model.labelRes),
         selectedColor = adapter.state.value,
-        onClick = { navController.navigate(route = ColorSelectionRoute(model.prefObject.key.name)) },
+        onClick = { navController.navigate(route = ColorSelectionRoute(model.prefObject.key.name, pinned?.name)) },
         modifier = modifier,
     )
 }

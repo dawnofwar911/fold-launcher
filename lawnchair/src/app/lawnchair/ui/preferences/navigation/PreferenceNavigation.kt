@@ -242,13 +242,27 @@ fun PreferenceNavigation(
             val screen: ColorSelection = backStackEntry.toRoute()
             val modelList = ColorPreferenceModelList.INSTANCE.get(LocalContext.current)
             val model = modelList[screen.prefKey]
-            ColorSelection(
-                label = stringResource(id = model.labelRes),
-                preference = model.prefObject,
-                dynamicEntries = model.dynamicEntries,
-                // Fold: Cover | Inner only for a colour kept per screen (not the accent colour)
-                perScreen = app.lawnchair.preferences.ScreenScope.isPerScreen(screen.prefKey),
-            )
+            // Settings B+ (P20): opened from one half of a split row's dialog, it edits that screen
+            val pinned = screen.screen?.let { name ->
+                app.lawnchair.preferences.ScreenScope.Screen.entries.firstOrNull { it.name == name }
+            }
+            val baseLabel = stringResource(id = model.labelRes)
+            val label = if (pinned == null) {
+                baseLabel
+            } else {
+                baseLabel + " · " + stringResource(
+                    if (pinned == app.lawnchair.preferences.ScreenScope.Screen.INNER) com.android.launcher3.R.string.bplus_inner_screen else com.android.launcher3.R.string.bplus_cover_screen,
+                )
+            }
+            androidx.compose.runtime.CompositionLocalProvider(app.lawnchair.preferences.LocalSettingsScreen provides pinned) {
+                ColorSelection(
+                    label = label,
+                    preference = model.prefObject,
+                    dynamicEntries = model.dynamicEntries,
+                    // Fold: Cover | Inner only for a colour kept per screen (not the accent colour)
+                    perScreen = pinned == null && app.lawnchair.preferences.ScreenScope.isPerScreen(screen.prefKey),
+                )
+            }
         }
 
         composable<CreateBackup>(
