@@ -66,7 +66,7 @@ import org.robolectric.shadows.ShadowEnvironment
  */
 @RunWith(OrigamiRobolectricRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = SettingsScreenshotTest.COVER)
+@Config(sdk = [36], qualifiers = SettingsScreenshotTest.COVER, shadows = [OrigamiShadowLauncherApps::class])
 class SettingsScreenshotTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
