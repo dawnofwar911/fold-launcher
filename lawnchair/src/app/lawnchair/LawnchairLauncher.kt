@@ -630,9 +630,18 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
     }
 
+    private val mainHandlerForGlass by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
     // Shizuku can come up after the launcher, or stop.
+    private val liveCaptureRecheck = Runnable {
+        if (!isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) recheckGlassBlur()
+    }
+
+    // Origami: Shizuku over wireless debugging can drop and come back within a second (Wi-Fi,
+    // Auto Blocker); one recheck once it has settled, so a flap never rebuilds home twice
     private val liveCaptureListener = Runnable {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) recheckGlassBlur()
+        mainHandlerForGlass.removeCallbacks(liveCaptureRecheck)
+        mainHandlerForGlass.postDelayed(liveCaptureRecheck, 1500L)
     }
 
     override fun onDestroy() {
@@ -640,6 +649,7 @@ class LawnchairLauncher : QuickstepLauncher() {
         app.lawnchair.foldmotion.FoldMotion.onLauncherDestroyed(this)
         super.onDestroy()
         LiveWallpaperCapture.removeListener(liveCaptureListener)
+        mainHandlerForGlass.removeCallbacks(liveCaptureRecheck)
         // Only actually closes if required, safe to call if not enabled
         SmartspacerClient.close()
         HomeBackdrop.stop(homeBackdrop)

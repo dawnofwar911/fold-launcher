@@ -69,11 +69,15 @@ import app.lawnchair.dock.DockTrigger
 import app.lawnchair.dock.OrigamiDock
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.shizuku.ShizukuHint
 import app.lawnchair.ui.ModalBottomSheetContent
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
+import app.lawnchair.ui.preferences.components.controls.ShizukuHintRow
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
+import app.lawnchair.ui.preferences.components.controls.rememberShizukuStatus
+import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
@@ -150,7 +154,7 @@ internal fun OrigamiDockPage() {
         }
         OrigamiDockShowGroup()
         OrigamiDockAppsGroup()
-        OrigamiDockBehaviourGroup()
+        OrigamiDockBehaviourGroup(serviceOn = serviceOn)
         OrigamiDockPermissionsGroup(serviceOn = serviceOn, usage = usage)
     }
 }
@@ -250,8 +254,9 @@ private fun OrigamiDockAppsGroup() {
 
 /** Behaviour: Auto-hide after, Hide over the keyboard (the window list), Hide in full-screen apps and games, Haptics. */
 @Composable
-private fun OrigamiDockBehaviourGroup() {
+private fun OrigamiDockBehaviourGroup(serviceOn: Boolean) {
     val prefs = preferenceManager()
+    val shizuku by rememberShizukuStatus()
     val autoHide = prefs.origamiDockAutoHide.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.origami_dock_section_behaviour)) {
         OrigamiAnchor("dock_auto_hide", segmented = true) {
@@ -299,12 +304,24 @@ private fun OrigamiDockBehaviourGroup() {
         }
         // Build 307: on One UI only WMShell's own split command (through Shizuku) splits from full
         // screen, so it is on by default here, guarded (DockWmShellGuard); was a Developer option
+        val shellSplit = prefs.origamiDockShellSplit.getAdapter()
         OrigamiAnchor("dock_shell_split", icon = Icons.Outlined.VerticalSplit) {
             SwitchPreference(
-                adapter = prefs.origamiDockShellSplit.getAdapter(),
+                adapter = shellSplit,
                 label = stringResource(R.string.origami_dock_shell_split),
                 description = stringResource(R.string.origami_dock_shell_split_summary),
             )
+        }
+        // One quiet line while the dock splits with Shizuku and Shizuku isn't there (it drops on
+        // wireless debugging); the dock binds again by itself when it is back (DockShell)
+        val hint = ShizukuHint.forDock(
+            serviceOn,
+            shellSplit.state.value,
+            shizuku != ShizukuHint.Kind.NOT_RUNNING,
+            shizuku == ShizukuHint.Kind.NONE,
+        )
+        ExpandAndShrink(visible = hint != ShizukuHint.Kind.NONE) {
+            ShizukuHintRow(kind = hint, text = stringResource(R.string.origami_dock_shizuku_stopped))
         }
         // Build 316 ("Can we remove that flash?"): the split preview over the switch for an app
         // that has no task yet (DockSplitCover)
