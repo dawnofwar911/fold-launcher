@@ -136,7 +136,6 @@ of them (`app.lawnchair.preferences.ScreenOnly`):
 | Inner | Wide layouts on the inner screen (`glance_wide_inner`) and Glance width on the inner screen (`glance_width`) | Glance & Feed › At a Glance (Enhanced Glance only) |
 | Inner | Dock style (`pref_foldHomeDockStyle`) | Home screen › Dock › Icons ([HOME_DOCK.md](HOME_DOCK.md)); what it sets on Dock icons / rows / pages / width is derived, never stored |
 | Cover | Compact rows on the cover screen (`fold_drawer_compact_cover`) | Apps › Layout |
-| Inner | Full width when unfolded (`glance_wide_inner`) | Glance & Feed. Being made inner-only by the wide-Glance work (with its Glance size options), which adds it to `ScreenOnly.INNER` and hides its row with `ScreenOnly.shown`; until then it is still per-screen |
 
 Compact rows on the cover used to work only while Fold-aware layout was on (on the cover). They
 are now separate settings, each for its own screen; where Fold-aware layout was off on the cover,

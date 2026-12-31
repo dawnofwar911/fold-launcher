@@ -6,6 +6,7 @@ import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.Fit
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.HostSize
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.Measured
+import app.lawnchair.smartspace.glance.wide.GlanceTree
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -184,5 +185,53 @@ class GlanceSettingsTest {
         assertFalse("pref_foldGlanceBoldPlateFrosted" in plan2.put)
         assertTrue("pref_foldGlanceBoldPlateFrosted__inner" in plan2.remove)
         assertTrue(ScreenOnly.migration(plan2.put, true).isEmpty)
+    }
+
+    // ---- build 328: the schema as it really arrives, nested Bundles (GlanceTree) ----
+
+    /** Stands in for android.os.Bundle: GlanceTree reads it through nodeOf, as GlanceWideBundles does. */
+    private class FakeBundle(val entries: Map<String, Any?>)
+
+    private fun asBundles(v: Any?): Any? = when (v) {
+        is Map<*, *> -> FakeBundle(v.entries.associate { (k, x) -> k as String to asBundles(x) })
+        is List<*> -> ArrayList(v.map { asBundles(it) })
+        else -> v
+    }
+
+    private fun read(root: Any, cut: MutableList<String> = mutableListOf()) =
+        GlanceTree.toTree(root, nodeOf = { (it as? FakeBundle)?.entries }, onTooDeep = { cut += it })
+
+    @Test fun schemaOptionsSurviveTheBundleTree() {
+        // Enhanced Glance 199's reply: layout section with Wide layout + Tiles show choices and a link
+        val tiles = mapOf(
+            C.KEY_KEY to "glance_wide_tiles", C.KEY_TYPE to C.TYPE_CHOICE, C.KEY_TITLE to "Tiles show", C.KEY_VALUE to "next",
+            C.KEY_OPTIONS to listOf(mapOf(C.KEY_VALUE to "next", C.KEY_TITLE to "Next cards"), mapOf(C.KEY_VALUE to "pinned", C.KEY_TITLE to "Pinned")),
+        )
+        val pinned = mapOf(C.KEY_KEY to "glance_wide_pinned", C.KEY_TYPE to C.TYPE_LINK, C.KEY_TITLE to "Pinned cards", C.KEY_TARGET to "pinned")
+        val cut = mutableListOf<String>()
+        val tree = read(asBundles(schemaTree(layoutItem("card"), tiles, pinned))!!, cut)
+        assertTrue("nothing cut for depth: $cut", cut.isEmpty())
+        val s = GlanceSettingsModel.parse(tree)!!
+        // Build 328 cut the tree at 6 levels: options came through empty, so both choices were
+        // dropped and only "Pinned cards" was drawn
+        val layout = s.item("glance_wide_layout")
+        assertNotNull("Wide layout choice kept", layout)
+        assertEquals(listOf("card", "tiles", "dashboard"), layout!!.options.map { it.value })
+        assertEquals(250f, layout.options[2].requires?.minHeightDp)
+        assertEquals("tiles", layout.options[2].fallback)
+        assertEquals(listOf("next", "pinned"), s.item("glance_wide_tiles")!!.options.map { it.value })
+        assertEquals("pinned", s.item("glance_wide_pinned")!!.target)
+        assertTrue(GlanceTree.MAX_DEPTH >= 9)
+    }
+
+    @Test fun treeCutsOnlyWhatIsTooDeep() {
+        var deep: Any? = mapOf("leaf" to 1)
+        repeat(GlanceTree.MAX_DEPTH + 4) { deep = mapOf("next" to deep) }
+        val cut = mutableListOf<String>()
+        val tree = read(asBundles(mapOf("top" to 7, "deep" to deep))!!, cut)
+        assertEquals(7, tree!!["top"])
+        assertEquals(1, cut.size)
+        // not a node: read as null
+        assertNull(GlanceTree.toTree("plain", nodeOf = { null }))
     }
 }

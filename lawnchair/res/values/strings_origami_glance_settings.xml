@@ -54,4 +54,8 @@
     <!-- Origami installed but not the home app (Enhanced Glance uses its own settings then) -->
     <string name="glance_not_home_title">Origami isn\'t your home app</string>
     <string name="glance_not_home_summary">These apply once Origami is your home app. Until then Enhanced Glance uses its own widget settings.</string>
+
+    <!-- A Glance setting couldn't be saved or Enhanced Glance didn't answer (never silently do nothing) -->
+    <string name="glance_settings_error_save">Couldn\'t save the Glance setting. Nothing changed.</string>
+    <string name="glance_settings_error_eg">Enhanced Glance didn\'t take the change. Nothing changed.</string>
 </resources>

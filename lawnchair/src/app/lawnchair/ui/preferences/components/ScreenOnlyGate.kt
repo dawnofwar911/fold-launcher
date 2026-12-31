@@ -89,7 +89,9 @@ fun ScreenOnlyGate(
     Column {
         ScreenOnlyBanner(screen)
         Box {
-            Box(
+            // A Column, not a Box: a page's rows are several children, which a Box stacked on top
+            // of each other (build 328: Origami Dock on the cover, rows drawn over one another)
+            Column(
                 modifier = Modifier
                     .alpha(OTHER_SCREEN_ALPHA)
                     .clearAndSetSemantics { },

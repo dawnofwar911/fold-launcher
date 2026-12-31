@@ -25,33 +25,29 @@ import android.os.Parcelable
  */
 object GlanceWideBundles {
 
-    /** How deep a wide Bundle may nest (feed > layouts > layout > room is 4); anything deeper is ignored. */
-    private const val MAX_DEPTH = 6
-
-    /** [bundle] as a tree; Parcelables (Icons) are kept as they are. Never throws. */
+    /**
+     * [bundle] as a tree ([GlanceTree], up to [GlanceTree.MAX_DEPTH] deep); Parcelables (Icons)
+     * are kept as they are. Never throws; anything cut for depth is logged to fold.log.
+     */
     fun tree(bundle: Bundle?, classLoader: ClassLoader): Map<String, Any?>? = try {
-        bundle?.let { toMap(it, classLoader, 0) }
+        bundle?.let { root ->
+            GlanceTree.toTree(
+                root,
+                nodeOf = { v -> (v as? Bundle)?.let { entries(it, classLoader) } },
+                onTooDeep = { path -> android.util.Log.w("FoldGlance", "wide: Bundle too deep at $path, left out") },
+            )
+        }
     } catch (e: RuntimeException) {
         android.util.Log.w("FoldGlance", "wide: couldn't read a wide Bundle", e)
         null
     }
 
     @Suppress("DEPRECATION")
-    private fun toMap(b: Bundle, classLoader: ClassLoader, depth: Int): Map<String, Any?> {
+    private fun entries(b: Bundle, classLoader: ClassLoader): Map<String, Any?> {
         b.classLoader = classLoader
         val out = LinkedHashMap<String, Any?>()
-        for (key in b.keySet()) {
-            out[key] = convert(runCatching { b.get(key) }.getOrNull(), classLoader, depth + 1)
-        }
+        for (key in b.keySet()) out[key] = runCatching { b.get(key) }.getOrNull()
         return out
-    }
-
-    private fun convert(v: Any?, classLoader: ClassLoader, depth: Int): Any? = when {
-        depth > MAX_DEPTH -> null
-        v is Bundle -> toMap(v, classLoader, depth)
-        v is List<*> -> v.map { convert(it, classLoader, depth + 1) }
-        v is Array<*> -> v.map { convert(it, classLoader, depth + 1) }
-        else -> v
     }
 
     /** A tree (from GlanceWideModel.spaceTree) as a Bundle. */

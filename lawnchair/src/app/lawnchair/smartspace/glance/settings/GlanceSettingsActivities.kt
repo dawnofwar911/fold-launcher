@@ -27,6 +27,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import app.lawnchair.smartspace.glance.app.EgGlanceState
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsContract as C
@@ -39,7 +42,8 @@ import kotlin.concurrent.thread
 
 /** One-shot: Settings opened from a "Change in Origami" link for the size / look opens the Glance size sheet. */
 object GlanceSizeSheetRequest {
-    @Volatile var pending: Boolean = false
+    /** Snapshot state (set on the main thread), so an open Glance & Feed page reacts to it. */
+    var pending: Boolean by mutableStateOf(false)
 }
 
 /**

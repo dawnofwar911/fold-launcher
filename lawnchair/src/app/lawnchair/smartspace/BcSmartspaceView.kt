@@ -699,7 +699,7 @@ class BcSmartspaceView @JvmOverloads constructor(
         val look = frosted to wideTextColor
         if (look != plateLook) {
             plateLook = look
-            view.background = app.lawnchair.smartspace.glance.GlanceBoldView.plateDrawable(context, wideTextColor)
+            view.background = app.lawnchair.smartspace.glance.GlanceBoldView.plateDrawable(context, wideTextColor, underGlass = true)
         }
         view.isVisible = true
         (view.layoutParams as FrameLayout.LayoutParams).apply {

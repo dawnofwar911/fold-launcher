@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.OpenInFull
@@ -58,6 +61,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.settings.EgGlanceSettingsClient
@@ -66,6 +70,7 @@ import app.lawnchair.smartspace.glance.settings.GlanceSettingsContract as C
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.Fit
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.HostSize
+import app.lawnchair.smartspace.glance.settings.GlanceSettingsWrites
 import app.lawnchair.smartspace.glance.settings.GlanceSizeSheetRequest
 import app.lawnchair.smartspace.glance.settings.MakeBiggerDialog
 import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
@@ -150,7 +155,8 @@ internal fun OrigamiGlanceSizeRow() {
     val placement = prefs2.glancePlacement.getAdapter().state.value
     val plate = preferenceManager().glanceBoldPlate.getAdapter().state.value
     val open = { sheet.show { OrigamiGlanceSizeSheet(onDone = { sheet.hide() }) } }
-    LaunchedEffect(Unit) {
+    // Keyed on the request: Settings already open (CLEAR_TOP) gets "Change in Origami" too
+    LaunchedEffect(GlanceSizeSheetRequest.pending) {
         if (GlanceSizeSheetRequest.pending) {
             GlanceSizeSheetRequest.pending = false
             open()
@@ -215,13 +221,59 @@ internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
     val plate = prefs.glanceBoldPlate.getAdapter()
     val frosted = prefs.glanceBoldPlateFrosted.getAdapter()
     val free = placement == GlancePlacement.FREE
-    val rows = height.state.value.coerceIn(1, GlanceSettingsModel.MAX_ROWS)
+    // Build 328 ("the shared settings aren't doing anything and get stuck"): a height or width tap
+    // shows at once in the sheet and is saved when the sheet closes (OK, swipe or back), as the old
+    // Glance height list did. Saving reloads and rebuilds home (glance_height_rows / glance_width
+    // onSet), which must not run under an open sheet; the save itself runs outside the sheet's
+    // composition with a deadline, is logged to fold.log and says so if it fails
+    // (GlanceSettingsWrites). Never a silent no-op.
+    var rowsShown by remember { mutableStateOf(height.state.value) }
+    var widthShown by remember { mutableStateOf(width.state.value) }
+    val prefs2Now = remember(context) { PreferenceManager2.getInstance(context) }
+    // Only what the user tapped is saved, against the stored value at close (never a default read
+    // before the settings loaded)
+    var rowsTapped by remember { mutableStateOf(false) }
+    var widthTapped by remember { mutableStateOf(false) }
+    val rowsNow = if (rowsTapped) rowsShown else height.state.value
+    val widthNow = if (widthTapped) widthShown else width.state.value
+    val setRows: (Int) -> Unit = { v ->
+        android.util.Log.i("FoldGlance", "settings: size sheet tap height $v (stored ${height.state.value})")
+        rowsShown = v
+        rowsTapped = true
+    }
+    val setWidth: (String) -> Unit = { v ->
+        android.util.Log.i("FoldGlance", "settings: size sheet tap width $v (stored ${width.state.value})")
+        widthShown = v
+        widthTapped = true
+    }
+    val pending by androidx.compose.runtime.rememberUpdatedState(
+        Triple(rowsNow.takeIf { rowsTapped }, widthNow.takeIf { widthTapped }, height.state.value to width.state.value),
+    )
+    DisposableEffect(Unit) {
+        android.util.Log.i("FoldGlance", "settings: size sheet open (${height.state.value} rows, ${width.state.value}, plate ${plate.state.value})")
+        onDispose {
+            val (tappedRows, tappedWidth, stored) = pending
+            val r = tappedRows?.coerceIn(1, GlanceSettingsModel.MAX_ROWS)?.takeIf { it != stored.first }
+            val w = tappedWidth?.takeIf { it != stored.second }
+            if (r == null && w == null) {
+                android.util.Log.i("FoldGlance", "settings: size sheet closed, size unchanged")
+            } else {
+                android.util.Log.i("FoldGlance", "settings: size sheet closed, saving ${stored.first} rows ${stored.second} -> ${r ?: stored.first} rows ${w ?: stored.second}")
+                GlanceSettingsWrites.write(context, "glance size ${r ?: stored.first} rows ${w ?: stored.second}") {
+                    if (w != null) prefs2Now.glanceWidth.set(w)
+                    if (r != null) prefs2Now.glanceHeight.set(r)
+                }
+            }
+        }
+    }
+    val rows = rowsNow.coerceIn(1, GlanceSettingsModel.MAX_ROWS)
     // Enhanced Glance shows the plate read-only: tell it when it changes (rows / width are watched)
     var lastLook by remember { mutableStateOf(plate.state.value to frosted.state.value) }
     LaunchedEffect(plate.state.value, frosted.state.value) {
         val now = plate.state.value to frosted.state.value
         if (now != lastLook) {
             lastLook = now
+            android.util.Log.i("FoldGlance", "settings: size sheet look plate ${now.first}, frosted ${now.second}")
             GlanceHostSpace.hostSettingsChanged(context)
         }
     }
@@ -238,7 +290,14 @@ internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Scrolls: on the cover and a portrait inner screen the sheet is taller than the window
+        // (build 328's sheet ran past the bottom with OK cut off)
+        Column(
+            modifier = Modifier
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.62f).dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (free) {
                 Text(text = stringResource(R.string.glance_size_free), style = MaterialTheme.typography.bodyMedium)
             } else {
@@ -250,22 +309,18 @@ internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
                                 Text(text = stringResource(R.string.glance_size_width))
                                 ScreenTag(screen = ScreenScope.Screen.INNER)
                             }
-                            Chips(widthOptions, width.state.value) { width.onChange(it) }
+                            Chips(widthOptions, widthNow) { setWidth(it) }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(text = stringResource(R.string.glance_size_height))
                                 ScreenTag(screen = null)
                             }
-                            Chips(rowOptions, rows) { height.onChange(it) }
+                            Chips(rowOptions, rows) { setRows(it) }
                         }
                     }
                     val cover: @Composable (Modifier) -> Unit = { m ->
                         SizeCard(stringResource(R.string.glance_size_cover), m) {
                             Text(text = stringResource(R.string.glance_size_cover_width), style = MaterialTheme.typography.bodySmall)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(text = stringResource(R.string.glance_size_height))
-                                ScreenTag(screen = null)
-                            }
-                            Chips(rowOptions, rows) { height.onChange(it) }
+                            // Height is set once (Inner card, tagged Both screens): one home layout
                             Text(text = stringResource(R.string.glance_size_height_shared), style = MaterialTheme.typography.bodySmall)
                         }
                     }

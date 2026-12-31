@@ -14,7 +14,7 @@
     <string name="glance_bold_wallet">Wallet</string>
     <!-- Fold: opt-in plate behind the 2-row Glance (At a Glance settings) -->
     <string name="glance_bold_plate">Glance background plate</string>
-    <string name="glance_bold_plate_description">A soft, translucent backing behind the 2-row Glance for busy wallpapers</string>
+    <string name="glance_bold_plate_description">A soft, translucent backing behind the Glance for busy wallpapers (2 rows or more)</string>
     <string name="glance_bold_plate_frosted">Frosted glass</string>
     <string name="glance_bold_plate_frosted_description">The plate uses the frosted glass of the small cards in the wide layouts (follows the Glass &amp; blur switch for widgets)</string>
 </resources>

@@ -603,9 +603,21 @@ class GlanceBoldView @JvmOverloads constructor(
          * widgets' Glass & blur switch; a plain translucent plate when glass is off).
          */
         @JvmStatic
-        fun plateDrawable(context: Context, textColor: Int): Drawable {
+        @JvmOverloads
+        fun plateDrawable(context: Context, textColor: Int, underGlass: Boolean = false): Drawable {
             val res = context.resources
             val frosted = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlateFrosted.get() }.getOrDefault(false)
+            if (frosted && underGlass) {
+                // Build 328 "frosted on frosted": the wide Glance's one plate behind small cards that are
+                // frosted glass themselves. A second glass layer under them (its compositor blur region
+                // spans the whole Glance) left the content unreadable, so this plate is the frosted
+                // tint only and the small cards keep the one blur.
+                val base = if (isLight(textColor)) Color.BLACK else Color.WHITE
+                return GradientDrawable().apply {
+                    cornerRadius = res.getDimension(R.dimen.glance_bold_plate_corner)
+                    setColor(ColorUtils.setAlphaComponent(base, FROSTED_ALPHA))
+                }
+            }
             if (frosted) {
                 val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching { context.getColor(if (isLight(textColor)) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50) }

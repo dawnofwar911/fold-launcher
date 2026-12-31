@@ -25,11 +25,15 @@ import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsContract as C
 import app.lawnchair.smartspace.glance.wide.GlanceWideBundles
 import app.lawnchair.util.EnhancedAppLinks
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Origami: reads and writes Enhanced Glance's own Glance settings over glance-settings v1 (EG's
@@ -49,6 +53,15 @@ object EgGlanceSettingsClient {
         data class Ready(val schema: GlanceSettingsModel.Schema) : State
     }
 
+    /**
+     * The longest Settings waits for Enhanced Glance's provider. A binder call can't be cancelled,
+     * so it runs on [ipc] and Settings stops waiting after this (build 328: never hang on EG).
+     */
+    const val CALL_TIMEOUT_MS = 2_500L
+
+    /** Where provider calls run, outside any screen's scope, so a closed sheet never cancels a write. */
+    private val ipc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val _state = MutableStateFlow<State>(State.Unknown)
     val state: StateFlow<State> = _state.asStateFlow()
 
@@ -67,13 +80,30 @@ object EgGlanceSettingsClient {
         putString(C.KEY_HOST, context.packageName)
     }
 
-    private fun call(context: Context, method: String, extras: Bundle): Map<String, Any?>? {
+    private fun callNow(context: Context, method: String, extras: Bundle): Map<String, Any?>? {
         val pkg = pkg(context)
-        if (!trusted(context, pkg)) return null
+        if (!trusted(context, pkg)) {
+            Log.w(TAG, "settings: $method skipped, $pkg has no trusted glancesettings provider")
+            return null
+        }
         return runCatching {
             val reply = context.contentResolver.call(uri(pkg), method, null, extras)
+            if (reply == null) Log.w(TAG, "settings: $method answered null by $pkg (refused or failed there)")
             GlanceWideBundles.tree(reply, EgGlanceSettingsClient::class.java.classLoader!!)
         }.onFailure { Log.w(TAG, "settings: $method failed", it) }.getOrNull()
+    }
+
+    /** [callNow] with a deadline ([CALL_TIMEOUT_MS]): null when it fails or takes too long. */
+    private suspend fun call(context: Context, method: String, extras: Bundle): Map<String, Any?>? {
+        val started = System.currentTimeMillis()
+        val pending = ipc.async { callNow(context, method, extras) }
+        val reply = withTimeoutOrNull(CALL_TIMEOUT_MS) { pending.await() }
+        if (reply == null && pending.isActive) {
+            Log.w(TAG, "settings: $method timed out after ${CALL_TIMEOUT_MS} ms (Enhanced Glance didn't answer)")
+        } else {
+            Log.d(TAG, "settings: $method took ${System.currentTimeMillis() - started} ms")
+        }
+        return reply
     }
 
     /** Reads EG's schema again (Settings resume, EG's change broadcast). */
@@ -90,9 +120,17 @@ object EgGlanceSettingsClient {
      * Sets EG's [key] to [value] (a choice's String or a switch's Boolean): shown at once, then the
      * schema EG answers with (or a fresh read) replaces it. False when EG refused it.
      */
-    suspend fun set(context: Context, key: String, value: Any): Boolean = withContext(Dispatchers.IO) {
+    suspend fun set(context: Context, key: String, value: Any): Boolean {
         val app = context.applicationContext
-        (_state.value as? State.Ready)?.let { _state.value = State.Ready(GlanceSettingsModel.withValue(it.schema, key, value)) }
+        // On [ipc]: closing the page or sheet mid-write doesn't cancel it
+        val ok = ipc.async { setNow(app, key, value) }.await()
+        if (!ok) GlanceSettingsErrors.show(app, GlanceSettingsErrors.Kind.EG_REFUSED)
+        return ok
+    }
+
+    private suspend fun setNow(app: Context, key: String, value: Any): Boolean {
+        val before = _state.value
+        (before as? State.Ready)?.let { _state.value = State.Ready(GlanceSettingsModel.withValue(it.schema, key, value)) }
         val extras = request(app).apply {
             putString(C.KEY_KEY, key)
             when (value) {
@@ -103,11 +141,20 @@ object EgGlanceSettingsClient {
         }
         val reply = call(app, C.METHOD_SET_SETTING, extras)
         val ok = reply?.get(C.KEY_OK) as? Boolean ?: false
-        if (!ok) Log.w(TAG, "settings: Enhanced Glance refused $key=$value (${reply?.get(C.KEY_ERROR)})")
-        // setSetting answers with the whole schema; otherwise read it again
+        if (!ok) {
+            Log.w(TAG, "settings: Enhanced Glance didn't take $key=$value (${reply?.get(C.KEY_ERROR) ?: "no answer"})")
+        } else {
+            Log.i(TAG, "settings: Enhanced Glance set $key=$value")
+        }
+        // setSetting answers with the whole schema; otherwise put back what was shown and read it again
         val schema = GlanceSettingsModel.parse(reply)
-        if (schema != null) _state.value = State.Ready(schema) else refresh(app)
-        ok
+        if (schema != null) {
+            _state.value = State.Ready(schema)
+        } else {
+            if (!ok) _state.value = before
+            refresh(app)
+        }
+        return ok
     }
 
     /**
