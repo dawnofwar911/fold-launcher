@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.FormatColorFill
 import androidx.compose.material.icons.outlined.FormatColorText
 import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Interests
@@ -277,6 +278,14 @@ private fun OrigamiHomePage() {
             subtitle = stringResource(R.string.x_by_y, columns, rows),
             icon = Icons.Outlined.GridView,
         )
+        // Moved from Home › Advanced (settings review P16)
+        OrigamiAnchor("larger_grids", icon = Icons.Outlined.GridOn) {
+            SwitchPreference(
+                adapter = prefs.workspaceIncreaseMaxGridSize.getAdapter(),
+                label = stringResource(id = R.string.origami_allow_larger_grids),
+                description = stringResource(id = R.string.workspace_increase_max_grid_size_description),
+            )
+        }
         OrigamiNavRow(
             OrigamiPageId.HOME_DOCK,
             subtitle = if (!dockShown) {
@@ -317,7 +326,15 @@ private fun OrigamiHomePage() {
                 }
             }
         }
-        OrigamiNavRow(OrigamiPageId.HOME_DOTS, icon = Icons.Outlined.Notifications)
+        // Moved from Home › Advanced (settings review P16): the label colour sits with the labels
+        if (labels.state.value) OrigamiAnchor("text_color", icon = Icons.Outlined.FormatColorText) { HomeScreenTextColorPreference() }
+        // P19: the value ("On · count shown")
+        val dotsCount = prefs2.showNotificationCount.getAdapter().state.value
+        OrigamiNavRow(
+            OrigamiPageId.HOME_DOTS,
+            subtitle = stringResource(if (dotsCount) R.string.origami_dots_summary_count else R.string.origami_dots_summary),
+            icon = Icons.Outlined.Notifications,
+        )
     }
     val lock = prefs2.lockHomeScreen.getAdapter()
     val deck = prefs2.deckLayout.getAdapter().state.value
@@ -670,6 +687,14 @@ private fun OrigamiHomeFoldersPage() {
             }
         }
         OrigamiAnchor("folder_opens", segmented = true) { FolderOpenPositionRow() }
+        // Moved from Look › Motion (settings review P16)
+        OrigamiAnchor("folder_animation_speed", icon = Icons.Outlined.Speed) {
+            app.lawnchair.ui.preferences.components.controls.ListPreference(
+                adapter = prefs2.folderAnimationSpeed.getAdapter(),
+                entries = app.lawnchair.animation.FolderAnimationSpeed.entries(),
+                label = stringResource(R.string.origami_folder_opening_speed),
+            )
+        }
     }
     PreferenceGroup(heading = stringResource(R.string.fold_folder_closed_heading)) {
         OrigamiAnchor("folder_shape", icon = Icons.Outlined.Interests) { FolderShapeChoice() }
@@ -860,7 +885,6 @@ private fun OrigamiHomeAdvancedPage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.home_screen_label)) {
-        OrigamiAnchor("text_color", icon = Icons.Outlined.FormatColorText) { HomeScreenTextColorPreference() }
         OrigamiRouteRow(label = R.string.popup_menu, destination = HomeScreenPopupEditor, anchor = "popup_menu", icon = Icons.Outlined.Menu)
         OrigamiAnchor("rotation", icon = Icons.Outlined.ScreenRotation) {
             SwitchPreference(
@@ -874,13 +898,6 @@ private fun OrigamiHomeAdvancedPage() {
                 adapter = prefs2.alwaysUseDefaultHomePage.getAdapter(),
                 label = stringResource(id = R.string.always_use_default_home_page_label),
                 description = stringResource(id = R.string.always_use_default_home_page_description),
-            )
-        }
-        OrigamiAnchor("larger_grids", icon = Icons.Outlined.GridOn) {
-            SwitchPreference(
-                adapter = prefs.workspaceIncreaseMaxGridSize.getAdapter(),
-                label = stringResource(id = R.string.workspace_increase_max_grid_size_label),
-                description = stringResource(id = R.string.workspace_increase_max_grid_size_description),
             )
         }
     }

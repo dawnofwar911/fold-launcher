@@ -167,14 +167,28 @@ internal fun OrigamiLookPage() {
             endWidget = { IconShapePreview(iconShape = iconShape.state.value) },
             icon = Icons.Outlined.Interests,
         )
-        OrigamiNavRow(OrigamiPageId.LOOK_ICON_DETAILS, icon = Icons.Outlined.Tune)
+        // P19: the value ("Reshape on · shadow off")
+        OrigamiNavRow(
+            OrigamiPageId.LOOK_ICON_DETAILS,
+            subtitle = stringResource(
+                R.string.origami_icon_details_summary,
+                stringResource(if (prefs.wrapAdaptiveIcons.getAdapter().state.value) R.string.origami_on_lower else R.string.origami_off_lower),
+                stringResource(if (prefs.shadowBGIcons.getAdapter().state.value) R.string.origami_on_lower else R.string.origami_off_lower),
+            ),
+            icon = Icons.Outlined.Tune,
+        )
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_surfaces)) {
         OrigamiRouteRow(
             label = R.string.glass_blur_label,
             destination = GlassBlur,
             anchor = "glass",
-            subtitle = stringResource(if (prefs.glassBlurEnabled.getAdapter().state.value) R.string.origami_on else R.string.origami_off),
+            // Settings review P19: the value, "On · Frosted"
+            subtitle = if (prefs.glassBlurEnabled.getAdapter().state.value) {
+                stringResource(R.string.origami_on) + " · " + (glassStyleEntries.firstOrNull { it.value == prefs.glassBlurStyle.getAdapter().state.value }?.label?.invoke() ?: "")
+            } else {
+                stringResource(R.string.origami_off)
+            }.trimEnd(' ', '·'),
             icon = Icons.Outlined.BlurOn,
         )
         OrigamiNavRow(OrigamiPageId.LOOK_FONTS, subtitle = prefs.fontWorkspace.getAdapter().state.value.fullDisplayName, icon = Icons.Outlined.FontDownload)
@@ -188,17 +202,12 @@ internal fun OrigamiLookPage() {
                 description = stringResource(id = R.string.fold_animations_description),
             )
         }
-        // Unfold animation: its own page of choices (Paper unfold, Off), while fold animations are on
+        // Unfold animation: a row now (settings review P15), inner screen only, while fold
+        // animations are on; its old page stays for links. Folder animation speed moved to Folders.
         if (foldAnimations.state.value) {
-            val unfold = UnfoldStyle.fromId(prefs.foldUnfoldAnimation.getAdapter().state.value)
-            OrigamiNavRow(OrigamiPageId.LOOK_UNFOLD, subtitle = stringResource(unfold.label), icon = Icons.Outlined.AutoStories)
-        }
-        OrigamiAnchor("folder_animation_speed", icon = Icons.Outlined.Speed) {
-            ListPreference(
-                adapter = prefs2.folderAnimationSpeed.getAdapter(),
-                entries = FolderAnimationSpeed.entries(),
-                label = stringResource(R.string.folder_animation_speed_label),
-            )
+            OrigamiAnchor("unfold_animation", icon = Icons.Outlined.AutoStories, screenOnly = app.lawnchair.preferences.ScreenScope.Screen.INNER) {
+                UnfoldAnimationPreference()
+            }
         }
         OrigamiAnchor("closing_animation", icon = Icons.Outlined.CloseFullscreen) {
             OverlayHandlerPreference(
@@ -207,12 +216,6 @@ internal fun OrigamiLookPage() {
             )
         }
     }
-    Text(
-        text = stringResource(R.string.origami_look_both_screens),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
-    )
 }
 
 /** Unfold animation: one entry per [UnfoldStyle] (Paper unfold, Off; more can be added there). */
@@ -385,7 +388,7 @@ internal fun OrigamiGesturesPage() {
             GestureHandlerPreference(adapter = prefs2.backPressGestureHandler.getAdapter(), label = stringResource(id = R.string.gesture_back_tap))
         }
         OrigamiAnchor("sleep", icon = Icons.Outlined.Bedtime) {
-            ListPreference(adapter = prefs2.sleepMode.getAdapter(), entries = SleepMode.entries(), label = stringResource(id = R.string.sleep_mode_label))
+            ListPreference(adapter = prefs2.sleepMode.getAdapter(), entries = SleepMode.entries(), label = stringResource(id = R.string.origami_lock_method))
         }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_section_feedback)) {
@@ -478,13 +481,7 @@ internal fun OrigamiGesturesRecentsPage() {
             }
         }
     }
-    if (Utilities.ATLEAST_S_V2) {
-        PreferenceGroup(heading = stringResource(id = R.string.taskbar_label)) {
-            OrigamiAnchor("taskbar", icon = Icons.Outlined.CallToAction) {
-                SwitchPreference(adapter = prefs2.enableTaskbarOnPhone.getAdapter(), label = stringResource(id = R.string.enable_taskbar_experimental))
-            }
-        }
-    }
+    // Show taskbar moved to System › Advanced › Experimental (settings review P16)
 }
 
 // ---- System ----
@@ -596,6 +593,12 @@ internal fun OrigamiSystemAdvancedPage() {
                 ExpandAndShrink(visible = gnc.state.value && !isGestureNavContractCompatible) {
                     WarningPreference(stringResource(R.string.gesturenavcontract_warning_incompatibility))
                 }
+            }
+        }
+        // Moved from Gestures › Recents screen (settings review P16)
+        if (Utilities.ATLEAST_S_V2) {
+            OrigamiAnchor("taskbar", icon = Icons.Outlined.CallToAction) {
+                SwitchPreference(adapter = preferenceManager2().enableTaskbarOnPhone.getAdapter(), label = stringResource(id = R.string.origami_taskbar_on_phone))
             }
         }
     }
