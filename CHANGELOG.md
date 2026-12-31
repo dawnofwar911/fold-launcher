@@ -4,6 +4,16 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Dock split after build 385 (31 Dec 2026)
+- Dropping an app on a split that was in it a moment ago works again: the dock read only the
+  first 20 open apps (the task list was cut at 16 KB), so an app further down, such as one
+  another app had just replaced on a half, counted as "not open" and the dock gave up on it.
+- The first split from one full-screen app no longer waits 2.5 s on a way that never worked here:
+  an app that isn't open goes straight to opening it under the split cover.
+- One failed try no longer stops the dock for that app for the rest of the session; a refusal is
+  for that drop only. Launch behind is skipped on a phone only after it failed twice with a
+  whole task list, and tried again after a system update.
+
 ### Review fixes (AI review, 31 Dec 2026)
 - Folding straight back within 2 seconds of an unfold no longer leaves the cover with the inner
   screen's start-up-only settings (dock corner radius and the like) until the next fold: the

@@ -24,6 +24,12 @@ interface IDockShell {
     /** Runs argv, waits at most timeoutMs, returns "exit=<code>\n<stdout and stderr, at most 16 KB>". */
     String exec(in String[] argv, long timeoutMs) = 1;
 
+    /**
+     * As exec, with room for maxBytes of output (at most 192 KB): task lists, which are cut at
+     * 16 KB otherwise (build 385). A cut output ends with "[dock shell: output truncated at N bytes]".
+     */
+    String execMax(in String[] argv, long timeoutMs, int maxBytes) = 2;
+
     /** Shizuku calls this to stop the service. */
     void destroy() = 16777114;
 }

@@ -223,7 +223,11 @@ class OrigamiDockService :
             "split/pop-up: ${DockShell.state()}, split with Shizuku ${if (s?.shellSplit == true) "on" else "off (setting)"}${DockSplitter.guard.disabledReason?.let { " but paused: $it" } ?: ""}, " +
                 "toggle split ${if (toggleSplitListed()) "listed" else "not listed"} (system actions: ${systemActionIds()}), keyboard: ${s?.keyboardMode?.id}",
         )
-        if (s?.enabled == true && DockShell.refreshAvailable()) DockShell.connect()
+        DockSplitter.noTaskMemory.attach(DockNoTask.PrefsStore(this))
+        if (s?.enabled == true && DockShell.refreshAvailable()) {
+            DockShell.connect()
+            runCatching { splitter.prewarmShell() }
+        }
         refresh("connected")
     }
 

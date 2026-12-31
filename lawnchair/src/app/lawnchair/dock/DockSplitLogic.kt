@@ -565,6 +565,18 @@ object DockShellCommands {
     fun taskList(): List<String> = listOf("am", "stack", "list")
     fun taskListFallback(): List<String> = listOf("dumpsys", "activity", "activities")
 
+    /**
+     * Recents (`dumpsys activity recents`, "* Recent #0: Task{… #9667 type=standard A=…}"): only to
+     * explain an app [taskList] doesn't list. A task that is in recents but not running isn't
+     * moved (WMShell's moveToSideStage throws for a task id it doesn't know, inside SystemUI).
+     */
+    fun recentTasks(): List<String> = listOf("dumpsys", "activity", "recents")
+
+    /** What the dock's shell service appends to an output it cut (DockShellService.TRUNCATED_MARK). */
+    const val TRUNCATED_MARK = "[dock shell: output truncated at "
+
+    fun isTruncated(output: String): Boolean = output.contains(TRUNCATED_MARK)
+
     /** Whether WMShell's help lists the split command (Samsung may have its own split instead). */
     fun supportsMoveToSideStage(help: String): Boolean = help.contains("moveToSideStage", ignoreCase = true)
 
@@ -671,6 +683,23 @@ class DockWmShellGuard {
 /** A task from the shell's task list: its id, the package it belongs to and whether it's visible. */
 data class DockTask(val id: Int, val pkg: String, val visible: Boolean?, val activity: String? = null)
 
+/**
+ * One read of the task list: the tasks, which command gave them, how big the output was and
+ * whether the shell service cut it. Build 385: `am stack list` was cut at 16 KB on One UI, which
+ * is 20 root tasks (every read said 18–20 tasks), so an app whose task was further down (Spark's
+ * task 9538, which turned up visible after the split; Settings 9667 and Messages 9673 once
+ * another app had taken their half and sent them to the back) read as "has no task".
+ */
+data class DockTaskRead(val tasks: List<DockTask>, val source: String, val bytes: Int, val truncated: Boolean) {
+    /** For the log: "24 tasks (am stack list, 19 KB, whole)". */
+    fun describe(): String = "${tasks.size} tasks ($source, ${(bytes + 512) / 1024} KB, ${if (truncated) "CUT: tasks further down are missing" else "whole"})"
+
+    companion object {
+        fun of(output: String, source: String): DockTaskRead =
+            DockTaskRead(DockTaskList.parse(output), source, output.length, DockShellCommands.isTruncated(output))
+    }
+}
+
 object DockTaskList {
     // am stack list: "  taskId=123: com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity bounds=[...] userId=0 visible=true ..."
     private val stackLine = Regex("""taskId=(\d+):\s*([A-Za-z0-9_.]+)/(\S*)(.*)""")
@@ -723,6 +752,22 @@ object DockTaskList {
     /** A launcher activity ("…Launcher", Origami's LauncherEntryActivity). */
     fun looksLikeHome(activity: String?): Boolean =
         activity != null && (activity.endsWith("Launcher") || activity.endsWith("LauncherEntryActivity") || activity.endsWith(".LauncherActivity"))
+
+    /**
+     * Why [pkg] has no task in [read], for the log: where (if anywhere) recents has it. [recents]
+     * is `dumpsys activity recents` parsed, or null when it couldn't be read.
+     */
+    fun explainMissing(pkg: String, read: DockTaskRead, recents: List<DockTask>?): String {
+        val inList = "not in ${read.describe()}"
+        if (recents == null) return "$inList; recents unread"
+        val mine = recents.filter { it.pkg == pkg }
+        return if (mine.isEmpty()) {
+            "$inList; not in recents either (${recents.size} recent tasks): no task at all"
+        } else {
+            "$inList; recents has ${mine.joinToString { "task ${it.id}${if (it.visible == true) " (visible)" else ""}" }}" +
+                if (read.truncated) " (the list was cut)" else " (in recents, not running: not moved)"
+        }
+    }
 
     /** The task of [pkg]: a visible one first, else the first listed (the most recent). */
     fun taskOf(tasks: List<DockTask>, pkg: String): DockTask? {
