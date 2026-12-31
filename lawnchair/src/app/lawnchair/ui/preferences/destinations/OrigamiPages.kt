@@ -243,7 +243,13 @@ private fun OrigamiHomePage() {
     val columns by prefs.workspaceColumns.getAdapter()
     val rows by prefs.workspaceRows.getAdapter()
     val inner = editingInner()
-    val dockIcons = if (isFoldableDevice && inner) prefs.hotseatColumnsUnfolded.getAdapter().state.value else prefs.hotseatColumns.getAdapter().state.value
+    val dockCounts = app.lawnchair.preferences.scope.ScreenPairs.dockIcons(
+        separate = ScreenScope.uiState.collectAsState().value.enabled,
+        cover = prefs.hotseatColumns.getAdapter().state.value,
+        inner = prefs.hotseatColumnsUnfolded.getAdapter().state.value,
+        same = prefs.foldDockIconsSame.getAdapter().state.value,
+    )
+    val dockIcons = if (isFoldableDevice && inner) dockCounts.inner else dockCounts.cover
     val dockShown = prefs2.isHotseatEnabled.getAdapter().state.value
     val searchAbove = prefs2.dockSearchAboveDock.getAdapter().state.value
     rememberFolderStyleVersion()
@@ -451,22 +457,17 @@ private fun OrigamiHomeDockPage() {
                     OrigamiAnchor("dock_style", icon = Icons.Outlined.ViewWeek, screenOnly = ScreenScope.Screen.INNER) { HomeDockStylePreference() }
                 }
                 OrigamiAnchor("dock_icons") {
-                    // Follows the screen you're holding: the cover's or the inner screen's count
-                    val iconsMin = HomeDockStyle.minimum(dockStyle, HomeDockStyle.Setting.ICONS)
-                    SliderPreference(
+                    // Same settings on: one count for both screens; off: "Cover x · Inner y" (ScreenPairs)
+                    val innerStyle = editedDockStyle(isFoldableDevice)
+                    ScreenPairRow(
                         label = stringResource(id = R.string.dock_icons),
-                        adapter = if (inner) {
-                            styledDockAdapter(prefs.hotseatColumnsUnfolded.getAdapter(), dockStyle, HomeDockStyle.Setting.ICONS)
-                        } else {
-                            prefs.hotseatColumns.getAdapter()
-                        },
-                        step = 1,
-                        valueRange = iconsMin..10,
-                        description = dockStyleReason(dockStyle, HomeDockStyle.Setting.ICONS) ?: if (isFoldableDevice) {
-                            stringResource(if (inner) R.string.fold_per_screen_row_inner else R.string.fold_per_screen_row_cover)
-                        } else {
-                            null
-                        },
+                        valueRange = 3..10,
+                        cover = prefs.hotseatColumns.getAdapter(),
+                        inner = styledDockAdapter(prefs.hotseatColumnsUnfolded.getAdapter(), innerStyle, HomeDockStyle.Setting.ICONS),
+                        same = prefs.foldDockIconsSame.getAdapter(),
+                        innerMin = HomeDockStyle.minimum(innerStyle, HomeDockStyle.Setting.ICONS),
+                        description = if (inner) dockStyleReason(dockStyle, HomeDockStyle.Setting.ICONS) else null,
+                        innerView = { styledDockAdapter(it, dockStyle, HomeDockStyle.Setting.ICONS) },
                     )
                 }
                 if (rowsShown) {

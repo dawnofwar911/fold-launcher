@@ -21,4 +21,7 @@
     <string name="bplus_restore_label" translatable="false">Restore settings from before B+</string>
     <string name="bplus_restore_summary" translatable="false">Puts every setting back as it was before the settings update (a copy made on its first start)</string>
     <string name="bplus_restore_confirm" translatable="false">Settings you changed since the update are replaced. The home screen layout isn\'t touched.</string>
+    <string name="bplus_pairs_joined" translatable="false">Dock icons and drawer columns now match on both screens.</string>
+    <string name="bplus_pairs_keep" translatable="false">OK</string>
+    <string name="bplus_pairs_undo" translatable="false">Undo</string>
 </resources>

@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings: dock icons and drawer columns follow Same settings (stage B)
+- With "Same settings on both screens" on, dock icons and drawer columns are one value used on
+  both screens (like One UI's Cover screen mirroring); off, they show "Cover x · Inner y" and open
+  a slider per screen. Turning the switch on with different counts asks Keep cover / Keep inner.
+- One-time migration (backup first): with Same settings on, each takes the screen the last
+  turn-on kept, else the inner screen's; the per-screen values stay stored (turning the switch off
+  gives them back) and Settings offers Undo. No setting is reset.
+- drawer_columns' unused inner copy is no longer treated as a setting (P2).
+
 ### Settings: Dock page fixes (stage A)
 - Dock preview draws the dock as stored for the screen you're holding (icons, Dock style, rows,
   width, search bar) and redraws on every change.

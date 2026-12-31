@@ -120,6 +120,13 @@ class PreferenceManager @Inject constructor(
 
     val hotseatColumns = IntPref("pref_hotseatColumns", calculatedGridSpec.hotseatColumns, reloadGrid)
     val hotseatColumnsUnfolded = IntPref("pref_hotseatColumnsUnfolded", calculatedGridSpec.hotseatColumnsUnfolded, reloadGrid)
+    // Origami: the one dock icon count while "Same settings on both screens" is on, used on both
+    // screens (One UI's Cover screen mirroring); -1 until set: the two keys above are used.
+    // Never the database's key (pref_hotseatColumns names it), see ScreenPairs.
+    val foldDockIconsSame = IntPref("pref_foldDockIconsSame", -1, reloadGrid)
+
+    // Origami: the one drawer column count while Same settings is on (-1 until set), ScreenPairs
+    val foldDrawerColumnsSame = IntPref("pref_foldDrawerColumnsSame", -1, reloadGrid)
     val hotseatRows = IntPref("pref_hotseatRows", 1, reloadGrid)
     val dockPages = IntPref("pref_dockPages", 1, reloadGrid)
 

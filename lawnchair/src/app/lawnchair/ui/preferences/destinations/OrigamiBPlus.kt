@@ -19,7 +19,9 @@ package app.lawnchair.ui.preferences.destinations
 import android.content.SharedPreferences
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +39,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -45,11 +49,14 @@ import androidx.compose.ui.unit.dp
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.preferences.LocalSettingsScreen
 import app.lawnchair.preferences.ScreenOnly
+import app.lawnchair.preferences.PreferenceAdapter
+import app.lawnchair.preferences.ScreenPairsStore
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.scope.SplitRowRule
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.ui.preferences.components.ScreenOnlyNote
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
+import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.LocalOrigamiRowDecor
 import com.android.launcher3.LauncherPrefs
@@ -83,7 +90,9 @@ fun SameOnBothScreensSwitch(modifier: Modifier = Modifier) {
                     busy = true
                     ScreenScope.setEnabled(context, true) { busy = false }
                 } else {
-                    val differing = ScreenScope.differingKeys().filterNot { OrigamiDiffers.isPair(it) }
+                    // Dock icons and drawer columns join too (ScreenPairs, like One UI's mirroring)
+                    val differing = ScreenScope.differingKeys().filterNot { OrigamiDiffers.isPair(it) } +
+                        app.lawnchair.preferences.ScreenPairsStore.differing(context)
                     if (differing.isEmpty()) {
                         busy = true
                         ScreenScope.setEnabled(context, false) { busy = false }
@@ -99,6 +108,7 @@ fun SameOnBothScreensSwitch(modifier: Modifier = Modifier) {
         enabled = !busy,
         modifier = modifier,
     )
+    PairsJoinUndoLine()
     join?.let { keys ->
         JoinScreensDialog(
             keys = keys,
@@ -289,4 +299,119 @@ internal fun ScreenOnlyMoreLine(page: OrigamiPageId) {
             stringResource(page.title),
         ),
     )
+}
+
+/**
+ * Dock icons / drawer columns ([app.lawnchair.preferences.scope.ScreenPairs]): with "Same settings
+ * on both screens" on, one value used on both screens (One UI's Cover screen mirroring); off,
+ * "Cover x · Inner y" and a dialog with a slider for each screen. [innerView]: how the inner
+ * screen shows a value (the Dock style's minimum). The cover's dock key names the home database,
+ * so the one value is a key of its own and turning the switch on never writes the per-screen keys.
+ */
+@Composable
+internal fun ScreenPairRow(
+    label: String,
+    valueRange: IntRange,
+    cover: PreferenceAdapter<Int>,
+    inner: PreferenceAdapter<Int>,
+    same: PreferenceAdapter<Int>,
+    innerMin: Int = valueRange.first,
+    description: String? = null,
+    innerView: @Composable (PreferenceAdapter<Int>) -> PreferenceAdapter<Int> = { it },
+) {
+    if (!isFoldableDevice) {
+        SliderPreference(label = label, adapter = cover, step = 1, valueRange = valueRange, description = description)
+        return
+    }
+    val ui by ScreenScope.uiState.collectAsState()
+    val holdingInner = ui.editing == ScreenScope.Screen.INNER
+    if (!ui.enabled) {
+        val held = if (holdingInner) inner else cover
+        val one = remember(same, held) { OneValueAdapter(same, held) }
+        SliderPreference(
+            label = label,
+            adapter = if (holdingInner) innerView(one) else one,
+            step = 1,
+            valueRange = (if (holdingInner) innerMin else valueRange.first)..valueRange.last,
+            description = description,
+        )
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    ClickablePreference(
+        label = label,
+        subtitle = stringResource(R.string.bplus_cover_inner, cover.state.value.toString(), inner.state.value.toString()),
+        onClick = { open = true },
+    )
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(label) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    for (isInner in listOf(false, true)) {
+                        Text(
+                            text = stringResource(if (isInner) R.string.bplus_inner_screen else R.string.bplus_cover_screen),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                        )
+                        CompositionLocalProvider(LocalOrigamiRowDecor provides null) {
+                            Column(modifier = Modifier.clip(MaterialTheme.shapes.large)) {
+                                SliderPreference(
+                                    label = label,
+                                    adapter = if (isInner) inner else cover,
+                                    step = 1,
+                                    valueRange = (if (isInner) innerMin else valueRange.first)..valueRange.last,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text(stringResource(R.string.bplus_done)) }
+            },
+        )
+    }
+}
+
+/** The one value while it is set, else the held screen's own (until a value is chosen). */
+private class OneValueAdapter(
+    private val same: PreferenceAdapter<Int>,
+    private val held: PreferenceAdapter<Int>,
+) : PreferenceAdapter<Int> {
+    override val state = derivedStateOf { same.state.value.takeIf { it > 0 } ?: held.state.value }
+
+    override fun onChange(newValue: Int) {
+        same.onChange(newValue)
+    }
+}
+
+/**
+ * After dock icons and drawer columns were joined into one value for both screens (the update's
+ * migration or the turn-on dialog): one grey line with Undo, which puts the previous values back.
+ */
+@Composable
+internal fun PairsJoinUndoLine() {
+    val context = LocalContext.current
+    val version = rememberStoredSettingsVersion()
+    val pending = remember(version) { ScreenPairsStore.pendingUndo(context) }
+    if (pending == null) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.bplus_pairs_joined),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { ScreenPairsStore.dismissUndo(context) }) { Text(stringResource(R.string.bplus_pairs_keep)) }
+        TextButton(onClick = { ScreenPairsStore.undo(context) }) { Text(stringResource(R.string.bplus_pairs_undo)) }
+    }
 }

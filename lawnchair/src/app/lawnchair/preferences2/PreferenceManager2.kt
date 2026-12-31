@@ -1252,6 +1252,8 @@ class PreferenceManager2 @Inject constructor(
         // "Separate settings" one (SettingsBPlusMigration; never throws, off the main thread)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             SettingsBPlusMigration.run(context, rawDataStore, storedDefaultsByKeyName)
+            // Settings redesign: a backup before its one-time steps (SettingsRedesignMigration)
+            app.lawnchair.preferences.SettingsRedesignMigration.runBackup(context, rawDataStore)
         }
     }
 

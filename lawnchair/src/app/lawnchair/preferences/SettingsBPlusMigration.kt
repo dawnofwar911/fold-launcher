@@ -145,7 +145,7 @@ object SettingsBPlusMigration {
         }.onFailure { Log.e(TAG, "B+ backup failed", it) }.getOrNull()
     }
 
-    private fun writeBackup(
+    internal fun writeBackup(
         app: Context,
         launcher: Map<String, Any?>,
         folder: Map<String, Any?>,
@@ -170,8 +170,8 @@ object SettingsBPlusMigration {
         require(check.stores.size == 3) { "backup read back wrong" }
         val file = File(dir, "$PREFIX$now.json")
         require(tmp.renameTo(file)) { "rename failed" }
-        // Keep the newest five
-        backups(app).drop(5).forEach { it.delete() }
+        // Keep the newest five, and always the oldest (the copy from before B+ that Restore names)
+        backups(app).drop(5).dropLast(1).forEach { it.delete() }
         file
     }.onFailure { Log.e(TAG, "B+ backup failed", it) }.getOrNull()
 
@@ -180,7 +180,8 @@ object SettingsBPlusMigration {
      * (left alone). The done marker stays, so a restore isn't undone by the migration running again.
      */
     private fun isSetting(key: String): Boolean =
-        key != KEY_DONE && (key == ScreenScope.KEY_ENABLED || SettingScopes.declarations(key).isNotEmpty())
+        key != KEY_DONE && key != SettingsRedesignMigration.KEY_DONE && key != app.lawnchair.preferences.scope.ScreenPairs.KEY_UNDO &&
+            (key == ScreenScope.KEY_ENABLED || SettingScopes.declarations(key).isNotEmpty())
 
     /**
      * Developer options › Restore settings from before B+: every setting back as it was in the

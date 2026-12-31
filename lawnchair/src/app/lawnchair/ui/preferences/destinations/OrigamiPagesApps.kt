@@ -166,21 +166,16 @@ internal fun OrigamiAppsPage() {
     // The rest of the page is the drawer's: hidden while apps live on the home screen
     ExpandAndShrink(visible = !deck) {
         Column {
-            val inner = isFoldableDevice && editingInner()
             val labels = prefs2.showIconLabelsInDrawer.getAdapter()
             PreferenceGroup(heading = stringResource(R.string.origami_section_grid_icons)) {
                 OrigamiAnchor("drawer_columns") {
-                    // Follows the pill: the cover's or the inner screen's columns
-                    SliderPreference(
+                    // Same settings on: one count for both screens; off: "Cover x · Inner y" (ScreenPairs)
+                    ScreenPairRow(
                         label = stringResource(id = R.string.app_drawer_columns),
-                        adapter = if (inner) prefs2.drawerColumnsUnfolded.getAdapter() else prefs2.drawerColumns.getAdapter(),
-                        step = 1,
                         valueRange = 3..10,
-                        description = if (isFoldableDevice) {
-                            stringResource(if (inner) R.string.fold_per_screen_row_inner else R.string.fold_per_screen_row_cover)
-                        } else {
-                            null
-                        },
+                        cover = prefs2.drawerColumns.getAdapter(),
+                        inner = prefs2.drawerColumnsUnfolded.getAdapter(),
+                        same = prefs.foldDrawerColumnsSame.getAdapter(),
                     )
                 }
                 OrigamiAnchor("drawer_row_height") {
