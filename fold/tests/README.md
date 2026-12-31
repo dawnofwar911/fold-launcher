@@ -166,3 +166,13 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   settings off), and per-screen copies from earlier builds are folded into the one value from the
   screen they apply to; compact cover rows stay as they were when they stop depending on
   fold-aware ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+- `SettingScopeRegistryTest`: the one scope registry (`SettingScopes`, docs/PER_SCREEN_SETTINGS.md
+  "Scope registry"): every key in PreferenceManager, PreferenceManager2 and Folder style has exactly
+  one scope (a new setting without one fails the build), every key keeps the scope it had before B+,
+  the Origami Dock split keys are inner-only, and `ScreenOnly` reads the registry.
+- `SettingsBPlusMigrationTest`: moving to B+ ("Moving to B+"): Separate settings off, or on with
+  nothing different, becomes Same settings on both screens; on with a difference stays separate;
+  differences are read from storage (defaults where unset, floats within 0.0001, screen-only and
+  shared keys never differ); the backup keeps every value and type exactly and a bad file is never
+  read; a restore puts settings back and leaves Launcher3 state alone; migrate then restore is
+  exactly the stored settings from before.

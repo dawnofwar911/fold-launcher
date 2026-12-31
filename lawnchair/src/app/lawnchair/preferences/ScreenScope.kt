@@ -22,6 +22,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences2.PreferenceManager2
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
@@ -45,7 +46,7 @@ import kotlinx.coroutines.withContext
  * - The inner screen uses the same key with [INNER_SUFFIX] ("folder_columns__inner"), in the same
  *   file (launcher SharedPreferences, the preferences DataStore, Folder style's SharedPreferences),
  *   so backups carry both.
- * - [isPerScreen] decides which keys are split: every key except [GLOBAL_KEYS] / [isGlobal]
+ * - [isPerScreen] decides which keys are split: every key the registry ([SettingScopes]) calls PER_SCREEN, not [GLOBAL_KEYS]
  *   (accounts, API keys and tokens, the home screen grid and dock size that pick the layout
  *   database, icon pack / shape / theme that the shared icon cache is built for, search engines,
  *   feed and Glance data sources, migrations and other internal state) and the settings used on
@@ -95,92 +96,19 @@ object ScreenScope {
     }
 
     /**
-     * Keys that stay shared by both screens. See docs/PER_SCREEN_SETTINGS.md for why each group
-     * is shared.
+     * Keys that stay shared by both screens: the registry's list ([SettingScopes.SHARED]). See
+     * docs/PER_SCREEN_SETTINGS.md for why each group is shared.
      */
     @JvmField
-    val GLOBAL_KEYS: Set<String> = setOf(
-        KEY_ENABLED,
-        "version",
-        // Layout database: grid, dock size and pages pick and fill the shared workspace database
-        "pref_workspaceColumns", "pref_workspaceRows", "pref_hotseatColumns",
-        "pref_hotseatColumnsUnfolded", "pref_hotseatRows", "pref_dockPages",
-        "pref_workspace_increase_max_grid_size", "pref_foldFineGrid", "pref_foldFineGridLast",
-        "drawer_columns_unfolded", "enable_lawn_deck", "show_deck_layout", "lock_home_screen",
-        "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
-        "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
-        // The Glance's plate is one value for both screens (Glance size sheet, "Both screens")
-        "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
-        // The Glance on/off switch adds or removes the Glance on the first page (workspace DB)
-        "enable_smartspace",
-        // Icons, shapes and theme: the icon cache is shared, rebuilding it on every fold is slow
-        "icon_shape", "custom_icon_shape", "folder_shape", "custom_folder_shape",
-        "always_reload_icons", "color_style", "accent_color",
-        "pref_iconPackPackage", "pref_themedIconPackPackage", "themed_icons", "drawer_themed_icons",
-        "prefs_wrapAdaptive", "prefs_transparentIconBackground", "pref_shadowBGIcons",
-        "pref_forceIconMonochrome", "pref_prioritizeThemedIconSource",
-        "pref_coloredBackgroundLightness", "pref_launcherTheme", "shape_follows_icon",
-        // Fonts are cached for the whole app
-        "enable_font_selection", "additional_fonts", "pref_workspaceFont", "pref_fontHeading",
-        "pref_fontHeadingMedium", "pref_fontBody", "pref_fontBodyMedium",
-        // Apps and search: app data and search engines, not looks
-        "hidden_apps", "hidden_apps_in_search", "hide_private_space_in_search", "pref_appNameMap",
-        "pref_hideFolderApps", "enable_global_prediction", "prediction_mode",
-        "lawnchair_prediction_use_weighted_usage", "search_algorithm", "enable_fuzzy_search",
-        "web_suggestion_provider", "web_suggestion_provider_url",
-        "web_suggestions_provider_suggestions_url", "web_suggestion_provider_name",
-        "max_search_result_count", "max_suggestion_result_count", "max_files_result_count",
-        "max_people_result_count", "max_web_suggestion_delay", "max_settings_entry_result_count",
-        "max_recent_result_count", "device_search",
-        // Feed and Glance sources (data, accounts, polling)
-        "enable_feed", "pref_feedProvider", "pref_ignoreFeedWhitelist", "smartspace_mode",
-        // System-wide or read raw by Launcher3 (rotation, taskbar, two-line toggle, haptics)
-        "pref_foldAnimations", "pref_allowRotation", "enable_taskbar_on_phone", "two_line_all_apps",
-        "pref_enable_two_line_toggle", "pref_vibrationFeedbackLevel",
-        "pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_autoLaunchRoot",
-        // Debug, updater, migrations and other state
-        "show_component_names", "pref_enableDebugMenu", "enable_nightly_auto_updater", "pref_updateChannel",
-        "legacy_popup_options_migrated", "pref_hideVersionInfo", "pref_pseudonymVersion",
-        "pref_enableGnc", "pref_hasOpenedSettings", "pref_lawnchairMajorVersion",
-        "workspace_screen_order",
-        // Look applies to both screens: its motion rows were per-screen by mistake (ScreenOnly.NOW_SHARED)
-        "folder_animation_speed", "closing_app_overlay",
-    )
+    val GLOBAL_KEYS: Set<String> = SettingScopes.SHARED
 
-    // Lower case: compared with the lower-cased key
-    private val GLOBAL_PREFIXES = listOf(
-        "pref_searchresult",
-        // Glance sources: which cards exist and their accounts / teams / regions
-        "enable_smartspace_",
-        "smartspace_house_", "smartspace_football_", "smartspace_octopus_",
-        "smartspace_weather_warning", "smartspace_leave_by", "smartspace_alarm_app",
-        "feed_", "fold_feed",
-    )
-
-    private val GLOBAL_PARTS = listOf(
-        "token", "api_key", "apikey", "secret", "password", "home_assistant", "homeassistant",
-        "backup", "debug", "migrat", "notification_access", "onboarding",
-    )
-
-    /** Whether [key] has a separate value per screen (when the switch is on). */
+    /**
+     * Whether [key] has a separate value per screen (when the switch is on): its scope in the
+     * registry is [SettingScopes.Scope.PER_SCREEN]. Screen-only settings (Origami Dock, unfold
+     * motion, the fold-aware drawer...) and shared ones have one value.
+     */
     @JvmStatic
-    fun isPerScreen(key: String?): Boolean {
-        if (key.isNullOrEmpty() || key.endsWith(INNER_SUFFIX)) return false
-        return !isGlobal(key)
-    }
-
-    private fun isGlobal(key: String): Boolean {
-        if (key in GLOBAL_KEYS) return true
-        // Used on one screen only (Origami Dock, unfold motion, fold-aware drawer...): one value
-        if (ScreenOnly.isScreenOnly(key)) return true
-        // Per-app entries ("<component>:<gesture>") and anything keyed by an id
-        if (':' in key || '/' in key) return true
-        val lower = key.lowercase()
-        if (GLOBAL_PREFIXES.any { lower.startsWith(it) }) {
-            return true
-        }
-        return GLOBAL_PARTS.any { lower.contains(it) }
-    }
+    fun isPerScreen(key: String?): Boolean = SettingScopes.isPerScreen(key)
 
     /** The key [key] is stored under on [screen]. */
     @JvmStatic

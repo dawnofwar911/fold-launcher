@@ -17,6 +17,7 @@
 package app.lawnchair.preferences
 
 import app.lawnchair.preferences.ScreenScope.Screen
+import app.lawnchair.preferences.scope.SettingScopes
 
 /**
  * Origami: settings that only mean something on one screen (docs/PER_SCREEN_SETTINGS.md,
@@ -42,34 +43,17 @@ import app.lawnchair.preferences.ScreenScope.Screen
  */
 object ScreenOnly {
 
-    /** Stored keys used only on the inner screen. */
+    /** Stored keys used only on the inner screen (the registry's [SettingScopes.INNER_ONLY]). */
     @JvmField
-    val INNER: Set<String> = setOf(
-        // Look › Unfold animation (Paper unfold plays as the inner screen comes on)
-        "pref_foldUnfoldAnimation",
-        // Developer options › Unfold motion: the slow unfold and the after-unfold rest check
-        "pref_foldSlowUnfold",
-        "pref_debugRestCheckToast",
-        // Apps › Fold-aware layout: the drawer's two panes either side of the hinge
-        "fold_drawer_fold_aware",
-        // Glance & Feed › Wide layouts on the inner screen (glance-wide v1)
-        "glance_wide_inner",
-        // Glance & Feed › Glance width on the inner screen (Normal / Full width)
-        "glance_width",
-        // Home screen › Dock › Dock style (app.lawnchair.hotseat.HomeDockStyle)
-        "pref_foldHomeDockStyle",
-    )
+    val INNER: Set<String> = SettingScopes.INNER_ONLY
 
     /** Key prefixes (lower case) used only on the inner screen: the whole of Origami Dock. */
     @JvmField
-    val INNER_PREFIXES: List<String> = listOf("pref_origamidock")
+    val INNER_PREFIXES: List<String> = SettingScopes.INNER_ONLY_PREFIXES
 
-    /** Stored keys used only on the cover screen. */
+    /** Stored keys used only on the cover screen (the registry's [SettingScopes.COVER_ONLY]). */
     @JvmField
-    val COVER: Set<String> = setOf(
-        // Apps › Compact rows on the cover screen
-        "fold_drawer_compact_cover",
-    )
+    val COVER: Set<String> = SettingScopes.COVER_ONLY
 
     /** [INNER] and [COVER] by their first names (build b3c8de0). */
     @JvmField

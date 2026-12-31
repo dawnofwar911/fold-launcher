@@ -43,6 +43,7 @@ import app.lawnchair.predictions.PredictionMode
 import app.lawnchair.preferences.PreferenceManager as LawnchairPreferenceManager
 import app.lawnchair.preferences.ScreenOnly
 import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.preferences.SettingsBPlusMigration
 import app.lawnchair.qsb.providers.QsbSearchProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
 import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
@@ -1246,7 +1247,16 @@ class PreferenceManager2 @Inject constructor(
             .distinctUntilChanged()
             .onEach { reloadHelper.reloadGrid() }
             .launchIn(scope)
+
+        // Origami settings B+: back up every settings store, then the master switch from the old
+        // "Separate settings" one (SettingsBPlusMigration; never throws, off the main thread)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            SettingsBPlusMigration.run(context, rawDataStore, storedDefaultsByKeyName)
+        }
     }
+
+    /** Origami settings B+: Developer options › Restore settings from before B+. */
+    suspend fun restoreSettingsFromBeforeBPlus(): String = SettingsBPlusMigration.restoreLatest(context, rawDataStore)
 
     suspend fun setGestureForApp(
         key: ComponentKey,

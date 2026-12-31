@@ -82,6 +82,44 @@ differ on each fold).
 Turning it off makes both screens use the cover's settings again. The inner screen's values stay
 stored but unused; turning it on again copies the current (cover) settings over them.
 
+## Scope registry (B+ stage 1)
+
+Which screens a setting belongs to is written in one place:
+`app.lawnchair.preferences.scope.SettingScopes`. Every key the preference managers declare
+(PreferenceManager, PreferenceManager2, Folder style) is listed by name in exactly one of
+`SHARED`, `PER_SCREEN`, `INNER_ONLY` or `COVER_ONLY`. `ScreenScope.isPerScreen`,
+`ScreenScope.GLOBAL_KEYS` and `ScreenOnly.INNER` / `COVER` / `INNER_PREFIXES` read it. The family
+rules (`SHARED_PREFIXES`, `SHARED_PARTS`, ids with `:` or `/`) only cover keys made at run time
+(per-app gestures, Glance source accounts).
+
+`SettingScopeRegistryTest` reads the three preference sources and fails the build for a key with
+no scope or with two, and checks every key kept the scope it had before B+ (the lists were
+generated from the old rules by `work/settings-bplus/gen_registry.py`). **A new setting:** add its
+key to one list in `SettingScopes`.
+
+## Moving to B+ (backup and migration)
+
+On the first start of a B+ build, `SettingsBPlusMigration` (run from PreferenceManager2, off the
+main thread, logged to fold.log under FoldScreenScope) first writes every settings store
+(launcher SharedPreferences, Folder style, the preferences DataStore, every value with its type)
+to `files/settings_backup/settings-before-bplus-<time>.json` (temp file, read back, renamed; the
+newest five are kept). If the backup fails nothing changes and it is tried on the next start.
+
+Then it sets **Same settings on both screens** (stored inverted, as `pref_foldPerScreenSettings`,
+so nothing moves) from the old switch (`SettingsBPlusPlan`):
+
+| Before | Values differ? | After |
+|---|---|---|
+| Separate settings off | (not read) | Same settings on both screens on |
+| Separate settings on | no | on (both screens already read the same) |
+| Separate settings on | yes | off: each screen keeps its own values |
+
+Inner copies are never removed. `SettingsBPlusMigration.restoreLatest` puts every setting back as
+it was in the newest backup (settings only; Launcher3 state and the home layout are left alone).
+
+Stage 1 runs the migration dry (`APPLY = false`): it writes the backup once and logs the plan
+("B+ migration (dry run): … -> same settings on both screens on/off"), and changes nothing.
+
 ## Shared by both screens
 
 These stay global, because they belong to the home screen layout, the shared icon cache, an
