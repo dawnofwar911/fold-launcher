@@ -1285,6 +1285,8 @@ class PreferenceManager2 @Inject constructor(
             app.lawnchair.preferences.SettingsRedesignMigration.runBackup(context, rawDataStore)
             // Per-screen trim: one value for the settings no longer split (backup first; PerScreenTrimMigration)
             app.lawnchair.preferences.PerScreenTrimMigration.run(context, rawDataStore, storedDefaultsByKeyName)
+            // Glance backdrop per screen: both screens keep today's value (backup first; GlancePlateSplitMigration)
+            app.lawnchair.preferences.GlancePlateSplitMigration.run(context)
         }
     }
 

@@ -34,7 +34,6 @@ import app.lawnchair.search.fold.FoldSearch
 import app.lawnchair.theme.blur.BlurTokens
 import app.lawnchair.theme.blur.GlassDrawable
 import app.lawnchair.ui.preferences.PreferenceActivity
-import app.lawnchair.ui.preferences.navigation.Search
 import app.lawnchair.ui.theme.LawnchairTheme
 import app.lawnchair.util.ProvideLifecycleState
 import app.lawnchair.util.repeatOnAttached
@@ -242,7 +241,10 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
         R.drawable.ic_setting,
         StatsLogManager.LauncherEvent.IGNORE,
     ) {
-        context.startActivity(PreferenceActivity.createIntent(context, Search()))
+        // Origami: Customise opens Search › Search bar (Search selected on the inner screen's list)
+        context.startActivity(
+            PreferenceActivity.createIntent(context, app.lawnchair.ui.preferences.destinations.OrigamiPageId.SEARCH_DOCK_BAR.route),
+        )
         true
     }
 

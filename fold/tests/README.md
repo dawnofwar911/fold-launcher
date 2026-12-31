@@ -193,7 +193,10 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   snapshot shaped like Alex's settings (equal, only one screen changed since the last backup, inner
   default, both changed, a row's keys together), split rows and other state untouched, no value lost
   (the one not kept is in the Undo line), Undo puts the other screen's value in place, Same settings on
-  keeps the one value, and a resumed run writes the same.
+  keeps the one value, and a resumed run writes the same. Also the Glance backdrop per screen
+  (`GlancePlateSplit`): split, read shared until seeded, both screens seeded from the one value.
+- `Build380InnerFixesTest`: the home long-press menu is the cover's width on the inner screen
+  (`HomePopupWidth`), and Settings opened at a sub-page puts it above its entry's page (`SettingsDeepLink`).
 - `GlanceSizeDraftTest`: the Glance size page (B+ stage 3): height and width are a draft shown as
   Now / After until Apply, which saves only what changed (rows kept in 1-3); taller moves apps
   down, shorter back up, width alone says so; Cancel goes back to what is saved, and once Apply

@@ -169,22 +169,17 @@ class GlanceSettingsTest {
         assertEquals(C.SCREEN_INNER, (tree[C.KEY_SCREENS] as Map<*, *>)[C.KEY_WIDTH])
     }
 
-    @Test fun plateBecomesSharedKeepingAnOnScreen() {
-        // The plate was per screen: now one value, on if either screen had it on
+    @Test fun plateInnerCopiesAreKeptNowItIsPerScreen() {
+        // 31 Dec 2026: the plate is per screen again (GlancePlateSplit); the screen-only step leaves
+        // its inner copies alone
         val plan = ScreenOnly.migration(
             mapOf("pref_foldGlanceBoldPlate" to false, "pref_foldGlanceBoldPlate__inner" to true),
             enabled = true,
         )
-        assertEquals(true, plan.put["pref_foldGlanceBoldPlate"])
-        assertTrue("pref_foldGlanceBoldPlate__inner" in plan.remove)
-        // off on the inner screen and on the cover stays on
-        val plan2 = ScreenOnly.migration(
-            mapOf("pref_foldGlanceBoldPlateFrosted" to true, "pref_foldGlanceBoldPlateFrosted__inner" to false),
-            enabled = true,
-        )
-        assertFalse("pref_foldGlanceBoldPlateFrosted" in plan2.put)
-        assertTrue("pref_foldGlanceBoldPlateFrosted__inner" in plan2.remove)
-        assertTrue(ScreenOnly.migration(plan2.put, true).isEmpty)
+        assertTrue(plan.isEmpty)
+        assertTrue(ScreenOnly.NOW_SHARED_ANY_ON.isEmpty())
+        assertFalse("pref_foldGlanceBoldPlate" in ScreenOnly.NOW_SHARED)
+        assertFalse("pref_foldGlanceBoldPlateFrosted" in ScreenOnly.NOW_SHARED)
     }
 
     // ---- build 328: the schema as it really arrives, nested Bundles (GlanceTree) ----

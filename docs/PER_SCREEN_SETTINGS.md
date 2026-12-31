@@ -110,6 +110,8 @@ size or shape needs stays split. Proposal and full table: work/settings-perscree
 - Apps: row height, icon size, show labels, label size, side and top padding; drawer columns (pair).
 - Gestures › Recents: custom screen corner radius (the panels have different corners).
 - No row: the default home page (each screen has its own pages).
+- Glance & Feed › Glance size: Background plate and Frosted glass (added after the trim, see
+  "Glance backdrop per screen").
 
 **Shared now (85 rows, `PerScreenTrim.MOVED`, listed in `SHARED`):** label colour, infinite
 scrolling, tilt, overlap animation, folded-paper dots, page indicator height, the Search › Search
@@ -144,6 +146,25 @@ under FoldScreenScope, one line per choice):
 
 Fewer start-only keys can differ now, so fewer folds recreate the launcher: among split rows only the
 dock background, colour, corners and margins and the recents corner radius still do.
+
+## Glance backdrop per screen (31 Dec 2026)
+
+Alex (31 Dec 17:01): the At a Glance backdrop is set per screen, on for the inner screen and off
+for the cover. Glance & Feed › Glance size › **Background plate** and **Frosted glass**
+(`pref_foldGlanceBoldPlate`, `pref_foldGlanceBoldPlateFrosted`) are in `PER_SCREEN` (41 keys), out
+of `SHARED` and out of `ScreenOnly.NOW_SHARED` (whose start-up step used to drop their inner copies).
+With Same settings on both screens off each row shows **Cover x · Inner y** and a tap sets each
+screen, like the other split rows.
+
+**Migration** (`GlancePlateSplitMigration`, once, after the per-screen trim; logged under
+FoldScreenScope):
+1. Backup of every store, "before Glance backdrop per screen" (files/settings_backup/); if it fails
+   nothing changes and it is tried again next start.
+2. Until it is done the two keys still read shared (`SettingScopes.plateSplitPending`).
+3. The inner screen's copies take the one value both screens read until now
+   (`GlancePlateSplit.plan`); an unset key stays the default on both. Nothing flips: the cover is
+   turned off in Settings by hand. Marker `fold_glance_plate_split_migrated` = 1.
+4. Developer options › Restore settings with that backup puts its one value back on both screens.
 
 ## Dock icons and drawer columns (settings redesign, 31 Dec 2026)
 
@@ -242,7 +263,7 @@ Glance & Feed › **Glance size** is an ordinary page now (`OrigamiPageId.GLANCE
   choice is set once Apply lands). The page says why ("Dashboard needs a bigger Glance.").
   Apply, then home reflows with the Undo snackbar (GlanceReflowUndo; the offer and the fallback
   "Undo last Glance resize" row are owned by fold/reflow-undo-offer).
-- **Background plate** and **Frosted glass** apply at once (one value for both screens).
+- **Background plate** and **Frosted glass** apply at once, per screen ("Glance backdrop per screen").
 - Quiet: the screens a choice applies to are grey words; the chosen chip and Apply use the accent.
   The coloured "Both screens" / "Inner screen only" tags elsewhere are grey text now too.
 - Not drawn: how many apps move (the mockup's "6 apps move down a row"); the line says what moves

@@ -183,6 +183,10 @@ object ScreenScope {
             SettingScopes.trimPending = runCatching {
                 sp.getInt(PerScreenTrim.KEY_DONE, 0) != PerScreenTrim.DONE
             }.getOrDefault(true)
+            // Glance backdrop per screen: one shared value until the inner copies are seeded
+            SettingScopes.plateSplitPending = runCatching {
+                sp.getInt(app.lawnchair.preferences.scope.GlancePlateSplit.KEY_DONE, 0) != app.lawnchair.preferences.scope.GlancePlateSplit.DONE
+            }.getOrDefault(true)
             checkCrashLoop(sp)
             migrateScreenOnly(sp)
             displayScreen = physicalScreen(app) ?: screenOf(app.resources.configuration)

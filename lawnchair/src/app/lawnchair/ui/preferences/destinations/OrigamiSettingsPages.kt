@@ -236,9 +236,24 @@ fun origamiEntryOf(route: PreferenceRoute?): OrigamiEntry? {
     val page = when (route) {
         null, is Root -> return null
         is AppDrawerHiddenApps, is AppDrawerFolder, is Predictions -> OrigamiPageId.APPS
-        is HomeScreenPopupEditor -> OrigamiPageId.HOME
-        is DockSearchProvider -> OrigamiPageId.SEARCH
+        is app.lawnchair.ui.preferences.navigation.AppDrawerAppListToFolder,
+        is app.lawnchair.ui.preferences.navigation.DismissedPredictionApps,
+        -> OrigamiPageId.APPS
+        is HomeScreenPopupEditor, is app.lawnchair.ui.preferences.navigation.HomeScreenGrid -> OrigamiPageId.HOME
+        is DockSearchProvider, is app.lawnchair.ui.preferences.navigation.SearchProviderPreference -> OrigamiPageId.SEARCH
         is GeneralIconPack, is GeneralThemedIcons -> OrigamiPageId.LOOK
+        is app.lawnchair.ui.preferences.navigation.GeneralFontSelection,
+        is app.lawnchair.ui.preferences.navigation.GeneralIconShape,
+        is app.lawnchair.ui.preferences.navigation.GeneralCustomIconShapeCreator,
+        -> OrigamiPageId.LOOK
+        // Origami: pages opened from outside Settings keep their entry selected on the inner screen
+        is app.lawnchair.ui.preferences.navigation.SmartspaceWidget -> OrigamiPageId.GLANCE
+        is app.lawnchair.ui.preferences.navigation.GesturesPickApp -> OrigamiPageId.GESTURES
+        is app.lawnchair.ui.preferences.navigation.CreateBackup,
+        is app.lawnchair.ui.preferences.navigation.RestoreBackup,
+        is app.lawnchair.ui.preferences.navigation.RestoreNovaBackup,
+        is app.lawnchair.ui.preferences.navigation.ImportLayout,
+        -> OrigamiPageId.SYSTEM
         else -> origamiPageForOldRoute(route)?.let { OrigamiPageId.of(it.id) } ?: return null
     }
     return OrigamiEntry.entries.firstOrNull { it.page == page.top }

@@ -120,10 +120,8 @@ object ScreenOnly {
     val NOW_SHARED: Set<String> = setOf(
         "folder_animation_speed",
         "closing_app_overlay",
-        // Glance & Feed › Glance size › Look: the Glance's plate is one value for both screens
-        // (glance-settings v1: the size sheet shows both screens, tagged "Both screens")
-        "pref_foldGlanceBoldPlate",
-        "pref_foldGlanceBoldPlateFrosted",
+        // The Glance's plate was here (one value for both screens) until 31 Dec 2026: it is per
+        // screen now (GlancePlateSplit), so its inner copies are kept
     )
 
     /**
@@ -131,7 +129,7 @@ object ScreenOnly {
      * the user turned on while editing the inner screen stays on.
      */
     @JvmField
-    val NOW_SHARED_ANY_ON: Set<String> = setOf("pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted")
+    val NOW_SHARED_ANY_ON: Set<String> = emptySet()
 
     /** What [migration] changes in one store: values to write and keys to remove. */
     data class Plan(val put: Map<String, Any>, val remove: Set<String>) {

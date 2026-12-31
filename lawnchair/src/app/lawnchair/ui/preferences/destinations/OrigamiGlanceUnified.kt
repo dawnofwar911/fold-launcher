@@ -200,7 +200,7 @@ private fun <T> Chips(options: List<Pair<T, String>>, selected: T, enabled: Bool
  * Glance & Feed › Glance size (B+ stage 3, mockup work/settings-redesign-v2/04): Height (both
  * screens) and, on the inner screen, Width are picked first and shown as Now / After; nothing is
  * saved and nothing on home moves until Apply ([GlanceSizeDraft]). Cancel, back or leaving the page
- * changes nothing. The plate and frosted glass apply at once. Quiet: grey scope words, the one
+ * changes nothing. The plate and frosted glass apply at once, per screen. Quiet: grey scope words, the one
  * accent for what is chosen.
  */
 @Composable
@@ -367,22 +367,28 @@ internal fun OrigamiGlanceSizePage() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.glance_size_look)) {
-        SwitchPreference(
-            adapter = plate,
-            label = stringResource(id = R.string.glance_bold_plate),
-            description = if (draft.storedRows >= 2) {
-                stringResource(id = R.string.glance_bold_plate_description)
-            } else {
-                stringResource(id = R.string.glance_size_plate_needs_rows)
-            },
-            enabled = draft.storedRows >= 2,
-        )
-        if (plate.state.value && draft.storedRows >= 2) {
+        // The backdrop is kept per screen (GlancePlateSplit): with separate screens each row shows
+        // both values and sets each screen's (its adapters are made inside, for the screen drawn)
+        OrigamiAnchor("glance_plate", keys = listOf("pref_foldGlanceBoldPlate")) {
             SwitchPreference(
-                adapter = frosted,
-                label = stringResource(id = R.string.glance_bold_plate_frosted),
-                description = stringResource(id = R.string.glance_bold_plate_frosted_description),
+                adapter = prefs.glanceBoldPlate.getAdapter(),
+                label = stringResource(id = R.string.glance_bold_plate),
+                description = if (draft.storedRows >= 2) {
+                    stringResource(id = R.string.glance_bold_plate_description)
+                } else {
+                    stringResource(id = R.string.glance_size_plate_needs_rows)
+                },
+                enabled = draft.storedRows >= 2,
             )
+        }
+        if (draft.storedRows >= 2 && (plate.state.value || ui.enabled)) {
+            OrigamiAnchor("glance_plate_frosted", keys = listOf("pref_foldGlanceBoldPlateFrosted")) {
+                SwitchPreference(
+                    adapter = prefs.glanceBoldPlateFrosted.getAdapter(),
+                    label = stringResource(id = R.string.glance_bold_plate_frosted),
+                    description = stringResource(id = R.string.glance_bold_plate_frosted_description),
+                )
+            }
         }
     }
     // Undo after any resize (Settings, Enhanced Glance's request, handles on home): here, under the size

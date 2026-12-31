@@ -35,6 +35,8 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -101,7 +103,18 @@ fun Preferences(
     val blacklistedRoute = startingRoute::class in twoPaneBlacklist
     val useTwoPane = !blacklistedRoute && isExpandedScreen
 
-    var currentTopRoute by remember { mutableStateOf(defaultStartingRoute) }
+    // Origami (build 380): Settings opened at a page from the launcher (search bar Customise,
+    // Glance size, …) selects that page's entry in the inner screen's list, and a sub-page opens
+    // on top of its entry's page so Back goes there first, as when you tap your way in.
+    val startTop: PreferenceRootRoute = remember(startingRoute) {
+        app.lawnchair.ui.preferences.navigation.SettingsDeepLink.topRouteOf(startingRoute) ?: defaultStartingRoute
+    }
+    val pushOnTop: PreferenceRoute? = remember(startingRoute, useTwoPane) {
+        startingRoute.takeIf { useTwoPane && startDestination != null && app.lawnchair.ui.preferences.navigation.SettingsDeepLink.opensAboveTop(it, startTop) }
+    }
+    val navStart: PreferenceRoute = if (pushOnTop != null) startTop else startingRoute
+
+    var currentTopRoute by remember { mutableStateOf(startTop) }
 
     Providers {
         Surface(
@@ -125,9 +138,18 @@ fun Preferences(
                 ) {
                     PreferenceNavigation(
                         navController = navController,
-                        startDestination = startingRoute,
+                        startDestination = navStart,
                         intent = intent,
                     )
+                    if (pushOnTop != null) {
+                        var pushed by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            if (!pushed) {
+                                pushed = true
+                                navController.navigate(pushOnTop) { launchSingleTop = true }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -153,6 +175,12 @@ private fun PreferenceScreen(
                     popUpTo(navController.graph.id)
                 }
                 onRouteChange(it)
+            }
+            // Origami: the list follows the page on the right (Back, links between pages)
+            LaunchedEffect(navController) {
+                navController.currentBackStackEntryFlow.collect { entry ->
+                    app.lawnchair.ui.preferences.navigation.SettingsDeepLink.topRouteOf(entry)?.let(onRouteChange)
+                }
             }
             // Origami: what differs between the screens, once for the list pane and the pill
             val differing = app.lawnchair.ui.preferences.destinations.rememberOrigamiDiffering()
