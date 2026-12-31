@@ -91,6 +91,12 @@ class DockOverlay(
 
         /** A left drop lands on the left (Shizuku's WMShell command); otherwise it's best effort. */
         fun leftReliable(): Boolean
+
+        /** A drag started (the split's task list is read now, before the drop). */
+        fun onDragStarted(app: DockApp)
+
+        /** A touch that would have started a drag didn't: [why] is logged and shown. */
+        fun onDragRefused(app: DockApp, why: String)
         fun currentPackage(): String?
         fun hapticsOn(): Boolean
         fun autoHideMs(): Long?
@@ -114,6 +120,9 @@ class DockOverlay(
     private var lastTravel = 0f
     private val springs = mutableListOf<SpringAnimation>()
     private val autoHide = Runnable { hide("auto-hide") }
+
+    // Frame stats for the reveal and the drag (main thread, shared with Origami's home)
+    private val frames = DockFrames(context) { callbacks.log(it) }
 
     // The dock's drawer (a window above the dock) and a drag in progress (the targets window)
     private var drawer: DockDrawerPanel? = null
@@ -154,6 +163,7 @@ class DockOverlay(
             wm.addView(r, dockParams(content, screen, style))
             root = r
             callbacks.log("reveal start: ${content.pinned.size} pinned, ${content.recents.size} recents, drawer ${content.drawerButton}, ${"%.0f".format(content.widthDp)} dp wide")
+            frames.start("reveal")
         } catch (t: Throwable) {
             Log.w(OrigamiDock.TAG, "dock window not added", t)
             root = null
@@ -216,6 +226,7 @@ class DockOverlay(
     private fun onOpened() {
         if (state != State.OPENING) return
         state = State.OPEN
+        frames.stop("open")
         scheduleAutoHide()
     }
 
@@ -231,6 +242,7 @@ class DockOverlay(
         closeDrawer(reason, animate = false)
         if (drag != null && !reason.startsWith("drop")) removeDrag()
         callbacks.log("hide: $reason")
+        frames.stop("hidden: $reason")
         val p = panel
         val s = style
         cancelSprings()
@@ -254,6 +266,7 @@ class DockOverlay(
         closeDrawer(reason, animate = false)
         removeDrag()
         if (reason != "replaced") callbacks.log("hide: $reason (at once)")
+        frames.stop("removed: $reason")
         removeWindow(r)
     }
 
@@ -600,6 +613,7 @@ class DockOverlay(
     ) : View.OnTouchListener {
         var longPressed = false
         private var dragging = false
+        private var refusedLogged = false
         private var downX = 0f
         private var downY = 0f
 
@@ -612,6 +626,7 @@ class DockOverlay(
                     downY = e.rawY
                     longPressed = false
                     dragging = false
+                    refusedLogged = false
                     return false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -623,7 +638,15 @@ class DockOverlay(
                     val dy = (e.rawY - downY) / density
                     val start = (longPressed && DockDragRules.startsAfterLongPress(dx, dy)) ||
                         (quickPull && !longPressed && DockDragRules.startsByQuickPull(dx, dy))
-                    if (start && canDrag(app)) {
+                    if (start && !canDrag(app)) {
+                        // Told only for a clear pull (24 dp), not a finger settling on the menu
+                        if (!refusedLogged && kotlin.math.hypot(dx, dy) >= DockDragRules.QUICK_PULL_DP) {
+                            refusedLogged = true
+                            callbacks.onDragRefused(app, dragRefusal(app))
+                        }
+                        return false
+                    }
+                    if (start) {
                         dragging = true
                         v.cancelLongPress()
                         v.isPressed = false
@@ -656,6 +679,13 @@ class DockOverlay(
 
     private fun canDrag(app: DockApp): Boolean =
         state != State.HIDING && drag == null && app.pkg != callbacks.currentPackage()
+
+    /** Why [canDrag] said no, in words for the toast. */
+    private fun dragRefusal(app: DockApp): String = when {
+        app.pkg == callbacks.currentPackage() -> "${app.label} is the app on screen already"
+        drag != null -> "Another app is being dragged"
+        else -> "The dock is closing"
+    }
 
     private fun startDrag(app: DockApp, icon: View, fromDrawer: Boolean, x: Float, y: Float, how: String) {
         val sc = screen ?: return
@@ -691,6 +721,8 @@ class DockOverlay(
         v.appear()
         dragTarget = v.moveTo(x, y)
         haptic(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS)
+        frames.start("drag")
+        callbacks.onDragStarted(app)
         callbacks.log("drag start: ${app.pkg} from the ${if (fromDrawer) "drawer" else "dock"} ($how), popup target ${zones.popup != null}, left ${if (callbacks.leftReliable()) "reliable" else "best effort"}")
     }
 
@@ -709,6 +741,7 @@ class DockOverlay(
         val v = drag ?: return
         val app = dragApp ?: return
         val target = if (cancelled) DockDropTarget.CANCEL else v.moveTo(x, y)
+        frames.stop("dropped on ${target.name.lowercase()}")
         callbacks.log("drag end: ${app.pkg} -> ${target.name.lowercase()}${if (cancelled) " (cancelled by the system)" else ""}")
         if (target == DockDropTarget.CANCEL) {
             haptic(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)

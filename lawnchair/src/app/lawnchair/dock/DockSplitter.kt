@@ -54,13 +54,29 @@ import java.util.concurrent.TimeUnit
  * Settings on screen read as "?" (no task to move), the first call waited 3 s for the shell
  * service and WMShell's help (now warmed when the dock opens), and a third app dropped on a
  * split did nothing at all (the split already on screen ended the request as "split").
+ * Build 313 (Alex, 31 Dec 2026 03:54, "a lot of lag there and screens I know can be dragged aren't
+ * working"): every drop on a split ended full screen (launch adjacent: Spotify, Settings), and
+ * Samsung Settings' two panes ([0,0][857,2504] + [857,0][2256,2504], no divider) read as a split,
+ * so a drop on Settings only tried launch adjacent (Glance full screen). Now panes of one app are
+ * one window ([DockSplitCheck.appRects]); a drop on a split with Split with Shizuku puts the app
+ * from the other half back beside the dropped one once One UI has made it the one full-screen app
+ * ([DockSplitMethod.SHELL_REJOIN], WMShell from full screen only); an empty window list mid-change
+ * is waited out; every refusal is logged and toasted. Lag: the drop waited for a fresh task list
+ * (`am stack list`, ~200 ms) before launching, so the list is read when the drag starts; Shizuku's
+ * availability (three binder calls) is cached off the main thread; each shell call logs its time.
  * Every step, every reading that changed, and the result go to the log under OrigamiDock.
  */
 class DockSplitter(private val host: Host) {
 
     interface Host {
-        /** Window types and bounds only (C5), or empty when the window list is off. Main thread. */
-        fun windowBoxes(): List<DockWindowBox>
+        /**
+         * Window types and bounds (C5), or empty when the window list is off. With [packages], also
+         * the package of each app window (its root node; used once per request). Main thread.
+         */
+        fun windowBoxes(packages: Boolean = false): List<DockWindowBox>
+
+        /** Origami Dock › use the window list is on (an empty list then means "between windows"). */
+        fun windowListOn(): Boolean
         fun screenWidth(): Int
         fun screenHeight(): Int
         fun frontPackage(): String?
@@ -89,6 +105,9 @@ class DockSplitter(private val host: Host) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "OrigamiDockSplit") }
 
+    /** Read-only shell calls run alongside the worker's (SystemUI's pid). Never WMShell. */
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "OrigamiDockShellRead") }
+
     @Volatile
     private var warming = false
 
@@ -116,6 +135,15 @@ class DockSplitter(private val host: Host) {
         /** A split was already up when the drop happened: this request replaces one of its sides. */
         var splitAtStart = false
 
+        /** On a split: the app on the other half, which stays (put back by SHELL_REJOIN if One UI closes the split). */
+        var keep: String? = null
+
+        /** The task of [keep] that was on the split (from the task list read at drag start). */
+        var keepTaskId: Int? = null
+
+        /** Why the last way didn't run (for the toast when nothing worked). */
+        var refusal: String? = null
+
         /** The app being opened came to the front at some point (window state event). */
         @Volatile
         var targetSeen = false
@@ -124,29 +152,75 @@ class DockSplitter(private val host: Host) {
     /** The WMShell way may run now: the setting, Shizuku, and no SystemUI restart this session. */
     private fun shellAllowed(): Boolean = host.shellSplitAllowed() && guard.disabledReason == null
 
+    /** The task list read when a drag started, for the drop's first decision ([prefetch]). */
+    private class CachedTasks(val at: Long, val front: String?, val tasks: List<DockTask>)
+
+    @Volatile
+    private var cachedTasks: CachedTasks? = null
+
     private fun shellState(): String = when {
         guard.disabledReason != null -> "split with Shizuku paused until Origami restarts (${guard.disabledReason})"
         !host.shellSplitOn() -> "split with Shizuku off (setting)"
-        !DockShell.available() -> "split with Shizuku on, but ${DockShell.state()}"
+        !DockShell.availableCached() -> "split with Shizuku on, but ${DockShell.state()}"
         else -> "split with Shizuku on"
     }
 
     /** Opens [app] on [side] of [onScreen] (the app in front when the drop or tap happened). */
     fun split(app: DockApp, side: DockSplitSide, onScreen: String?) {
         cancel("a new request")
-        val (now, boxes) = read()
+        val boxes = host.windowBoxes(packages = true)
+        val now = DockSplitCheck.result(boxes, host.screenWidth(), host.screenHeight())
         val splitUp = now == DockWindowsResult.SPLIT
-        val methods = DockSplitPlan.forSplit(shellAllowed(), host.toggleSplitListed(), splitUp)
+        val toggle = host.toggleSplitListed()
+        val methods = DockSplitPlan.forSplit(shellAllowed(), toggle, splitUp)
         val r = Request(app, side, onScreen, methods, ++generation)
         r.splitAtStart = splitUp
+        if (splitUp) {
+            r.keep = DockSplitCheck.packageOnSide(boxes, side.opposite, host.screenWidth(), host.screenHeight())
+                ?: onScreen?.takeIf { it != app.pkg }
+            if (r.keep == app.pkg) r.keep = null
+            r.keepTaskId = r.keep?.let { k -> cachedTasks?.tasks?.firstOrNull { it.pkg == k && it.visible == true }?.id }
+        }
         active = r
         host.log(
             "split: ${app.pkg} to the ${side.name.lowercase()} of ${onScreen ?: "?"}; screen now $now (${DockSplitCheck.describe(boxes)}); " +
-                "${DockShell.state()}, ${shellState()}, toggle split ${if (host.toggleSplitListed()) "listed" else "not listed"}; " +
-                (if (splitUp) "split already up: replace a side with launch adjacent (One UI picks which; never WMShell while split); " else "") +
+                "${shellState()}, toggle split ${if (toggle) "listed" else "not listed"}; " +
+                (
+                    if (splitUp) {
+                        "split already up: launch adjacent (One UI picks which side; never WMShell while split), keeping ${r.keep ?: "?"}${r.keepTaskId?.let { " (task $it)" } ?: ""} on the ${side.opposite.name.lowercase()}; "
+                    } else {
+                        ""
+                    }
+                    ) +
                 "will try ${methods.joinToString(" → ") { it.name.lowercase() }}",
         )
         runAt(r, 0)
+    }
+
+    /**
+     * A drag started: read the task list now (worker), so the drop knows at once whether the app
+     * has a task of its own (build 313: the drop waited 220 ms for `am stack list` before the
+     * launch). Only while the WMShell way may run.
+     */
+    fun prefetch(why: String) {
+        if (!shellAllowed() || wmShellSplit == false) return
+        val front = host.frontPackage()
+        worker.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val tasks = readTasks()
+            if (tasks.isEmpty()) return@execute
+            cachedTasks = CachedTasks(SystemClock.uptimeMillis(), front, tasks)
+            host.log("split (Shizuku): task list ready ($why): ${tasks.size} tasks, ${DockTaskList.visibleCount(tasks)} visible, ${SystemClock.uptimeMillis() - t0} ms")
+        }
+    }
+
+    /** The task list from [prefetch] when it is fresh and the app in front hasn't changed since; else null. */
+    private fun cachedTaskList(): List<DockTask>? {
+        val c = cachedTasks ?: return null
+        val age = SystemClock.uptimeMillis() - c.at
+        if (age > CACHE_MS || c.front != host.frontPackage()) return null
+        host.log("split (Shizuku): using the task list from the drag (${age} ms old)")
+        return c.tasks
     }
 
     /**
@@ -156,6 +230,7 @@ class DockSplitter(private val host: Host) {
      */
     fun warmUp() {
         if (!shellAllowed()) return
+        DockShell.refreshAvailableAsync()
         DockShell.connect()
         if (wmShellSplit != null || warming) return
         if (read().first != DockWindowsResult.FULL_SCREEN) return
@@ -172,7 +247,7 @@ class DockSplitter(private val host: Host) {
     /** Opens [app] in a pop-up window (menu "Open in pop-up view", drop on the pop-up target). */
     fun popup(app: DockApp) {
         cancel("a new request")
-        val methods = DockSplitPlan.forPopup(DockShell.available())
+        val methods = DockSplitPlan.forPopup(DockShell.availableCached())
         val r = Request(app, null, host.frontPackage(), methods, ++generation)
         active = r
         val (now, boxes) = read()
@@ -190,9 +265,10 @@ class DockSplitter(private val host: Host) {
 
     /** The app in front changed: another app or Origami's home cancels the request. */
     fun onFrontChanged(pkg: String?, isApp: Boolean, isHome: Boolean) {
+        cachedTasks = null
         val r = active ?: return
         if (pkg == r.app.pkg) r.targetSeen = true
-        if (DockSplitSequence.movedOn(pkg, isApp, isHome && !r.homeAllowed, r.app.pkg, r.onScreen)) cancel("moved on to ${pkg ?: "?"}")
+        if (DockSplitSequence.movedOn(pkg, isApp, isHome && !r.homeAllowed, r.app.pkg, r.onScreen, r.keep)) cancel("moved on to ${pkg ?: "?"}")
     }
 
     private fun alive(r: Request): Boolean = r.generation == generation && active === r
@@ -223,12 +299,14 @@ class DockSplitter(private val host: Host) {
         val skipReason = skip ?: if (method == DockSplitMethod.ADJACENT && r.openedFullScreen) "${r.app.pkg} is already open full screen from the step before" else null
         if (skipReason != null) {
             host.log("${r.kind} try ${index + 1}/${r.methods.size}: skip ${method.name.lowercase()}: $skipReason")
+            r.refusal = "${method.name.lowercase()} skipped: $skipReason"
             proceed(r, index, DockWindowsResult.FULL_SCREEN, undecided = false)
             return
         }
         host.log("${r.kind} try ${index + 1}/${r.methods.size}: ${method.log}")
         when (method) {
             DockSplitMethod.SHELL_SPLIT -> worker.execute { shellSplit(r, index) }
+            DockSplitMethod.SHELL_REJOIN -> worker.execute { shellRejoin(r, index) }
             DockSplitMethod.ADJACENT -> adjacent(r, index)
             DockSplitMethod.A11Y_TOGGLE -> toggle(r, index)
             DockSplitMethod.SHELL_POPUP -> worker.execute { shellPopup(r, index) }
@@ -241,6 +319,7 @@ class DockSplitter(private val host: Host) {
         main.post {
             if (!alive(r)) return@post
             host.log("${r.kind} (${r.methods[index].name.lowercase()}): didn't start: $why")
+            r.refusal = "${r.methods[index].name.lowercase()}: $why"
             proceed(r, index, DockWindowsResult.FULL_SCREEN, undecided = false)
         }
     }
@@ -255,7 +334,8 @@ class DockSplitter(private val host: Host) {
     /** Polls the window list until it settles ([DockSplitWatch]), then moves on or stops. */
     private fun watch(r: Request, index: Int, method: DockSplitMethod, onSettled: ((DockWindowsResult) -> Boolean)? = null) {
         val watchStart = SystemClock.uptimeMillis()
-        val watch = DockSplitWatch(watchStart)
+        val fromSplit = r.splitAtStart && method == DockSplitMethod.ADJACENT
+        val watch = DockSplitWatch(watchStart, fromSplit = fromSplit, windowListOn = host.windowListOn())
         var lastLogged: String? = null
         val tick = object : Runnable {
             override fun run() {
@@ -277,9 +357,16 @@ class DockSplitter(private val host: Host) {
                                 "$desc, ${r.app.pkg} ${if (r.targetSeen) "came to the front" else "not seen in front"}, " +
                                 "settled ${v.ms} ms after the try, ${now - r.startedAt} ms after the request",
                         )
-                        if (method == DockSplitMethod.SHELL_SPLIT) checkSystemUiAfter()
+                        if (method == DockSplitMethod.SHELL_SPLIT || method == DockSplitMethod.SHELL_REJOIN) checkSystemUiAfter()
                         if (r.splitAtStart) {
-                            finish(r, DockSplitSequence.replaceOutcome(v.result, r.targetSeen, undecided = false), "after ${method.name.lowercase()} on a split that was up")
+                            val outcome = DockSplitSequence.replaceOutcome(v.result, r.targetSeen, undecided = false)
+                            // One UI closed the split and opened the app full screen: put the kept app back (SHELL_REJOIN)
+                            if (outcome == DockSplitOutcome.NOTHING_WORKED && index + 1 < r.methods.size) {
+                                host.log("${r.kind}: One UI closed the split for ${r.app.pkg}; next: ${r.methods[index + 1].name.lowercase()} with ${r.keep ?: "?"}")
+                                proceed(r, index, v.result, undecided = false)
+                                return
+                            }
+                            finish(r, outcome, "after ${method.name.lowercase()} on a split that was up")
                             return
                         }
                         if (onSettled?.invoke(v.result) == true) return
@@ -287,7 +374,7 @@ class DockSplitter(private val host: Host) {
                     }
                     is DockSplitWatch.Verdict.Undecided -> {
                         host.log("${r.kind} check (${method.name.lowercase()}): still moving after ${v.ms} ms ($desc): trying nothing more")
-                        if (method == DockSplitMethod.SHELL_SPLIT) checkSystemUiAfter()
+                        if (method == DockSplitMethod.SHELL_SPLIT || method == DockSplitMethod.SHELL_REJOIN) checkSystemUiAfter()
                         proceed(r, index, v.last, undecided = true)
                     }
                 }
@@ -302,15 +389,27 @@ class DockSplitter(private val host: Host) {
         val ms = SystemClock.uptimeMillis() - r.startedAt
         val sideNote = r.side?.let { " (asked: ${it.name.lowercase()})" } ?: ""
         host.log("${r.kind}: ${r.app.pkg}: ${outcome.name.lowercase()} $detail, $ms ms after the request$sideNote")
+        val why = r.refusal?.let { ": ${clip(it, 90)}" } ?: ""
         when {
-            r.splitWanted && r.splitAtStart && outcome == DockSplitOutcome.NOTHING_WORKED ->
-                host.toast("${r.app.label} opened full screen: One UI didn't put it in the split")
+            r.splitWanted && outcome == DockSplitOutcome.UNDECIDED ->
+                host.toast("${r.app.label}: the screen was still changing, so the dock stopped there$why")
+            outcome == DockSplitOutcome.UNCHECKED ->
+                host.toast("${r.app.label}: the dock couldn't read the screen to check it (Origami Dock › window list)")
+            r.splitWanted && r.splitAtStart && outcome == DockSplitOutcome.NOTHING_WORKED -> host.toast(
+                when {
+                    r.methods.contains(DockSplitMethod.SHELL_REJOIN) -> "${r.app.label} opened full screen and ${r.keep ?: "the other app"} couldn't go back beside it$why"
+                    guard.disabledReason != null -> "${r.app.label} opened full screen: One UI closed the split. Split with Shizuku is paused until Origami restarts"
+                    !host.shellSplitOn() -> "${r.app.label} opened full screen: One UI closed the split. Turn on Split with Shizuku to keep both"
+                    else -> "${r.app.label} opened full screen: One UI closed the split (Split with Shizuku needs Shizuku running)"
+                },
+            )
             r.splitWanted && r.splitAtStart && outcome == DockSplitOutcome.UNCHANGED ->
                 host.toast("${r.app.label} didn't open in the split. Close one side, then drop it again")
             r.splitWanted && outcome == DockSplitOutcome.NOTHING_WORKED -> host.toast(
                 when {
                     guard.disabledReason != null -> "${r.app.label} opened full screen. Split with Shizuku is paused until Origami restarts"
-                    !DockShell.available() -> "${r.app.label} opened full screen. On this phone the dock splits only with Shizuku"
+                    r.refusal != null && host.shellSplitOn() -> "${r.app.label} opened full screen$why"
+                    !DockShell.availableCached() -> "${r.app.label} opened full screen. On this phone the dock splits only with Shizuku"
                     !host.shellSplitOn() -> "${r.app.label} opened full screen. Turn on Split with Shizuku in Origami Dock settings"
                     host.popupAvailable() -> "${r.app.label} didn't open in split view here. Long-press it for Open in pop-up view"
                     else -> "${r.app.label} didn't open in split view here"
@@ -326,17 +425,26 @@ class DockSplitter(private val host: Host) {
 
     private fun shellSplit(r: Request, index: Int) {
         val side = r.side ?: DockSplitSide.RIGHT
-        if (!waitForGap(r)) return
-        if (!pidBeforeCall("split")) return didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read: not calling WMShell blind")
+        guard.disabledReason?.let { return didNotStart(r, index, it) }
+        // WMShell's help (normally read when the dock opened) is itself a WMShell call: pid first.
+        // The pid check before the move itself comes right before the move, so an app with no task
+        // is launched at once (build 313: the drop waited for pidof and the task list first)
         if (wmShellSplit == null) {
+            if (!waitForGap(r)) return
+            if (!pidBeforeCall("split")) return didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read: not calling WMShell blind")
             val ok = readHelp("split") ?: return didNotStart(r, index, guard.disabledReason ?: "dock shell not connected (${DockShell.state()})")
             if (!ok) return didNotStart(r, index, "WMShell on this phone has no splitscreen moveToSideStage command")
         }
         if (wmShellSplit != true) return didNotStart(r, index, "WMShell on this phone has no splitscreen moveToSideStage command")
-        val tasks = readTasks()
+        // The list read when the drag started, when it is fresh; but a move of an existing task
+        // always uses a fresh one (a task id from before could be gone)
+        var tasks = cachedTaskList() ?: readTasks()
+        if (DockTaskList.taskOf(tasks, r.app.pkg) != null && tasks === cachedTasks?.tasks) tasks = readTasks()
+        cachedTasks = null
         host.log("split (Shizuku): ${tasks.size} tasks: ${tasks.take(8).joinToString { "${it.id} ${it.pkg}${if (it.visible == true) " (visible)" else ""}" }}")
         // Never while two tasks are visible: that is the state SystemUI restarted in (build 292)
-        if (DockTaskList.visibleCount(tasks) > 1) return didNotStart(r, index, "more than one task visible (split already up?)")
+        if (DockTaskList.visibleCount(tasks) > 1) return didNotStart(r, index, "more than one task visible (split already up?): ${tasks.filter { it.visible == true }.joinToString { it.pkg }}")
+        if (tasks.isEmpty()) return didNotStart(r, index, "the task list couldn't be read (am stack list)")
         val target = DockTaskList.taskOf(tasks, r.app.pkg)
         // Origami's own Settings (or any app the service didn't name) on screen: the one visible task
         val current = r.onScreen?.let { DockTaskList.taskOf(tasks, it) } ?: DockTaskList.onlyVisibleOther(tasks, r.app.pkg, OrigamiDock.ONE_UI_HOME)
@@ -345,6 +453,8 @@ class DockSplitter(private val host: Host) {
         if (target != null) {
             // The app has a task: move it into the side stage on the asked side. WMShell puts the
             // full-screen app into the main stage itself, so nothing flashes full screen
+            if (!waitForGap(r)) return
+            if (!pidBeforeCall("split")) return didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read: not calling WMShell blind")
             val now = readFromWorker()
             if (now.first != DockWindowsResult.FULL_SCREEN) return didNotStart(r, index, "the screen reads ${now.first} (${DockSplitCheck.describe(now.second)}), not one full-screen app")
             move(r, index, target, side, "${r.app.pkg} to the ${side.name.lowercase()}, ${current?.pkg ?: "the app on screen"} stays")
@@ -366,15 +476,49 @@ class DockSplitter(private val host: Host) {
         }
         if (!alive(r)) return
         if (!settled) return didNotStart(r, index, "${r.app.pkg} wasn't the one full-screen app within 2.5 s")
+        // SystemUI's pid read alongside the task list (both shell calls, ~150–250 ms each)
+        val pidRead = FutureTask { systemUiPid() }
+        io.execute(pidRead)
         val after = readTasks()
         val visible = after.filter { it.visible == true }
         if (visible.size != 1 || visible[0].pkg != r.app.pkg) {
             return didNotStart(r, index, "after opening ${r.app.pkg} the visible tasks are ${visible.joinToString { "${it.id} ${it.pkg}" }.ifEmpty { "none" }}: not moving anything")
         }
         if (after.none { it.id == current.id }) return didNotStart(r, index, "the task of ${current.pkg} (${current.id}) is gone")
+        val waited = guard.waitMs(SystemClock.uptimeMillis()) > 0
         if (!waitForGap(r)) return
-        if (!pidBeforeCall("split")) return didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read")
+        val pid = if (waited) null else runCatching { pidRead.get(2500, TimeUnit.MILLISECONDS) }.getOrNull()
+        if (!pidBeforeCall("split", pid)) return didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read")
         move(r, index, current, side.opposite, "opened ${r.app.pkg} first, ${current.pkg} to the ${side.opposite.name.lowercase()}")
+    }
+
+    /**
+     * One UI closed the split for the dropped app (it is now the one full-screen app): put
+     * [Request.keep] back on the other half with WMShell. Same guard as [shellSplit]: from one
+     * full-screen app only, a fresh task list with exactly one visible task, SystemUI's pid
+     * before and after. Worker thread.
+     */
+    private fun shellRejoin(r: Request, index: Int) {
+        val side = r.side ?: return didNotStart(r, index, "no side asked")
+        val keep = r.keep ?: return didNotStart(r, index, "the app on the other half wasn't known")
+        if (!shellAllowed()) return didNotStart(r, index, shellState())
+        if (!waitForGap(r)) return
+        if (!pidBeforeCall("rejoin")) return didNotStart(r, index, guard.disabledReason ?: "SystemUI's pid couldn't be read: not calling WMShell blind")
+        if (wmShellSplit == null) {
+            readHelp("rejoin") ?: return didNotStart(r, index, guard.disabledReason ?: "dock shell not connected (${DockShell.state()})")
+        }
+        if (wmShellSplit != true) return didNotStart(r, index, "WMShell on this phone has no splitscreen moveToSideStage command")
+        val tasks = readTasks()
+        val visible = tasks.filter { it.visible == true }
+        host.log("split (Shizuku): rejoin: ${tasks.size} tasks, visible ${visible.joinToString { "${it.id} ${it.pkg}" }.ifEmpty { "none" }}")
+        if (visible.size != 1 || visible[0].pkg != r.app.pkg) {
+            return didNotStart(r, index, "the visible tasks are ${visible.joinToString { it.pkg }.ifEmpty { "none" }}, not ${r.app.pkg} alone")
+        }
+        val keepTask = DockTaskList.keepTask(tasks, keep, r.keepTaskId) ?: return didNotStart(r, index, "$keep has no task to put back")
+        val now = readFromWorker()
+        if (now.first != DockWindowsResult.FULL_SCREEN) return didNotStart(r, index, "the screen reads ${now.first} (${DockSplitCheck.describe(now.second)}), not one full-screen app")
+        if (!alive(r)) return
+        move(r, index, keepTask, side.opposite, "$keep back to the ${side.opposite.name.lowercase()} of ${r.app.pkg}")
     }
 
     /** moveToSideStage, its pid check and the watch. Worker thread. */
@@ -392,8 +536,9 @@ class DockSplitter(private val host: Host) {
         // SystemUI's pid again a second after the call, whatever the user does next (build 292's
         // restart came 0.7 s after it); the watch reads it once more when the split settled
         checkSystemUiAfter()
-        if (code != 0 || DockShellCommands.moveLooksRefused(out)) return didNotStart(r, index, "moveToSideStage refused")
-        main.post { if (alive(r)) watch(r, index, DockSplitMethod.SHELL_SPLIT) }
+        if (code != 0 || DockShellCommands.moveLooksRefused(out)) return didNotStart(r, index, "moveToSideStage refused (exit=$code)")
+        val method = r.methods[index]
+        main.post { if (alive(r)) watch(r, index, method) }
     }
 
     /** Waits out [DockWmShellGuard.MIN_GAP_MS] since the last WMShell call. Worker thread. */
@@ -407,9 +552,9 @@ class DockSplitter(private val host: Host) {
     }
 
     /** SystemUI's pid just before a WMShell call, through [guard]. Worker thread. */
-    private fun pidBeforeCall(why: String): Boolean {
+    private fun pidBeforeCall(why: String, readJustNow: Int? = null): Boolean {
         if (guard.disabledReason != null) return false
-        val pid = systemUiPid()
+        val pid = readJustNow ?: systemUiPid()
         val ok = guard.beforeCall(pid, SystemClock.uptimeMillis())
         if (pid == null) host.log("split (Shizuku): $why: couldn't read SystemUI's pid, WMShell not called")
         if (!ok && guard.disabledReason != null) announceDisabled()
@@ -450,7 +595,10 @@ class DockSplitter(private val host: Host) {
     }
 
     private fun systemUiPid(): Int? {
+        val t0 = SystemClock.uptimeMillis()
         val (code, out) = DockShell.exec(DockShellCommands.systemUiPid(), 2000)
+        val ms = SystemClock.uptimeMillis() - t0
+        if (ms > SLOW_SHELL_MS) host.log("split (Shizuku): pidof took $ms ms")
         DockShellCommands.parsePid(out)?.takeIf { code == 0 }?.let { return it }
         val (code2, out2) = DockShell.exec(DockShellCommands.processList(), 3000)
         return if (code2 == 0) DockShellCommands.pidFromPs(out2) else null
@@ -465,7 +613,10 @@ class DockSplitter(private val host: Host) {
     }
 
     private fun readTasks(): List<DockTask> {
+        val t0 = SystemClock.uptimeMillis()
         val (code, out) = DockShell.exec(DockShellCommands.taskList())
+        val ms = SystemClock.uptimeMillis() - t0
+        if (ms > SLOW_SHELL_MS) host.log("split (Shizuku): am stack list took $ms ms")
         var tasks = if (code == 0) DockTaskList.parse(out) else emptyList()
         if (tasks.isEmpty()) {
             val (code2, out2) = DockShell.exec(DockShellCommands.taskListFallback(), 5000)
@@ -589,6 +740,12 @@ class DockSplitter(private val host: Host) {
 
         @Volatile
         private var announced = false
+
+        /** How long a task list read at drag start is used for the drop. */
+        const val CACHE_MS = 5000L
+
+        /** A shell call slower than this is logged with its time. */
+        const val SLOW_SHELL_MS = 150L
     }
 
     private fun clip(s: String, n: Int): String {

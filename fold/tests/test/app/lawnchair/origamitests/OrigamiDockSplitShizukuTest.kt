@@ -38,7 +38,9 @@ class OrigamiDockSplitShizukuTest {
     @Test fun onASplitOnlyTheAdjacentLaunchRuns() {
         // never WMShell (the build 292 restart) and never the toggle (it would close the split)
         val plan = DockSplitPlan.forSplit(shellSplit = true, toggleListed = true, splitUp = true)
-        assertEquals(listOf(DockSplitMethod.ADJACENT), plan)
+        // build 313: then, from full screen only, the kept app goes back beside it (SHELL_REJOIN)
+        assertEquals(listOf(DockSplitMethod.ADJACENT, DockSplitMethod.SHELL_REJOIN), plan)
+        assertEquals(listOf(DockSplitMethod.ADJACENT), DockSplitPlan.forSplit(shellSplit = false, toggleListed = true, splitUp = true))
         assertFalse(DockSplitMethod.SHELL_SPLIT in plan)
     }
 

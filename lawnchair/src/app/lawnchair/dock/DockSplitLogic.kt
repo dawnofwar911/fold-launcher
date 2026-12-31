@@ -19,6 +19,7 @@ package app.lawnchair.dock
 import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -112,8 +113,11 @@ data class DockDropZones(
  */
 enum class DockWindowsResult { SPLIT, POPUP, FULL_SCREEN, SETTLING, UNKNOWN }
 
-/** One window from the window list: its type (DockForegroundRules.WINDOW_*) and bounds. */
-data class DockWindowBox(val type: Int, val rect: DockRect)
+/**
+ * One window from the window list: its type (DockForegroundRules.WINDOW_*) and bounds, and the
+ * package drawing it when the reader asked for it ([pkg] null otherwise).
+ */
+data class DockWindowBox(val type: Int, val rect: DockRect, val pkg: String? = null)
 
 object DockSplitCheck {
     /** A window this close to an edge (fraction of the screen) touches it. */
@@ -129,8 +133,8 @@ object DockSplitCheck {
      */
     fun result(windows: List<DockWindowBox>, screenW: Int, screenH: Int): DockWindowsResult {
         if (screenW <= 0 || screenH <= 0) return DockWindowsResult.UNKNOWN
-        val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION && it.rect.width > 0 && it.rect.height > 0 }.map { it.rect }
         val divider = windows.any { it.type == DockForegroundRules.WINDOW_SPLIT_DIVIDER }
+        val apps = appRects(windows, divider)
         if (apps.isEmpty()) return if (divider) DockWindowsResult.SETTLING else DockWindowsResult.UNKNOWN
         val small = apps.filter { isSmall(it, screenW, screenH) }
         val big = apps - small.toSet()
@@ -148,11 +152,55 @@ object DockSplitCheck {
 
     /** The way the screen is split ("left | right" / "top | bottom"), or null when it isn't tiled. */
     fun orientation(windows: List<DockWindowBox>, screenW: Int, screenH: Int): String? {
-        val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION && it.rect.width > 0 && it.rect.height > 0 }
-            .map { it.rect }.filterNot { isSmall(it, screenW, screenH) }
+        val divider = windows.any { it.type == DockForegroundRules.WINDOW_SPLIT_DIVIDER }
+        val apps = appRects(windows, divider).filterNot { isSmall(it, screenW, screenH) }
         tiledPair(apps, screenW, screenH)?.let { return it }
         return apps.firstNotNullOfOrNull { halfOf(it, screenW, screenH) }
     }
+
+    /**
+     * The app windows' bounds, with one app's own panes counted as one window (build 313, 03:53:22:
+     * Samsung Settings on the inner screen draws its list and its page as two windows,
+     * [0,0][857,2504] + [857,0][2256,2504], no divider; the dock read that as a split and only tried
+     * launch adjacent, which opened Glance full screen). Two panes are one app when they are the same
+     * package, or when nothing divides them: no divider window and no gap (a real split leaves the
+     * divider's 16 px between its halves, [0,0][1120,2504] + [1136,0][2256,2504]).
+     */
+    fun appRects(windows: List<DockWindowBox>, divider: Boolean): List<DockRect> {
+        val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION && it.rect.width > 0 && it.rect.height > 0 }.toMutableList()
+        var merged = true
+        while (merged && apps.size > 1) {
+            merged = false
+            loop@ for (i in apps.indices) for (j in i + 1 until apps.size) {
+                val a = apps[i]
+                val b = apps[j]
+                if (!panesOfOneApp(a, b, divider)) continue
+                val u = DockRect(min(a.rect.left, b.rect.left), min(a.rect.top, b.rect.top), max(a.rect.right, b.rect.right), max(a.rect.bottom, b.rect.bottom))
+                apps.removeAt(j)
+                apps[i] = DockWindowBox(a.type, u, a.pkg ?: b.pkg)
+                merged = true
+                break@loop
+            }
+        }
+        return apps.map { it.rect }
+    }
+
+    /** [a] and [b] sit edge to edge (side by side or stacked, the same span) and belong to one app. */
+    fun panesOfOneApp(a: DockWindowBox, b: DockWindowBox, divider: Boolean): Boolean {
+        val ra = a.rect
+        val rb = b.rect
+        val sideBySide = abs(ra.top - rb.top) <= FLUSH_PX && abs(ra.bottom - rb.bottom) <= FLUSH_PX &&
+            (abs(ra.right - rb.left) <= FLUSH_PX || abs(rb.right - ra.left) <= FLUSH_PX)
+        val stacked = abs(ra.left - rb.left) <= FLUSH_PX && abs(ra.right - rb.right) <= FLUSH_PX &&
+            (abs(ra.bottom - rb.top) <= FLUSH_PX || abs(rb.bottom - ra.top) <= FLUSH_PX)
+        if (!sideBySide && !stacked) return false
+        val samePkg = a.pkg != null && a.pkg == b.pkg
+        val otherPkg = a.pkg != null && b.pkg != null && a.pkg != b.pkg
+        return samePkg || (!divider && !otherPkg)
+    }
+
+    /** Panes closer than this (px) touch: a split's halves are the divider's width apart. */
+    const val FLUSH_PX = 3
 
     fun isFull(r: DockRect, w: Int, h: Int): Boolean = r.width >= w * 0.95f && r.height >= h * 0.9f
 
@@ -192,9 +240,25 @@ object DockSplitCheck {
     fun describe(windows: List<DockWindowBox>): String {
         val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION }
         val divider = windows.any { it.type == DockForegroundRules.WINDOW_SPLIT_DIVIDER }
+        val merged = appRects(windows, divider).size
         return "${apps.size} app window${if (apps.size == 1) "" else "s"}" +
-            apps.joinToString("") { " [${it.rect.left},${it.rect.top}][${it.rect.right},${it.rect.bottom}]" } +
-            if (divider) ", divider" else ""
+            apps.joinToString("") { " [${it.rect.left},${it.rect.top}][${it.rect.right},${it.rect.bottom}]${it.pkg?.let { p -> " $p" } ?: ""}" } +
+            (if (divider) ", divider" else "") +
+            if (merged in 1 until apps.count { it.rect.width > 0 && it.rect.height > 0 }) ", panes of one app counted as one window" else ""
+    }
+
+    /**
+     * The package on the [side] half of a split (the app a drop on the other half keeps), from
+     * windows read with their packages; null when it isn't known.
+     */
+    fun packageOnSide(windows: List<DockWindowBox>, side: DockSplitSide, screenW: Int, screenH: Int): String? {
+        val apps = windows.filter { it.type == DockForegroundRules.WINDOW_APPLICATION && it.pkg != null && !isSmall(it.rect, screenW, screenH) }
+        val vertical = apps.any { halfOf(it.rect, screenW, screenH) == "top | bottom" }
+        return apps.firstOrNull {
+            val c = if (vertical) (it.rect.top + it.rect.bottom) / 2f < screenH / 2f else (it.rect.left + it.rect.right) / 2f < screenW / 2f
+            // top counts as the left / first side, as WMShell's SPLIT_POSITION_TOP_OR_LEFT
+            if (side == DockSplitSide.LEFT) c else !c
+        }?.pkg
     }
 }
 
@@ -207,7 +271,19 @@ object DockSplitCheck {
  * happened) and it held [FULL_SCREEN_HOLD_MS]. Still settling at [DEADLINE_MS]: undecided, and
  * the caller tries nothing more (never stack launches on a screen it can't read).
  */
-class DockSplitWatch(private val startedAt: Long) {
+class DockSplitWatch(
+    private val startedAt: Long,
+    /**
+     * A split was up before the try: the screen going full screen with the dropped app in front is
+     * itself the answer (One UI closed the split), no need to wait [FULL_SCREEN_AFTER_MS].
+     */
+    private val fromSplit: Boolean = false,
+    /**
+     * The window list is on: no app windows at all is a moment between two windows (build 313,
+     * 03:53:11: "0 app windows" for 0.4 s while Settings replaced the split), not "can't read".
+     */
+    private val windowListOn: Boolean = false,
+) {
     sealed interface Verdict {
         data object Wait : Verdict
         data class Done(val result: DockWindowsResult, val ms: Long) : Verdict
@@ -234,8 +310,12 @@ class DockSplitWatch(private val startedAt: Long) {
         val held = now - since
         val done = when (result) {
             DockWindowsResult.SPLIT, DockWindowsResult.POPUP -> targetShown && held >= POLL_MS / 2
-            DockWindowsResult.FULL_SCREEN -> ms >= FULL_SCREEN_AFTER_MS && held >= FULL_SCREEN_HOLD_MS
-            DockWindowsResult.UNKNOWN -> true
+            DockWindowsResult.FULL_SCREEN -> if (fromSplit) {
+                targetShown && held >= FROM_SPLIT_HOLD_MS
+            } else {
+                ms >= FULL_SCREEN_AFTER_MS && held >= FULL_SCREEN_HOLD_MS
+            }
+            DockWindowsResult.UNKNOWN -> !windowListOn || held >= UNKNOWN_HOLD_MS
             DockWindowsResult.SETTLING -> false
         }
         if (done) return Verdict.Done(result, ms)
@@ -253,6 +333,8 @@ class DockSplitWatch(private val startedAt: Long) {
         const val FULL_SCREEN_AFTER_MS = 1800L
         const val FULL_SCREEN_HOLD_MS = 600L
         const val DEADLINE_MS = 4500L
+        const val FROM_SPLIT_HOLD_MS = 400L
+        const val UNKNOWN_HOLD_MS = 1000L
     }
 }
 
@@ -269,6 +351,14 @@ enum class DockSplitMethod(val log: String) {
      * read before and after; a SystemUI restart turns it off until Origami restarts.
      */
     SHELL_SPLIT("Shizuku: WMShell splitscreen moveToSideStage"),
+
+    /**
+     * A drop on a split that One UI answered by closing it (build 313: Spotify, Settings and Glance
+     * dropped on a split all ended full screen after launch adjacent): with the dropped app now
+     * the one full-screen app, WMShell moveToSideStage puts the app that was on the other half back
+     * beside it. The same guarded call as [SHELL_SPLIT], from full screen only, never while split.
+     */
+    SHELL_REJOIN("Shizuku: put the kept app back beside it (WMShell moveToSideStage, from full screen)"),
 
     /** startActivity with FLAG_ACTIVITY_LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK from the service (public API). */
     ADJACENT("launch adjacent (LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK)"),
@@ -299,8 +389,11 @@ object DockSplitPlan {
         // A split is up (build 307: Messages dropped on Settings | Spark did nothing at all): only
         // the plain adjacent launch, which One UI puts into the split's side stage; never WMShell
         // (the build 292 restart) and never the toggle (it would close the split)
+        // With Split with Shizuku: when One UI closes the split instead (build 313, 3 drops of 3),
+        // the kept app goes back beside the dropped one from full screen
         if (splitUp) {
             add(DockSplitMethod.ADJACENT)
+            if (shellSplit) add(DockSplitMethod.SHELL_REJOIN)
             return@buildList
         }
         if (shellSplit) add(DockSplitMethod.SHELL_SPLIT)
@@ -384,7 +477,8 @@ object DockSplitSequence {
             if (now == DockWindowsResult.SETTLING) return Next.Stop(DockSplitOutcome.UNDECIDED) to null
         }
         val skip = when (method) {
-            DockSplitMethod.SHELL_SPLIT -> if (now == DockWindowsResult.SPLIT || now == DockWindowsResult.SETTLING) "split view is already up or moving (moveToSideStage then restarted SystemUI in build 292)" else null
+            DockSplitMethod.SHELL_SPLIT, DockSplitMethod.SHELL_REJOIN ->
+                if (now != DockWindowsResult.FULL_SCREEN) "the screen reads $now, not one full-screen app (WMShell only runs from full screen: moveToSideStage while split restarted SystemUI in build 292)" else null
             DockSplitMethod.A11Y_TOGGLE -> if (now == DockWindowsResult.SPLIT || now == DockWindowsResult.SETTLING) "split view is already up (the toggle would close it)" else null
             else -> null
         }
@@ -409,11 +503,12 @@ object DockSplitSequence {
      * being opened or the one it was opened beside), or Origami's home. One UI's recents and app
      * picker (the toggle's) and SystemUI don't count.
      */
-    fun movedOn(front: String?, frontIsApp: Boolean, frontIsHome: Boolean, target: String, onScreen: String?): Boolean = when {
+    fun movedOn(front: String?, frontIsApp: Boolean, frontIsHome: Boolean, target: String, onScreen: String?, keep: String? = null): Boolean = when {
         frontIsHome -> true
         !frontIsApp -> false
         front == null -> false
-        else -> front != target && front != onScreen
+        // the app kept on a split coming back beside the dropped one (SHELL_REJOIN) is not moving on
+        else -> front != target && front != onScreen && front != keep
     }
 }
 
@@ -564,11 +659,11 @@ class DockWmShellGuard {
 }
 
 /** A task from the shell's task list: its id, the package it belongs to and whether it's visible. */
-data class DockTask(val id: Int, val pkg: String, val visible: Boolean?)
+data class DockTask(val id: Int, val pkg: String, val visible: Boolean?, val activity: String? = null)
 
 object DockTaskList {
     // am stack list: "  taskId=123: com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity bounds=[...] userId=0 visible=true ..."
-    private val stackLine = Regex("""taskId=(\d+):\s*([A-Za-z0-9_.]+)/\S*(.*)""")
+    private val stackLine = Regex("""taskId=(\d+):\s*([A-Za-z0-9_.]+)/(\S*)(.*)""")
 
     // dumpsys activity activities: "* Task{e3f1a2 #123 type=standard A=10171:com.android.chrome U=0 visible=true mode=fullscreen ...}"
     private val taskLine = Regex("""Task\{\S+ #(\d+) type=(\w+) (?:A|I)=(?:\d+:)?([A-Za-z0-9_.]+)(.*)""")
@@ -580,8 +675,8 @@ object DockTaskList {
         output.lineSequence().forEach { line ->
             stackLine.find(line)?.let { m ->
                 val id = m.groupValues[1].toInt()
-                val vis = visibleField.find(m.groupValues[3])?.groupValues?.get(1)?.toBooleanStrictOrNull()
-                out.putIfAbsent(id, DockTask(id, m.groupValues[2], vis))
+                val vis = visibleField.find(m.groupValues[4])?.groupValues?.get(1)?.toBooleanStrictOrNull()
+                out.putIfAbsent(id, DockTask(id, m.groupValues[2], vis, m.groupValues[3].takeIf { it.isNotEmpty() }))
                 return@forEach
             }
             taskLine.find(line)?.let { m ->
@@ -603,6 +698,21 @@ object DockTaskList {
         tasks.filter { it.visible == true && it.pkg != target && it.pkg !in homes }.singleOrNull()
 
     fun visibleCount(tasks: List<DockTask>): Int = tasks.count { it.visible == true }
+
+    /**
+     * The task of [keep] to put back beside the dropped app (SHELL_REJOIN): the one that was on
+     * the split ([wasOnSplit], from the task list read at drag start) while it is still there and
+     * not on screen; else the most recent task of [keep] that isn't on screen and isn't a home
+     * screen (Origami's own package has its home task beside Settings).
+     */
+    fun keepTask(tasks: List<DockTask>, keep: String, wasOnSplit: Int?): DockTask? {
+        wasOnSplit?.let { id -> tasks.firstOrNull { it.id == id && it.pkg == keep && it.visible != true }?.let { return it } }
+        return tasks.firstOrNull { it.pkg == keep && it.visible != true && !looksLikeHome(it.activity) }
+    }
+
+    /** A launcher activity ("…Launcher", Origami's LauncherEntryActivity). */
+    fun looksLikeHome(activity: String?): Boolean =
+        activity != null && (activity.endsWith("Launcher") || activity.endsWith("LauncherEntryActivity") || activity.endsWith(".LauncherActivity"))
 
     /** The task of [pkg]: a visible one first, else the first listed (the most recent). */
     fun taskOf(tasks: List<DockTask>, pkg: String): DockTask? {

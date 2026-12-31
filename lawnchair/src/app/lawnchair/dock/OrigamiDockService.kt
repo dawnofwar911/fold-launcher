@@ -135,6 +135,17 @@ class OrigamiDockService :
     private val showTrigger = Runnable { ensureTrigger() }
     private val windowRect = Rect()
 
+    private var windowsScanPending = false
+    private val windowsScan = Runnable {
+        windowsScanPending = false
+        if (!connected || settings?.useWindowList != true) return@Runnable
+        scanWindows()
+        refresh("windows")
+    }
+
+    private var toggleListedCache: Boolean? = null
+    private var toggleListedAt = 0L
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -209,7 +220,7 @@ class OrigamiDockService :
             "split/pop-up: ${DockShell.state()}, split with Shizuku ${if (s?.shellSplit == true) "on" else "off (setting)"}${DockSplitter.guard.disabledReason?.let { " but paused: $it" } ?: ""}, " +
                 "toggle split ${if (toggleSplitListed()) "listed" else "not listed"} (system actions: ${systemActionIds()}), keyboard: ${s?.keyboardMode?.id}",
         )
-        if (s?.enabled == true && DockShell.available()) DockShell.connect()
+        if (s?.enabled == true && DockShell.refreshAvailable()) DockShell.connect()
         refresh("connected")
     }
 
@@ -298,9 +309,11 @@ class OrigamiDockService :
         if (settings?.enabled != true) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowState(event.packageName?.toString(), event.className?.toString(), event.windowId)
-            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> if (settings?.useWindowList == true) {
-                scanWindows()
-                refresh("windows")
+            // Coalesced (build 313 lag pass): One UI sends dozens while a split or launch animates and
+            // each scan is a window-list IPC on the launcher's main thread
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> if (settings?.useWindowList == true && !windowsScanPending) {
+                windowsScanPending = true
+                main.postDelayed(windowsScan, WINDOWS_SCAN_COALESCE_MS)
             }
         }
     }
@@ -768,24 +781,38 @@ class OrigamiDockService :
         main.post { refresh(if (open) "drawer open" else "drawer closed") }
     }
 
-    override fun popupAvailable(): Boolean = DockShell.available()
+    override fun popupAvailable(): Boolean = DockShell.availableCached()
+
+    override fun onDragStarted(app: DockApp) = splitter.prefetch("drag of ${app.pkg}")
+
+    override fun onDragRefused(app: DockApp, why: String) {
+        log("drag refused: ${app.pkg}: $why")
+        toast(why)
+    }
 
     /** The left half is only reliable with Split with Shizuku (moveToSideStage takes the side); adjacent opens on the right (C7). */
     override fun leftReliable(): Boolean = shellSplitAllowed() && DockSplitter.guard.disabledReason == null
 
     // ---- DockSplitter.Host ----
 
-    override fun windowBoxes(): List<DockWindowBox> {
+    override fun windowBoxes(packages: Boolean): List<DockWindowBox> {
         if (settings?.useWindowList != true) return emptyList()
         return try {
             windows.map { w ->
                 w.getBoundsInScreen(windowRect)
-                DockWindowBox(w.type, DockRect(windowRect.left, windowRect.top, windowRect.right, windowRect.bottom))
+                val pkg = if (packages && w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    runCatching { w.root?.packageName?.toString() }.getOrNull()
+                } else {
+                    null
+                }
+                DockWindowBox(w.type, DockRect(windowRect.left, windowRect.top, windowRect.right, windowRect.bottom), pkg)
             }
         } catch (t: Throwable) {
             emptyList()
         }
     }
+
+    override fun windowListOn(): Boolean = settings?.useWindowList == true
 
     override fun screenWidth(): Int = screen().width
 
@@ -801,12 +828,20 @@ class OrigamiDockService :
 
     override fun launchIntentFor(pkg: String): Intent? = runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
 
-    override fun shellSplitAllowed(): Boolean = settings?.shellSplit == true && DockShell.available()
+    override fun shellSplitAllowed(): Boolean = settings?.shellSplit == true && DockShell.availableCached()
 
     override fun shellSplitOn(): Boolean = settings?.shellSplit == true
 
-    override fun toggleSplitListed(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        runCatching { systemActions.any { it.id == DockSplitPlan.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN } }.getOrDefault(false)
+    /** Cached for a minute (a binder call; the system's action list doesn't change mid-drag). */
+    override fun toggleSplitListed(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        toggleListedCache?.takeIf { now - toggleListedAt < 60_000L }?.let { return it }
+        val v = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            runCatching { systemActions.any { it.id == DockSplitPlan.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN } }.getOrDefault(false)
+        toggleListedCache = v
+        toggleListedAt = now
+        return v
+    }
 
     override fun performToggleSplit(): Boolean = performGlobalAction(DockSplitPlan.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
 
@@ -908,3 +943,6 @@ class OrigamiDockService :
         }
     }
 }
+
+/** TYPE_WINDOWS_CHANGED events within this long are read as one scan. */
+private const val WINDOWS_SCAN_COALESCE_MS = 32L

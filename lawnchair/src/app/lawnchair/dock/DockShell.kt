@@ -72,6 +72,38 @@ object DockShell {
         false
     }
 
+    @Volatile
+    private var availableCache: Boolean? = null
+
+    @Volatile
+    private var availableAt = 0L
+    private val background by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "OrigamiDockShizuku") } }
+
+    /**
+     * [available] for the main thread (drag start, drop, menu): the last reading when it is under
+     * [AVAILABLE_TTL_MS] old, refreshed in the background; three Shizuku binder calls otherwise
+     * ran on the launcher's main thread at every drag (build 313 lag pass).
+     */
+    fun availableCached(): Boolean {
+        val c = availableCache
+        if (c == null) return refreshAvailable()
+        if (android.os.SystemClock.uptimeMillis() - availableAt > AVAILABLE_TTL_MS) refreshAvailableAsync()
+        return c
+    }
+
+    fun refreshAvailable(): Boolean {
+        val v = available()
+        availableCache = v
+        availableAt = android.os.SystemClock.uptimeMillis()
+        return v
+    }
+
+    fun refreshAvailableAsync() {
+        runCatching { background.execute { refreshAvailable() } }
+    }
+
+    private const val AVAILABLE_TTL_MS = 10_000L
+
     /** A word for the log: why Shizuku can't be used. */
     fun state(): String = try {
         when {
