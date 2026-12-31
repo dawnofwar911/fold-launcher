@@ -69,6 +69,9 @@ class PerScreenTrimTest {
         // Moved: notification dot colour, only the inner screen's changed since the last backup
         "notification_dot_color" to 0,
         "notification_dot_color$inner" to -16776961,
+        // Moved: Glass maximum opacity (29 Dec: differed), different on both, neither changed since the backup
+        "pref_glassMaxOpacity" to 0.6f,
+        "pref_glassMaxOpacity$inner" to 0.85f,
         // Moved: label colour, only the cover's changed since the last backup
         "workspace_text_color" to "white",
         "workspace_text_color$inner" to "system",
@@ -146,6 +149,10 @@ class PerScreenTrimTest {
         assertTrue(PerScreenTrim.MOVED.none { it in kept })
         for (g in PerScreenTrim.GROUPS) assertTrue(g.toString(), PerScreenTrim.MOVED.containsAll(g))
         assertEquals(89, PerScreenTrim.MOVED_MAIN.size)
+        assertEquals(18, PerScreenTrim.MOVED_GLASS.size)
+        assertEquals(107, PerScreenTrim.MOVED.size)
+        // 39 per-screen keys left: exactly the rows that stay split
+        assertEquals(kept, SettingScopes.PER_SCREEN)
     }
 
     @Test fun movedKeysReadPerScreenUntilTheMigrationRan() {
@@ -167,6 +174,9 @@ class PerScreenTrimTest {
         // Only the inner screen's changed since the backup
         assertEquals(Reason.ONLY_INNER_CHANGED, choice(p, "notification_dot_color").reason)
         assertTrue(choice(p, "notification_dot_color").keptInner)
+        // Glass: the inner screen's (neither changed, neither default)
+        assertEquals(Reason.INNER, choice(p, "pref_glassMaxOpacity").reason)
+        assertEquals(0.85f, after(p)[L]!!["pref_glassMaxOpacity"])
         // Only the cover's changed since the backup
         assertEquals(Reason.ONLY_COVER_CHANGED, choice(p, "workspace_text_color").reason)
         assertFalse(choice(p, "workspace_text_color").keptInner)

@@ -16,6 +16,12 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   them again.
 - Folder style presets set the folder grid on both screens; each screen can still change its own.
 
+### Glass keeps blurring when Shizuku stops (PR #85, build 372)
+- With a live wallpaper, glass (and the wide Glance's frosted plate on the inner screen) blurred
+  only Shizuku's live frames, so the plate vanished whenever Shizuku's session closed. Glass now
+  blurs a still of the live wallpaper (kept at most once a minute, per screen and wallpaper, or the
+  wallpaper's preview) until Shizuku is back. No settings change.
+
 ### Settings home header scrolls with the list (build 372)
 - The crane, "Settings · Origami" and the ⋮ were drawn over the list with no background, so the
   search bar and rows slid under them once the page scrolled. The header is now the first item

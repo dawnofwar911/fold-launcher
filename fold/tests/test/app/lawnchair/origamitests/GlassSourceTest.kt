@@ -15,7 +15,7 @@ import org.junit.Test
  * Build 372 (Alex, 31 Dec): the inner screen's wide At a Glance lost its frosted plate whenever
  * Shizuku's session closed, because a live wallpaper could only be blurred from Shizuku frames.
  * Glass now blurs a still of the live wallpaper until Shizuku is back ([GlassSource]); and the
- * Glass and blur keys still resolve per screen after Stage F2 moved them to their own page.
+ * Glass and blur keys are one value for both screens since the per-screen trim.
  */
 class GlassSourceTest {
 
@@ -88,19 +88,23 @@ class GlassSourceTest {
         assertTrue(GlassSource.stillDue(10_000L, 10_000L + GlassSource.STILL_SAVE_INTERVAL_MS))
     }
 
-    /** Stage F2 moved Glass and blur to its own page; its keys must resolve as before. */
-    @Test fun glassKeysResolvePerScreenAfterF2() {
-        val perScreen = listOf(
+    /**
+     * Stage F2 moved Glass and blur to its own page; the per-screen trim (31 Dec) made it one value
+     * for both screens: every glass key resolves to the same stored key on either screen.
+     */
+    @Test fun glassKeysAreSharedAfterTheTrim() {
+        val shared = listOf(
             "pref_glassBlurEnabled", "pref_glassBlurStyle", "pref_glassBlurRadius", "pref_glassMaxOpacity",
             "pref_glassTextureEnabled", "pref_glassTextureIntensity", "pref_glassTextureStyle",
             "pref_glassSurfaceWallpaper", "pref_glassSurfaceDock", "pref_glassSurfaceSearch",
             "pref_glassSurfaceFolders", "pref_glassSurfacePopups", "pref_glassSurfaceWidgets",
             "pref_glassSurfaceDrawer", "pref_glassSurfaceSheets",
         )
-        for (key in perScreen) {
-            assertTrue(key, SettingScopes.isPerScreen(key))
+        for (key in shared) {
+            assertFalse(key, SettingScopes.isPerScreen(key))
+            assertTrue(key, key in app.lawnchair.preferences.scope.PerScreenTrim.MOVED_GLASS)
             assertEquals(key, key, ScreenScope.keyFor(key, Screen.COVER))
-            assertEquals(key, key + ScreenScope.INNER_SUFFIX, ScreenScope.keyFor(key, Screen.INNER))
+            assertEquals(key, key, ScreenScope.keyFor(key, Screen.INNER))
         }
         // One value for both screens: the capture itself and the Glance plate (Glance size sheet)
         for (key in listOf("pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps", "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted")) {
