@@ -22,6 +22,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.foldmotion.FoldMotion
 import app.lawnchair.preferences.scope.FoldRecreate
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
@@ -192,7 +193,7 @@ object ScreenScope {
             checkCrashLoop(sp)
             migrateScreenOnly(sp)
             displayScreen = physicalScreen(app) ?: screenOf(app.resources.configuration)
-            runCatching { app.lawnchair.foldmotion.FoldMotion.seedFoldScreen(displayScreen) }
+            runCatching { FoldMotion.seedFoldScreen(displayScreen) }
             sp.registerOnSharedPreferenceChangeListener(enabledListener)
             registerDisplayListener(app)
             initialized = true
@@ -407,7 +408,7 @@ object ScreenScope {
                     if (displayId != Display.DEFAULT_DISPLAY) return
                     physicalScreen(app)?.let {
                         // Home guard: home is looked at 1.5 s after every fold change (HomeGuard)
-                        runCatching { app.lawnchair.foldmotion.FoldMotion.onFoldChanged(it) }
+                        runCatching { FoldMotion.onFoldChanged(it) }
                         moveTo(it, "display")
                     }
                 }
