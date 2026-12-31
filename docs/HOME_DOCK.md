@@ -28,25 +28,48 @@ Stored value (`app.lawnchair.dock.DockSearchWidth`): -3 not set, -2 Dock, -1 Hom
 0.4-1 Custom. `DeviceProfile.getFoldHotseatQsbWidthPx()` measures it; `Hotseat.onMeasure` uses it.
 Tests: `DockSearchWidthTest`.
 
+## Dock page (Settings › Home screen › Dock)
+
+Order: Show dock and the preview · Layout (Dock style on the inner screen, Icons, Rows, Pages,
+Dock width on the cover, Show labels) · Search bar · Background (Colour and opacity, Corner radius
+and Margins only while Show background is on) · Position (Space below dock).
+
+- **Preview = the stored dock of the screen you're holding.** It is drawn by Launcher3's preview
+  renderer for this window (one panel on the cover, two on the inner screen), so it shows that
+  screen's Dock icons, Dock style, rows, Dock width and the search bar's position and width; it
+  redraws when any of them changes.
+- **Dock width** only appears on the cover (and on phones): on two panels Launcher3 keeps its own
+  geometry (`DeviceProfile.isFoldDockWidthApplied`), so the row did nothing on the inner screen.
+- **Search bar** (Origami / Google / Off), **Position** (Below dock / Above dock) and **Width**
+  (Dock / Home icons / Custom) are here: where the bar sits. What it does and how it looks
+  (engine, what tapping it opens, the drawer bar's buttons, accent, corners, opacity, outline) is
+  Search › Search bar, linked both ways ("Search engine and look" here, "In the dock" there).
+- **Colour and opacity** reads "Glass" and opens Look › Glass and blur while the glass dock
+  surface is on, since glass replaces the dock's colour (`BlurTokens.DockBackground`).
+- **Margins** are insets of the background plate (`Hotseat.setUpBackground`), so the link is only
+  shown while Show background is on. **Space below dock** works either way and moved up from the
+  Margins page to the Dock page.
+
 ## Dock style (inner screen)
 
-Dock › Icons › **Dock style**: Standard / Extended row / Two rows + pages. Inner screen only: one
+Dock › Layout › **Dock style** (first row; its summary is the chosen style and what it decides,
+e.g. "Extended row · one row across the screen"): Standard / Extended row / Two rows + pages. Inner screen only: one
 value (`pref_foldHomeDockStyle`, in `ScreenOnly.INNER`), its row shown while Settings edits the
 inner screen; the cover's dock is always its own Dock icons / rows / pages.
 
 | Style | Inner screen's dock | Derived from the Dock settings |
 |---|---|---|
 | Standard | exactly Dock icons, rows, pages (today's dock) | nothing |
-| Extended row | one row spread across both pages of the inner screen | icons: at least 6 (the slider starts at 6); rows: 1; width: full (Dock width shown disabled) |
-| Two rows + pages | two rows; swipe sideways in the dock for more pages | rows: 2 (Dock rows shown disabled); pages: at least 2 |
+| Extended row | one row spread across both pages of the inner screen | icons: at least 6 (the slider starts at 6); rows: 1; width: full |
+| Two rows + pages | two rows; swipe sideways in the dock for more pages | rows: 2; pages: at least 2 |
 
 **Derived, never stored.** A style doesn't write Dock icons, rows, pages or width: what it needs is
 worked out when the dock is laid out (`HomeDockStyle.inner`, from `DeviceProfile` for the inner
 screen's two-panel profile). So it is never a difference between the screens (no differs dot, not
 counted in "N settings differ"), and going back to Standard gives every stored value back as it
-was. While editing the inner screen, a row the style sets shows the derived value with a short
-reason (a fixed one is disabled); a slider with a minimum starts there and keeps the stored value
-until it's moved.
+was. On the inner screen, a row the style fixes is hidden instead of greyed out (Extended row hides
+Rows and Pages, Two rows + pages hides Rows), with one grey line under Layout saying so; a slider
+with a minimum starts there and keeps the stored value until it's moved.
 
 **Dock items: stability first.** The dock is one ordered list (each item's rank, Launcher3's
 hotseat `screenId`), wrapped into rows and pages in reading order:

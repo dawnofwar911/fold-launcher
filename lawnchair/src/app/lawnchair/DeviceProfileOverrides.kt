@@ -127,6 +127,10 @@ class DeviceProfileOverrides @Inject constructor(
 
         // Origami: Dock style on the inner screen (HomeDockStyle key), foldables only
         val foldHomeDockStyle: String? = null,
+
+        // Origami: dock icons per row on the inner screen (ScreenPairs: its own key, or the one
+        // value while "Same settings on both screens" is on); -1 = foldableDatabaseHotseatIcons
+        val foldableInnerHotseatIcons: Int = -1,
     ) {
         constructor(
             prefs: PreferenceManager,
@@ -135,7 +139,7 @@ class DeviceProfileOverrides @Inject constructor(
             deviceType: Int,
             previewOverrides: PreviewOverrides,
         ) : this(
-            numAllAppsColumns = prefs2.drawerColumns.firstCached(gridOption = defaultGrid),
+            numAllAppsColumns = drawerCounts(prefs, prefs2, defaultGrid, deviceType).cover,
             numFolderRows = prefs.folderRows.get(defaultGrid),
             numFolderColumns = prefs2.folderColumns.firstCached(gridOption = defaultGrid),
 
@@ -153,22 +157,27 @@ class DeviceProfileOverrides @Inject constructor(
             numHotseatRows = prefs.hotseatRows.get().coerceIn(1, 2),
             numDockPages = prefs.dockPages.get().coerceIn(1, 5),
 
+            // Origami: dock icons and drawer columns follow "Same settings on both screens"
+            // (ScreenPairs, like One UI's Cover screen mirroring). The database's dock size never
+            // shrinks for it: it stays at least the inner screen's own key, so no dock item is ever
+            // past its end; items a screen can't show stay stored, hidden there (HomeDockStyle).
             foldableShownHotseatIcons = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
-                val folded = prefs.hotseatColumns.get()
-                val unfolded = previewOverrides.foldableDatabaseHotseatIcons ?: prefs.hotseatColumnsUnfolded.get()
-                folded.coerceAtMost(unfolded)
+                dockCounts(prefs, previewOverrides).cover
             } else {
                 -1
             },
             foldableDatabaseHotseatIcons = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
-                previewOverrides.foldableDatabaseHotseatIcons ?: prefs.hotseatColumnsUnfolded.get()
+                maxOf(previewOverrides.foldableDatabaseHotseatIcons ?: prefs.hotseatColumnsUnfolded.get(), dockCounts(prefs, previewOverrides).inner)
             } else {
                 -1
             },
             foldableDatabaseAllAppsColumns = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
-                val folded = prefs2.drawerColumns.firstCached(gridOption = defaultGrid)
-                val unfolded = prefs2.drawerColumnsUnfolded.firstCached(gridOption = defaultGrid)
-                folded.coerceAtLeast(unfolded)
+                drawerCounts(prefs, prefs2, defaultGrid, deviceType).inner
+            } else {
+                -1
+            },
+            foldableInnerHotseatIcons = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
+                dockCounts(prefs, previewOverrides).inner
             } else {
                 -1
             },
@@ -178,6 +187,38 @@ class DeviceProfileOverrides @Inject constructor(
                 null
             },
         )
+
+        companion object {
+            /** Dock icons each screen shows (ScreenPairs); the grid picker's preview passes its own inner count. */
+            private fun dockCounts(prefs: PreferenceManager, previewOverrides: PreviewOverrides): app.lawnchair.preferences.scope.ScreenPairs.Counts {
+                val previewInner = previewOverrides.foldableDatabaseHotseatIcons
+                return app.lawnchair.preferences.scope.ScreenPairs.dockIcons(
+                    separate = ScreenScope.isEnabled(),
+                    cover = prefs.hotseatColumns.get(),
+                    inner = previewInner ?: prefs.hotseatColumnsUnfolded.get(),
+                    same = if (previewInner != null) -1 else prefs.foldDockIconsSame.get(),
+                )
+            }
+
+            /** Drawer columns each screen shows (ScreenPairs); one value on a phone. */
+            private fun drawerCounts(
+                prefs: PreferenceManager,
+                prefs2: PreferenceManager2,
+                defaultGrid: InvariantDeviceProfile.GridOption,
+                deviceType: Int,
+            ): app.lawnchair.preferences.scope.ScreenPairs.Counts {
+                val cover = prefs2.drawerColumns.firstCached(gridOption = defaultGrid)
+                if (deviceType != InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
+                    return app.lawnchair.preferences.scope.ScreenPairs.Counts(cover, cover)
+                }
+                return app.lawnchair.preferences.scope.ScreenPairs.drawerColumns(
+                    separate = ScreenScope.isEnabled(),
+                    cover = cover,
+                    inner = prefs2.drawerColumnsUnfolded.firstCached(gridOption = defaultGrid),
+                    same = prefs.foldDrawerColumnsSame.get(),
+                )
+            }
+        }
 
         /**
          * Fold: [inner] (the inner screen's settings, when separate settings for cover and inner
@@ -227,7 +268,8 @@ class DeviceProfileOverrides @Inject constructor(
                 fullWidth = false,
             )
             val innerLayout = if (foldableDatabaseHotseatIcons > 0) {
-                app.lawnchair.hotseat.HomeDockStyle.inner(foldHomeDockStyle, foldableDatabaseHotseatIcons, numHotseatRows, numDockPages)
+                val innerIcons = if (foldableInnerHotseatIcons > 0) foldableInnerHotseatIcons else foldableDatabaseHotseatIcons
+                app.lawnchair.hotseat.HomeDockStyle.inner(foldHomeDockStyle, innerIcons, numHotseatRows, numDockPages)
             } else {
                 null
             }

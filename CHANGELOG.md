@@ -1,0 +1,42 @@
+# Origami changelog
+
+Newest first. Builds ship on the fold-nightly; a stable tag only after Alex tests on his device.
+
+## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
+
+### Settings: Dock and Search bar pages (stage D)
+- Dock: Icons / Rows / Pages; "Search bar" (was "Search bar widget"); Position Below / Above dock;
+  Width Dock / Home icons / Custom; "Search engine and look" shows the engine and opens Search ›
+  Search bar. Colour and opacity reads "Glass" and opens Glass and blur when glass draws the dock.
+- Search › Search bar (was Dock search bar): "In the dock" (opens the Dock page), then What it
+  does: Search engine, Tapping it opens app search, Same buttons as the drawer bar (both moved from
+  Search › App search; same settings, nothing re-keyed), then Look.
+
+### Settings: Same settings on both screens is the first row of Settings (stage C)
+- The switch moved from Home screen to the top of Settings (it changes six pages); its summary is
+  "One layout for the cover and inner screen". The grey caption under the search is gone.
+- Settings search finds it ("same settings", "mirroring").
+- Folder style rows and colour rows (folder plate and panel colour, dock and drawer background,
+  dot colours, search bar outline) now open the same two-value dialog as every other split row,
+  instead of "Fold or unfold to change the other screen" (P20). Colour swatches sit in the dialog;
+  a colour page opens for the screen of that half. Nothing is migrated (same keys).
+
+### Settings: dock icons and drawer columns follow Same settings (stage B)
+- With "Same settings on both screens" on, dock icons and drawer columns are one value used on
+  both screens (like One UI's Cover screen mirroring); off, they show "Cover x · Inner y" and open
+  a slider per screen. Turning the switch on with different counts asks Keep cover / Keep inner.
+- One-time migration (backup first): with Same settings on, each takes the screen the last
+  turn-on kept, else the inner screen's; the per-screen values stay stored (turning the switch off
+  gives them back) and Settings offers Undo. No setting is reset.
+- drawer_columns' unused inner copy is no longer treated as a setting (P2).
+
+### Settings: Dock page fixes (stage A)
+- Dock preview draws the dock as stored for the screen you're holding (icons, Dock style, rows,
+  width, search bar) and redraws on every change.
+- Dock style is the first row and shows its value ("Extended row · one row across the screen").
+- Rows a Dock style decides are hidden (not greyed out), with one grey line saying so.
+- Dock width only on the cover screen, where it does something.
+- Margins only while Show background is on; Space below dock moved up to the Dock page.
+- Developer options: the duplicate Run setup again row is gone (it stays in System); Force screen
+  profile's note names "Same settings on both screens".
+- No setting is re-keyed or reset in this stage.

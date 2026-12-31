@@ -5,6 +5,12 @@ Decided by Alex on 31 Dec 2026 (work/settings-redesign-v2/NOTES.md, "Decision").
 
 ## What it does
 
+The switch, **Same settings on both screens** ("One layout for the cover and inner screen"), is the
+first row of Settings itself (foldables only), above Home screen: it changes Home, Apps, Search,
+Gestures, Look and the dock, so it is not on one page (settings redesign, P1). The old caption
+under the search ("Both screens share settings") is gone. Settings search finds it ("mirroring",
+"same settings"); the result clears the search, showing the switch on top.
+
 - **On:** both screens use one set of settings. Every row shows one value.
 - **Off:** each screen keeps its own value of every per-screen setting (the registry's
   `PER_SCREEN` list: icon and label sizes, paddings, dock look, drawer, folders, glass, gestures,
@@ -28,8 +34,10 @@ How a row is drawn (`SplitRowRule`, `OrigamiAnchor` → `SplitScreenRow` in `Ori
 | Row | Same on both | Separate |
 |---|---|---|
 | Per-screen setting with its own control | the control | label + "Cover x · Inner y"; tap → two-value dialog |
-| Also holds a shared setting, a colour (its own page) or a Folder style value | the control | the control for the screen you're holding, with "Cover x · Inner y · Fold or unfold to change the other screen" under it |
-| Shared setting, or a pair kept per fold state (dock icons, drawer columns) | the control | the control |
+| Per-screen Folder style or colour row (P20) | the control | label + "Cover x · Inner y"; tap → two-value dialog (swatches in place; a colour page opens for that screen) |
+| Also holds a shared setting | the control | the control for the screen you're holding, with "Cover x · Inner y · Fold or unfold to change the other screen" under it |
+| Dock icons, drawer columns (`ScreenPairRow`) | one value for both screens | "Cover x · Inner y"; tap → a slider per screen |
+| Shared setting | the control | the control |
 | Used on one screen only | shown on its screen, hidden on the other | the same |
 | Opens another page | the row | the row |
 
@@ -40,9 +48,7 @@ build a screen's DeviceProfile), the DataStore through the stored key (`ScreenSc
 `PreferenceManager2.writeRawValue`). Writing the other screen's value never changes what the
 launcher reads now; it is used when you fold or unfold.
 
-No differs dots: a split row already shows both values. The caption under Settings' search says
-"Each screen has its own values · N settings differ" and opens the Screens sheet (what differs,
-Match, copy one screen to the other).
+No differs dots: a split row already shows both values.
 
 ## Settings follow the screen you're holding
 
@@ -86,6 +92,46 @@ rules (`SHARED_PREFIXES`, `SHARED_PARTS`, ids with `:` or `/`) only cover keys m
 no scope or with two, and checks every key kept the scope it had before B+ (the lists were
 generated from the old rules by `work/settings-bplus/gen_registry.py`). **A new setting:** add its
 key to one list in `SettingScopes`.
+
+## Dock icons and drawer columns (settings redesign, 31 Dec 2026)
+
+These two keep a cover key and an inner key of their own (`ScreenPairs`: `pref_hotseatColumns` /
+`pref_hotseatColumnsUnfolded`, `drawer_columns` / `drawer_columns_unfolded`) and follow the
+master switch like One UI's Cover screen mirroring:
+
+- **Same settings on**: one value used on both screens (`pref_foldDockIconsSame`,
+  `pref_foldDrawerColumnsSame`); the inner screen shows the same counts, larger. The per-screen
+  keys keep their values untouched, so turning Same settings off gives each screen its own values
+  back (One UI restores the main screen's layout when mirroring is turned off). The one value is a
+  key of its own because the cover's dock key names the home database
+  (`launcher_<rows>_<cols>_<hotseat>.db`): writing it from a migration or the switch would switch
+  databases.
+- **Separate**: each screen's own key, shown as "Cover 5 · Inner 10" with a slider per screen.
+- **Turning it on** with different counts lists them in the Keep cover / Keep inner dialog; the
+  one value comes from the kept screen. Settings then shows "Dock icons and drawer columns now
+  match on both screens. OK / Undo" (Undo puts the previous one values back).
+- The dock database never shrinks for it (at least the inner key's count), so no dock item is ever
+  past its end; items a screen can't show stay stored and hidden there (HOME_DOCK.md).
+- `drawer_columns` was in the per-screen list, but the inner screen never read its `__inner` copy
+  (it reads `drawer_columns_unfolded`); it is now shared (the cover's key of the pair). The dead
+  `drawer_columns__inner` copy is left in place (and in the backups), never read.
+
+## Moving to the settings redesign (backup and migration)
+
+`SettingsRedesignMigration` carries every current value forward, once, in steps (marker
+`fold_settings_redesign_migrated`, logged under FoldScreenScope):
+
+1. Backup of every store to `files/settings_backup/` (note "before settings redesign"), after the
+   B+ migration and before anything changes. If it fails nothing changes, tried next start.
+2. Dock icons and drawer columns, once the launcher is up: only while Same settings is on, each
+   pair with no one value takes the shared number when the screens agree; when they differ, the
+   screen the last turn-on kept (the newest backup note "…, keeping COVER/INNER"), else the inner
+   screen's. Only the two one-value keys and the Undo line are written; no key is removed or reset
+   (SettingsRedesignMigrationTest migrates a snapshot and checks every value is still there).
+
+Restore settings (Developer options) puts the newest backup back; the redesign's marker and Undo
+line aren't settings, so a restore isn't redone by the migration. The oldest backup (from before
+B+) is never pruned.
 
 ## Moving to B+ (backup and migration)
 

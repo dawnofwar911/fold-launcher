@@ -122,6 +122,8 @@ internal fun DockSearchBarPreview(
 internal fun HotseatModePreference(
     adapter: PreferenceAdapter<HotseatMode>,
     modifier: Modifier = Modifier,
+    // Origami: the Dock page calls it "Search bar" (settings redesign P10)
+    label: String? = null,
 ) {
     val context = LocalContext.current
 
@@ -138,7 +140,7 @@ internal fun HotseatModePreference(
     ListPreference(
         adapter = adapter,
         entries = entries,
-        label = stringResource(id = R.string.hotseat_mode_label),
+        label = label ?: stringResource(id = R.string.hotseat_mode_label),
         modifier = modifier,
     )
 }

@@ -102,7 +102,19 @@
 
     <!-- Pages and sections -->
     <string name="origami_page_dock_spacing" translatable="false">Spacing</string>
-    <string name="origami_page_dock_search_bar" translatable="false">Dock search bar</string>
+    <string name="origami_page_dock_search_bar" translatable="false">Search bar</string>
+    <!-- Settings redesign stage D: Dock and Search bar pages -->
+    <string name="origami_dock_icons" translatable="false">Icons</string>
+    <string name="origami_dock_rows" translatable="false">Rows</string>
+    <string name="origami_dock_pages" translatable="false">Pages</string>
+    <string name="origami_search_engine_and_look" translatable="false">Search engine and look</string>
+    <string name="origami_search_bar_in_dock" translatable="false">In the dock</string>
+    <string name="origami_section_what_it_does" translatable="false">What it does</string>
+    <string name="origami_section_look_short" translatable="false">Look</string>
+    <string name="origami_search_tap_opens_app_search" translatable="false">Tapping it opens app search</string>
+    <string name="origami_search_same_buttons" translatable="false">Same buttons as the drawer bar</string>
+    <string name="origami_value_glass" translatable="false">Glass</string>
+    <string name="origami_dock_search_off" translatable="false">Off</string>
     <string name="origami_page_what_to_search" translatable="false">What to search</string>
     <string name="origami_page_icon_details" translatable="false">Icon details</string>
     <string name="origami_section_behaviour" translatable="false">Behaviour</string>
@@ -148,6 +160,7 @@
     <string name="origami_more" translatable="false">More</string>
     <string name="origami_grid_size" translatable="false">Grid size</string>
     <string name="origami_lock_layout" translatable="false">Lock layout</string>
+    <string name="origami_dock_background_note" translatable="false">Colour, corners and margins appear when the background is on.</string>
     <string name="origami_dock_summary_below" translatable="false">%1$d icons · search below</string>
     <string name="origami_dock_summary_above" translatable="false">%1$d icons · search above</string>
     <string name="origami_home_advanced_summary" translatable="false">Wallpaper, status bar, pop-up menu, reset</string>

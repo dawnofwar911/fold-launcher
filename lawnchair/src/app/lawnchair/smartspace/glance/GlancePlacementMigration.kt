@@ -102,12 +102,19 @@ object GlancePlacementMigration {
                 )
                 if (placement != null) {
                     val sizeChanged = samePlacement && (appliedRows != rows || appliedFull != full)
-                    // Undo of the last reflow: items go back where they were first
-                    val undone = GlanceReflowUndo.restoreIfAsked(context, db, storedRows, storedWidth)
                     val oldReserved: (Int) -> Int = { screen ->
                         if (!samePlacement) 0 else reservedFor(placement, screen, appliedRows, appliedFull) * m
                     }
                     val newReserved: (Int) -> Int = { screen -> GlancePlacement.reservedRows(context, screen) * m }
+                    // Set straight back to the size before the last resize: that is Undo, so the
+                    // items go back exactly (not a second reflow, and the last copy is kept)
+                    if (sizeChanged && (storedRows != lastStoredRows || storedWidth != lastStoredWidth)) {
+                        GlanceReflowUndo.armIfReverse(context, lastStoredRows, lastStoredWidth, storedRows, storedWidth)
+                    }
+                    // Undo of the last reflow: items go back where they were first
+                    val undone = GlanceReflowUndo.restoreIfAsked(
+                        context, db, storedRows, storedWidth, idp.numColumns, idp.numRows, newReserved, m,
+                    )
                     val items = readDesktopItems(db).filter { !it.isGlance }.map {
                         GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY)
                     }
@@ -136,7 +143,7 @@ object GlancePlacementMigration {
                         // A copy of the whole home screen before a resize moves anything (Backup &
                         // restore > Restore home from before the Glance resize)
                         if (keepForUndo) GlanceResizeBackup.save(context, db.db, m, lastStoredRows, lastStoredWidth, storedRows, storedWidth, plan.moved)
-                        val written = applyPlanChecked(db, items, plan, idp, newReserved)
+                        val written = applyPlanChecked(db, items, plan, idp, newReserved, allowsOverlap(context, m))
                         if (written && keepForUndo) {
                             GlanceReflowUndo.record(context, plan.moves, lastStoredRows, lastStoredWidth, storedRows, storedWidth)
                         } else if (!written && sizeChanged && GlancePlacement.held == null) {
@@ -236,6 +243,7 @@ object GlancePlacementMigration {
         plan: GlanceReflow.Plan,
         idp: InvariantDeviceProfile,
         reserved: (Int) -> Int,
+        allowOverlap: Boolean,
     ): Boolean {
         if (plan.moves.isEmpty()) return true
         val problems = GlanceReflow.verify(items, plan, idp.numColumns, idp.numRows) {
@@ -266,6 +274,24 @@ object GlancePlacementMigration {
             }
             if (wrong != null) {
                 Log.e(TAG, "reflow: item ${wrong.id} isn't where the plan put it after writing; rolled back, nothing moved")
+                return false
+            }
+            // The written layout, checked again as the loader will read it: no new overlap, nothing
+            // under the Glance or off the grid, and nothing the loader would drop that it kept before
+            val written = now.values.map { GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY) }
+            val res: (Int) -> Int = { reserved(it).coerceIn(0, idp.numRows - 1) }
+            val again = GlanceReflow.overlappingPairs(written) - GlanceReflow.overlappingPairs(items)
+            val dropsBefore = GlanceReflow.loaderDrops(items, idp.numColumns, idp.numRows, allowOverlap) { 0 }
+            val dropsAfter = GlanceReflow.loaderDrops(written, idp.numColumns, idp.numRows, allowOverlap, res)
+            val under = written.firstOrNull { it.y < res(it.screen) }
+            val newDrops = dropsAfter - dropsBefore
+            if (again.isNotEmpty() || under != null || newDrops.isNotEmpty()) {
+                Log.e(
+                    TAG,
+                    "reflow: the written layout failed the loader's checks (" +
+                        (again.firstOrNull()?.let { "items ${it.first} and ${it.second} overlap" } ?: under?.let { "item ${it.id} under the Glance" } ?: "the loader would drop ${newDrops.first()}") +
+                        "); rolled back, nothing moved",
+                )
                 return false
             }
             sql.setTransactionSuccessful()

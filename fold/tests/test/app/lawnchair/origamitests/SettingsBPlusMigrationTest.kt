@@ -41,13 +41,13 @@ class SettingsBPlusMigrationTest {
         val values = mapOf<String, Any?>(
             enabled to true,
             "home_icon_size_factor" to 1f, "home_icon_size_factor$inner" to 1.00001f, // same (tolerance)
-            "drawer_columns" to 5, "drawer_columns$inner" to 6, // differs
+            "folder_columns" to 5, "folder_columns$inner" to 6, // differs
             "pref_origamiDockEnabled" to true, "pref_origamiDockEnabled$inner" to false, // screen-only: one value
             "icon_shape" to "a", "icon_shape$inner" to "b", // shared: never read per screen
         )
         val keys = values.keys.mapTo(LinkedHashSet()) { it.removeSuffix(inner) }
         val differing = ScreenEditState.differing(keys, listOf(ScreenEditState.Store(values)), SettingScopes::isPerScreen)
-        assertEquals(setOf("drawer_columns"), differing)
+        assertEquals(setOf("folder_columns"), differing)
         // Set on one screen only, back to its default: no difference when the default is known
         val oneSide = mapOf<String, Any?>("show_icon_labels_in_drawer$inner" to true)
         assertTrue(ScreenEditState.differing(setOf("show_icon_labels_in_drawer"), listOf(ScreenEditState.Store(oneSide) { true }), SettingScopes::isPerScreen).isEmpty())

@@ -2,7 +2,7 @@
 <!-- Origami settings B+ (docs/PER_SCREEN_SETTINGS.md): the master switch, split rows and their dialogs. -->
 <resources>
     <string name="bplus_same_label" translatable="false">Same settings on both screens</string>
-    <string name="bplus_same_on" translatable="false">The cover and the inner screen use one set of settings</string>
+    <string name="bplus_same_on" translatable="false">One layout for the cover and inner screen</string>
     <string name="bplus_same_off" translatable="false">Each screen has its own values. Rows show both</string>
     <string name="bplus_cover_inner" translatable="false">Cover %1$s · Inner %2$s</string>
     <string name="bplus_cover_screen" translatable="false">Cover screen</string>
@@ -27,4 +27,7 @@
     <string name="bplus_glance_moves_down" translatable="false">Apps and widgets under the Glance move down a row. Nothing is removed, and Undo is on the home screen.</string>
     <string name="bplus_glance_moves_up" translatable="false">Apps and widgets move back up into the space. Undo is on the home screen.</string>
     <string name="bplus_glance_width_only" translatable="false">Only the Glance\'s width changes. Apps beside it on the inner screen move out of its way.</string>
+    <string name="bplus_pairs_joined" translatable="false">Dock icons and drawer columns now match on both screens.</string>
+    <string name="bplus_pairs_keep" translatable="false">OK</string>
+    <string name="bplus_pairs_undo" translatable="false">Undo</string>
 </resources>

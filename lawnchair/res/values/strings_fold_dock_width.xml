@@ -7,11 +7,11 @@
     <string name="fold_dock_search_width_match_description">Same edges as the outer home screen icons</string>
     <string name="fold_dock_search_width">Search bar width</string>
     <string name="fold_dock_search_width_dock">Dock</string>
-    <string name="fold_dock_search_width_grid">Home grid</string>
+    <string name="fold_dock_search_width_grid">Home icons</string>
     <string name="fold_dock_search_width_custom">Custom</string>
     <string name="fold_dock_search_width_custom_label">Width</string>
     <string name="fold_dock_search_width_dock_description">As wide as the dock icons</string>
-    <string name="fold_dock_search_width_grid_description_inner">Same edges as the outer home screen icons, across both pages</string>
+    <string name="fold_dock_search_width_grid_description_inner">Across both pages</string>
     <string name="fold_dock_search_width_custom_description">100% is the full width inside the home screen padding</string>
     <string name="fold_dock_search_width_custom_description_inner">100% is the full width, across both pages</string>
 </resources>

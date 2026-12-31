@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SlowMotionVideo
@@ -311,14 +310,7 @@ internal fun OrigamiDeveloperToolsPage() {
         onPauseOrDispose { }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_dev_section_setup)) {
-        OrigamiAnchor("dev_setup_again", icon = Icons.Outlined.RocketLaunch, tone = OrigamiRowDecor.Tone.ACTION) {
-            ClickablePreference(
-                label = stringResource(R.string.origami_dev_setup_again),
-                subtitle = stringResource(R.string.origami_setup_again_summary),
-            ) {
-                OrigamiSetupGate.open(context)
-            }
-        }
+        // Run setup again lives in System only (settings review P16)
         OrigamiAnchor("reimport", icon = Icons.Outlined.UploadFile, tone = OrigamiRowDecor.Tone.ACTION) {
             ClickablePreference(
                 label = stringResource(R.string.origami_dev_reimport),

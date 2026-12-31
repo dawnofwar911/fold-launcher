@@ -538,6 +538,8 @@ object ScreenScope {
     /** The rebuilt launcher is showing: touches go through again, and the rebuild didn't crash. */
     @JvmStatic
     fun onLauncherReady() {
+        // Settings redesign, dock icons and drawer columns step (once; needs the grid)
+        appContext?.let { runCatching { SettingsRedesignMigration.runPairsLater(it) } }
         if (blockTouchesUntil != 0L) {
             // Leave a frame or two for the first page to be bound and laid out
             blockTouchesUntil = minOf(blockTouchesUntil, SystemClock.uptimeMillis() + 250)
@@ -695,6 +697,9 @@ object ScreenScope {
             val ok = runCatching {
                 if (on && !enabled) copyCurrentToInner(app)
                 withContext(Dispatchers.IO) {
+                    // Same settings on (only called when nothing differs): dock icons and drawer
+                    // columns take their one value (ScreenPairs); the per-screen keys stay as they are
+                    if (!on) ScreenPairsStore.join(app, keepInner = false, recordUndo = false)
                     rawSp?.edit()?.putBoolean(KEY_ENABLED, on)?.remove(KEY_SUSPENDED)
                         ?.remove(KEY_REAPPLY_AT)?.remove(KEY_CRASHES)?.commit()
                 }
@@ -703,6 +708,8 @@ object ScreenScope {
                 val wasInnerDifferent = !on && displayScreen == Screen.INNER && screensDiffer()
                 enabled = on
                 publish()
+                // Dock icons and drawer columns read the switch (ScreenPairs): rebuild the profiles
+                reloadProfiles(app)
                 if (wasInnerDifferent) scheduleReapply()
             }
             onDone?.invoke()
@@ -723,6 +730,8 @@ object ScreenScope {
             val ok = runCatching {
                 val backup = SettingsBPlusMigration.backupNow(app, "before Same settings on both screens, keeping $keep")
                 check(backup != null) { "backup failed" }
+                // Dock icons and drawer columns: the one value from the kept screen (with an Undo line)
+                withContext(Dispatchers.IO) { check(ScreenPairsStore.join(app, keepInner = keep == Screen.INNER)) { "pairs" } }
                 if (keep == Screen.COVER) {
                     copyCurrentToInner(app)
                 } else {
@@ -742,6 +751,7 @@ object ScreenScope {
                 Log.d(TAG, "same settings on both screens, kept the $keep screen's")
                 enabled = false
                 publish()
+                reloadProfiles(app)
                 if (keep != displayScreen) scheduleReapply()
             }
             onDone?.invoke(ok)
@@ -980,6 +990,14 @@ object ScreenScope {
         } catch (t: Throwable) {
             reveal("hide failed")
             fallBackToShared("hidden recreate failed", t)
+        }
+    }
+
+    /** Rebuilds the device profiles (a grid reload when they changed), as a setting change does. */
+    private fun reloadProfiles(app: Context) {
+        handler.post {
+            runCatching { InvariantDeviceProfile.INSTANCE.get(app).onPreferencesChanged(app) }
+                .onFailure { Log.e(TAG, "profile reload failed", it) }
         }
     }
 

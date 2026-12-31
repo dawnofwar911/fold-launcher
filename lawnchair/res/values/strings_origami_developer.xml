@@ -52,7 +52,7 @@
     <string name="origami_dev_force_cover" translatable="false">Cover</string>
     <string name="origami_dev_force_inner" translatable="false">Inner</string>
     <string name="origami_dev_force_profile_note" translatable="false">Settings edits this screen\'s settings whichever way the phone is, and home uses them too (grid and sizes stay with the real screen). Back to Automatic when Origami restarts.</string>
-    <string name="origami_dev_force_profile_off" translatable="false">Separate settings for each screen are off, so both screens use the same settings.</string>
+    <string name="origami_dev_force_profile_off" translatable="false">Same settings on both screens is on, so both screens use the same settings.</string>
 
     <string name="origami_dev_feed_status" translatable="false">Feed and overlay</string>
     <string name="origami_dev_feed_none" translatable="false">No feed app</string>

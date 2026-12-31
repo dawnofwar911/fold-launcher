@@ -51,7 +51,12 @@ object SettingScopes {
         "pref_workspaceColumns", "pref_workspaceRows", "pref_hotseatColumns",
         "pref_hotseatColumnsUnfolded", "pref_hotseatRows", "pref_dockPages",
         "pref_workspace_increase_max_grid_size", "pref_foldFineGrid", "pref_foldFineGridLast",
-        "drawer_columns_unfolded", "enable_lawn_deck", "show_deck_layout", "lock_home_screen",
+        "drawer_columns_unfolded", "enable_lawn_deck",
+        // Dock icons and drawer columns: a cover key and an inner key of their own, plus the one
+        // value used on both screens while "Same settings on both screens" is on (ScreenPairs).
+        // drawer_columns was per screen too, but the inner screen never read its inner copy
+        // (it reads drawer_columns_unfolded): it is now the cover's key, like pref_hotseatColumns.
+        "drawer_columns", "pref_foldDockIconsSame", "pref_foldDrawerColumnsSame", "show_deck_layout", "lock_home_screen",
         "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
         "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
         // The Glance's plate is one value for both screens (Glance size sheet, "Both screens")
@@ -102,6 +107,8 @@ object SettingScopes {
         "pref_searchResultStartPageSuggestion", "pref_searchResultVisualMedia",
         // B+ migration marker and backup note (launcher SharedPreferences)
         "fold_settings_bplus_migrated", "fold_settings_bplus_backup",
+        // Settings redesign migration marker and the Undo line of its dock / drawer join
+        "fold_settings_redesign_migrated", "fold_redesign_pairs_undo",
     )
 
     /** One value per screen while "Same settings on both screens" is off. */
@@ -112,7 +119,7 @@ object SettingScopes {
         "auto_show_keyboard_in_drawer", "back_press_gesture_handler", "base_preset",
         "dark_status_bar", "default_home_page", "dock_search_above_dock",
         "dock_search_bar_force_website", "dock_search_bar_provider", "double_tap_gesture_handler",
-        "drawer_cell_height_factor", "drawer_columns", "drawer_icon_label_size_factor",
+        "drawer_cell_height_factor", "drawer_icon_label_size_factor",
         "drawer_icon_size_factor", "drawer_left_right_factor", "drawer_padding_top",
         "edit_home_screen_on_popup", "enable_label_dock", "enable_wallpaper_depth_effect",
         "fit_to_contents", "fold_dock_search_opens_drawer", "fold_dock_search_width_factor",

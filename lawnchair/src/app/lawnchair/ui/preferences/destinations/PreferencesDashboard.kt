@@ -67,6 +67,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.layout.ProvideDescriptionTextStyle
 import app.lawnchair.ui.preferences.data.liveinfo.SyncLiveInformation
 import app.lawnchair.ui.preferences.navigation.About
+import app.lawnchair.ui.preferences.navigation.Root
 import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.ExperimentalFeatures
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
@@ -131,10 +132,12 @@ fun PreferencesDashboard(
             OrigamiSettingsSearch(
                 query = query,
                 onQueryChange = { query = it },
-                onOpen = { result -> onNavigateTo(result.destination()) },
+                onOpen = { result ->
+                    // Same settings on both screens is the first row here: clear the search to show it
+                    if (result.route == Root) query = "" else onNavigateTo(result.destination())
+                },
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            OrigamiScreensCaption()
+            // The "Both screens share settings" caption is gone: the switch itself is the first row
             val expanded = LocalIsExpandedScreen.current
             if (query.isBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))

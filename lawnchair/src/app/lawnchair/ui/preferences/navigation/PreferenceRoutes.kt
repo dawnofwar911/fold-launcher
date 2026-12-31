@@ -215,7 +215,11 @@ data class SelectIcon(
 data class IconPicker(val packageName: String = "") : PreferenceRoute
 
 @Serializable
-data class ColorSelection(val prefKey: String) : PreferenceRoute
+data class ColorSelection(
+    val prefKey: String,
+    /** Settings B+: the screen whose colour this edits (a split row's dialog half), or null for the screen in use. */
+    val screen: String? = null,
+) : PreferenceRoute
 
 @Serializable
 data object CreateBackup : PreferenceRoute, PreferenceDeepLink {

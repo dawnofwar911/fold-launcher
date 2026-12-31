@@ -38,6 +38,7 @@ import app.lawnchair.ui.preferences.navigation.HomeScreenPopupEditor
 import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.preferences.navigation.Predictions
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
+import app.lawnchair.ui.preferences.navigation.Root
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.patrykmichalik.opto.core.firstBlocking
@@ -94,6 +95,13 @@ enum class OrigamiRowCondition {
     EG_GLANCE_INNER,
     INNER_SCREEN,
     COVER_SCREEN,
+    /** Home screen › Dock › Show background is on (Margins). */
+    DOCK_BACKGROUND,
+    /** Dock rows / pages: hidden on the inner screen when its Dock style sets them. */
+    DOCK_ROWS_SHOWN,
+    DOCK_PAGES_SHOWN,
+    /** A foldable (the Same settings on both screens switch). */
+    FOLDABLE,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
@@ -107,6 +115,17 @@ enum class OrigamiRowCondition {
             ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         INNER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         COVER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.COVER, ScreenScope.uiState.value)
+        FOLDABLE -> com.android.launcher3.InvariantDeviceProfile.deviceType == com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+        DOCK_BACKGROUND -> runCatching { PreferenceManager.getInstance(context).hotseatBG.get() }.getOrDefault(true)
+        DOCK_ROWS_SHOWN, DOCK_PAGES_SHOWN -> runCatching {
+            val innerHeld = ScreenScope.uiState.value.editing == ScreenScope.Screen.INNER
+            val style = app.lawnchair.hotseat.HomeDockStyle.Style.of(PreferenceManager.getInstance(context).foldHomeDockStyle.get())
+            when {
+                !innerHeld -> true
+                this == DOCK_ROWS_SHOWN -> !app.lawnchair.hotseat.HomeDockStyle.fixes(style, app.lawnchair.hotseat.HomeDockStyle.Setting.ROWS)
+                else -> style != app.lawnchair.hotseat.HomeDockStyle.Style.EXTENDED
+            }
+        }.getOrDefault(true)
         FEED_ON -> runCatching {
             OverlayCallbackImpl.minusOneAvailable(context) && PreferenceManager2.getInstance(context).enableFeed.firstBlocking()
         }.getOrDefault(true)
@@ -167,15 +186,15 @@ object OrigamiSettingsIndex {
         e(R.string.show_hotseat_title, OrigamiPageId.HOME_DOCK, "", "show dock, hotseat"),
         e(R.string.fold_home_dock_style, OrigamiPageId.HOME_DOCK, "dock_style", "dock style, extended row, two rows, pages, full width dock, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.dock_icons, OrigamiPageId.HOME_DOCK, "dock_icons", "dock icons, dock columns"),
-        e(R.string.dock_rows, OrigamiPageId.HOME_DOCK, "dock_rows", "dock rows"),
-        e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages"),
-        e(R.string.fold_dock_width, OrigamiPageId.HOME_DOCK, "dock_width", "dock width"),
+        e(R.string.dock_rows, OrigamiPageId.HOME_DOCK, "dock_rows", "dock rows", shownWhen = OrigamiRowCondition.DOCK_ROWS_SHOWN),
+        e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages", shownWhen = OrigamiRowCondition.DOCK_PAGES_SHOWN),
+        e(R.string.fold_dock_width, OrigamiPageId.HOME_DOCK, "dock_width", "dock width", shownWhen = OrigamiRowCondition.COVER_SCREEN),
         e(R.string.hotseat_mode_label, OrigamiPageId.HOME_DOCK, "dock_search_mode", "search bar, dock search, google bar"),
         e(R.string.dock_search_position, OrigamiPageId.HOME_DOCK, "dock_search_position", "search bar position, above, below"),
         e(R.string.fold_dock_search_width, OrigamiPageId.HOME_DOCK, "dock_search_width", "search bar width"),
         e(R.string.hotseat_background, OrigamiPageId.HOME_DOCK, "dock_bg", "dock background, colour, opacity, corner radius"),
-        e(R.string.origami_page_dock_spacing, OrigamiPageId.HOME_DOCK, "home/dock/spacing", "dock margins, insets, space below dock"),
-        e(R.string.hotseat_bottom_space_label, OrigamiPageId.HOME_DOCK_SPACING, "dock_bottom_space", "space below dock"),
+        e(R.string.origami_page_dock_spacing, OrigamiPageId.HOME_DOCK, "home/dock/spacing", "dock margins, insets", shownWhen = OrigamiRowCondition.DOCK_BACKGROUND),
+        e(R.string.hotseat_bottom_space_label, OrigamiPageId.HOME_DOCK, "dock_bottom_space", "space below dock, bottom padding"),
         e(R.string.fold_folder_preset, OrigamiPageId.HOME_FOLDERS, "folder_style", "folder style, pixel, one ui, lawnchair, preset"),
         e(R.string.fold_folder_open_position, OrigamiPageId.HOME_FOLDERS, "folder_opens", "folder opens, centred, anchored"),
         e(R.string.fold_folder_shape, OrigamiPageId.HOME_FOLDERS, "folder_shape", "folder shape, circle, squircle"),
@@ -240,8 +259,8 @@ object OrigamiSettingsIndex {
         e(R.string.show_app_search_bar, OrigamiPageId.SEARCH, "drawer_search_bar", "drawer search bar"),
         e(R.string.pref_search_auto_show_keyboard, OrigamiPageId.SEARCH, "auto_keyboard", "keyboard"),
         e(R.string.fold_search_pixel_label, OrigamiPageId.SEARCH, "pixel_search", "pixel search"),
-        e(R.string.fold_search_dock_opens_drawer_label, OrigamiPageId.SEARCH, "dock_opens_drawer", "dock bar opens app search"),
-        e(R.string.allapps_match_qsb_style_label, OrigamiPageId.SEARCH, "match_dock_bar", "match dock bar"),
+        e(R.string.origami_search_tap_opens_app_search, OrigamiPageId.SEARCH_DOCK_BAR, "dock_opens_drawer", "dock bar opens app search, tapping the search bar"),
+        e(R.string.origami_search_same_buttons, OrigamiPageId.SEARCH_DOCK_BAR, "match_dock_bar", "match dock bar, same buttons"),
         e(R.string.app_search_algorithm, OrigamiPageId.SEARCH, "search_algorithm", "search algorithm, on device, asi"),
         e(R.string.fuzzy_search_title, OrigamiPageId.SEARCH, "fuzzy_search", "fuzzy"),
         e(R.string.hide_private_space_in_search_results, OrigamiPageId.SEARCH, "hide_private_space", "private space"),
@@ -324,6 +343,8 @@ object OrigamiSettingsIndex {
         e(R.string.origami_update_channel_label, OrigamiPageId.SYSTEM, "update_channel", "update channel, updates, update, stable, nightly, beta, release, version"),
         e(R.string.origami_setup_again, OrigamiPageId.SYSTEM, "setup_again", "setup, welcome"),
         // Settings home
+        // The first row of Settings itself: the result clears the search, showing it on top
+        OrigamiSearchEntry(R.string.bplus_same_label, null, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen", route = Root, shownWhen = OrigamiRowCondition.FOLDABLE),
         OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.SYSTEM_ADVANCED, "gnc", "gesture nav contract, experimental"),
         e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM_ADVANCED, "system/advanced/developer", "debug, debug menu, developer, developer options, logs"),

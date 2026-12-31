@@ -21,6 +21,12 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   grid, under the Glance or (without overlap) on another item. Also the inner-screen-only settings
   (`ScreenOnly`: one shared value, shown while editing the inner screen, the old inner copy promoted
   once).
+- `GlanceReflowUndoTest`: build 332's 26-move layout (Make Glance bigger, 2 -> 3 rows, DIY fine
+  grid): the plan matches the log, adds no overlap and nothing the loader would drop (the Fitbit
+  widget over Chrome was Alex's own, kept as is), Undo (`GlanceReflow.undoPlan`, also used when the
+  size is set straight back) puts all 26 back exactly and never stacks an item on another, and when
+  home shows the Undo offer (`GlanceUndoOffer`: waits until home is in front, valid 10 minutes,
+  offered again if hardly seen).
 - `GlanceSettingsTest`: glance-settings v1 ([docs/contracts/glance-settings-v1.md](../../docs/contracts/glance-settings-v1.md)):
   Enhanced Glance's settings schema as Origami reads it (versions, unknown types and keys skipped, limits),
   whether a wide layout fits the Glance (Dashboard at 2 rows needs 3; Normal width needs Full; wide layouts
