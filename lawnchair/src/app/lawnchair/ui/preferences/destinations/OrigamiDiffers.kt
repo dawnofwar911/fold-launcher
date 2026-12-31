@@ -34,6 +34,8 @@ import androidx.datastore.preferences.core.Preferences
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
 import app.lawnchair.gestures.config.GestureHandlerConfig
+import app.lawnchair.hotseat.HotseatMode
+import app.lawnchair.predictions.PredictionMode
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenEditState
 import app.lawnchair.preferences.ScreenScope
@@ -41,6 +43,7 @@ import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.smartspace.glance.app.EgGlanceGating
 import app.lawnchair.smartspace.glance.app.EgGlanceState
+import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.util.kotlinxJson
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
@@ -138,6 +141,9 @@ internal object OrigamiDiffers {
         val row = OrigamiSettingsKeys.byKey[key]
         val kind = row?.kind ?: OrigamiSettingsKeys.Kind.TEXT
         val unit = row?.unit.orEmpty()
+        // A choice stored by its id ("lawnchair", "google_search") reads as its own option label
+        // ("Origami", "Google search bar"), never the id prettified (build 385: "Cover Lawnchair")
+        modeLabel(key, value)?.let { return context.getString(it) }
         return when (value) {
             null -> context.getString(R.string.origami_value_default)
 
@@ -205,6 +211,23 @@ internal object OrigamiDiffers {
 
             else -> pretty(value.toString())
         }
+    }
+
+    /**
+     * The option label of a mode setting whose stored id is upstream's (the "lawnchair" id is
+     * Origami's own option: its label is overridden to "Origami" in fold/res). Ids stay as stored.
+     */
+    internal fun modeLabel(key: String, value: Any?): Int? = when (value) {
+        is HotseatMode -> value.nameResourceId
+        is SmartspaceMode -> value.nameResourceId
+        is PredictionMode -> value.nameResourceId
+        is String -> when (key) {
+            "hotseat_mode" -> HotseatMode.fromString(value).nameResourceId
+            "smartspace_mode" -> SmartspaceMode.fromString(value).nameResourceId
+            "prediction_mode" -> PredictionMode.fromString(value).nameResourceId
+            else -> null
+        }
+        else -> null
     }
 
     private fun withUnit(number: String, unit: String) = if (unit.isEmpty()) number else "$number $unit"

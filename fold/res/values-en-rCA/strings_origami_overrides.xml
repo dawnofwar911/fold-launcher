@@ -5,6 +5,7 @@
     <string name="bugreport_channel_name">Origami bug reports</string>
     <string name="debug_restart_launcher">Restart Origami</string>
     <string name="dt2s_admin_hint">To put the device to sleep, set Origami as a device admin app. Tap \"Open settings\", then tap \"Activate this device admin app.\"</string>
+    <string name="font_label">Font</string>
     <string name="generic_a11y_disclaimer">Origami uses Accessibility\'s `performGlobalAction` method to perform this action. This is a sensitive permission that allows monitoring other apps. However, Origami is not configured for that functionality and receives no events.</string>
     <string name="generic_a11y_hint">To %1$s, turn on the Origami accessibility service. Tap \"Open settings\", choose \"Origami\" and turn on \"Use Origami.\"</string>
     <string name="glass_blur_system_note">The home screen surfaces blur the wallpaper through the system compositor. Where it can\'t blur, Origami blurs a copy of your wallpaper itself. Battery saver turns blur off; the surfaces then use a solid tint.</string>
