@@ -18,20 +18,20 @@ package app.lawnchair.smartspace.glance
 
 import android.content.ContentValues
 import android.content.Context
+import android.os.SystemClock
 import android.provider.BaseColumns
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
 import app.lawnchair.preferences2.PreferenceManager2
-import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.R
 import com.android.launcher3.model.ModelDbController
-import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.views.Snackbar
 import com.patrykmichalik.opto.core.setBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,23 +40,60 @@ import org.json.JSONObject
  *
  * - Before the moves are written, where every moved item was is kept ([record], one snapshot: the
  *   last reflow), with the Glance height / width settings from before.
- * - Once home has bound ([offer], from Launcher.finishBindingItems) a snackbar says how many items
- *   moved, with Undo. Undo puts the settings back; on that load the items return to their old
- *   cells ([restoreIfAsked]) where those are still free, then the usual rules tidy the rest. Nothing
- *   is deleted either way.
+ * - The snackbar ("Moved N items…", Undo) is offered for every user resize, whatever started it
+ *   (Origami's size sheet, Enhanced Glance's "Make Glance bigger", Settings open or closed): it
+ *   waits until home is next in front, focused and bound ([offer], from Launcher's bind and
+ *   resume; rules in [GlanceUndoOffer]), up to 10 minutes after the resize, and comes back if
+ *   home went away right after showing it. Every decision is logged ("reflow: Undo offer …").
+ * - While the snapshot is kept ([hasSnapshot] / [lastResize]), Settings › Glance & Feed has
+ *   "Undo last Glance resize" as the fallback; both call [undo].
+ * - Undo puts the settings back; on that load the items return to their old cells
+ *   ([restoreIfAsked], [GlanceReflow.undoPlan]). Setting the Glance back to the size it had
+ *   before the last resize, by hand, counts as Undo too ([armIfReverse]), so a shrink right
+ *   after a grow puts the layout back exactly instead of reflowing it a second time.
  * - A size the home screen couldn't take ([refused]) puts the setting back and says so.
+ *
+ * API for other screens (e.g. Settings' Glance size page): [hasSnapshot], [lastResize], [undo],
+ * [changes] (bumps whenever the snapshot or offer changes). Nothing else is needed.
  */
 object GlanceReflowUndo {
 
     private const val TAG = "GlancePlacement"
     private const val PREFS_NAME = "fold_glance_reflow"
     private const val KEY_SNAPSHOT = "snapshot"
-    private const val KEY_OFFER = "offer" // "moved" or "refused"
-    private const val KEY_OFFER_AT = "offer_at"
+    private const val KEY_OFFER = "offer" // "moved" or "refused": waiting to be shown
+    private const val KEY_OFFER_AT = "offer_at" // when the resize was recorded (wall clock)
+    private const val KEY_SHOWS = "offer_shows"
     private const val KEY_UNDO = "undo"
-    private const val OFFER_FOR_MS = 120_000L
+    private const val KIND_MOVED = "moved"
+    private const val KIND_REFUSED = "refused"
+    private const val RETRY_MS = 400L
+    private const val MAX_RETRIES = 8
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    /** The last resize Undo would revert. */
+    data class LastResize(
+        val beforeRows: Int,
+        val beforeWidth: String,
+        val afterRows: Int,
+        val afterWidth: String,
+        val moved: Int,
+        val at: Long,
+    )
+
+    /** Bumped whenever the snapshot or offer changes, for screens showing [hasSnapshot]. */
+    val changes = MutableStateFlow(0L)
+
+    // The snackbar on screen now (main thread only)
+    private var shownKind: String? = null
+    private var shownAtUptime = 0L
+    private var lastWaitReason: String? = null
+    private var retries = 0
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun bump() {
+        changes.value = changes.value + 1
+    }
 
     /** Keeps where [moves]' items were, and the settings before ([beforeRows], [beforeWidth]). */
     @WorkerThread
@@ -70,65 +107,180 @@ object GlanceReflowUndo {
                     .put("ts", it.toScreen).put("tx", it.toX).put("ty", it.toY),
             )
         }
+        val now = System.currentTimeMillis()
         val snapshot = JSONObject()
             .put("beforeRows", beforeRows).put("beforeWidth", beforeWidth)
             .put("afterRows", afterRows).put("afterWidth", afterWidth)
+            .put("at", now)
             .put("moves", list)
             .put("up", moves.isNotEmpty() && moves.all { it.why == GlanceReflow.WHY_UP })
         prefs(context).edit()
             .putString(KEY_SNAPSHOT, snapshot.toString())
-            .putString(KEY_OFFER, "moved")
-            .putLong(KEY_OFFER_AT, System.currentTimeMillis())
+            .putString(KEY_OFFER, KIND_MOVED)
+            .putLong(KEY_OFFER_AT, now)
+            .putInt(KEY_SHOWS, 0)
             .remove(KEY_UNDO)
             .commit()
-        Log.i(TAG, "reflow: snapshot of ${moves.size} item(s) kept for Undo (Glance $beforeRows rows $beforeWidth -> $afterRows rows $afterWidth)")
+        bump()
+        Log.i(TAG, "reflow: snapshot of ${moves.size} item(s) kept for Undo (Glance $beforeRows rows $beforeWidth -> $afterRows rows $afterWidth); Undo offer pending until home is in front")
     }
 
     /** The asked-for size didn't fit: the settings go back to [keptRows] / [keptWidth]. */
     @WorkerThread
     fun refused(context: Context, keptRows: Int, keptWidth: String) {
         prefs(context).edit()
-            .putString(KEY_OFFER, "refused")
+            .putString(KEY_OFFER, KIND_REFUSED)
             .putLong(KEY_OFFER_AT, System.currentTimeMillis())
+            .putInt(KEY_SHOWS, 0)
             .commit()
+        bump()
         setSettings(context, keptRows, keptWidth)
     }
 
     /** Drops the last reflow's Undo (the layout was replaced by a copy). */
     @JvmStatic
     fun forget(context: Context) {
-        prefs(context).edit().remove(KEY_SNAPSHOT).remove(KEY_OFFER).remove(KEY_OFFER_AT).remove(KEY_UNDO).commit()
+        prefs(context).edit().remove(KEY_SNAPSHOT).remove(KEY_OFFER).remove(KEY_OFFER_AT).remove(KEY_SHOWS).remove(KEY_UNDO).commit()
+        bump()
+        Log.i(TAG, "reflow: Undo snapshot dropped (layout replaced)")
     }
 
-    /** Shows the snackbar for the last reflow, once, shortly after it. */
+    /** Whether the last reflow's snapshot is still kept (Settings' fallback "Undo last Glance resize" row). */
+    @JvmStatic
+    fun hasSnapshot(context: Context): Boolean = runCatching { prefs(context).contains(KEY_SNAPSHOT) }.getOrDefault(false)
+
+    /** The resize Undo would revert, or null when there is none. */
+    @JvmStatic
+    fun lastResize(context: Context): LastResize? {
+        val snapshot = snapshot(context) ?: return null
+        val moved = snapshot.optJSONArray("moves")?.length() ?: 0
+        if (moved == 0) return null
+        return LastResize(
+            snapshot.optInt("beforeRows", 1),
+            snapshot.optString("beforeWidth", GlancePlacement.WIDTH_NORMAL),
+            snapshot.optInt("afterRows", 1),
+            snapshot.optString("afterWidth", GlancePlacement.WIDTH_NORMAL),
+            moved,
+            snapshot.optLong("at", 0L),
+        )
+    }
+
+    private fun snapshot(context: Context): JSONObject? =
+        prefs(context).getString(KEY_SNAPSHOT, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /**
+     * Shows the snackbar for the last resize when home is ready for it ([GlanceUndoOffer]);
+     * otherwise keeps it for the next resume. [trigger] is only for the log ("bind", "resume",
+     * "retry").
+     */
     @MainThread
     @JvmStatic
-    fun offer(launcher: Launcher) {
+    @JvmOverloads
+    fun offer(launcher: Launcher, trigger: String = "bind") {
         val p = prefs(launcher)
         val kind = p.getString(KEY_OFFER, null) ?: return
-        val at = p.getLong(KEY_OFFER_AT, 0L)
-        p.edit().remove(KEY_OFFER).remove(KEY_OFFER_AT).apply()
-        if (System.currentTimeMillis() - at > OFFER_FOR_MS) return
-        runCatching {
-            if (kind == "refused") {
-                Snackbar.show(launcher, launcher.getString(R.string.glance_reflow_refused), null)
-                return
+        val age = System.currentTimeMillis() - p.getLong(KEY_OFFER_AT, 0L)
+        val shows = p.getInt(KEY_SHOWS, 0)
+        val snapshot = if (kind == KIND_MOVED) snapshot(launcher) else null
+        val count = snapshot?.optJSONArray("moves")?.length() ?: 0
+        val hasContent = kind == KIND_REFUSED || count > 0
+        val home = GlanceUndoOffer.Home(
+            started = launcher.isStarted,
+            resumed = launcher.hasBeenResumed(),
+            focused = launcher.hasWindowFocus(),
+            loading = launcher.isWorkspaceLoading,
+        )
+        when (val d = GlanceUndoOffer.decide(age, hasContent, shows, home)) {
+            is GlanceUndoOffer.Decision.Drop -> {
+                p.edit().remove(KEY_OFFER).remove(KEY_OFFER_AT).apply()
+                lastWaitReason = null
+                Log.i(TAG, "reflow: Undo offer dropped ($trigger): ${d.reason}${if (kind == KIND_MOVED && count > 0) "; Settings › Glance & Feed › Undo last Glance resize still works" else ""}")
+                bump()
             }
-            val snapshot = p.getString(KEY_SNAPSHOT, null)?.let { JSONObject(it) } ?: return
-            val count = snapshot.optJSONArray("moves")?.length() ?: 0
-            if (count == 0) return
-            val up = snapshot.optBoolean("up", false)
-            val text = launcher.resources.getQuantityString(if (up) R.plurals.glance_reflow_moved_up else R.plurals.glance_reflow_moved, count, count)
-            Snackbar.show(launcher, text, R.string.undo, null) { undo(launcher.applicationContext) }
-        }.onFailure { Log.w(TAG, "reflow: snackbar failed", it) }
+            is GlanceUndoOffer.Decision.Wait -> {
+                if (lastWaitReason != d.reason) Log.i(TAG, "reflow: Undo offer skipped for now ($trigger): ${d.reason}; kept for ${(GlanceUndoOffer.VALID_MS - age) / 1000} s")
+                lastWaitReason = d.reason
+                if (d.retrySoon && retries < MAX_RETRIES) {
+                    retries++
+                    launcher.workspace?.postDelayed({ offer(launcher, "retry") }, RETRY_MS)
+                }
+            }
+            is GlanceUndoOffer.Decision.Show -> {
+                lastWaitReason = null
+                retries = 0
+                val shown = runCatching {
+                    if (kind == KIND_REFUSED) {
+                        Snackbar.show(launcher, launcher.getString(R.string.glance_reflow_refused), null)
+                    } else {
+                        val up = snapshot?.optBoolean("up", false) == true
+                        val text = launcher.resources.getQuantityString(if (up) R.plurals.glance_reflow_moved_up else R.plurals.glance_reflow_moved, count, count)
+                        Snackbar.show(launcher, text, R.string.undo, null) { undo(launcher.applicationContext, "snackbar") }
+                    }
+                }.onFailure { Log.w(TAG, "reflow: Undo snackbar failed ($trigger); kept for the next resume", it) }.isSuccess
+                if (!shown) return
+                p.edit().remove(KEY_OFFER).putInt(KEY_SHOWS, shows + 1).apply()
+                shownKind = kind
+                shownAtUptime = SystemClock.uptimeMillis()
+                Log.i(TAG, "reflow: Undo offer shown ($trigger, ${d.reason}, ${age / 1000} s after the resize, showing ${shows + 1}): ${if (kind == KIND_REFUSED) "size refused" else "$count item(s) moved"}")
+            }
+        }
     }
 
-    /** Undo: the settings go back to the snapshot's; the next load puts the items back. */
-    fun undo(context: Context) {
-        val snapshot = prefs(context).getString(KEY_SNAPSHOT, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
-        prefs(context).edit().putBoolean(KEY_UNDO, true).commit()
-        Log.i(TAG, "reflow: Undo pressed")
+    /**
+     * Home went away: a snackbar the user hardly saw (shown under [GlanceUndoOffer.MIN_SEEN_MS]
+     * ago) is offered again on the next resume.
+     */
+    @MainThread
+    @JvmStatic
+    fun onLauncherStopped(launcher: Launcher) {
+        retries = 0
+        val kind = shownKind ?: return
+        shownKind = null
+        val seen = SystemClock.uptimeMillis() - shownAtUptime
+        val p = prefs(launcher)
+        if (p.contains(KEY_OFFER)) return
+        if (kind == KIND_MOVED && !p.contains(KEY_SNAPSHOT)) return // undone meanwhile
+        val age = System.currentTimeMillis() - p.getLong(KEY_OFFER_AT, 0L)
+        if (GlanceUndoOffer.reofferAfter(seen, p.getInt(KEY_SHOWS, 0), age)) {
+            p.edit().putString(KEY_OFFER, kind).apply()
+            Log.i(TAG, "reflow: Undo offer re-armed: home went away $seen ms after showing it")
+        }
+    }
+
+    /**
+     * Undo: the settings go back to the snapshot's; the next load puts the items back. Safe from
+     * any thread. [from] is only for the log.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun undo(context: Context, from: String = "settings") {
+        val snapshot = snapshot(context) ?: run {
+            Log.w(TAG, "reflow: Undo pressed ($from) but no snapshot is kept")
+            return
+        }
+        prefs(context).edit().putBoolean(KEY_UNDO, true).remove(KEY_OFFER).commit()
+        bump()
+        Log.i(TAG, "reflow: Undo pressed ($from)")
         setSettings(context, snapshot.optInt("beforeRows", 1), snapshot.optString("beforeWidth", GlancePlacement.WIDTH_NORMAL), reload = true)
+    }
+
+    /**
+     * The user set the Glance from [fromRows] / [fromWidth] straight back to [toRows] / [toWidth],
+     * the size it had before the last resize: that is Undo (items go back exactly) rather than a
+     * second reflow. Returns whether it was armed.
+     */
+    @WorkerThread
+    fun armIfReverse(context: Context, fromRows: Int, fromWidth: String, toRows: Int, toWidth: String): Boolean {
+        val p = prefs(context)
+        if (p.getBoolean(KEY_UNDO, false)) return false
+        val s = snapshot(context) ?: return false
+        val reverse = s.optInt("afterRows") == fromRows && s.optString("afterWidth") == fromWidth &&
+            s.optInt("beforeRows") == toRows && s.optString("beforeWidth") == toWidth
+        if (!reverse) return false
+        p.edit().putBoolean(KEY_UNDO, true).remove(KEY_OFFER).commit()
+        bump()
+        Log.i(TAG, "reflow: Glance set back to $toRows rows $toWidth (its size before the last resize): putting the moved items back as Undo")
+        return true
     }
 
     private fun setSettings(context: Context, rows: Int, width: String, reload: Boolean = false) {
@@ -145,94 +297,73 @@ object GlanceReflowUndo {
 
     /**
      * On the load after Undo, once the settings are back to the snapshot's ([storedRows] /
-     * [storedWidth]): each moved item that is still where the reflow put it goes back to its old
-     * cell when that is free. Returns whether it ran (then the layout isn't shifted again).
+     * [storedWidth]): items still where the reflow put them go back ([GlanceReflow.undoPlan],
+     * on the grid of [columns] x [rows] with [reserved] Glance rows, in steps of [step]), written
+     * in one transaction and read back. Returns whether it ran (then the layout isn't shifted again).
      */
     @WorkerThread
-    fun restoreIfAsked(context: Context, db: ModelDbController, storedRows: Int, storedWidth: String): Boolean {
+    fun restoreIfAsked(
+        context: Context,
+        db: ModelDbController,
+        storedRows: Int,
+        storedWidth: String,
+        columns: Int,
+        rows: Int,
+        reserved: (Int) -> Int,
+        step: Int,
+    ): Boolean {
         val p = prefs(context)
         if (!p.getBoolean(KEY_UNDO, false)) return false
-        val snapshot = p.getString(KEY_SNAPSHOT, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val snapshot = snapshot(context)
         if (snapshot == null) {
             p.edit().remove(KEY_UNDO).apply()
             return false
         }
         // The settings may not have landed yet: wait for the load that has them
         if (snapshot.optInt("beforeRows") != storedRows || snapshot.optString("beforeWidth") != storedWidth) return false
-        p.edit().remove(KEY_UNDO).remove(KEY_SNAPSHOT).apply()
+        p.edit().remove(KEY_UNDO).remove(KEY_SNAPSHOT).remove(KEY_OFFER).apply()
+        bump()
 
-        val idp = InvariantDeviceProfile.INSTANCE.get(context)
-        val moves = snapshot.optJSONArray("moves") ?: JSONArray()
-        val items = GlancePlacementMigration.readDesktopItems(db).associateBy { it.id }
-        val back = ArrayList<Pair<GlancePlacementMigration.Item, JSONObject>>()
-        for (i in 0 until moves.length()) {
-            val m = moves.getJSONObject(i)
-            val item = items[m.getInt("id")] ?: continue
-            // Only items the user hasn't moved since
-            if (item.screen == m.getInt("ts") && item.x == m.getInt("tx") && item.y == m.getInt("ty")) back += item to m
+        val list = snapshot.optJSONArray("moves") ?: JSONArray()
+        val moves = (0 until list.length()).map { i ->
+            val m = list.getJSONObject(i)
+            GlanceReflow.UndoMove(m.getInt("id"), m.getInt("s"), m.getInt("x"), m.getInt("y"), m.getInt("ts"), m.getInt("tx"), m.getInt("ty"))
         }
-        // Every item that goes back leaves its cell first (a page that moved down as a whole goes
-        // back as a whole), then each takes its old cell when nothing else is there now; one whose
-        // old cell is taken (the user put something there since) stays where it is, or, if that
-        // spot is now someone's old cell, takes the first free spot on its page or a new page.
-        val going = back.map { it.first.id }.toSet()
-        val grids = HashMap<Int, GridOccupancy>()
-        fun grid(screen: Int) = grids.getOrPut(screen) {
-            GridOccupancy(idp.numColumns, idp.numRows).also { g ->
-                items.values.filter { it.screen == screen && it.id !in going }.forEach { g.markCells(it.x, it.y, it.spanX, it.spanY, true) }
-            }
+        val items = GlancePlacementMigration.readDesktopItems(db).filter { !it.isGlance }.map {
+            GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY)
         }
-        fun write(id: Int, s: Int, x: Int, y: Int) {
-            val values = ContentValues().apply {
-                put(Favorites.SCREEN, s)
-                put(Favorites.CELLX, x)
-                put(Favorites.CELLY, y)
-            }
-            db.update(values, "${BaseColumns._ID}=?", arrayOf(id.toString()))
+        val plan = GlanceReflow.undoPlan(items, moves, columns, rows, reserved, db.newScreenId, step)
+        if (!plan.ok) {
+            Log.e(TAG, "reflow undo: ${plan.reason}; nothing moved (the size change reflows instead)")
+            return false
         }
-        var restored = 0
-        val stuck = ArrayList<GlancePlacementMigration.Item>()
-        for ((item, m) in back) {
-            val s = m.getInt("s")
-            val x = m.getInt("x")
-            val y = m.getInt("y")
-            val g = grid(s)
-            if (x < 0 || y < 0 || x + item.spanX > idp.numColumns || y + item.spanY > idp.numRows ||
-                !g.isRegionVacant(x, y, item.spanX, item.spanY)
-            ) {
-                stuck += item
-                continue
+        val sql = db.db
+        sql.beginTransaction()
+        try {
+            for (m in plan.moves) {
+                val values = ContentValues().apply {
+                    put(Favorites.SCREEN, m.toScreen)
+                    put(Favorites.CELLX, m.toX)
+                    put(Favorites.CELLY, m.toY)
+                }
+                sql.update(Favorites.TABLE_NAME, values, "${BaseColumns._ID}=?", arrayOf(m.id.toString()))
             }
-            g.markCells(x, y, item.spanX, item.spanY, true)
-            write(item.id, s, x, y)
-            restored++
-            Log.i(TAG, "reflow undo: item ${item.id} ${item.screen}:(${item.x},${item.y}) -> $s:($x,$y)")
+            val now = GlancePlacementMigration.readDesktopItems(db).associateBy { it.id }
+            val wrong = plan.moves.firstOrNull { m -> now[m.id].let { it == null || it.screen != m.toScreen || it.x != m.toX || it.y != m.toY } }
+            if (wrong != null) {
+                Log.e(TAG, "reflow undo: item ${wrong.id} isn't where Undo put it after writing; rolled back, nothing moved")
+                return false
+            }
+            sql.setTransactionSuccessful()
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "reflow undo: writing failed; rolled back, nothing moved", e)
+            return false
+        } finally {
+            sql.endTransaction()
         }
-        var nextScreen = (items.values.maxOfOrNull { it.screen } ?: 0) + 1
-        for (item in stuck) {
-            val here = grid(item.screen)
-            if (here.isRegionVacant(item.x, item.y, item.spanX, item.spanY)) {
-                here.markCells(item.x, item.y, item.spanX, item.spanY, true)
-                Log.i(TAG, "reflow undo: item ${item.id} stays at ${item.screen}:(${item.x},${item.y}) (its old cell is taken)")
-                continue
-            }
-            val cell = IntArray(2)
-            var screen = item.screen
-            var found = here.findVacantCell(cell, item.spanX, item.spanY)
-            var tries = 0
-            while (!found && tries++ < GlanceReflow.MAX_NEW_PAGES) {
-                screen = nextScreen++
-                found = grid(screen).findVacantCell(cell, item.spanX, item.spanY)
-            }
-            if (!found) {
-                Log.w(TAG, "reflow undo: no room for item ${item.id}; left at ${item.screen}:(${item.x},${item.y})")
-                continue
-            }
-            grid(screen).markCells(cell[0], cell[1], item.spanX, item.spanY, true)
-            write(item.id, screen, cell[0], cell[1])
-            Log.i(TAG, "reflow undo: item ${item.id} ${item.screen}:(${item.x},${item.y}) -> $screen:(${cell[0]},${cell[1]}) (its old cell and its spot were taken)")
-        }
-        Log.i(TAG, "reflow undo: $restored of ${moves.length()} item(s) back")
+        plan.moves.forEach { Log.i(TAG, "reflow undo: $it") }
+        val back = plan.moves.count { it.why == GlanceReflow.WHY_UNDO }
+        Log.i(TAG, "reflow undo: $back of ${moves.size} item(s) back where they were${if (plan.moves.size > back) ", ${plan.moves.size - back} elsewhere (their old spot was taken)" else ""}")
         return true
     }
 }

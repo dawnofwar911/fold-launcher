@@ -688,8 +688,9 @@ public class LoaderCursor extends CursorWrapper {
         } else {
             Log.e(TAG, "Error loading shortcut " + item
                     + " into cell (" + containerIndex + "-" + item.screenId + ":"
-                    + item.cellX + "," + item.cellX + "," + item.spanX + "," + item.spanY
-                    + ") already occupied");
+                    + item.cellX + "," + item.cellY + "," + item.spanX + "," + item.spanY
+                    + ") already occupied"
+                    + (foldM > 1 ? "; kept (DIY fine grid allows overlaps)" : ""));
             // Fold: DIY fine grid / free canvas, items may overlap where the user put them
             if (foldM > 1) return true;
             return PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getAllowWidgetOverlap());

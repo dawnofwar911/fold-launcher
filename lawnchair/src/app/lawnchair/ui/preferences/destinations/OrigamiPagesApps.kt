@@ -521,6 +521,8 @@ internal fun OrigamiGlancePage() {
                 // glance-settings v1: one row for the size and look of the Glance on both screens
                 // (inner: width + height, cover: height, look: plate), tagged, no differs dots
                 if (egGlance) OrigamiAnchor("glance_size", icon = Icons.Outlined.SettingsEthernet, keys = emptyList()) { OrigamiGlanceSizeRow() }
+                // While the last resize can be undone: the fallback to home's Undo snackbar
+                if (egGlance) GlanceResizeUndoRow()
             }
             // glance-settings v1: Origami's wide switch + Enhanced Glance's layout options, together
             if (egGlance) OrigamiEgLayoutGroup()
