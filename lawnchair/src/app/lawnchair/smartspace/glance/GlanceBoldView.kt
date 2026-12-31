@@ -240,7 +240,7 @@ class GlanceBoldView @JvmOverloads constructor(
     private fun updateCountdown(animate: Boolean): Boolean {
         val endsAt = content?.countdownEndsAt ?: return false
         val now = System.currentTimeMillis()
-        val text = GlanceBold.formatRemaining(endsAt - now)
+        val text = GlanceBold.formatRemaining(GlanceCountdown.rollingRemaining(endsAt, now, ROLL_MS))
         val previous = countdownText
         scheduleCountdown(endsAt, now)
         if (previous == text && headline.text is android.text.Spanned) return false
@@ -271,13 +271,15 @@ class GlanceBoldView @JvmOverloads constructor(
         if (updateCountdown(animate)) requestLayout()
     }
 
-    /** Next tick just after the shown second changes, while there's time left and we're on screen. */
+    /**
+     * Next tick half a roll before the shown second changes, so the roll is half done on the
+     * second (GlanceCountdown.rollingTickDelay), while there's time left and we're on screen.
+     */
     private fun scheduleCountdown(endsAt: Long, now: Long) {
         removeCallbacks(countdownTick)
         val remaining = endsAt - now
         if (remaining <= 0 || !isAttachedToWindow || windowVisibility != VISIBLE) return
-        val intoSecond = remaining % 1000
-        postDelayed(countdownTick, (if (intoSecond == 0L) 1000L else intoSecond) + TICK_LATE_MS)
+        postDelayed(countdownTick, GlanceCountdown.rollingTickDelay(endsAt, now, ROLL_MS, TICK_LATE_MS))
     }
 
     private fun stopCountdown() {
@@ -700,7 +702,8 @@ class GlanceBoldView @JvmOverloads constructor(
         private const val TICK_FROM_ALPHA = 0.25f
         private const val TICK_MS = 280L
 
-        // Fold: a countdown's changed digits roll for this long; ticks land just after the second
+        // Fold: a countdown's changed digits roll for this long, half done on the second; a tick
+        // too close to that falls back to just after the second
         private const val ROLL_MS = 240L
         private const val TICK_LATE_MS = 8L
         private const val LINE_FACTOR = 1.2f
