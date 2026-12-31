@@ -164,14 +164,22 @@ internal fun OrigamiGlanceSizeRow() {
 }
 
 @Composable
-private fun SizeCard(title: String, modifier: Modifier, content: @Composable () -> Unit) {
+private fun SizeCard(
+    title: String,
+    modifier: Modifier,
+    tag: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = title, style = MaterialTheme.typography.titleSmall)
+                tag?.invoke()
+            }
             content()
         }
     }
@@ -238,19 +246,25 @@ internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
                     val sideBySide = maxWidth >= 520.dp
                     val inner: @Composable (Modifier) -> Unit = { m ->
                         SizeCard(stringResource(R.string.glance_size_inner), m) {
-                            TitleWithTag(stringResource(R.string.glance_size_width), null, showTag = false)
-                            ScreenTag(screen = ScreenScope.Screen.INNER)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(text = stringResource(R.string.glance_size_width))
+                                ScreenTag(screen = ScreenScope.Screen.INNER)
+                            }
                             Chips(widthOptions, width.state.value) { width.onChange(it) }
-                            TitleWithTag(stringResource(R.string.glance_size_height), null, showTag = false)
-                            ScreenTag(screen = null)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(text = stringResource(R.string.glance_size_height))
+                                ScreenTag(screen = null)
+                            }
                             Chips(rowOptions, rows) { height.onChange(it) }
                         }
                     }
                     val cover: @Composable (Modifier) -> Unit = { m ->
                         SizeCard(stringResource(R.string.glance_size_cover), m) {
                             Text(text = stringResource(R.string.glance_size_cover_width), style = MaterialTheme.typography.bodySmall)
-                            TitleWithTag(stringResource(R.string.glance_size_height), null, showTag = false)
-                            ScreenTag(screen = null)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(text = stringResource(R.string.glance_size_height))
+                                ScreenTag(screen = null)
+                            }
                             Chips(rowOptions, rows) { height.onChange(it) }
                             Text(text = stringResource(R.string.glance_size_height_shared), style = MaterialTheme.typography.bodySmall)
                         }
@@ -268,8 +282,7 @@ internal fun OrigamiGlanceSizeSheet(onDone: () -> Unit) {
                     }
                 }
             }
-            SizeCard(stringResource(R.string.glance_size_look), Modifier.fillMaxWidth()) {
-                ScreenTag(screen = null)
+            SizeCard(stringResource(R.string.glance_size_look), Modifier.fillMaxWidth(), tag = { ScreenTag(screen = null) }) {
                 SwitchPreference(
                     adapter = plate,
                     label = stringResource(id = R.string.glance_bold_plate),
@@ -368,13 +381,13 @@ internal fun OrigamiEgLayoutGroup() {
     PreferenceGroup(heading = stringResource(R.string.glance_section_layout)) {
         OrigamiAnchor("glance_wide", icon = Icons.Outlined.OpenInFull, keys = emptyList()) {
             PreferenceTemplate(
-                title = { TitleWithTag(stringResource(R.string.glance_wide_inner), ScreenScope.Screen.INNER, showTag = false) },
-                description = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(text = stringResource(R.string.glance_wide_inner_description))
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = stringResource(R.string.glance_wide_inner), modifier = Modifier.weight(1f, fill = false))
                         ScreenTag(screen = ScreenScope.Screen.INNER)
                     }
                 },
+                description = { Text(text = stringResource(R.string.glance_wide_inner_description)) },
                 endWidget = { Switch(checked = wide.state.value, onCheckedChange = { wide.onChange(it) }) },
                 onClick = { wide.onChange(!wide.state.value) },
             )
@@ -448,15 +461,7 @@ private fun EgItem(
                     null
                 }
                 val lines = listOfNotNull(option.summary, note, showing)
-                val bigger: (@Composable () -> Unit)? = if (fit is Fit.NeedsBigger) {
-                    @Composable {
-                        TextButton(onClick = { onOffer(fit.to, option) }, enabled = item.enabled) {
-                            Text(text = stringResource(R.string.glance_make_bigger))
-                        }
-                    }
-                } else {
-                    null
-                }
+                val bigger = (fit as? Fit.NeedsBigger)?.let { nb -> biggerButton(item.enabled) { onOffer(nb.to, option) } }
                 PreferenceTemplate(
                     title = { Text(text = option.title) },
                     description = summaryOf(lines.takeIf { it.isNotEmpty() }?.joinToString("\n")),
@@ -495,6 +500,17 @@ private fun EgItem(
     }
 }
 
+/** The "Make Glance bigger" button for a row's end slot. */
+private fun biggerButton(enabled: Boolean, onClick: () -> Unit): @Composable () -> Unit {
+    return {
+        TextButton(onClick = onClick, enabled = enabled) {
+            Text(text = stringResource(R.string.glance_make_bigger))
+        }
+    }
+}
+
 /** A row's description slot for [text], or none. */
-private fun summaryOf(text: String?): (@Composable () -> Unit)? =
-    if (text == null) null else @Composable { Text(text = text) }
+private fun summaryOf(text: String?): (@Composable () -> Unit)? {
+    if (text == null) return null
+    return { Text(text = text) }
+}

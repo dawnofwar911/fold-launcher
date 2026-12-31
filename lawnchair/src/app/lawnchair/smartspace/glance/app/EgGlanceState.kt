@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -104,7 +105,7 @@ object EgGlanceState {
             ) { rows, width, placement, wide -> listOf(rows, width, placement.toString(), wide) }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { app.lawnchair.smartspace.glance.wide.GlanceHostSpace.hostSettingsChanged(app) }
+                .collect { GlanceHostSpace.hostSettingsChanged(app) }
         }
         scope.launch {
             // installed only signals a package change (it starts false until the client has
