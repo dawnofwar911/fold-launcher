@@ -25,6 +25,8 @@ testRunner = "1.7.0"
 # Origami: Settings screenshot tests (fold/tests/screenshots, Stage G)
 robolectric = "4.18.1"
 roborazzi = "1.85.0"
+# BouncyCastle as Robolectric 4.18.1 uses it (unit tests only, see build.gradle)
+bouncycastle = "1.86.2"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -166,6 +168,7 @@ mockito-robolectric-bytebuddy = "net.bytebuddy:byte-buddy:1.18.17-jdk5"
 mockito-robolectric-bytebuddy-agent = "net.bytebuddy:byte-buddy-agent:1.18.17-jdk5"
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+bouncycastle-bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
 
 [bundles]
 accompanist = ["accompanist-adaptive", "accompanist-drawablepainter", "accompanist-permissions"]

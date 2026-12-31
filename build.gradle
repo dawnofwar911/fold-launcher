@@ -466,11 +466,28 @@ composeCompiler {
 
 addFrameworkJar('framework-16.jar')
 
+// Origami: Robolectric loads BouncyCastle (a signed jar) on the unit test classpath. The refine
+// plugin instruments every class of every component's dependencies (InstrumentationScope.ALL),
+// which rewrites bcprov but keeps its signature, so the JVM refuses it ("SHA-256 digest error").
+// The untouched jar goes first on the unit test classpath, so BouncyCastle loads from it.
+configurations {
+    origamiTestBouncyCastle {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+tasks.withType(Test).configureEach { test ->
+    if (test.name.endsWith('UnitTest')) {
+        test.classpath = project.configurations.origamiTestBouncyCastle + test.classpath
+    }
+}
+
 dependencies {
     // Origami: unit tests (fold/tests/test)
     testImplementation libs.junit
     // Origami: Settings screenshot tests (Robolectric renders, Roborazzi compares)
     testImplementation libs.robolectric
+    origamiTestBouncyCastle(libs.bouncycastle.bcprov) { transitive = false }
     testImplementation libs.roborazzi
     testImplementation platform(libs.compose.bom)
     testImplementation libs.compose.ui.test.junit4
