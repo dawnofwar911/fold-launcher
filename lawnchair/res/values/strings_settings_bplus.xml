@@ -21,4 +21,10 @@
     <string name="bplus_restore_label" translatable="false">Restore settings from before B+</string>
     <string name="bplus_restore_summary" translatable="false">Puts every setting back as it was before the settings update (a copy made on its first start)</string>
     <string name="bplus_restore_confirm" translatable="false">Settings you changed since the update are replaced. The home screen layout isn\'t touched.</string>
+    <string name="bplus_glance_now" translatable="false">Now</string>
+    <string name="bplus_glance_after" translatable="false">After</string>
+    <string name="bplus_glance_apply" translatable="false">Apply</string>
+    <string name="bplus_glance_moves_down" translatable="false">Apps and widgets under the Glance move down a row. Nothing is removed, and Undo is on the home screen.</string>
+    <string name="bplus_glance_moves_up" translatable="false">Apps and widgets move back up into the space. Undo is on the home screen.</string>
+    <string name="bplus_glance_width_only" translatable="false">Only the Glance\'s width changes. Apps beside it on the inner screen move out of its way.</string>
 </resources>

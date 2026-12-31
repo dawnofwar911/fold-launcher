@@ -147,6 +147,7 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.GLANCE -> OrigamiGlancePage()
         OrigamiPageId.GLANCE_CARDS -> OrigamiGlanceCardsPage()
         OrigamiPageId.GLANCE_DATE_TIME -> OrigamiGlanceDateTimePage()
+        OrigamiPageId.GLANCE_SIZE -> OrigamiGlanceSizePage()
         OrigamiPageId.LOOK -> OrigamiLookPage()
         OrigamiPageId.LOOK_ICON_DETAILS -> OrigamiLookIconDetailsPage()
         OrigamiPageId.LOOK_FONTS -> OrigamiLookFontsPage()

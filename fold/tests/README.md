@@ -182,3 +182,7 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   row mixed with a shared setting or read outside the adapters (Folder style, colours) keeps its
   control with both values under it; screen-only rows are hidden on the other screen whatever
   the switch says.
+- `GlanceSizeDraftTest`: the Glance size page (B+ stage 3): height and width are a draft shown as
+  Now / After until Apply, which saves only what changed (rows kept in 1-3); taller moves apps
+  down, shorter back up, width alone says so; Cancel goes back to what is saved, and once Apply
+  lands nothing is left to apply.

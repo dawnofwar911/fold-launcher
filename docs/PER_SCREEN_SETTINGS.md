@@ -111,6 +111,22 @@ It logs "B+ migration: … -> same settings on both screens on/off" to fold.log.
 it dry: backup and plan only.) Developer options › Diagnostics and resets › **Restore settings
 from before B+** runs the restore (confirmed first), then rebuilds the launcher.
 
+## Glance size page (B+ stage 3)
+
+Glance & Feed › **Glance size** is an ordinary page now (`OrigamiPageId.GLANCE_SIZE`,
+`OrigamiGlanceSizePage`), not a sheet; Enhanced Glance's "Change in Origami" opens it too.
+- **Height** (1-3 rows, "Both screens") and, on the inner screen only, **Width** (Normal / Full
+  width, "Inner screen"; hidden on the cover) are picked first. A **Now / After** drawing of home
+  on this screen and one grey line (apps move down a row / back up / only the width changes) show
+  what Apply will do. **Apply** saves through `GlanceSettingsWrites` (deadline, fold.log, says so
+  if it fails), then home reflows with Undo as before. **Cancel**, back or leaving the page saves
+  nothing (`GlanceSizeDraft`, `GlanceSizeDraftTest`).
+- **Background plate** and **Frosted glass** apply at once (one value for both screens).
+- Quiet: the screens a choice applies to are grey words; the chosen chip and Apply use the accent.
+  The coloured "Both screens" / "Inner screen only" tags elsewhere are grey text now too.
+- Not drawn: how many apps move (the mockup's "6 apps move down a row"); the line says what moves
+  without a count.
+
 ## Shared by both screens
 
 These stay global, because they belong to the home screen layout, the shared icon cache, an
