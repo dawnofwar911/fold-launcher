@@ -94,6 +94,11 @@ enum class OrigamiRowCondition {
     EG_GLANCE_INNER,
     INNER_SCREEN,
     COVER_SCREEN,
+    /** Home screen › Dock › Show background is on (Margins). */
+    DOCK_BACKGROUND,
+    /** Dock rows / pages: hidden on the inner screen when its Dock style sets them. */
+    DOCK_ROWS_SHOWN,
+    DOCK_PAGES_SHOWN,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
@@ -107,6 +112,16 @@ enum class OrigamiRowCondition {
             ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         INNER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         COVER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.COVER, ScreenScope.uiState.value)
+        DOCK_BACKGROUND -> runCatching { PreferenceManager.getInstance(context).hotseatBG.get() }.getOrDefault(true)
+        DOCK_ROWS_SHOWN, DOCK_PAGES_SHOWN -> runCatching {
+            val innerHeld = ScreenScope.uiState.value.editing == ScreenScope.Screen.INNER
+            val style = app.lawnchair.hotseat.HomeDockStyle.Style.of(PreferenceManager.getInstance(context).foldHomeDockStyle.get())
+            when {
+                !innerHeld -> true
+                this == DOCK_ROWS_SHOWN -> !app.lawnchair.hotseat.HomeDockStyle.fixes(style, app.lawnchair.hotseat.HomeDockStyle.Setting.ROWS)
+                else -> style != app.lawnchair.hotseat.HomeDockStyle.Style.EXTENDED
+            }
+        }.getOrDefault(true)
         FEED_ON -> runCatching {
             OverlayCallbackImpl.minusOneAvailable(context) && PreferenceManager2.getInstance(context).enableFeed.firstBlocking()
         }.getOrDefault(true)
@@ -167,15 +182,15 @@ object OrigamiSettingsIndex {
         e(R.string.show_hotseat_title, OrigamiPageId.HOME_DOCK, "", "show dock, hotseat"),
         e(R.string.fold_home_dock_style, OrigamiPageId.HOME_DOCK, "dock_style", "dock style, extended row, two rows, pages, full width dock, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.dock_icons, OrigamiPageId.HOME_DOCK, "dock_icons", "dock icons, dock columns"),
-        e(R.string.dock_rows, OrigamiPageId.HOME_DOCK, "dock_rows", "dock rows"),
-        e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages"),
-        e(R.string.fold_dock_width, OrigamiPageId.HOME_DOCK, "dock_width", "dock width"),
+        e(R.string.dock_rows, OrigamiPageId.HOME_DOCK, "dock_rows", "dock rows", shownWhen = OrigamiRowCondition.DOCK_ROWS_SHOWN),
+        e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages", shownWhen = OrigamiRowCondition.DOCK_PAGES_SHOWN),
+        e(R.string.fold_dock_width, OrigamiPageId.HOME_DOCK, "dock_width", "dock width", shownWhen = OrigamiRowCondition.COVER_SCREEN),
         e(R.string.hotseat_mode_label, OrigamiPageId.HOME_DOCK, "dock_search_mode", "search bar, dock search, google bar"),
         e(R.string.dock_search_position, OrigamiPageId.HOME_DOCK, "dock_search_position", "search bar position, above, below"),
         e(R.string.fold_dock_search_width, OrigamiPageId.HOME_DOCK, "dock_search_width", "search bar width"),
         e(R.string.hotseat_background, OrigamiPageId.HOME_DOCK, "dock_bg", "dock background, colour, opacity, corner radius"),
-        e(R.string.origami_page_dock_spacing, OrigamiPageId.HOME_DOCK, "home/dock/spacing", "dock margins, insets, space below dock"),
-        e(R.string.hotseat_bottom_space_label, OrigamiPageId.HOME_DOCK_SPACING, "dock_bottom_space", "space below dock"),
+        e(R.string.origami_page_dock_spacing, OrigamiPageId.HOME_DOCK, "home/dock/spacing", "dock margins, insets", shownWhen = OrigamiRowCondition.DOCK_BACKGROUND),
+        e(R.string.hotseat_bottom_space_label, OrigamiPageId.HOME_DOCK, "dock_bottom_space", "space below dock, bottom padding"),
         e(R.string.fold_folder_preset, OrigamiPageId.HOME_FOLDERS, "folder_style", "folder style, pixel, one ui, lawnchair, preset"),
         e(R.string.fold_folder_open_position, OrigamiPageId.HOME_FOLDERS, "folder_opens", "folder opens, centred, anchored"),
         e(R.string.fold_folder_shape, OrigamiPageId.HOME_FOLDERS, "folder_shape", "folder shape, circle, squircle"),

@@ -99,6 +99,7 @@ import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.ui.ModalBottomSheetContent
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.NotificationDotsPreference
+import app.lawnchair.ui.preferences.components.ScreenOnlyNote
 import app.lawnchair.ui.preferences.components.colorpreference.ColorPreference
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
@@ -436,17 +437,21 @@ private fun OrigamiHomeDockPage() {
     val prefs2 = preferenceManager2()
     MainSwitchPreference(adapter = prefs2.isHotseatEnabled.getAdapter(), label = stringResource(id = R.string.show_hotseat_title)) {
         Column {
+            // The preview draws the dock as stored for the screen you're holding (DockPreferences.kt)
             DockPreferencesPreview()
             val inner = isFoldableDevice && editingInner()
-            // Inner screen's Dock style: what it sets on the rows below is derived, shown with the
-            // reason, never stored (HomeDockStyle)
+            // Inner screen's Dock style: what it sets on the rows below is derived, never stored
+            // (HomeDockStyle). Rows the style decides are hidden, not greyed out; the style's own
+            // summary says what it decided (work/settings-full-review/REVIEW.md P4, P5).
             val dockStyle = editedDockStyle(inner)
-            PreferenceGroup(heading = stringResource(R.string.icons)) {
+            val rowsShown = !HomeDockStyle.fixes(dockStyle, HomeDockStyle.Setting.ROWS)
+            val pagesShown = dockStyle != HomeDockStyle.Style.EXTENDED
+            PreferenceGroup(heading = stringResource(R.string.layout)) {
                 if (isFoldableDevice) {
                     OrigamiAnchor("dock_style", icon = Icons.Outlined.ViewWeek, screenOnly = ScreenScope.Screen.INNER) { HomeDockStylePreference() }
                 }
                 OrigamiAnchor("dock_icons") {
-                    // Follows the pill: the cover's or the inner screen's count
+                    // Follows the screen you're holding: the cover's or the inner screen's count
                     val iconsMin = HomeDockStyle.minimum(dockStyle, HomeDockStyle.Setting.ICONS)
                     SliderPreference(
                         label = stringResource(id = R.string.dock_icons),
@@ -464,25 +469,31 @@ private fun OrigamiHomeDockPage() {
                         },
                     )
                 }
-                OrigamiAnchor("dock_rows") {
-                    val rowsFixed = HomeDockStyle.fixes(dockStyle, HomeDockStyle.Setting.ROWS)
-                    SliderPreference(
-                        label = stringResource(id = R.string.dock_rows),
-                        adapter = styledDockAdapter(prefs.hotseatRows.getAdapter(), dockStyle, HomeDockStyle.Setting.ROWS),
-                        step = 1,
-                        valueRange = 1..2,
-                        enabled = !rowsFixed,
-                        description = dockStyleReason(dockStyle, HomeDockStyle.Setting.ROWS),
-                    )
+                if (rowsShown) {
+                    OrigamiAnchor("dock_rows") {
+                        SliderPreference(
+                            label = stringResource(id = R.string.dock_rows),
+                            adapter = styledDockAdapter(prefs.hotseatRows.getAdapter(), dockStyle, HomeDockStyle.Setting.ROWS),
+                            step = 1,
+                            valueRange = 1..2,
+                        )
+                    }
                 }
-                OrigamiAnchor("dock_pages") {
-                    SliderPreference(
-                        label = stringResource(id = R.string.dock_pages),
-                        adapter = styledDockAdapter(prefs.dockPages.getAdapter(), dockStyle, HomeDockStyle.Setting.PAGES),
-                        step = 1,
-                        valueRange = HomeDockStyle.minimum(dockStyle, HomeDockStyle.Setting.PAGES)..5,
-                        description = dockStyleReason(dockStyle, HomeDockStyle.Setting.PAGES),
-                    )
+                if (pagesShown) {
+                    OrigamiAnchor("dock_pages") {
+                        SliderPreference(
+                            label = stringResource(id = R.string.dock_pages),
+                            adapter = styledDockAdapter(prefs.dockPages.getAdapter(), dockStyle, HomeDockStyle.Setting.PAGES),
+                            step = 1,
+                            valueRange = HomeDockStyle.minimum(dockStyle, HomeDockStyle.Setting.PAGES)..5,
+                            description = dockStyleReason(dockStyle, HomeDockStyle.Setting.PAGES),
+                        )
+                    }
+                }
+                // Dock width only does something on one panel (DeviceProfile.isFoldDockWidthApplied):
+                // the cover screen, or a phone (REVIEW.md P6)
+                if (!inner) {
+                    OrigamiAnchor("dock_width") { DockWidthPreference() }
                 }
                 OrigamiAnchor("dock_labels", icon = Icons.AutoMirrored.Outlined.Label) {
                     SwitchPreference(
@@ -490,13 +501,8 @@ private fun OrigamiHomeDockPage() {
                         label = stringResource(id = R.string.show_labels),
                     )
                 }
-                OrigamiAnchor("dock_width") {
-                    DockWidthPreference(
-                        enabled = !HomeDockStyle.fixes(dockStyle, HomeDockStyle.Setting.WIDTH),
-                        reason = dockStyleReason(dockStyle, HomeDockStyle.Setting.WIDTH),
-                    )
-                }
             }
+            dockStyleDecidesNote(dockStyle)?.let { ScreenOnlyNote(it) }
             PreferenceGroup(heading = stringResource(R.string.search_bar_label)) {
                 OrigamiAnchor("dock_search_mode", segmented = true) {
                     app.lawnchair.ui.preferences.components.search.HotseatModePreference(adapter = prefs2.hotseatMode.getAdapter())
@@ -536,17 +542,38 @@ private fun OrigamiHomeDockPage() {
                             showUnit = "dp",
                         )
                     }
+                    // The margins are insets of the background (Hotseat.setUpBackground): only with it on (P8)
+                    OrigamiNavRow(OrigamiPageId.HOME_DOCK_SPACING, icon = Icons.Outlined.Padding)
                 }
-                OrigamiNavRow(OrigamiPageId.HOME_DOCK_SPACING, icon = Icons.Outlined.Padding)
+            }
+            if (!bg.state.value) ScreenOnlyNote(stringResource(R.string.origami_dock_background_note))
+            // Space below the dock works with or without the background, so it is on this page (P8)
+            PreferenceGroup(heading = stringResource(R.string.origami_section_position)) {
+                OrigamiAnchor("dock_bottom_space") {
+                    SliderPreference(
+                        adapter = prefs2.hotseatBottomFactor.getAdapter(),
+                        label = stringResource(id = R.string.hotseat_bottom_space_label),
+                        valueRange = 0.0F..1.7F,
+                        step = 0.1F,
+                        showAsPercentage = true,
+                    )
+                }
             }
         }
     }
 }
 
+/** The grey line under Layout naming the rows the inner screen's Dock style decides (hidden), or null. */
+@Composable
+private fun dockStyleDecidesNote(style: HomeDockStyle.Style): String? = when (style) {
+    HomeDockStyle.Style.EXTENDED -> stringResource(R.string.fold_home_dock_style_decides_extended)
+    HomeDockStyle.Style.TWO_ROWS -> stringResource(R.string.fold_home_dock_style_decides_two_rows)
+    HomeDockStyle.Style.STANDARD -> null
+}
+
 @Composable
 private fun OrigamiHomeDockSpacingPage() {
     val prefs = preferenceManager()
-    val prefs2 = preferenceManager2()
     PreferenceGroup(heading = stringResource(R.string.origami_section_margins)) {
         OrigamiAnchor("dock_margin_left") {
             SliderPreference(
@@ -582,17 +609,6 @@ private fun OrigamiHomeDockSpacingPage() {
                 step = 5,
                 valueRange = 0..100,
                 showUnit = "px",
-            )
-        }
-    }
-    PreferenceGroup(heading = stringResource(R.string.origami_section_position)) {
-        OrigamiAnchor("dock_bottom_space") {
-            SliderPreference(
-                adapter = prefs2.hotseatBottomFactor.getAdapter(),
-                label = stringResource(id = R.string.hotseat_bottom_space_label),
-                valueRange = 0.0F..1.7F,
-                step = 0.1F,
-                showAsPercentage = true,
             )
         }
     }

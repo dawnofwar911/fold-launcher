@@ -16,4 +16,12 @@
     <string name="fold_home_dock_style_sets_rows_extended">Extended row is one row on the inner screen</string>
     <string name="fold_home_dock_style_sets_rows_two">Two rows + pages uses two rows on the inner screen</string>
     <string name="fold_home_dock_style_sets_width">Extended row spans the whole inner screen</string>
+    <!-- Dock style row summary: the chosen style and what it decides (settings review P4) -->
+    <string name="fold_home_dock_style_summary">%1$s · %2$s</string>
+    <string name="fold_home_dock_style_standard_short">your icons, rows and pages</string>
+    <string name="fold_home_dock_style_extended_short">one row across the screen</string>
+    <string name="fold_home_dock_style_two_rows_short">two rows, swipe for more</string>
+    <!-- Grey line under Dock › Layout: the rows the style decides are hidden (P5) -->
+    <string name="fold_home_dock_style_decides_extended">Rows and pages are set by Extended row.</string>
+    <string name="fold_home_dock_style_decides_two_rows">Rows are set by Two rows + pages.</string>
 </resources>

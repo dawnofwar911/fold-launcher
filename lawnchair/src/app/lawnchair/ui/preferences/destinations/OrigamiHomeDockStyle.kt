@@ -74,7 +74,13 @@ fun HomeDockStylePreference(modifier: Modifier = Modifier) {
                 styleAdapter.onChange(picked.key)
             },
             label = stringResource(id = R.string.fold_home_dock_style),
-            description = stringResource(id = R.string.fold_home_dock_style_description),
+            // The chosen style and what it decides ("Extended row · one row across the screen");
+            // each choice's longer line is in the picker (REVIEW.md P4)
+            description = stringResource(
+                id = R.string.fold_home_dock_style_summary,
+                stringResource(id = styleLabel(current)),
+                stringResource(id = styleShort(current)),
+            ),
         )
         val pending = undo
         if (pending != null) {
@@ -100,6 +106,18 @@ fun HomeDockStylePreference(modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+private fun styleLabel(style: HomeDockStyle.Style): Int = when (style) {
+    HomeDockStyle.Style.STANDARD -> R.string.fold_home_dock_style_standard
+    HomeDockStyle.Style.EXTENDED -> R.string.fold_home_dock_style_extended
+    HomeDockStyle.Style.TWO_ROWS -> R.string.fold_home_dock_style_two_rows
+}
+
+private fun styleShort(style: HomeDockStyle.Style): Int = when (style) {
+    HomeDockStyle.Style.STANDARD -> R.string.fold_home_dock_style_standard_short
+    HomeDockStyle.Style.EXTENDED -> R.string.fold_home_dock_style_extended_short
+    HomeDockStyle.Style.TWO_ROWS -> R.string.fold_home_dock_style_two_rows_short
 }
 
 private fun snapshot(style: HomeDockStyle.Style, icons: Int, rows: Int, pages: Int) =

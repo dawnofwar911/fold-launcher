@@ -62,6 +62,17 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
 
         val hotseatRows = prefs.hotseatRows
         val dockPages = prefs.dockPages
+        // Origami: the preview is the dock as stored for the screen you're holding. The renderer
+        // lays it out for this window (one panel on the cover, two on the inner screen), so it
+        // reads that screen's Dock icons, Dock style, width and search bar (settings review P3);
+        // every value it reads is listed so a change redraws it.
+        val inner = isFoldableDevice && editingInner()
+        val innerStyle = editedDockStyle(inner)
+        val shownRows = if (inner) {
+            app.lawnchair.hotseat.HomeDockStyle.inner(innerStyle, prefs.hotseatColumnsUnfolded.getAdapter().state.value, hotseatRows.getAdapter().state.value, dockPages.getAdapter().state.value).rows
+        } else {
+            hotseatRows.getAdapter().state.value
+        }
 
         val adapters = listOf(
             prefs2.hotseatMode.getAdapter(),
@@ -85,6 +96,10 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
             prefs2.hotseatBackgroundColor.getAdapter(),
             prefs2.hotseatBackgroundCornerRadius.getAdapter(),
             prefs.hotseatBGAlpha.getAdapter(),
+            prefs.foldHomeDockStyle.getAdapter(),
+            prefs2.dockWidthFactor.getAdapter(),
+            prefs2.dockSearchWidthFactor.getAdapter(),
+            prefs2.dockSearchAboveDock.getAdapter(),
         )
 
         PreferenceGroupHeading(
@@ -99,13 +114,13 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
                         .weight(1f)
                         .align(Alignment.CenterHorizontally)
                         .clip(MaterialTheme.shapes.large)
-                        .clipToBottomPercentage(if (hotseatRows.getAdapter().state.value >= 2) .4f else .3f),
+                        .clipToBottomPercentage(if (shownRows >= 2) .4f else .3f),
                 ) {
                     WallpaperPreview(
                         wallpaper = wallpaper,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    key(adapters.map { it.state.value }.toTypedArray()) {
+                    key(inner, *adapters.map { it.state.value }.toTypedArray()) {
                         DummyLauncherLayout(
                             idp = createPreviewIdp { copy(numHotseatColumns = prefs.hotseatColumns.get()) },
                             modifier = Modifier.fillMaxSize(),

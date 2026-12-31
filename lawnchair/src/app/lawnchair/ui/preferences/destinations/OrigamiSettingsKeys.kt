@@ -70,7 +70,7 @@ internal object OrigamiSettingsKeys {
         Row("pref_hotseatBGHRinsetRight", OrigamiPageId.HOME_DOCK_SPACING, "dock_margin_right", R.string.hotseat_bg_horizontal_inset_right, Kind.NUMBER, "px"),
         Row("pref_hotseatBGVRinsetTop", OrigamiPageId.HOME_DOCK_SPACING, "dock_margin_top", R.string.hotseat_bg_vertical_inset_top, Kind.NUMBER, "px"),
         Row("pref_hotseatBGVRinsetBottom", OrigamiPageId.HOME_DOCK_SPACING, "dock_margin_bottom", R.string.hotseat_bg_vertical_inset_bottom, Kind.NUMBER, "px"),
-        Row("hotseat_bottom_factor", OrigamiPageId.HOME_DOCK_SPACING, "dock_bottom_space", R.string.hotseat_bottom_space_label, Kind.PERCENT),
+        Row("hotseat_bottom_factor", OrigamiPageId.HOME_DOCK, "dock_bottom_space", R.string.hotseat_bottom_space_label, Kind.PERCENT),
         Row("open_position", OrigamiPageId.HOME_FOLDERS, "folder_opens", R.string.fold_folder_open_position, Kind.TEXT),
         Row("shape_follows_icon", OrigamiPageId.HOME_FOLDERS, "folder_shape", R.string.fold_folder_shape, Kind.BOOL),
         Row("folder_preview_background_opacity", OrigamiPageId.HOME_FOLDERS, "folder_plate_color", R.string.fold_folder_plate_color, Kind.NUMBER),

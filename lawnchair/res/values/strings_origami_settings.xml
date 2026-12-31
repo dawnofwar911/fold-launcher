@@ -148,6 +148,7 @@
     <string name="origami_more" translatable="false">More</string>
     <string name="origami_grid_size" translatable="false">Grid size</string>
     <string name="origami_lock_layout" translatable="false">Lock layout</string>
+    <string name="origami_dock_background_note" translatable="false">Colour, corners and margins appear when the background is on.</string>
     <string name="origami_dock_summary_below" translatable="false">%1$d icons · search below</string>
     <string name="origami_dock_summary_above" translatable="false">%1$d icons · search above</string>
     <string name="origami_home_advanced_summary" translatable="false">Wallpaper, status bar, pop-up menu, reset</string>
