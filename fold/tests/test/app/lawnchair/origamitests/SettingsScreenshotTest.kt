@@ -20,7 +20,7 @@ package app.lawnchair.origamitests
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.lawnchair.preferences.ScreenScope
@@ -35,14 +35,15 @@ import com.android.launcher3.LauncherPrefs
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
+import java.time.Duration
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -54,7 +55,8 @@ import org.robolectric.annotation.GraphicsMode
  *
  * Sizes are the Galaxy Z Fold8 Ultra's (Origami's debug log): cover 411x960 dp, inner 859x954 dp
  * (smallest width ≥ 600 dp, so Settings edits the inner screen and shows two panes). Drawn at
- * xhdpi to keep the images small. Fixed: English (UK), font scale 1.0, UTC, light unless the test
+ * xhdpi to keep the images small. Fixed: English (UK), font scale 1.0, UTC, Robolectric's clock
+ * (frames and animations advance only in the settle steps), light unless the test
  * says night. Every test starts from a fresh install (Robolectric clears the app's data), with
  * Origami's one-time migrations marked done and the device treated as a foldable.
  *
@@ -66,9 +68,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = SettingsScreenshotTest.COVER)
 class SettingsScreenshotTest {
-
-    @get:Rule
-    val compose = createEmptyComposeRule()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
@@ -216,13 +215,15 @@ class SettingsScreenshotTest {
             Intent(app, PreferenceActivity::class.java)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-        compose.mainClock.autoAdvance = false
         ActivityScenario.launch<PreferenceActivity>(intent).use {
             actAsFoldable(app)
-            // Let the page settle: first frames, state read from storage, entry animations
+            // Let the page settle on Robolectric's clock (paused looper: frames run only as it
+            // advances): first frames, state read from storage, entry animations
+            val looper = shadowOf(Looper.getMainLooper())
             repeat(SETTLE_STEPS) {
-                compose.mainClock.advanceTimeBy(SETTLE_STEP_MS)
-                compose.waitForIdle()
+                looper.idleFor(Duration.ofMillis(SETTLE_STEP_MS))
+                Thread.sleep(SETTLE_WAIT_MS)
+                looper.idle()
             }
             captureScreenRoboImage(
                 file = File(screenshotsDir(), "$name.png"),
@@ -276,6 +277,9 @@ class SettingsScreenshotTest {
 
         private const val SETTLE_STEPS = 12
         private const val SETTLE_STEP_MS = 250L
+
+        /** Real time for DataStore / background loads between steps. */
+        private const val SETTLE_WAIT_MS = 50L
 
         /** Up to 0.5 % of pixels may differ (anti-aliasing), so a moved or clipped line still fails. */
         private val OPTIONS = RoborazziOptions(
