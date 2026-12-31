@@ -14,7 +14,7 @@ Status: v1, 30 Dec 2026. Additive to launcher API v1 (`docs/LAUNCHER_API.md` in 
 | which cards, their order, the front card | placement (top of page, widget, every page) |
 | the wide layout: A Wide card / B Card + tiles / C Dashboard | width and height of the Glance, rows it spans (1 or 2) |
 | tiles: next cards or pinned first, or an explicit list per card | folded vs unfolded, which screen is active |
-| each card's detail panel and chart | whether it may draw wide at all ("Full width when unfolded") |
+| each card's detail panel and chart | whether it may draw wide at all ("Wide layouts on the inner screen") |
 
 So Origami **tells** Enhanced Glance the space it has (section 2), Enhanced Glance **answers** with what to show
 in that space (section 4), and Origami draws it with its own views, glass and colours (section 5). Size and row
@@ -61,7 +61,7 @@ Enhanced Glance stores the last space per host package, re-renders if its wide p
 | `version` | int | `1` |
 | `host` | String | the launcher's package (`dev.dawnofwar911.foldlauncher`) |
 | `hosting` | boolean | Origami draws this app's cards (provider = Enhanced Glance and At a Glance on) |
-| `wideAllowed` | boolean | Origami's "Full width when unfolded" is on. `false`: Origami never draws wide; EG may skip the wide payload |
+| `wideAllowed` | boolean | Origami's "Wide layouts on the inner screen" is on (one value, inner screen only). `false`: Origami never draws wide; EG may skip the wide payload |
 | `spaceGeneration` | long | bumped on every change; EG echoes it in its wide payload |
 | `surfaces` | ArrayList&lt;Bundle&gt; | ≤ 3, one per screen Origami has seen (inner, cover); exactly one `active` while home is visible |
 
@@ -246,7 +246,7 @@ Code: `lawnchair/src/app/lawnchair/smartspace/glance/wide/` (`GlanceWideModel` p
 `GlanceHostSpace`, `GlanceHostProvider`, `GlanceWideViews`) and `smartspace/BcSmartspaceView.kt`.
 
 1. **Decision** (`GlanceWideModel.decide`), first match wins → today's card unless noted:
-   Origami's "Full width when unfolded" off · app API < 2 · no space · cover screen · width < 600 dp · no wide
+   Origami's "Wide layouts on the inner screen" off · app API < 2 · no space · cover screen · width < 600 dp · no wide
    payload · no layout for this surface · (view-level) preview, right-to-left, Glance shorter than one card,
    cards that aren't the app's (built-in fallback). Otherwise the layout: `card` → A, `tiles` → B, `dashboard` → C,
    **C under 250 dp tall → B** with 3 tiles and the compact room.
@@ -268,6 +268,13 @@ Code: `lawnchair/src/app/lawnchair/smartspace/glance/wide/` (`GlanceWideModel` p
 7. **Logs** (tag `FoldGlance`, in fold.log): `wide: space inner 828x236 dp, 2 rows (gen 7)`, `wide: setHostSpace
    (connected) gen 7 …`, `wide: payload v1 for space gen 7: inner=tiles`, `wide: tiles (app layout tiles), 3 tiles,
    panel Rows`, `wide: back to the usual card (…)`, `wide: host state hosting=true wideAllowed=true`.
+
+8. **Size comes from the user** (v1.1, 31 Dec 2026): the space is always the Glance's real size; Origami
+   never stretches it by itself. On a two-panel Fold the built-in Glance is one panel (~400 dp) unless
+   "Glance width on the inner screen" is Full width (both panels, ~830 dp; the second page's Glance rows are
+   kept free), and 1-3 rows tall ("Glance height"). A size change is sent with `setHostSpace` as soon as the
+   Glance is laid out at the new size. Below 600 dp Origami logs
+   `wide: none (narrow: N dp, wide needs the Glance at least 600 dp wide …)`.
 
 ## 6. Versioning and compatibility
 
@@ -316,6 +323,10 @@ JVM test so it stays within 4.4.
 5. Tests against the fixtures (section 7). Changelog entry in `docs/LAUNCHER_API.md` ("v2: setHostSpace + wide").
 
 ## Changelog
+
+- **v1.1 (31 Dec 2026)**: no wire change. Origami: "Full width when unfolded" renamed "Wide layouts on the
+  inner screen" and made one value (inner screen only); "Glance width on the inner screen" (Normal / Full
+  width) and a 3-row Glance height decide the space (section 5.8).
 
 - **v1 (30 Dec 2026)**: first version. origami-core v0.3.0 (`GlanceWide`, `GlanceHost`, AIDL `setHostSpace` = 9,
   `LauncherApi.VERSION` 2). Origami: inner-screen wide Glance, "Full width when unfolded" (default on, under

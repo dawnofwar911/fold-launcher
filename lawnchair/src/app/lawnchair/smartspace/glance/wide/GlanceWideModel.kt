@@ -187,7 +187,13 @@ object GlanceWideModel {
         if (providerVersion < 2) return Decision(Kind.NONE, "app speaks v$providerVersion")
         if (space == null) return Decision(Kind.NONE, "no space yet")
         if (space.surface == W.SURFACE_COVER) return Decision(Kind.NONE, "cover screen")
-        if (space.widthDp < W.MIN_WIDTH_DP) return Decision(Kind.NONE, "narrow (${Math.round(space.widthDp)} dp)")
+        if (space.widthDp < W.MIN_WIDTH_DP) {
+            return Decision(
+                Kind.NONE,
+                "narrow: ${Math.round(space.widthDp)} dp, wide needs the Glance at least ${Math.round(W.MIN_WIDTH_DP)} dp wide " +
+                    "(Glance width: Full width, or stretch the widget)",
+            )
+        }
         if (feed == null) return Decision(Kind.NONE, "no wide payload")
         val layout = feed.layoutFor(space.surface) ?: return Decision(Kind.NONE, "no layout for ${space.surface}")
         val mismatch = mismatch(layout.forWidthDp, space.widthDp) || mismatch(layout.forHeightDp, space.heightDp)

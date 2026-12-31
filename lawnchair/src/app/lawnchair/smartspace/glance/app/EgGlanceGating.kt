@@ -51,6 +51,8 @@ object EgGlanceGating {
         "pref_foldGlanceBoldPlate",
         // glance-wide v1: "Full width when unfolded" (docs/contracts/glance-wide-v1.md)
         "glance_wide_inner",
+        // The built-in Glance's width (Normal / Full across the inner screen)
+        "glance_width",
     )
 
     /** The Settings anchors (OrigamiAnchor keys) of those rows. */
@@ -59,6 +61,7 @@ object EgGlanceGating {
         "glance_height",
         "glance_plate",
         "glance_wide",
+        "glance_width",
     )
 
     /**
@@ -78,9 +81,12 @@ object EgGlanceGating {
     fun placement(egActive: Boolean, storedPlacement: String): String =
         hostValue(egActive, storedPlacement, UPSTREAM_PLACEMENT)
 
-    /** The Glance height (1 or 2 rows) in effect for the stored one. */
+    /** The Glance height (1-3 rows) in effect for the stored one. */
     fun rows(egActive: Boolean, storedRows: Int): Int =
-        hostValue(egActive, storedRows.coerceIn(1, 2), UPSTREAM_ROWS)
+        hostValue(egActive, storedRows.coerceIn(1, MAX_ROWS), UPSTREAM_ROWS)
+
+    /** The tallest Glance: 3 rows (room for Enhanced Glance's Dashboard on the inner screen). */
+    const val MAX_ROWS = 3
 
     /** Whether the 2-row plate is drawn / offered: only with Enhanced Glance at 2 rows. */
     fun boldPlate(egActive: Boolean, storedRows: Int, storedPlate: Boolean): Boolean =

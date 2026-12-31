@@ -165,6 +165,8 @@ object ScreenScope {
 
     private fun isGlobal(key: String): Boolean {
         if (key in GLOBAL_KEYS) return true
+        // Origami: one screen's own settings keep one value (ScreenOnly)
+        if (ScreenOnly.screenOf(key) != null) return true
         // Per-app entries ("<component>:<gesture>") and anything keyed by an id
         if (':' in key || '/' in key) return true
         val lower = key.lowercase()
