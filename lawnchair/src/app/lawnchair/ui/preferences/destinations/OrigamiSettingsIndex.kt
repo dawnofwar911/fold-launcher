@@ -156,6 +156,7 @@ object OrigamiSettingsIndex {
     private fun pageCondition(page: OrigamiPageId): OrigamiRowCondition = when (page) {
         OrigamiPageId.GLANCE_CARDS, OrigamiPageId.GLANCE_DATE_TIME -> OrigamiRowCondition.GLANCE_BUILT_IN
         OrigamiPageId.SYSTEM_DEVELOPER, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS -> OrigamiRowCondition.DEVELOPER
+        OrigamiPageId.DOCK_PINNED -> OrigamiRowCondition.DOCK_ON
         else -> OrigamiRowCondition.ALWAYS
     }
 
@@ -328,7 +329,6 @@ object OrigamiSettingsIndex {
         e(R.string.origami_lock_method, OrigamiPageId.GESTURES, "sleep", "lock method, sleep mode, sleep method, lock screen"),
         e(R.string.vibration_feedback_level_label, OrigamiPageId.GESTURES, "vibration", "vibration, haptics"),
         e(R.string.quickstep_label, OrigamiPageId.GESTURES, "gestures/recents", "recents, overview"),
-        e(R.string.origami_taskbar_on_phone, OrigamiPageId.SYSTEM_ADVANCED, "taskbar", "taskbar on the phone, show taskbar, experimental"),
         // Origami Dock
         e(R.string.origami_dock_main_switch, OrigamiPageId.DOCK, "", "dock, taskbar, origami dock, over apps, one ui taskbar, swipe up"),
         e(R.string.origami_dock_trigger, OrigamiPageId.DOCK, "dock_trigger", "dock trigger, strip, edge handle, bottom, left edge, right edge", shownWhen = OrigamiRowCondition.DOCK_ON),
@@ -336,7 +336,8 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dock_strip_width, OrigamiPageId.DOCK, "dock_strip_width", "strip width, taskbar strip", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_handle_hint, OrigamiPageId.DOCK, "dock_handle_hint", "handle hint, pill", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_hold_to_open, OrigamiPageId.DOCK, "dock_hold_to_open", "hold, long press, touch and hold, open dock", shownWhen = OrigamiRowCondition.DOCK_ON),
-        e(R.string.origami_dock_pinned, OrigamiPageId.DOCK, "dock_pinned", "pinned apps, taskbar apps", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_pinned, OrigamiPageId.DOCK, "dock_pinned", "pinned apps, taskbar apps, custom", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_pairs, OrigamiPageId.DOCK, "dock_pairs", "app pairs, pair, split, two apps", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_recents, OrigamiPageId.DOCK, "dock_recents", "recent apps, recents, taskbar recents", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_drawer_button_pref, OrigamiPageId.DOCK, "dock_drawer_button", "app drawer button, all apps", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_auto_hide, OrigamiPageId.DOCK, "dock_auto_hide", "auto-hide, auto hide, timeout", shownWhen = OrigamiRowCondition.DOCK_ON),

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.CallToAction
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.CloseFullscreen
 import androidx.compose.material.icons.outlined.Contrast
@@ -594,12 +593,8 @@ internal fun OrigamiSystemAdvancedPage() {
                 }
             }
         }
-        // Moved from Gestures › Recents screen (settings review P16)
-        if (Utilities.ATLEAST_S_V2) {
-            OrigamiAnchor("taskbar", icon = Icons.Outlined.CallToAction) {
-                SwitchPreference(adapter = preferenceManager2().enableTaskbarOnPhone.getAdapter(), label = stringResource(id = R.string.origami_taskbar_on_phone))
-            }
-        }
+        // "Taskbar on the phone" was here: removed (stage 1, Alex 31 Dec), it fights Origami Dock.
+        // Kept off by TaskbarOffMigration (value backed up first; Developer options › Restore settings).
     }
     // Developer options: its own page (main switch on it); also opened by tapping the version
     // 7 times in About Origami
