@@ -99,6 +99,50 @@ panels, charts); Origami decides **where and how big**:
   (an item no page can take below the Glance) moves nothing: the size stays, the setting goes back, and a
   snackbar says so.
 
+## Subtitle parts: no mid-word "…" (2026-12-31)
+
+Additive and optional (launcher API stays 2, no AIDL change). Enhanced Glance (PR #40, glance-nightly
+201) sends each card's subtitle, and its 2-row support line, as whole **parts** so Origami fits them to
+its own width. Spec: Enhanced Glance `docs/LAUNCHER_API.md` section 4 "Fitting a subtitle"; contract
+summary `docs/contracts/glance-subtitle-parts.md`.
+
+| Where | Key | Type |
+| --- | --- | --- |
+| header / base action Bundle | `subtitleParts` | `ArrayList<Bundle>`? |
+| bold Bundle | `supportParts` | `ArrayList<Bundle>`? |
+
+Each part: `text` (String), `short` (String?, the same said shorter), `priority` (int; 1 = a detail that
+goes first, 2 = worth showing, 3 = the point of the card, 100 = never dropped). The parts joined with
+`" · "` are the full line.
+
+- **Reading** (`EnhancedGlanceAppCards`): with parts, `SmartspaceAction.subtitle` / `GlanceBold.Info.support`
+  hold the full line (every part in full) and `subtitleParts` / `supportParts` the parts; EG's pre-fitted
+  plain `subtitle` / `support` is ignored. Without parts (old EG, F1, Now Playing, posted cards, wallet,
+  built-in cards) the plain text is shown as before. The disk cache keeps the parts.
+- **Fitting** (`smartspace/glance/GlanceSubtitle.kt`, pure, the same rule as EG's `GlanceSubtitle.fit` /
+  `fitAfter`): start with every part in full; while too wide, take the lowest-priority part still shown
+  (the later one on a tie) and use its `short`, else drop it whole; never drop the last part (no lead) and
+  never cut inside a part (a lone part still too wide is shown and the TextView's end "…" is the last
+  resort); then put back dropped parts that fit (highest priority first, short form first) and give
+  shortened parts their full text back where it fits. Parts are used only while their join is exactly the
+  line (`partsFor`), so anything that rewrote the line (a preview's "Sample · ") gets its plain text.
+- **Where it is drawn**, always measured with the view's own paint against its real width, on every
+  measure (so fold/unfold, Normal/Full Glance width and an icon coming or going refit it):
+  - 1-row card (`BcSmartspaceCard.fitOneRow`): the header subtitle is fitted to the subtitle row's width
+    less its icon and the base line's smallest form; the base line (`base_action_icon_subtitle`) then
+    takes what is left.
+  - 2-row bold card (`GlanceBold.contentOf` + `GlanceFitTextView`): the support line keeps the title rest
+    (the part of the title after the first `" · "`, e.g. "Snow from Fri 3 am") in front, measured first,
+    and fits `subtitleParts` into the room after it; with nothing room for, only the title rest shows.
+    `supportParts` on the bold Bundle replace this (they replace `support`). Parts repeating the eyebrow
+    are left out. TalkBack reads the full line.
+  - Wide Glance tiles (`GlanceWideViews` tile, `GlanceFitPlainTextView`): the card's subtitle when the tile
+    has no `tileSubtitle` of its own.
+- **Titles are never split**: the 1-row title may shrink one text step (18 → 16 sp,
+  `GlanceSubtitle.titleSize`) before its end "…"; the bold headline already auto-sizes down to its floor
+  (40/30 → 24 sp) before it ellipsizes.
+- Tests: `GlanceSubtitleTest` (commute and weather-warning examples, 1-row and 2-row, title step).
+
 ## Enhanced Feed (-1 screen)
 
 - **Provider** (`FeedBridge.kt`, `ui/preferences/components/FeedPreference.kt`): upstream's picker
@@ -139,7 +183,7 @@ the old built-in feed moves to Enhanced Feed (or the stock default).
 
 ## Tests
 
-`fold/tests/test` (`OrigamiLogicTest`, `GlanceWideTest`, CI step "Unit tests") covers Origami's side: the
+`fold/tests/test` (`OrigamiLogicTest`, `GlanceWideTest`, `GlanceSubtitleTest`, CI step "Unit tests") covers Origami's side: the
 glance-wide decisions against origami-core's shared fixtures, the
 provider fallback and auto-select rules, the EG-only hosting settings (`EgGlanceGatingTest`), the old feed provider id, what the cleanup leaves alone,
 and the release-key pins (`EnhancedAppPinsTest`: current OR release-1, never CI). Glance and feed behaviour is tested in Enhanced Glance and Enhanced
