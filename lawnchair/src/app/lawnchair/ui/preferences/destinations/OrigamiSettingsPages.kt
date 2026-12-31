@@ -127,7 +127,8 @@ enum class OrigamiPageId(
     val perScreen: Boolean = true,
     /**
      * The one screen the whole page is used on (ScreenOnly), or null: while Settings edits the
-     * other screen the page shows "Inner screen only" with its rows dimmed ([ScreenOnlyGate]).
+     * other screen the page shows an "Inner screen only" banner with its rows dimmed, and the rows
+     * that open it are hidden ([ScreenOnlyGate]).
      */
     val screenOnly: ScreenScope.Screen? = null,
 ) {
@@ -269,7 +270,10 @@ fun OrigamiAnchor(
     segmented: Boolean = false,
     keys: List<String>? = null,
     tone: OrigamiRowDecor.Tone = OrigamiRowDecor.Tone.NORMAL,
-    /** The one screen the row's setting is used on (ScreenOnly), or null for both: [ScreenOnlyGate]. */
+    /**
+     * The one screen the row's setting is used on (ScreenOnly), or null for both: the row is
+     * hidden while Settings edits the other screen ([ScreenOnlyGate]).
+     */
     screenOnly: ScreenScope.Screen? = null,
     content: @Composable () -> Unit,
 ) {
@@ -281,8 +285,9 @@ fun OrigamiAnchor(
     val decor = remember(icon, differing.isNotEmpty(), segmented, tone) { OrigamiRowDecor(icon, differing.isNotEmpty(), segmented, tone) }
     if (differing.isNotEmpty()) decor.tooltip = origamiDotTooltip(differing)
     CompositionLocalProvider(LocalOrigamiRowDecor provides decor) {
-        AnchorBox(key) {
-            ScreenOnlyGate(screenOnly, content = content)
+        // Used on one screen only: hidden while Settings edits the other screen
+        ScreenOnlyGate(screenOnly) {
+            AnchorBox(key, content)
         }
     }
 }

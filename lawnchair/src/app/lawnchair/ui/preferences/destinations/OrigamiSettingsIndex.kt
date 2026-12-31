@@ -20,6 +20,8 @@ import android.content.Context
 import androidx.annotation.StringRes
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.preferences.ScreenOnly
+import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.smartspace.glance.app.EgGlanceState
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
@@ -77,6 +79,8 @@ class OrigamiSearchEntry(
  * Origami Dock's rows, there only while Use Origami Dock is on. [EG_GLANCE] is Origami's Enhanced
  * Glance hosting rows (placement, height, plate, and the wide-Glance ones): there only while
  * Enhanced Glance is the Glance source ([EgGlanceState]); otherwise upstream's layout is used.
+ * [INNER_SCREEN] / [COVER_SCREEN] is a row used on one screen only (ScreenOnly): hidden while
+ * separate settings are on and Settings edits the other screen.
  */
 enum class OrigamiRowCondition {
     ALWAYS,
@@ -86,6 +90,8 @@ enum class OrigamiRowCondition {
     DEBUG_BUILD,
     DOCK_ON,
     EG_GLANCE,
+    INNER_SCREEN,
+    COVER_SCREEN,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
@@ -95,6 +101,8 @@ enum class OrigamiRowCondition {
         DOCK_ON -> runCatching { PreferenceManager.getInstance(context).origamiDockEnabled.get() }.getOrDefault(false)
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         EG_GLANCE -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false)
+        INNER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
+        COVER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.COVER, ScreenScope.uiState.value)
         FEED_ON -> runCatching {
             OverlayCallbackImpl.minusOneAvailable(context) && PreferenceManager2.getInstance(context).enableFeed.firstBlocking()
         }.getOrDefault(true)
@@ -207,8 +215,8 @@ object OrigamiSettingsIndex {
         e(R.string.origami_apps_screen, OrigamiPageId.APPS, "apps_screen", "deck, apps on home, app drawer, lawn deck"),
         e(R.string.layout, OrigamiPageId.APPS, "drawer_style", "drawer style, list, folders, caddy"),
         e(R.string.app_drawer_folder, OrigamiPageId.APPS, "drawer_folders", "drawer folders", route = AppDrawerFolder),
-        e(R.string.fold_drawer_fold_aware_label, OrigamiPageId.APPS, "fold_aware", "fold-aware, two panes, inner screen"),
-        e(R.string.fold_drawer_compact_cover_label, OrigamiPageId.APPS, "compact_cover", "compact rows, cover screen, row height"),
+        e(R.string.fold_drawer_fold_aware_label, OrigamiPageId.APPS, "fold_aware", "fold-aware, two panes, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.fold_drawer_compact_cover_label, OrigamiPageId.APPS, "compact_cover", "compact rows, cover screen, row height", shownWhen = OrigamiRowCondition.COVER_SCREEN),
         e(R.string.app_drawer_columns, OrigamiPageId.APPS, "drawer_columns", "drawer columns"),
         e(R.string.row_height_label, OrigamiPageId.APPS, "drawer_row_height", "row height"),
         e(R.string.icon_sizes, OrigamiPageId.APPS, "drawer_icon_size", "drawer icon size"),
@@ -269,7 +277,7 @@ object OrigamiSettingsIndex {
         e(R.string.glass_blur_label, OrigamiPageId.LOOK, "glass", "glass, blur, liquid glass, transparency, texture, live wallpaper", route = GlassBlur),
         e(R.string.font_label, OrigamiPageId.LOOK, "look/fonts", "fonts, origami sans"),
         e(R.string.fold_animations_label, OrigamiPageId.LOOK, "fold_animations", "fold animations, unfold animation, paper unfold, motion"),
-        e(R.string.fold_unfold_animation_label, OrigamiPageId.LOOK, "look/unfold", "unfold animation, paper unfold"),
+        e(R.string.fold_unfold_animation_label, OrigamiPageId.LOOK, "look/unfold", "unfold animation, paper unfold", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.folder_animation_speed_label, OrigamiPageId.LOOK, "folder_animation_speed", "folder animation speed"),
         e(R.string.app_closing_animation, OrigamiPageId.LOOK, "closing_animation", "app closing animation"),
         // Gestures
@@ -319,11 +327,11 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dev_log_tags, OrigamiPageId.SYSTEM_DEVELOPER, "log_tags", "fold log, tags, verbose, logcat"),
         e(R.string.origami_dev_crash_notification, OrigamiPageId.SYSTEM_DEVELOPER, "crash_notification", "crash, bug report, notification"),
         e(R.string.origami_dev_test_crash, OrigamiPageId.SYSTEM_DEVELOPER, "test_crash", "crash, test"),
-        e(R.string.origami_slow_unfold, OrigamiPageId.SYSTEM_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion"),
-        e(R.string.origami_dev_rest_toast, OrigamiPageId.SYSTEM_DEVELOPER, "rest_toast", "rest, unfold, landing, toast"),
+        e(R.string.origami_slow_unfold, OrigamiPageId.SYSTEM_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.origami_dev_rest_toast, OrigamiPageId.SYSTEM_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_frames_toast, OrigamiPageId.SYSTEM_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
         e(R.string.origami_dev_force_profile, OrigamiPageId.SYSTEM_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
-        e(R.string.origami_dev_dock_strip, OrigamiPageId.SYSTEM_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip"),
+        e(R.string.origami_dev_dock_strip, OrigamiPageId.SYSTEM_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_feed_status, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
         e(R.string.fold_debug_copy_feed, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),
         e(R.string.origami_dev_colours, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "colours_provider", "colours, colors, launcher colours, provider"),

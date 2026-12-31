@@ -111,15 +111,16 @@ of them (`app.lawnchair.preferences.ScreenOnly`):
   false for it): no `__inner` copy, no differs dot on its row, the pill or the nav rows above it,
   not counted in "N settings differ", not in the per-screen sheet, and Match / Copy Cover → Inner
   never touch it. It doesn't matter which screen Settings edits when it's changed.
-- **Shown for its screen.** With separate settings on, while Settings edits the other screen (the
-  pill, a peek, or simply the screen in use), the row stays where it is but dimmed and
-  untouchable (the page still scrolls), with **Inner screen only** / **Cover screen only** under
-  it and an **Edit inner screen** / **Edit cover screen** button that switches Settings to that
-  screen (a peek, as from the pill). A whole page that is screen-only does the same with a banner
-  at its top ("These settings are only used on the inner screen…") and every row on it dimmed.
-  Rows are never hidden for this, so settings search always lands on them and pages without a
-  pill (Look, Developer options, Origami Dock) can still be edited from the cover. With separate
-  settings off there is one set of settings and nothing is dimmed or labelled.
+- **Shown for its screen.** With separate settings on, its row is shown only while Settings
+  edits its screen (the pill, a peek, or simply the screen in use) and folds away while Settings
+  edits the other one; settings search leaves it out then too (`OrigamiRowCondition.INNER_SCREEN`
+  / `COVER_SCREEN`). Pick the other half of the pill to see it again. A whole page that is
+  screen-only (Origami Dock, Look › Unfold animation) stays reachable (from the Settings home,
+  search or an old link): it shows a banner at its top, **Inner screen only** ("These settings
+  are only used on the inner screen…") with an **Edit inner screen** button that switches
+  Settings to that screen (a peek, as from the pill), and its rows dimmed and untouchable (the
+  page still scrolls); the rows that open such a page are hidden like any other screen-only row.
+  With separate settings off there is one set of settings and everything is shown as usual.
 - **Earlier per-screen copies** are folded into the one value on the next start
   (`ScreenOnly.migration`, run by `ScreenScope.init` for the launcher SharedPreferences and by
   `PreferenceManager2` for the DataStore before its first read): an inner-only setting takes the
@@ -133,7 +134,7 @@ of them (`app.lawnchair.preferences.ScreenOnly`):
 | Inner | Slow unfold animation (`pref_foldSlowUnfold`), Rest check toast (`pref_debugRestCheckToast`) | Developer options › Unfold motion |
 | Inner | Fold-aware layout: two panes either side of the hinge (`fold_drawer_fold_aware`) | Apps › Layout |
 | Cover | Compact rows on the cover screen (`fold_drawer_compact_cover`) | Apps › Layout |
-| Inner | Full width when unfolded (`glance_wide_inner`) | Glance & Feed. Being made inner-only by the wide-Glance work (with its Glance size options), which adds it to `ScreenOnly.INNER_KEYS` and its row's `screenOnly`; until then it is still per-screen |
+| Inner | Full width when unfolded (`glance_wide_inner`) | Glance & Feed. Being made inner-only by the wide-Glance work (with its Glance size options), which adds it to `ScreenOnly.INNER` and hides its row with `ScreenOnly.shown`; until then it is still per-screen |
 
 Compact rows on the cover used to work only while Fold-aware layout was on (on the cover). They
 are now separate settings, each for its own screen; where Fold-aware layout was off on the cover,
@@ -149,11 +150,12 @@ Look applies to both screens (its page says so and has no pill), so its two moti
 were per-screen keys, **Folder animation speed** and **App closing animation**, are now shared
 (`ScreenOnly.NOW_SHARED`: the cover's value is kept, the inner copy removed).
 
-**A new screen-only setting:** add its stored key to `ScreenOnly.INNER_KEYS` / `COVER_KEYS` (or a
-prefix to `INNER_PREFIXES`), and pass `screenOnly = ScreenScope.Screen.INNER` (or `COVER`) to its
-row's `OrigamiAnchor`, or set `screenOnly` on its `OrigamiPageId` for a whole page (rows that
-open the page take it too). `ScreenOnlyGate` (ui/preferences/components) draws the rule; use it
-directly for a row that isn't an `OrigamiAnchor`. `ScreenOnlyTest` covers the rule and the
+**A new screen-only setting:** add its stored key to `ScreenOnly.INNER` / `COVER` (or a prefix
+to `INNER_PREFIXES`), pass `screenOnly = ScreenScope.Screen.INNER` (or `COVER`) to its row's
+`OrigamiAnchor` and give its settings-search entry `shownWhen = OrigamiRowCondition.INNER_SCREEN`
+(or `COVER_SCREEN`); or set `screenOnly` on its `OrigamiPageId` for a whole page (rows that open
+the page take it too). `ScreenOnlyGate` (ui/preferences/components) draws the rule; a row that
+isn't an `OrigamiAnchor` uses `ScreenOnlyGate` or `ScreenOnly.shown(key, ScreenScope.uiState)`. `ScreenOnlyTest` covers the rule and the
 migration; the settings coverage check fails a screen-only key that a per-screen list names or
 whose row isn't gated.
 

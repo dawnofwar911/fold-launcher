@@ -73,6 +73,28 @@ class ScreenOnlyTest {
         assertTrue(ScreenOnly.applies(Screen.COVER, ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.INNER)))
     }
 
+    @Test fun shownByKey() {
+        val coverEditing = ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.COVER)
+        val innerEditing = ScreenScope.UiState(enabled = true, editing = Screen.INNER, physical = Screen.INNER)
+        val off = ScreenScope.UiState(enabled = false, editing = Screen.COVER, physical = Screen.COVER)
+        assertFalse(ScreenOnly.shown("pref_origamiDockTrigger", coverEditing))
+        assertTrue(ScreenOnly.shown("pref_origamiDockTrigger", innerEditing))
+        assertTrue(ScreenOnly.shown("pref_origamiDockTrigger", off))
+        assertTrue(ScreenOnly.shown("fold_drawer_compact_cover", coverEditing))
+        assertFalse(ScreenOnly.shown("fold_drawer_compact_cover", innerEditing))
+        // Both screens: always
+        assertTrue(ScreenOnly.shown("home_icon_size_factor", coverEditing))
+        assertTrue(ScreenOnly.shownWhileEditing("home_icon_size_factor", Screen.INNER))
+        assertFalse(ScreenOnly.shownWhileEditing("fold_drawer_fold_aware", Screen.COVER))
+    }
+
+    @Test fun promoteFromTheInnerCopyOfAnInnerOnlySetting() {
+        assertEquals("fold_drawer_fold_aware$inner", ScreenOnly.promoteFrom("fold_drawer_fold_aware", hasInnerCopy = true))
+        assertNull(ScreenOnly.promoteFrom("fold_drawer_fold_aware", hasInnerCopy = false))
+        assertNull(ScreenOnly.promoteFrom("fold_drawer_compact_cover", hasInnerCopy = true))
+        assertNull(ScreenOnly.promoteFrom("drawer_columns", hasInnerCopy = true))
+    }
+
     @Test fun migrationTakesTheValueFromTheScreenItAppliesTo() {
         val values = mapOf<String, Any?>(
             // inner-only: the inner screen's value wins

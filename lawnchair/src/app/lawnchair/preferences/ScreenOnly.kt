@@ -26,23 +26,25 @@ import app.lawnchair.preferences.ScreenScope.Screen
  * - **One value.** A screen-only setting is never split per screen ([ScreenScope.isPerScreen] is
  *   false): it has no `__inner` copy, no differs dot, no place in "N settings differ" or the
  *   per-screen sheet, and Match / Copy never touch it.
- * - **Settings shows it for its screen.** With separate settings on and Settings editing the
- *   other screen (the pill, a peek, or the screen in use), the row stays where it is, dimmed and
- *   untouchable, with "Inner screen only" / "Cover screen only" and a button that switches
- *   Settings to that screen ([applies]; `ScreenOnlyGate` in the settings UI). A whole page that is
- *   screen-only (Origami Dock, Look › Unfold animation) does the same with a banner at its top.
- *   With separate settings off there is one set of settings and every row is shown as usual.
+ * - **Settings shows it for its screen.** With separate settings on, its row is shown only while
+ *   Settings edits its screen (the pill, a peek, or the screen in use) and hidden while it edits
+ *   the other one ([applies] / [shown]); settings search leaves it out then too. A whole page
+ *   that is screen-only (Origami Dock, Look › Unfold animation) stays reachable: it shows an
+ *   "Inner screen only" banner with an Edit inner screen button, and its rows dimmed and
+ *   untouchable (`ScreenOnlyGate` in the settings UI). With separate settings off there is one
+ *   set of settings and everything is shown as usual.
  *
- * A new screen-only setting: add its stored key to [INNER_KEYS] / [COVER_KEYS] (or a prefix to
+ * A new screen-only setting: add its stored key to [INNER] / [COVER] (or a prefix to
  * [INNER_PREFIXES]), and pass `screenOnly = Screen.INNER` (or COVER) to its row's
- * `OrigamiAnchor`, or set `screenOnly` on its `OrigamiPageId`. Existing per-screen values are
- * folded into the one value on the next start ([migration]).
+ * `OrigamiAnchor` (its settings-search entry gets `shownWhen = OrigamiRowCondition.INNER_SCREEN`),
+ * or set `screenOnly` on its `OrigamiPageId`; a row that isn't an `OrigamiAnchor` uses [shown].
+ * Existing per-screen values are folded into the one value on the next start ([migration]).
  */
 object ScreenOnly {
 
     /** Stored keys used only on the inner screen. */
     @JvmField
-    val INNER_KEYS: Set<String> = setOf(
+    val INNER: Set<String> = setOf(
         // Look › Unfold animation (Paper unfold plays as the inner screen comes on)
         "pref_foldUnfoldAnimation",
         // Developer options › Unfold motion: the slow unfold and the after-unfold rest check
@@ -58,18 +60,25 @@ object ScreenOnly {
 
     /** Stored keys used only on the cover screen. */
     @JvmField
-    val COVER_KEYS: Set<String> = setOf(
+    val COVER: Set<String> = setOf(
         // Apps › Compact rows on the cover screen
         "fold_drawer_compact_cover",
     )
+
+    /** [INNER] and [COVER] by their first names (build b3c8de0). */
+    @JvmField
+    val INNER_KEYS: Set<String> = INNER
+
+    @JvmField
+    val COVER_KEYS: Set<String> = COVER
 
     /** The one screen [key] is used on, or null when it's used on both. */
     @JvmStatic
     fun screenOf(key: String?): Screen? {
         if (key.isNullOrEmpty()) return null
         val base = key.removeSuffix(ScreenScope.INNER_SUFFIX)
-        if (base in INNER_KEYS) return Screen.INNER
-        if (base in COVER_KEYS) return Screen.COVER
+        if (base in INNER) return Screen.INNER
+        if (base in COVER) return Screen.COVER
         val lower = base.lowercase()
         if (INNER_PREFIXES.any { lower.startsWith(it) }) return Screen.INNER
         return null
@@ -90,6 +99,26 @@ object ScreenOnly {
     /** [applies] for Settings' [ui] state. */
     @JvmStatic
     fun applies(screen: Screen?, ui: ScreenScope.UiState): Boolean = applies(screen, ui.enabled, ui.editing)
+
+    /** Whether Settings shows the setting stored as [key] while editing [editing] (any separate settings). */
+    @JvmStatic
+    fun shownWhileEditing(key: String, editing: Screen): Boolean = applies(screenOf(key), enabled = true, editing = editing)
+
+    /**
+     * Whether Settings shows the setting stored as [key] in [state]: always while the screens share
+     * their settings (the switch off), otherwise only while editing [key]'s own screen.
+     */
+    @JvmStatic
+    fun shown(key: String, state: ScreenScope.UiState): Boolean = applies(screenOf(key), state)
+
+    /**
+     * Which stored copy wins when [key] becomes screen-only: the inner screen's copy
+     * ("key__inner") for an inner-only key that has one ([hasInnerCopy]), else null (keep the
+     * key's own, shared value). [migration] applies this to every screen-only key.
+     */
+    @JvmStatic
+    fun promoteFrom(key: String, hasInnerCopy: Boolean): String? =
+        if (screenOf(key) == Screen.INNER && hasInnerCopy) key + ScreenScope.INNER_SUFFIX else null
 
     /**
      * Keys that were per-screen in earlier builds and are now one shared value (not screen-only):

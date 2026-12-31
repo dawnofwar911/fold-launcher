@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.ScreenOnly
 import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import com.android.launcher3.R
 
 /** How much a row for the other screen is dimmed (Material's disabled content alpha). */
@@ -61,9 +62,10 @@ fun rememberScreenOnlyApplies(screen: ScreenScope.Screen?): Boolean {
 /**
  * Origami: the one way Settings shows a setting (or a whole page, [page]) used only on [screen]
  * ([ScreenOnly], docs/PER_SCREEN_SETTINGS.md). While it applies ([rememberScreenOnlyApplies])
- * [content] is drawn as it is. While Settings edits the other screen it stays where it is, dimmed
- * and untouchable (scrolling still works), with "Inner screen only" / "Cover screen only" and a
- * button that switches Settings to that screen: under the row, or as a banner above a page.
+ * [content] is drawn as it is. While Settings edits the other screen a row is hidden (it folds
+ * away); a page stays, with a banner at its top ("Inner screen only", what that means, and a
+ * button that switches Settings to that screen) and its rows dimmed and untouchable (scrolling
+ * still works).
  */
 @Composable
 fun ScreenOnlyGate(
@@ -71,12 +73,21 @@ fun ScreenOnlyGate(
     page: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    if (screen == null || rememberScreenOnlyApplies(screen)) {
+    val applies = rememberScreenOnlyApplies(screen)
+    if (screen == null) {
+        content()
+        return
+    }
+    if (!page) {
+        ExpandAndShrink(visible = applies) { content() }
+        return
+    }
+    if (applies) {
         content()
         return
     }
     Column {
-        if (page) ScreenOnlyBanner(screen)
+        ScreenOnlyBanner(screen)
         Box {
             Box(
                 modifier = Modifier
@@ -85,7 +96,7 @@ fun ScreenOnlyGate(
             ) {
                 content()
             }
-            // On top of the row: takes its touches (consuming nothing, so the page still scrolls)
+            // On top of the rows: takes their touches (consuming nothing, so the page still scrolls)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -96,7 +107,6 @@ fun ScreenOnlyGate(
                     },
             )
         }
-        if (!page) ScreenOnlyNote(screen)
     }
 }
 
@@ -113,32 +123,6 @@ private fun EditScreenButton(screen: ScreenScope.Screen) {
                 if (screen == ScreenScope.Screen.INNER) R.string.origami_screen_only_edit_inner else R.string.origami_screen_only_edit_cover,
             ),
         )
-    }
-}
-
-/** Under a row for the other screen: its screen, and a button to edit that screen's settings. */
-@Composable
-private fun ScreenOnlyNote(screen: ScreenScope.Screen) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp),
-    ) {
-        Icon(
-            imageVector = if (screen == ScreenScope.Screen.INNER) openPhoneIcon else closedPhoneIcon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = screenOnlyLabel(screen),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        EditScreenButton(screen)
     }
 }
 
