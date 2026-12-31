@@ -358,7 +358,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_setup_again, OrigamiPageId.SYSTEM, "setup_again", "setup, welcome"),
         // Settings home
         // The first row of Settings itself: the result clears the search, showing it on top
-        OrigamiSearchEntry(R.string.bplus_same_label, null, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen", route = Root, shownWhen = OrigamiRowCondition.FOLDABLE),
+        OrigamiSearchEntry(R.string.bplus_same_label, null, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen, per screen, split, undo", route = Root, shownWhen = OrigamiRowCondition.FOLDABLE),
         OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.SYSTEM_ADVANCED, "gnc", "gesture nav contract, experimental"),
         e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM_ADVANCED, "system/advanced/developer", "debug, debug menu, developer, developer options, logs"),

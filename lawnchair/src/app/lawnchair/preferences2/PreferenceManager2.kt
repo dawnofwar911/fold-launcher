@@ -1283,6 +1283,8 @@ class PreferenceManager2 @Inject constructor(
             SettingsBPlusMigration.run(context, rawDataStore, storedDefaultsByKeyName)
             // Settings redesign: a backup before its one-time steps (SettingsRedesignMigration)
             app.lawnchair.preferences.SettingsRedesignMigration.runBackup(context, rawDataStore)
+            // Per-screen trim: one value for the settings no longer split (backup first; PerScreenTrimMigration)
+            app.lawnchair.preferences.PerScreenTrimMigration.run(context, rawDataStore, storedDefaultsByKeyName)
         }
     }
 

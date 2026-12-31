@@ -4,6 +4,24 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Fewer settings split between the screens (per-screen trim)
+- With Same settings on both screens off, only sizes, grids, paddings tied to width, the folder grid
+  and panel, the show-labels switches, the whole Dock page, the default page and the recents corner
+  radius keep a value per screen (35 rows). Notification dots, gestures, Glass and blur, the search
+  bar's look, folder and drawer look, status bar and wallpaper, Glance date and time, recents actions
+  and the rest are one value for both screens (85 rows no longer show "Cover x · Inner y").
+- First start: a backup, then one value per row (equal; else the screen changed since the last
+  backup; else the cover's if the inner one is the default; else the inner screen's). "N settings now
+  match on both screens" under Same settings has Undo; Developer options › Restore settings splits
+  them again.
+- Folder style presets set the folder grid on both screens; each screen can still change its own.
+
+### Glass keeps blurring when Shizuku stops (PR #85, build 372)
+- With a live wallpaper, glass (and the wide Glance's frosted plate on the inner screen) blurred
+  only Shizuku's live frames, so the plate vanished whenever Shizuku's session closed. Glass now
+  blurs a still of the live wallpaper (kept at most once a minute, per screen and wallpaper, or the
+  wallpaper's preview) until Shizuku is back. No settings change.
+
 ### Settings home header scrolls with the list (build 372)
 - The crane, "Settings · Origami" and the ⋮ were drawn over the list with no background, so the
   search bar and rows slid under them once the page scrolled. The header is now the first item

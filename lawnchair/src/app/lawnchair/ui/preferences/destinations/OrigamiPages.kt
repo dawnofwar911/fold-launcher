@@ -680,10 +680,21 @@ private fun OrigamiHomeFoldersPage() {
                 // Read here, so in a split row's dialog each half writes its own screen's grid (P20)
                 val folderColumns = prefs2.folderColumns.getAdapter()
                 val folderRows = prefs.folderRows.getAdapter()
+                val presetScope = rememberCoroutineScope()
                 FolderStylePresetPreference { preset ->
                     val grid = InvariantDeviceProfile.INSTANCE.get(context).closestProfile
-                    folderColumns.onChange(preset.columns ?: grid.numFolderColumns[InvariantDeviceProfile.INDEX_DEFAULT])
-                    folderRows.onChange(preset.rows ?: grid.numFolderRows[InvariantDeviceProfile.INDEX_DEFAULT])
+                    val columns = preset.columns ?: grid.numFolderColumns[InvariantDeviceProfile.INDEX_DEFAULT]
+                    val rows = preset.rows ?: grid.numFolderRows[InvariantDeviceProfile.INDEX_DEFAULT]
+                    folderColumns.onChange(columns)
+                    folderRows.onChange(rows)
+                    // Per-screen trim: the style is shared, its grid is set on the other screen too
+                    otherScreenForPreset()?.let { other ->
+                        val rowsKey = ScreenScope.keyFor("pref_folderRows", other)
+                        com.android.launcher3.LauncherPrefs.getPrefs(context).edit().putInt(rowsKey, rows).apply()
+                        presetScope.launch {
+                            prefs2.writeRawValue(ScreenScope.keyFor("folder_columns", other), columns)
+                        }
+                    }
                 }
             }
         }

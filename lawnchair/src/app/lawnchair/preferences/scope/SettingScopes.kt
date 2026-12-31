@@ -42,6 +42,16 @@ object SettingScopes {
     /** Suffix of the inner screen's value of a per-screen key (same as ScreenScope.INNER_SUFFIX). */
     const val INNER_SUFFIX = "__inner"
 
+    /**
+     * True until the per-screen trim migration has picked one value for each [PerScreenTrim.MOVED]
+     * key (or after Restore settings put the backup from before it back): those keys still read per
+     * screen meanwhile, so nothing changes before every value is carried over. Set by ScreenScope
+     * from the stored marker ([PerScreenTrim.KEY_DONE]); false in unit tests.
+     */
+    @Volatile
+    @JvmStatic
+    var trimPending: Boolean = false
+
     /** One value for both screens, by name. See docs/PER_SCREEN_SETTINGS.md for why each group is shared. */
     @JvmField
     val SHARED: Set<String> = setOf(
@@ -109,59 +119,31 @@ object SettingScopes {
         "fold_settings_bplus_migrated", "fold_settings_bplus_backup",
         // Settings redesign migration marker and the Undo line of its dock / drawer join
         "fold_settings_redesign_migrated", "fold_redesign_pairs_undo", "fold_redesign_glance_wide_undo",
-    )
+        // Per-screen trim migration marker and its Undo line (PerScreenTrim)
+        PerScreenTrim.KEY_DONE, PerScreenTrim.KEY_UNDO,
+    ) + PerScreenTrim.MOVED // Per-screen trim (31 Dec 2026): look, behaviour and colour are one value
 
-    /** One value per screen while "Same settings on both screens" is off. */
+    /**
+     * One value per screen while "Same settings on both screens" is off: what the screen's size or
+     * shape needs (sizes, grids, paddings tied to width, the folder grid and panel, label sizes and
+     * show-labels switches, the whole Dock page, the default page, the recents corner radius).
+     * Everything else that used to be here is in [PerScreenTrim.MOVED].
+     */
     @JvmField
     val PER_SCREEN: Set<String> = setOf(
-        "all_apps_remember_position", "all_apps_search_bar_background", "all_apps_show_scrollbar",
-        "always_use_default_home_page", "app_drawer_bg_color", "app_drawer_haptic_feedback",
-        "auto_show_keyboard_in_drawer", "back_press_gesture_handler", "base_preset",
-        "dark_status_bar", "default_home_page", "dock_search_above_dock",
-        "dock_search_bar_force_website", "dock_search_bar_provider", "double_tap_gesture_handler",
-        "drawer_cell_height_factor", "drawer_icon_label_size_factor",
-        "drawer_icon_size_factor", "drawer_left_right_factor", "drawer_padding_top",
-        "edit_home_screen_on_popup", "enable_label_dock", "enable_wallpaper_depth_effect",
-        "fit_to_contents", "fold_dock_search_opens_drawer", "fold_dock_search_width_factor",
-        "fold_dock_width_factor", "fold_paper_page_dots", "fold_pixel_search",
-        "folder_background_opacity", "folder_color", "folder_columns",
-        "folder_preview_background_opacity", "header_add_button", "header_color_button",
-        "hide_app_drawer_search_bar", "home_icon_label_folder_size_factor",
-        "home_icon_label_size_factor", "home_icon_size_factor", "home_press_gesture_handler",
-        "hotseat_bg_color", "hotseat_bg_corner_radius", "hotseat_bottom_factor", "hotseat_mode",
-        "icon_scale", "icon_spacing_h_dp", "icon_spacing_v_dp", "launcher_popup_order",
-        "lock_home_screen_on_popup", "mini_icon_scale", "mini_icon_spacing",
-        "notification_dot_color", "notification_dot_text_color", "open_position",
-        "page_indicator_height_factor", "panel_blur", "panel_color", "panel_radius_dp",
-        "panel_width", "plate_blur", "plate_color", "pref_clearAllAsAction", "pref_drawerList",
-        "pref_drawerOpacity", "pref_enableWallpaperBlur", "pref_foldDiyOverlapAnimation",
-        "pref_folderRows", "pref_glassBlurEnabled", "pref_glassBlurRadius", "pref_glassBlurStyle",
-        "pref_glassMaxOpacity", "pref_glassSurfaceDock", "pref_glassSurfaceDrawer",
-        "pref_glassSurfaceFolders", "pref_glassSurfacePopups", "pref_glassSurfaceSearch",
-        "pref_glassSurfaceSheets", "pref_glassSurfaceWallpaper", "pref_glassSurfaceWidgets",
-        "pref_glassTextureEnabled", "pref_glassTextureIntensity", "pref_glassTextureStyle",
-        "pref_hideSingleAppFolders", "pref_hotseatBG", "pref_hotseatBGHRinsetLeft",
-        "pref_hotseatBGHRinsetRight", "pref_hotseatBGTransparency", "pref_hotseatBGVRinsetBottom",
-        "pref_hotseatBGVRinsetTop", "pref_hotseatQsbCornerRadius", "pref_infiniteScrolling",
-        "pref_lockedAsAction", "pref_motionEnabled", "pref_overrideWindowCornerRadius",
-        "pref_panToMoveEnabled", "pref_panToMoveSensitivity", "pref_recentActionOrder",
-        "pref_recentTranslucentBackgroundAlpha", "pref_recentsActionLens",
-        "pref_recentsActionScreenshot", "pref_recentsActionShare",
-        "pref_recentsTranslucentBackground", "pref_searchHotseatTranparency",
-        "pref_searchStrokeWidth", "pref_show_hotseat", "pref_wallpaperBlur",
-        "pref_wallpaperBlurFactor", "pref_wallpaperScrolling", "pref_windowCornerRadius", "preset",
-        "preview_grid", "rounded_widgets", "show_icon_labels_in_drawer",
-        "show_icon_labels_on_home_screen", "show_icon_labels_on_home_screen_folder", "show_label",
-        "show_notification_count", "show_status_bar", "show_suggested_apps_at_drawer_top",
-        "show_system_settings_entry_on_popup", "show_top_shadow", "sleep_mode",
-        "smartspace_calendar", "smartspace_max_count", "smartspace_show_date",
-        "smartspace_show_time", "smartspace_time_format", "solid_plate", "status_bar_clock",
-        "stroke_color", "swipe_down_gesture_handler", "swipe_up_gesture_handler",
-        "themed_hotseat_qsb", "title_position", "title_scale", "title_size_sp", "title_weight",
-        "two_finger_swipe_down_gesture_handler", "two_finger_swipe_up_gesture_handler",
-        "use_drawer_search_icon", "widget_padding_factor", "work_profile_tab_background_color",
-        "work_profile_tab_container_background", "workspace_padding_horizontal",
-        "workspace_padding_vertical", "workspace_text_color",
+        "default_home_page", "dock_search_above_dock", "drawer_cell_height_factor",
+        "drawer_icon_label_size_factor", "drawer_icon_size_factor", "drawer_left_right_factor",
+        "drawer_padding_top", "enable_label_dock", "fold_dock_search_width_factor",
+        "fold_dock_width_factor", "folder_columns", "home_icon_label_folder_size_factor",
+        "home_icon_label_size_factor", "home_icon_size_factor", "hotseat_bg_color",
+        "hotseat_bg_corner_radius", "hotseat_bottom_factor", "hotseat_mode", "icon_scale",
+        "icon_spacing_h_dp", "icon_spacing_v_dp", "panel_width", "pref_folderRows",
+        "pref_hotseatBG", "pref_hotseatBGHRinsetLeft", "pref_hotseatBGHRinsetRight",
+        "pref_hotseatBGTransparency", "pref_hotseatBGVRinsetBottom", "pref_hotseatBGVRinsetTop",
+        "pref_overrideWindowCornerRadius", "pref_show_hotseat", "pref_windowCornerRadius",
+        "show_icon_labels_in_drawer", "show_icon_labels_on_home_screen",
+        "show_icon_labels_on_home_screen_folder", "title_scale", "title_size_sp",
+        "workspace_padding_horizontal", "workspace_padding_vertical",
     )
 
     /** Used on the inner screen only. */
@@ -244,6 +226,7 @@ object SettingScopes {
     @JvmStatic
     fun scopeOf(key: String?): Scope {
         if (key.isNullOrEmpty() || key.endsWith(INNER_SUFFIX)) return Scope.SHARED
+        if (trimPending && key in PerScreenTrim.MOVED) return Scope.PER_SCREEN
         if (key in SHARED) return Scope.SHARED
         when (screenOnlyOf(key)) {
             Only.INNER -> return Scope.INNER_ONLY

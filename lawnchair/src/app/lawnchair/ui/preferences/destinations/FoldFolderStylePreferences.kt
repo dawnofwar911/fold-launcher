@@ -76,6 +76,22 @@ internal fun folderScreen(): ScreenScope.Screen? {
 internal inline fun <T> onScreen(screen: ScreenScope.Screen?, block: () -> T): T =
     if (screen == null) block() else ScreenScope.building(screen, block)
 
+/**
+ * Per-screen trim: the style is one value for both screens, but its grid, panel width, title and
+ * icon size and spacing stay per screen. With separate screens a preset sets those on both
+ * screens (each can change its own after), the other screen's first.
+ */
+internal fun applyPresetBothScreens(context: android.content.Context, preset: String): FoldFolderStyle.Preset {
+    otherScreenForPreset()?.let { other -> onScreen(other) { FoldFolderStyle.applyPreset(context, preset) } }
+    return FoldFolderStyle.applyPreset(context, preset)
+}
+
+/** The other screen a preset also sets (separate screens, style shared), else null. */
+internal fun otherScreenForPreset(): ScreenScope.Screen? {
+    if (!ScreenScope.isEnabled() || ScreenScope.isPerScreen(FoldFolderStyle.KEY_PRESET)) return null
+    return if (ScreenScope.effective() == ScreenScope.Screen.INNER) ScreenScope.Screen.COVER else ScreenScope.Screen.INNER
+}
+
 /** Recomposes when any Folder style value changes. */
 @Composable
 internal fun rememberFolderStyleVersion(): Int {
@@ -113,7 +129,7 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
         selected = entries.indexOfFirst { it.value == current },
         onSelect = { index ->
             val preset = entries[index].value
-            if (preset != FoldFolderStyle.PRESET_CUSTOM) onPreset(onScreen(folderOn) { FoldFolderStyle.applyPreset(context, preset) })
+            if (preset != FoldFolderStyle.PRESET_CUSTOM) onPreset(if (folderOn == null) applyPresetBothScreens(context, preset) else onScreen(folderOn) { FoldFolderStyle.applyPreset(context, preset) })
         },
     )
     // Fold: set every option back to the style's preset (the one it was made from when Custom)
@@ -129,7 +145,7 @@ internal fun FolderStylePresetPreference(onPreset: (FoldFolderStyle.Preset) -> U
         ClickablePreference(
             label = stringResource(R.string.fold_folder_reapply_preset),
             subtitle = stringResource(R.string.fold_folder_reapply_preset_desc, baseName),
-            onClick = { onPreset(onScreen(folderOn) { FoldFolderStyle.applyPreset(context, base) }) },
+            onClick = { onPreset(if (folderOn == null) applyPresetBothScreens(context, base) else onScreen(folderOn) { FoldFolderStyle.applyPreset(context, base) }) },
         )
     }
 }

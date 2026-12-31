@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.folderstyle.FoldFolderStyle
@@ -109,6 +110,7 @@ fun SameOnBothScreensSwitch(modifier: Modifier = Modifier) {
         modifier = modifier,
     )
     PairsJoinUndoLine()
+    TrimUndoLine()
     join?.let { keys ->
         JoinScreensDialog(
             keys = keys,
@@ -415,5 +417,33 @@ internal fun PairsJoinUndoLine() {
         )
         TextButton(onClick = { ScreenPairsStore.dismissUndo(context) }) { Text(stringResource(R.string.bplus_pairs_keep)) }
         TextButton(onClick = { ScreenPairsStore.undo(context) }) { Text(stringResource(R.string.bplus_pairs_undo)) }
+    }
+}
+
+/**
+ * After the per-screen trim made look and behaviour rows one value for both screens: one grey line
+ * with Undo (each of those rows takes the other screen's value instead), shown until OK or Undo.
+ */
+@Composable
+internal fun TrimUndoLine() {
+    val context = LocalContext.current
+    val version = rememberStoredSettingsVersion()
+    val rows = remember(version) { app.lawnchair.preferences.PerScreenTrimMigration.pendingUndoRows(context) }
+    if (rows <= 0) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.bplus_trim_joined, rows, rows),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { app.lawnchair.preferences.PerScreenTrimMigration.dismissUndo(context) }) { Text(stringResource(R.string.bplus_pairs_keep)) }
+        TextButton(onClick = { app.lawnchair.preferences.PerScreenTrimMigration.undo(context) }) { Text(stringResource(R.string.bplus_pairs_undo)) }
     }
 }

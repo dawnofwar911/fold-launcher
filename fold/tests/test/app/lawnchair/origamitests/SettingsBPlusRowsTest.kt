@@ -56,7 +56,7 @@ class SettingsBPlusRowsTest {
 
     @Test fun rowsThatCantBeDrawnForTheOtherScreenKeepTheirControl() {
         // Mixed with a shared setting (a shared control drawn twice would be confusing)
-        assertEquals(Mode.OWN_CONTROL, mode(listOf("pref_foldFineGrid", "pref_foldDiyOverlapAnimation")))
+        assertEquals(Mode.OWN_CONTROL, mode(listOf("pref_foldFineGrid", "workspace_padding_horizontal")))
         // Folder style reads its own file
         assertEquals(Mode.OWN_CONTROL, mode(listOf("panel_width")))
         // No label to show
@@ -71,12 +71,14 @@ class SettingsBPlusRowsTest {
             ownControl = SplitRowRule.DRAWN_FOR_EITHER_SCREEN, hasLabel = true,
         )
         assertEquals(Mode.DIALOG, prod(listOf("panel_width")))
-        assertEquals(Mode.DIALOG, prod(listOf("plate_color", "folder_preview_background_opacity")))
-        assertEquals(Mode.DIALOG, prod(listOf("panel_color", "folder_background_opacity")))
         assertEquals(Mode.DIALOG, prod(listOf("hotseat_bg_color", "pref_hotseatBGTransparency")))
-        assertEquals(Mode.DIALOG, prod(listOf("notification_dot_color")))
+        assertEquals(Mode.DIALOG, prod(listOf("folder_columns")))
+        // Per-screen trim: folder colours and notification dots are one value now
+        assertEquals(Mode.PLAIN, prod(listOf("plate_color", "folder_preview_background_opacity")))
+        assertEquals(Mode.PLAIN, prod(listOf("panel_color", "folder_background_opacity")))
+        assertEquals(Mode.PLAIN, prod(listOf("notification_dot_color")))
         // Mixed with a shared setting still keeps its control
-        assertEquals(Mode.OWN_CONTROL, prod(listOf("pref_foldFineGrid", "pref_foldDiyOverlapAnimation")))
+        assertEquals(Mode.OWN_CONTROL, prod(listOf("pref_foldFineGrid", "workspace_padding_horizontal")))
     }
 
     @Test fun splitKeysLeavePairsOut() {

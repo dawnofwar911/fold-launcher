@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.combine
  * Every preference of [PreferenceManager2] reads [data] and writes through [updateData], so the
  * cover and the inner screen each get their own values without any call site knowing.
  *
- * [data] emits again when the screen in use changes. On the cover (and with separate settings off)
+ * [data] emits again when the screen in use changes, or which keys are per screen (per-screen trim). On the cover (and with separate settings off)
  * reads and writes are [delegate]'s own.
  */
 class ScopedPreferencesDataStore(
@@ -19,7 +19,7 @@ class ScopedPreferencesDataStore(
 ) : DataStore<Preferences> {
 
     override val data: Flow<Preferences> =
-        combine(delegate.data, ScreenScope.state) { raw, _ -> ScreenScope.viewOf(raw) }
+        combine(delegate.data, ScreenScope.state, ScreenScope.scopesVersion) { raw, _, _ -> ScreenScope.viewOf(raw) }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
         val raw = delegate.updateData { current ->
