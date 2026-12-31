@@ -190,7 +190,7 @@ object OrigamiSettingsIndex {
         e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages", shownWhen = OrigamiRowCondition.DOCK_PAGES_SHOWN),
         e(R.string.fold_dock_width, OrigamiPageId.HOME_DOCK, "dock_width", "dock width", shownWhen = OrigamiRowCondition.COVER_SCREEN),
         e(R.string.hotseat_mode_label, OrigamiPageId.HOME_DOCK, "dock_search_mode", "search bar, dock search, google bar"),
-        e(R.string.dock_search_position, OrigamiPageId.HOME_DOCK, "dock_search_position", "search bar position, above, below"),
+        e(R.string.dock_search_position, OrigamiPageId.HOME_DOCK, "dock_search_position", "search bar position, above, below", shownWhen = OrigamiRowCondition.COVER_SCREEN),
         e(R.string.fold_dock_search_width, OrigamiPageId.HOME_DOCK, "dock_search_width", "search bar width"),
         e(R.string.hotseat_background, OrigamiPageId.HOME_DOCK, "dock_bg", "dock background, colour, opacity, corner radius"),
         e(R.string.origami_page_dock_spacing, OrigamiPageId.HOME_DOCK, "home/dock/spacing", "dock margins, insets", shownWhen = OrigamiRowCondition.DOCK_BACKGROUND),

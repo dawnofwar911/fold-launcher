@@ -158,6 +158,16 @@ object SettingScopes {
         "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
     )
 
+    /**
+     * Per-screen settings the inner screen's two-panel home doesn't use: Dock width
+     * (DeviceProfile.isFoldDockWidthApplied is one panel only) and the search bar's position
+     * (isQsbOnTop: always above the dock icons on two panels). They stay split (the whole Dock page
+     * is, Alex 31 Dec 2026), but Settings shows them only for the cover and never counts their inner
+     * copy as a difference between the screens (AI review item 2).
+     */
+    @JvmField
+    val NO_EFFECT_ON_INNER: Set<String> = setOf("fold_dock_width_factor", "dock_search_above_dock")
+
     /** Used on the inner screen only. */
     @JvmField
     val INNER_ONLY: Set<String> = setOf(

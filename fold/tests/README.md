@@ -188,6 +188,12 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   row mixed with a shared setting or read outside the adapters (Folder style, colours) keeps its
   control with both values under it; screen-only rows are hidden on the other screen whatever
   the switch says.
+- `FoldRecreateTest`: AI review fixes (31 Dec 2026): a fold back inside the hidden rebuild's 2 s
+  cooldown is deferred to its end and done only if the launcher was made for the other screen
+  (`FoldRecreate`); the start-up-only DataStore keys are all PreferenceManager2 keys that can be per
+  screen (the nine shared ones are gone); the folder grid gives every display size its screen's value
+  (`FoldFolderGrid`, same as before on Origami's grids); Dock width and Search bar position are split
+  but unused on the inner screen (`SettingScopes.NO_EFFECT_ON_INNER`).
 - `PerScreenTrimTest`: the per-screen trim (docs/PER_SCREEN_SETTINGS.md "Per-screen trim"): the
   rows that stay split, moved keys read per screen until the migration ran, the choice rules on a
   snapshot shaped like Alex's settings (equal, only one screen changed since the last backup, inner

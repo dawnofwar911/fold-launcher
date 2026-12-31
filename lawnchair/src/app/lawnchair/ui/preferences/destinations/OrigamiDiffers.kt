@@ -81,6 +81,8 @@ internal object OrigamiDiffers {
         // Enhanced Glance hosting settings are hidden (upstream value used) while it isn't the source
         if (!EgGlanceState.isActive(context)) out.removeAll(EgGlanceGating.EG_ONLY_KEYS)
         if (isFoldableDevice) {
+            // Their inner copy does nothing on the two-panel home (SettingScopes.NO_EFFECT_ON_INNER)
+            out.removeAll(app.lawnchair.preferences.scope.SettingScopes.NO_EFFECT_ON_INNER)
             for (cover in PAIRS.keys) {
                 val coverValue = valueOf(context, cover, ScreenScope.Screen.COVER)
                 val innerValue = valueOf(context, cover, ScreenScope.Screen.INNER)
