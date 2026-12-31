@@ -346,19 +346,27 @@ enum class DockSplitMethod(val log: String) {
      * and SystemUI restarted (pid 6407 → 11026, lock screen, gesture bar gone) at 23:07:50 on
      * 30 Dec 2026; build 307 showed it is the only way that splits from full screen on One UI
      * (launch adjacent opened full screen 4 times out of 4). So: Origami Dock › Split with
-     * Shizuku, on by default, only from one full-screen app, never while a split is up or
-     * moving, one call at a time at least [DockWmShellGuard.MIN_GAP_MS] apart, SystemUI's pid
-     * read before and after; a SystemUI restart turns it off until Origami restarts.
+     * Shizuku, on by default, only from one full-screen app (a split that is up goes through
+     * [SHELL_REPLACE]), one call at a time at least [DockWmShellGuard.MIN_GAP_MS] apart, SystemUI's
+     * pid read before and after; a SystemUI restart turns it off until Origami restarts. Build 332
+     * re-read of the 292 restart: the split was not up at the call; Messages had opened full
+     * screen over it and the task moved (Hark) had been on that split 1.4 s before
+     * ([DockSplitMembers]).
      */
     SHELL_SPLIT("Shizuku: WMShell splitscreen moveToSideStage"),
 
     /**
-     * A drop on a split that One UI answered by closing it (build 313: Spotify, Settings and Glance
-     * dropped on a split all ended full screen after launch adjacent): with the dropped app now
-     * the one full-screen app, WMShell moveToSideStage puts the app that was on the other half back
-     * beside it. The same guarded call as [SHELL_SPLIT], from full screen only, never while split.
+     * A drop on a split that is up and settled (build 332, Alex 31 Dec 2026 10:18: "the second
+     * split must be honoured"): WMShell moveToSideStage of the dropped app's own task, which is not
+     * in the split, on the asked side while the split stays up. AOSP's StageCoordinator.moveToStage
+     * puts the task into the stage at that position and evicts the task that was there, so the app
+     * on the other half stays. Never a task that was on a split One UI just closed
+     * ([DockSplitMembers]): both SystemUI restarts (build 292 23:07:49 Hark, build 332 10:18:11
+     * Hark) moved such a task 1–2 s after One UI had closed the split. No task yet: started behind
+     * first ([DockSplitReplace.afterBehind]). Never a launch adjacent first (One UI closes the split
+     * for it, 4 drops of 4 in builds 313 and 332), and no rejoin afterwards.
      */
-    SHELL_REJOIN("Shizuku: put the kept app back beside it (WMShell moveToSideStage, from full screen)"),
+    SHELL_REPLACE("Shizuku: replace one half of the split (WMShell moveToSideStage of the dropped app's own task, split stays up)"),
 
     /** startActivity with FLAG_ACTIVITY_LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK from the service (public API). */
     ADJACENT("launch adjacent (LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK)"),
@@ -386,14 +394,14 @@ object DockSplitPlan {
      * "App does not support split screen"); pop-up stays its own menu row and drop target.
      */
     fun forSplit(shellSplit: Boolean, toggleListed: Boolean, splitUp: Boolean = false): List<DockSplitMethod> = buildList {
-        // A split is up (build 307: Messages dropped on Settings | Spark did nothing at all): only
-        // the plain adjacent launch, which One UI puts into the split's side stage; never WMShell
-        // (the build 292 restart) and never the toggle (it would close the split)
-        // With Split with Shizuku: when One UI closes the split instead (build 313, 3 drops of 3),
-        // the kept app goes back beside the dropped one from full screen
+        // A split is up. With Split with Shizuku: replace the asked half in place (SHELL_REPLACE) and
+        // nothing else: a launch adjacent makes One UI close the split (builds 313 and 332, 4 of 4),
+        // and moving the kept app back afterwards restarted SystemUI (build 332 10:18:11). When the
+        // replace can't run, the split stays as it was and the user is told why.
+        // Without Shizuku: the plain adjacent launch, the only public way (One UI decides).
+        // Never the toggle (it would close the split).
         if (splitUp) {
-            add(DockSplitMethod.ADJACENT)
-            if (shellSplit) add(DockSplitMethod.SHELL_REJOIN)
+            add(if (shellSplit) DockSplitMethod.SHELL_REPLACE else DockSplitMethod.ADJACENT)
             return@buildList
         }
         if (shellSplit) add(DockSplitMethod.SHELL_SPLIT)
@@ -477,8 +485,10 @@ object DockSplitSequence {
             if (now == DockWindowsResult.SETTLING) return Next.Stop(DockSplitOutcome.UNDECIDED) to null
         }
         val skip = when (method) {
-            DockSplitMethod.SHELL_SPLIT, DockSplitMethod.SHELL_REJOIN ->
-                if (now != DockWindowsResult.FULL_SCREEN) "the screen reads $now, not one full-screen app (WMShell only runs from full screen: moveToSideStage while split restarted SystemUI in build 292)" else null
+            DockSplitMethod.SHELL_SPLIT ->
+                if (now != DockWindowsResult.FULL_SCREEN) "the screen reads $now, not one full-screen app" else null
+            DockSplitMethod.SHELL_REPLACE ->
+                if (now != DockWindowsResult.SPLIT) "the screen reads $now, not a settled split" else null
             DockSplitMethod.A11Y_TOGGLE -> if (now == DockWindowsResult.SPLIT || now == DockWindowsResult.SETTLING) "split view is already up (the toggle would close it)" else null
             else -> null
         }
@@ -507,7 +517,7 @@ object DockSplitSequence {
         frontIsHome -> true
         !frontIsApp -> false
         front == null -> false
-        // the app kept on a split coming back beside the dropped one (SHELL_REJOIN) is not moving on
+        // the app kept on the other half of a split coming to the front is not moving on
         else -> front != target && front != onScreen && front != keep
     }
 }
@@ -700,7 +710,7 @@ object DockTaskList {
     fun visibleCount(tasks: List<DockTask>): Int = tasks.count { it.visible == true }
 
     /**
-     * The task of [keep] to put back beside the dropped app (SHELL_REJOIN): the one that was on
+     * The task of [keep] to put back beside the dropped app (build 316's rejoin, no longer run): the one that was on
      * the split ([wasOnSplit], from the task list read at drag start) while it is still there and
      * not on screen; else the most recent task of [keep] that isn't on screen and isn't a home
      * screen (Origami's own package has its home task beside Settings).
@@ -830,5 +840,126 @@ object DockDragRules {
         DockDropTarget.LEFT -> DockSplitSide.LEFT
         DockDropTarget.RIGHT -> DockSplitSide.RIGHT
         else -> null
+    }
+}
+
+/**
+ * The tasks that were on a split the dock watched One UI close, and when (build 332): a WMShell
+ * move of one of them within [SETTLE_MS] is refused. Evidence: SystemUI restarted both times a
+ * task was moved 1–2 s after One UI closed the split it was on (build 292 23:07:49, Hark 8419
+ * after Messages opened over Hark | Spark; build 332 10:18:11, Hark 9499 after Settings opened
+ * over Hark | Spark); moving a task 37 s after its split closed was fine (build 313 03:53:00,
+ * Spark). Pure rules, times in uptime ms.
+ */
+class DockSplitMembers {
+    private var members: Set<Int> = emptySet()
+    private var closedAt: Long? = null
+
+    /** A split is up with these tasks on it. */
+    @Synchronized
+    fun onSplit(taskIds: Set<Int>) {
+        if (taskIds.isEmpty()) return
+        members = taskIds
+        closedAt = null
+    }
+
+    /** The dock saw that split close (One UI opened an app full screen over it). */
+    @Synchronized
+    fun onClosed(now: Long) {
+        if (members.isNotEmpty() && closedAt == null) closedAt = now
+    }
+
+    /** Why moving [taskId] now is unsafe, or null when it may be moved. */
+    @Synchronized
+    fun unsafe(taskId: Int, now: Long): String? {
+        val at = closedAt ?: return null
+        if (taskId !in members) return null
+        val ago = now - at
+        if (ago >= SETTLE_MS) return null
+        return "task $taskId was on the split One UI closed ${ago} ms ago (moving it then restarted SystemUI in builds 292 and 332); wait ${(SETTLE_MS - ago + 999) / 1000} s"
+    }
+
+    companion object {
+        const val SETTLE_MS = 15_000L
+    }
+}
+
+/**
+ * Replacing one half of a split that is up ([DockSplitMethod.SHELL_REPLACE], build 332), as pure
+ * rules for OrigamiDockSplitReplaceTest. [decide] runs on a fresh task list and window reading
+ * right before the call; every refusal leaves the split as it was.
+ */
+object DockSplitReplace {
+    sealed interface Decision {
+        /** moveToSideStage([task], [side]). */
+        data class Move(val task: DockTask, val side: DockSplitSide, val splitTasks: List<DockTask>) : Decision
+
+        /** The app has no task: start it behind the split first, then [afterBehind]. */
+        data class LaunchBehind(val splitTasks: List<DockTask>) : Decision
+
+        data class Refuse(val why: String) : Decision
+    }
+
+    /**
+     * [screen]: the window list's reading now; [tasks]: a fresh `am stack list`; [target]: the
+     * dropped app; [keep]: the app on the other half (null when unknown); [homes]: home packages.
+     */
+    fun decide(
+        screen: DockWindowsResult,
+        tasks: List<DockTask>,
+        target: String,
+        keep: String?,
+        side: DockSplitSide,
+        members: DockSplitMembers,
+        now: Long,
+        homes: Set<String>,
+    ): Decision {
+        if (screen != DockWindowsResult.SPLIT) return Decision.Refuse("the screen reads $screen, not a settled split")
+        if (tasks.isEmpty()) return Decision.Refuse("the task list couldn't be read")
+        val visible = tasks.filter { it.visible == true && it.pkg !in homes }
+        if (visible.size != 2) {
+            return Decision.Refuse("${visible.size} tasks visible (${visible.joinToString { "${it.id} ${it.pkg}" }.ifEmpty { "none" }}), not the two halves of one split")
+        }
+        if (keep != null && visible.none { it.pkg == keep }) return Decision.Refuse("$keep isn't on the split any more")
+        if (visible.any { it.pkg == target }) return Decision.Refuse("$target is already on the split")
+        val mine = tasks.filter { it.pkg == target && it.visible != true && !DockTaskList.looksLikeHome(it.activity) }
+        val task = mine.firstOrNull() ?: return Decision.LaunchBehind(visible)
+        members.unsafe(task.id, now)?.let { return Decision.Refuse(it) }
+        visible.firstNotNullOfOrNull { members.unsafe(it.id, now) }?.let { return Decision.Refuse(it) }
+        return Decision.Move(task, side, visible)
+    }
+
+    /** What a reading after starting the app behind a split says. */
+    sealed interface Behind {
+        data class Wait(val why: String) : Behind
+
+        /** Its task is listed and not visible, both halves still visible, the screen still split. */
+        data class Ready(val task: DockTask) : Behind
+
+        /** One UI brought it to the front (it is visible, a half isn't): the split is gone. */
+        data class SplitClosed(val task: DockTask?) : Behind
+    }
+
+    fun afterBehind(tasks: List<DockTask>, target: String, splitTasks: List<DockTask>, screen: DockWindowsResult): Behind {
+        val mine = tasks.filter { it.pkg == target }
+        val visibleIds = tasks.filter { it.visible == true }.map { it.id }.toSet()
+        val mineVisible = mine.firstOrNull { it.visible == true }
+        val halvesUp = splitTasks.all { it.id in visibleIds }
+        if (tasks.isNotEmpty() && (screen == DockWindowsResult.FULL_SCREEN || (mineVisible != null && !halvesUp))) return Behind.SplitClosed(mineVisible)
+        if (mine.isEmpty()) return Behind.Wait(if (tasks.isEmpty()) "task list empty" else "no task for $target yet")
+        if (mineVisible != null) return Behind.Wait("$target task ${mineVisible.id} visible")
+        if (!halvesUp) return Behind.Wait("the split's tasks aren't both visible")
+        if (screen != DockWindowsResult.SPLIT) return Behind.Wait("the screen reads $screen")
+        return Behind.Ready(mine.first())
+    }
+
+    /** After the move settled: the dropped app on the asked half and the kept app on the other. */
+    enum class Verify { BOTH, TARGET_ONLY, NOT_THERE }
+
+    fun verify(boxes: List<DockWindowBox>, target: String, keep: String?, side: DockSplitSide, screenW: Int, screenH: Int): Verify {
+        val onSide = DockSplitCheck.packageOnSide(boxes, side, screenW, screenH)
+        if (onSide != target) return Verify.NOT_THERE
+        val other = DockSplitCheck.packageOnSide(boxes, side.opposite, screenW, screenH)
+        return if (keep == null || other == keep) Verify.BOTH else Verify.TARGET_ONLY
     }
 }
