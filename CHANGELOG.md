@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Home dock styles (31 Dec 2026)
+- Home screen › Dock › Dock style (inner screen) has two more styles: **Swipe-up tray** (today's
+  dock; swipe up on it or tap its handle for more dock apps, recent apps and your folders) and
+  **Split dock** (your apps, the search bar in the middle, then recent apps).
+- Extended row can put the search bar in the row (**Search bar in the row**), and Two rows + pages
+  can **Rest at one row** and open with a swipe up.
+- Every option starts off, so your dock looks as it did. Dock items keep their order; anything
+  removed from the tray waits behind Undo first.
+
 ### Blank home after a fold, Shizuku drops (31 Dec 2026)
 - Home can no longer stay blank after folding or unfolding: 1.5 s after every fold change it is
   checked, and anything still hiding it (a rebuild that never showed, the unfold pose, the -1 feed
