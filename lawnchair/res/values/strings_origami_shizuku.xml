@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: the quiet Shizuku line in Glass & blur and Origami Dock settings (ShizukuHintRow). -->
+<resources>
+    <string name="origami_shizuku_open" translatable="false">Open Shizuku</string>
+    <string name="origami_shizuku_no_permission" translatable="false">Origami doesn\'t have Shizuku\'s permission yet.</string>
+    <string name="origami_dock_shizuku_stopped" translatable="false">Shizuku isn\'t running, so dropping an app on one half may open it full screen until Shizuku is back.</string>
+</resources>

@@ -2129,6 +2129,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
+    /** Origami: the -1 feed's progress on home (0 home, 1 feed), for the home guard. */
+    public float foldOverlayProgress() {
+        return mOverlayProgress;
+    }
+
     /**
      * Adds a callback for receiving overlay progress
      */
