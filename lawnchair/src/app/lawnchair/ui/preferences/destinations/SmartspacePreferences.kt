@@ -110,6 +110,7 @@ fun SmartspacePreferences(
                     val egGlance = rememberEgGlanceActive()
                     if (egGlance) GlancePlacementPreference()
                     if (egGlance) GlanceHeightPreference() // Fold
+                    if (egGlance) GlanceWidthPreference() // Origami: inner screen only
                     if (egGlance) GlanceBoldPlatePreference() // Fold
                 }
                 EnhancedGlanceAppOffer(adapter = smartspaceModeAdapter) // Origami: once, while the app is installed
@@ -269,6 +270,12 @@ fun GlanceHeightPreference(
                 description = { stringResource(id = R.string.glance_height_two_rows_description) },
                 label = { stringResource(id = R.string.glance_height_two_rows) },
             ),
+            // Origami: room for Enhanced Glance's Dashboard on the inner screen
+            ListPreferenceEntry(
+                value = 3,
+                description = { stringResource(id = R.string.glance_height_three_rows_description) },
+                label = { stringResource(id = R.string.glance_height_three_rows) },
+            ),
         )
     }
 
@@ -278,6 +285,43 @@ fun GlanceHeightPreference(
         label = stringResource(id = R.string.glance_height),
         modifier = modifier,
     )
+}
+
+/**
+ * Origami: the built-in Glance's width on the unfolded inner screen (top of the first page or every
+ * page; "Move anywhere" is sized with its handles). Inner screen only (ScreenOnly): shown while
+ * editing the inner screen. Full width moves the second page's top items out of the way (Undo).
+ */
+@Composable
+fun GlanceWidthPreference(
+    modifier: Modifier = Modifier,
+) {
+    val placement = preferenceManager2().glancePlacement.getAdapter().state.value
+    val screen by app.lawnchair.preferences.ScreenScope.uiState.collectAsState()
+    val shown = placement != GlancePlacement.FREE &&
+        app.lawnchair.preferences.ScreenOnly.shown("glance_width", screen)
+    val entries = remember {
+        listOf(
+            ListPreferenceEntry(
+                value = GlancePlacement.WIDTH_NORMAL,
+                description = { stringResource(id = R.string.glance_width_normal_description) },
+                label = { stringResource(id = R.string.glance_width_normal) },
+            ),
+            ListPreferenceEntry(
+                value = GlancePlacement.WIDTH_FULL,
+                description = { stringResource(id = R.string.glance_width_full_description) },
+                label = { stringResource(id = R.string.glance_width_full) },
+            ),
+        )
+    }
+    ExpandAndShrink(visible = shown) {
+        ListPreference(
+            adapter = preferenceManager2().glanceWidth.getAdapter(),
+            entries = entries,
+            label = stringResource(id = R.string.glance_width),
+            modifier = modifier,
+        )
+    }
 }
 
 /** Origami: opt-in soft plate behind the 2-row At a Glance (off by default). */

@@ -81,9 +81,23 @@ panels, charts); Origami decides **where and how big**:
   (`call("getHost")`: hosting, wideAllowed, last space) and the broadcast
   `dev.dawnofwar911.origami.action.GLANCE_HOST_CHANGED` to Enhanced Glance, so its settings can hide the
   widget-only size options while Origami hosts (list in the contract, section 3.3).
-- **Setting**: At a Glance › Enhanced Glance › **Full width when unfolded** (`glance_wide_inner`, default on =
-  follow Enhanced Glance's layout; off = the usual card). Shown only while Enhanced Glance is the provider and
-  installed. Logs: `FoldGlance` lines starting `wide:`.
+- **Settings** (inner screen only, one value for both screens: `ScreenOnly`):
+  - At a Glance › Enhanced Glance › **Wide layouts on the inner screen** (`glance_wide_inner`, default on =
+    follow Enhanced Glance's layout when the Glance is at least 600 dp wide; off = the usual card).
+  - At a Glance › **Glance width on the inner screen** (`glance_width`: `normal` one panel, ~400 dp on a Fold;
+    `full` across both panels). Top of the first page and every page only; "Move anywhere" is sized with its
+    handles (one panel at most, so never wide on a two-panel Fold). Full width keeps the second page's
+    Glance rows free (on the cover too, the layout is shared) and draws the Glance in `GlanceOverlay` across
+    the pair.
+  - **Glance height** now 1, 2 or 3 rows (3: room for the Dashboard, which EG picks from 250 dp tall).
+  Shown only while Enhanced Glance is the provider and installed. Logs: `FoldGlance` lines starting `wide:`
+  (`wide: none (narrow: 400 dp, wide needs the Glance at least 600 dp wide …)`).
+- **Size changes move the home screen out of the way** (`GlanceReflow`, `GlancePlacementMigration`): a page
+  with room shifts as a whole; otherwise the items in the way go to a free cell on their page, then the next
+  page with room, then new pages. Nothing is deleted or resized; every move is logged (`GlancePlacement`
+  `reflow:`); a snackbar offers Undo (`GlanceReflowUndo`, the last reflow's snapshot). A size that can't fit
+  (an item no page can take below the Glance) moves nothing: the size stays, the setting goes back, and a
+  snackbar says so.
 
 ## Enhanced Feed (-1 screen)
 

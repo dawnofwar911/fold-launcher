@@ -47,7 +47,9 @@ class EgGlanceGatingTest {
         assertEquals(1, EgGlanceGating.rows(egActive = false, storedRows = 2))
         assertEquals(1, EgGlanceGating.rows(egActive = false, storedRows = 1))
         // Out-of-range stored values are clamped as before
-        assertEquals(2, EgGlanceGating.rows(egActive = true, storedRows = 5))
+        assertEquals(3, EgGlanceGating.rows(egActive = true, storedRows = 3))
+        assertEquals(1, EgGlanceGating.rows(egActive = false, storedRows = 3))
+        assertEquals(3, EgGlanceGating.rows(egActive = true, storedRows = 5))
         assertEquals(1, EgGlanceGating.rows(egActive = true, storedRows = 0))
     }
 
@@ -81,7 +83,7 @@ class EgGlanceGatingTest {
     }
 
     @Test fun egOnlyKeysAndAnchors() {
-        assertEquals(setOf("glance_placement", "glance_height_rows", "pref_foldGlanceBoldPlate", "glance_wide_inner"), EgGlanceGating.EG_ONLY_KEYS)
-        assertEquals(setOf("glance_placement", "glance_height", "glance_plate", "glance_wide"), EgGlanceGating.EG_ONLY_ANCHORS)
+        assertEquals(setOf("glance_placement", "glance_height_rows", "pref_foldGlanceBoldPlate", "glance_wide_inner", "glance_width"), EgGlanceGating.EG_ONLY_KEYS)
+        assertEquals(setOf("glance_placement", "glance_height", "glance_plate", "glance_wide", "glance_width"), EgGlanceGating.EG_ONLY_ANCHORS)
     }
 }

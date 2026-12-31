@@ -923,6 +923,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         CellLayout firstPage = insertNewWorkspaceScreen(Workspace.FIRST_SCREEN_ID, getChildCount());
         // Fold: nothing is pinned when the Glance is off or a widget ("Move anywhere")
         if (!GlancePlacement.isPinned(getContext())) {
+            if (mGlanceOverlay != null) {
+                mGlanceOverlay.release(); // Origami: no floating Glance layer left behind
+                mGlanceOverlay = null;
+            }
             mFirstPagePinnedItem = null;
             return;
         }
@@ -942,14 +946,24 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     .inflate(smartspaceMode.getLayoutResourceId(), firstPage, false);
         }
 
-        // Fold: on every page, the live Glance moves to an overlay and row 0 keeps a slot
-        if (GlancePlacement.isOnEveryPage(getContext())) {
+        // Fold: on every page, the live Glance moves to an overlay and row 0 keeps a slot.
+        // Origami: so does a full-width Glance at the top of the first page (it spans both panels
+        // of the unfolded inner screen, following the first page as it scrolls).
+        boolean everyPage = GlancePlacement.isOnEveryPage(getContext());
+        if (GlancePlacement.usesOverlay(getContext())) {
             if (mGlanceOverlay == null) {
                 mGlanceOverlay = new GlanceOverlay(this, mFirstPagePinnedItem);
             }
+            mGlanceOverlay.setMode(/* followFirstPage */ !everyPage,
+                    /* fullWidth */ GlancePlacement.fullWidth(getContext()));
             mFirstPagePinnedItem = addGlanceSlot(firstPage);
             return;
         }
+        if (mGlanceOverlay != null) {
+            // Origami: back in the first page's grid; the Glance leaves the overlay
+            mFirstPagePinnedItem = mGlanceOverlay.release();
+        }
+        mGlanceOverlay = null;
 
         int cellHSpan = mLauncher.getDeviceProfile().inv.numColumns;
         // Fold: 1 or 2 rows tall (Glance height), in DIY fine grid sub-cells
@@ -981,6 +995,27 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public View getCurrentGlanceSlot() {
         View page = getChildAt(getCurrentPage());
         return page == null ? null : page.findViewById(GLANCE_SLOT_ID);
+    }
+
+    /** Origami: the first page's Glance slot (a full-width Glance at the top of the first page). */
+    @Nullable
+    public View getFirstPageGlanceSlot() {
+        View page = getScreenWithId(FIRST_SCREEN_ID);
+        return page == null ? null : page.findViewById(GLANCE_SLOT_ID);
+    }
+
+    /**
+     * Origami: the Glance slot of the panel beside {@code slot}'s page on the unfolded inner screen
+     * (the right panel of the pair), or null when one panel is shown or it has none.
+     */
+    @Nullable
+    public View getPairedGlanceSlot(View slot) {
+        if (!isTwoPanelEnabled() || slot == null) return null;
+        View page = slot.getParent() == null ? null : (View) slot.getParent().getParent();
+        int index = page == null ? -1 : indexOfChild(page);
+        if (index < 0 || index % 2 != 0) return null;
+        View right = getChildAt(index + 1);
+        return right == null ? null : right.findViewById(GLANCE_SLOT_ID);
     }
 
     /** Fold: the number of items in {@code items}, not counting a Glance slot. */
@@ -1226,7 +1261,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         newScreen.setFoldReservedRows(GlancePlacement.reservedRows(getContext(), screenId)
                 * foldGridMultiplier()); // Fold: DIY fine grid sub-cells
         // Fold: with the Glance on every page, row 0 of each page keeps an empty slot for it
-        if (screenId != FIRST_SCREEN_ID && GlancePlacement.isOnEveryPage(getContext())) {
+        // Origami: a full-width Glance at the top also keeps one on the second page (the right
+        // panel of the unfolded inner screen)
+        if (screenId != FIRST_SCREEN_ID && (GlancePlacement.isOnEveryPage(getContext())
+                || (GlancePlacement.usesOverlay(getContext())
+                        && GlancePlacement.reservesTopRow(getContext(), screenId)))) {
             addGlanceSlot(newScreen);
         }
 

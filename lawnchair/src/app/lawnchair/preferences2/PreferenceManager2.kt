@@ -159,6 +159,30 @@ class PreferenceManager2 @Inject constructor(
     }
 
     /**
+     * Origami: a setting that became screen-only (ScreenOnly) used to be split per screen. Keep the
+     * value its own screen had ("key__inner" for an inner-only key) as the one shared value, and
+     * drop the old copy so nothing compares it any more. Runs once per key (no copy left after).
+     */
+    private fun promoteScreenOnlyKeys() {
+        scope.launch {
+            runCatching {
+                rawDataStore.edit { prefs ->
+                    val byName = prefs.asMap().entries.associate { it.key.name to it }
+                    for (key in app.lawnchair.preferences.ScreenOnly.INNER + app.lawnchair.preferences.ScreenOnly.COVER) {
+                        val inner = byName[key + ScreenScope.INNER_SUFFIX] ?: continue
+                        val from = app.lawnchair.preferences.ScreenOnly.promoteFrom(key, hasInnerCopy = true)
+                        if (from != null) {
+                            with(ScreenScope) { prefs.putRaw(key, inner.value) }
+                        }
+                        prefs.remove(inner.key)
+                        android.util.Log.i("FoldScreenScope", "screen-only: $key now one value (from ${from ?: key})")
+                    }
+                }
+            }.onFailure { android.util.Log.w("FoldScreenScope", "screen-only: promoting keys failed", it) }
+        }
+    }
+
+    /**
      * Runs [block] on the main thread once the cache has every value written so far. A preference's
      * onSet runs right after its DataStore write, but the cache is updated by its own collector,
      * which may not have run yet: refresh it from the DataStore, which already has the new value.
@@ -872,9 +896,19 @@ class PreferenceManager2 @Inject constructor(
     // Origami: glance-wide v1. On the unfolded inner screen At a Glance follows Enhanced Glance's
     // wide layout (Wide card / Card + tiles / Dashboard, chosen in Enhanced Glance); off draws the
     // usual card. Only used while Enhanced Glance is the provider (docs/contracts/glance-wide-v1.md).
+    // Inner screen only (ScreenOnly): one value, never split per screen.
     val glanceWideInner = preference(
         key = booleanPreferencesKey("glance_wide_inner"),
         defaultValue = true,
+    )
+
+    // Origami: the built-in Glance's width (top of the first page / every page, Enhanced Glance
+    // only): "normal" one panel, "full" across both panels of the unfolded inner screen (the
+    // second page's Glance rows are kept free for it, also on the cover). Inner screen only.
+    val glanceWidth = preference(
+        key = stringPreferencesKey("glance_width"),
+        defaultValue = app.lawnchair.smartspace.glance.GlancePlacement.WIDTH_NORMAL,
+        onSet = { reloadHelper.reloadWorkspace() },
     )
 
     // Fold: the dock's search bar below the dock icons (Pixel) or above them (One UI)
@@ -1045,6 +1079,8 @@ class PreferenceManager2 @Inject constructor(
         rawDataStore.data
             .onEach { cachedPreferences = it }
             .launchIn(scope)
+
+        promoteScreenOnlyKeys()
 
         initializeIconShape(iconShape.firstCached(this))
         iconShape.get()

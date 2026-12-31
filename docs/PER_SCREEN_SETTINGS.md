@@ -93,6 +93,18 @@ account or data source, or are internal state:
 Also shared: the feed backdrop opacity, DIY Home's editor toggles (Snap,
 Grid), and everything in the launcher database.
 
+### One screen's own settings (`ScreenOnly`)
+
+A setting that only means something on one screen is never split: one shared value, no "differs"
+dot, never counted in "N settings differ". Settings shows it while editing its own screen and hides
+it while editing the other one (always shown while the switch is off). Listed in
+`ScreenOnly.INNER` / `ScreenOnly.COVER`; a key moved there keeps the value its own screen had (the
+old `key__inner` copy is promoted once by PreferenceManager2, then removed).
+
+| Screen | Keys |
+|---|---|
+| Inner | `glance_wide_inner` (Wide layouts on the inner screen), `glance_width` (Glance width on the inner screen) |
+
 ## Design
 
 Implemented once, in the preference layer, by `app.lawnchair.preferences.ScreenScope`:
