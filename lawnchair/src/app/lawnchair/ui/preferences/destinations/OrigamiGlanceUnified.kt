@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VerticalAlignTop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -249,7 +250,8 @@ internal fun OrigamiGlanceSizePage() {
     )
     // Settings redesign stage E (P13): Placement is on this page (it changes what size means)
     PreferenceGroup(heading = stringResource(R.string.origami_glance_position)) {
-        GlancePlacementPreference()
+        // Search lands here (one shared value, never split)
+        OrigamiAnchor("glance_placement", icon = Icons.Outlined.VerticalAlignTop, keys = emptyList()) { GlancePlacementPreference() }
     }
     if (free) {
         PreferenceGroup {

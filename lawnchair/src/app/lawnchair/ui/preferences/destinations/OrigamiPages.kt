@@ -279,14 +279,6 @@ private fun OrigamiHomePage() {
             subtitle = stringResource(R.string.x_by_y, columns, rows),
             icon = Icons.Outlined.GridView,
         )
-        // Moved from Home › Advanced (settings review P16)
-        OrigamiAnchor("larger_grids", icon = Icons.Outlined.GridOn) {
-            SwitchPreference(
-                adapter = prefs.workspaceIncreaseMaxGridSize.getAdapter(),
-                label = stringResource(id = R.string.origami_allow_larger_grids),
-                description = stringResource(id = R.string.workspace_increase_max_grid_size_description),
-            )
-        }
         OrigamiNavRow(
             OrigamiPageId.HOME_DOCK,
             subtitle = if (!dockShown) {
@@ -423,6 +415,14 @@ private fun OrigamiHomeGridPage() {
             subtitle = stringResource(R.string.x_by_y, columns, rows),
             icon = Icons.Outlined.GridView,
         )
+        // Moved from Home › Advanced (settings review P16)
+        OrigamiAnchor("larger_grids", icon = Icons.Outlined.GridOn) {
+            SwitchPreference(
+                adapter = prefs.workspaceIncreaseMaxGridSize.getAdapter(),
+                label = stringResource(id = R.string.origami_allow_larger_grids),
+                description = stringResource(id = R.string.workspace_increase_max_grid_size_description),
+            )
+        }
         OrigamiAnchor("padding_h") {
             SliderPreference(
                 label = stringResource(id = R.string.horizontal_padding_label),
