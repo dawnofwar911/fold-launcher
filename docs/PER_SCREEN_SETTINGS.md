@@ -121,6 +121,14 @@ Glance & Feed › **Glance size** is an ordinary page now (`OrigamiPageId.GLANCE
   what Apply will do. **Apply** saves through `GlanceSettingsWrites` (deadline, fold.log, says so
   if it fails), then home reflows with Undo as before. **Cancel**, back or leaving the page saves
   nothing (`GlanceSizeDraft`, `GlanceSizeDraftTest`).
+- **Every resize path goes through this page**: "Change in Origami" (`GlanceSettingsLinkActivity`
+  opens the page), Enhanced Glance's "Make Glance bigger" request (`GlanceSizeRequestActivity`
+  opens the page with the asked-for size picked and returns RESULT_CANCELED with
+  `origami_opened_size_page`; EG sees the new size from GLANCE_HOST_CHANGED after Apply), and
+  Origami's own "Make Glance bigger" on an EG layout that doesn't fit (picks the size; the layout
+  choice is set once Apply lands). The page says why ("Dashboard needs a bigger Glance.").
+  Apply, then home reflows with the Undo snackbar (GlanceReflowUndo); while the snapshot is kept the
+  page also shows **Undo last Glance resize**.
 - **Background plate** and **Frosted glass** apply at once (one value for both screens).
 - Quiet: the screens a choice applies to are grey words; the chosen chip and Apply use the accent.
   The coloured "Both screens" / "Inner screen only" tags elsewhere are grey text now too.

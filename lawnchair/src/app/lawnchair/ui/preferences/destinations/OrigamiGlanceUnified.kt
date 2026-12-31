@@ -77,6 +77,7 @@ import app.lawnchair.smartspace.glance.settings.GlanceSizeSheetRequest
 import app.lawnchair.smartspace.glance.settings.MakeBiggerDialog
 import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
 import app.lawnchair.ui.ModalBottomSheetContent
+import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
@@ -151,15 +152,10 @@ internal fun OrigamiGlanceSizeRow() {
     val placement = prefs2.glancePlacement.getAdapter().state.value
     val plate = preferenceManager().glanceBoldPlate.getAdapter().state.value
     // B+ stage 3: an ordinary page with a Now / After preview and Apply (no sheet)
-    val navController = app.lawnchair.ui.preferences.LocalNavController.current
+    val navController = LocalNavController.current
     val open = { navController.navigate(OrigamiPageId.GLANCE_SIZE.route) }
-    // Keyed on the request: Settings already open (CLEAR_TOP) gets "Change in Origami" too
-    LaunchedEffect(GlanceSizeSheetRequest.pending) {
-        if (GlanceSizeSheetRequest.pending) {
-            GlanceSizeSheetRequest.pending = false
-            open()
-        }
-    }
+    // B+ stage 3: "Change in Origami" and Enhanced Glance's request open the page itself
+    // (GlanceSizeSheetRequest.pageIntent); Origami's own "Make Glance bigger" navigates to it
     PreferenceTemplate(
         title = { androidx.compose.material3.Text(text = stringResource(R.string.glance_size)) },
         description = { androidx.compose.material3.Text(text = glanceSizeSummary(rows, width, placement, plate)) },
@@ -225,8 +221,12 @@ internal fun OrigamiGlanceSizePage() {
     val ui by ScreenScope.uiState.collectAsState()
     val inner = ui.editing == ScreenScope.Screen.INNER
     val prefs2Now = remember(context) { PreferenceManager2.getInstance(context) }
-    var pickedRows by remember { mutableStateOf<Int?>(null) }
-    var pickedWidth by remember { mutableStateOf<String?>(null) }
+    // A resize asked for elsewhere ("Make Glance bigger"): its size is picked, never applied yet
+    val asked = remember { GlanceSizeSheetRequest.take() }
+    var pickedRows by remember { mutableStateOf(asked.rows) }
+    var pickedWidth by remember { mutableStateOf(asked.width) }
+    var egChoice by remember { mutableStateOf(asked.egKey?.let { k -> asked.egValue?.let { v -> k to v } }) }
+    val scope = rememberCoroutineScope()
     val draft = GlanceSizeDraft.of(
         storedRows = height.state.value.coerceIn(1, GlanceSettingsModel.MAX_ROWS),
         storedWidth = width.state.value,
@@ -276,6 +276,14 @@ internal fun OrigamiGlanceSizePage() {
                 }
             }
         }
+        if (draft.changed && asked.reason != null) {
+            Text(
+                text = stringResource(R.string.glance_bigger_needs, asked.reason),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+        }
         if (draft.changed) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
@@ -323,6 +331,7 @@ internal fun OrigamiGlanceSizePage() {
                     android.util.Log.i("FoldGlance", "settings: size page cancel (kept ${draft.storedRows} rows ${draft.storedWidth})")
                     pickedRows = null
                     pickedWidth = null
+                    egChoice = null
                 }) { Text(stringResource(R.string.bplus_cancel)) }
                 androidx.compose.material3.Button(onClick = {
                     val r = draft.rowsToSave()
@@ -332,6 +341,12 @@ internal fun OrigamiGlanceSizePage() {
                     GlanceSettingsWrites.write(context, "glance size ${r ?: draft.storedRows} rows ${w ?: draft.storedWidth}") {
                         if (w != null) prefs2Now.glanceWidth.set(w)
                         if (r != null) prefs2Now.glanceHeight.set(r)
+                    }
+                    // An Enhanced Glance layout that needed the bigger size: chosen now it fits
+                    egChoice?.let { (key, value) ->
+                        val app = context.applicationContext
+                        scope.launch { EgGlanceSettingsClient.set(app, key, value) }
+                        egChoice = null
                     }
                     // The picks stay until the saved values catch up (then nothing is left to apply)
                 }) { Text(stringResource(R.string.bplus_glance_apply)) }
@@ -355,6 +370,25 @@ internal fun OrigamiGlanceSizePage() {
                 label = stringResource(id = R.string.glance_bold_plate_frosted),
                 description = stringResource(id = R.string.glance_bold_plate_frosted_description),
             )
+        }
+    }
+    // The fallback to home's Undo snackbar: while the last resize's snapshot is kept
+    var canUndo by remember { mutableStateOf(app.lawnchair.smartspace.glance.GlanceReflowUndo.hasSnapshot(context)) }
+    LifecycleResumeEffect(Unit) {
+        canUndo = app.lawnchair.smartspace.glance.GlanceReflowUndo.hasSnapshot(context)
+        onPauseOrDispose { }
+    }
+    if (canUndo) {
+        PreferenceGroup {
+            ClickablePreference(
+                label = stringResource(R.string.bplus_glance_undo_last),
+                subtitle = stringResource(R.string.bplus_glance_undo_last_summary),
+            ) {
+                android.util.Log.i("FoldGlance", "settings: size page Undo last Glance resize")
+                val appContext = context.applicationContext
+                thread(name = "glance-undo") { app.lawnchair.smartspace.glance.GlanceReflowUndo.undo(appContext) }
+                canUndo = false
+            }
         }
     }
     Text(
@@ -568,19 +602,21 @@ internal fun OrigamiEgLayoutGroup() {
             }
         }
     }
+    // B+ stage 3: "Make Glance bigger" opens the Glance size page with the size picked (Now / After,
+    // Cancel / Apply); the layout choice is set once Apply lands
+    val navController = LocalNavController.current
     offer?.let { (to, item, option) ->
-        MakeBiggerDialog(
-            from = size,
-            to = to,
-            reason = option.title,
-            onConfirm = {
-                val app = context.applicationContext
-                thread(name = "glance-size") { GlanceHostSettings.apply(app, to, option.title) }
-                if (item.value != option.value) scope.launch { EgGlanceSettingsClient.set(app, item.key, option.value) }
-                offer = null
-            },
-            onDismiss = { offer = null },
-        )
+        LaunchedEffect(to, item.key, option.value) {
+            GlanceSizeSheetRequest.ask(
+                rows = to.rows,
+                width = to.width,
+                reason = option.title,
+                egKey = item.key.takeIf { item.value != option.value },
+                egValue = option.value.takeIf { item.value != option.value },
+            )
+            offer = null
+            navController.navigate(OrigamiPageId.GLANCE_SIZE.route)
+        }
     }
 }
 
