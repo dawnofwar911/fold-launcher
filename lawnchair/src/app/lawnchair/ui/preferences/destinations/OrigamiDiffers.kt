@@ -142,6 +142,16 @@ internal object OrigamiDiffers {
             is Boolean -> context.getString(if (value) R.string.origami_on else R.string.origami_off)
 
             is Float -> {
+                // Search bar width: its choices are below 0 (Automatic, Dock, Home grid)
+                if (key == "fold_dock_search_width_factor" && value <= 0f) {
+                    return context.getString(
+                        when {
+                            value < -2.5f -> R.string.origami_value_auto
+                            value < -1.5f -> R.string.fold_dock_search_width_dock
+                            else -> R.string.fold_dock_search_width_grid
+                        },
+                    )
+                }
                 val percent = kind == OrigamiSettingsKeys.Kind.PERCENT || "factor" in key || "scale" in key
                 when {
                     percent -> context.getString(R.string.n_percent, (value * 100).roundToInt())

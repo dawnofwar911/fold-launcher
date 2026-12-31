@@ -474,7 +474,7 @@ private fun OrigamiHomeDockPage() {
                     app.lawnchair.ui.preferences.components.search.HotseatModePreference(adapter = prefs2.hotseatMode.getAdapter())
                 }
                 OrigamiAnchor("dock_search_position", segmented = true) { DockSearchPositionPreference() }
-                OrigamiAnchor("dock_search_width", icon = Icons.Outlined.WidthNormal) { DockSearchWidthPreference() }
+                OrigamiAnchor("dock_search_width", segmented = true) { DockSearchWidthPreference(inner = inner) }
                 OrigamiNavRow(OrigamiPageId.SEARCH_DOCK_BAR, label = R.string.origami_look_and_provider, anchor = "dock_search_look", icon = Icons.Outlined.Search)
             }
             val bg = prefs.hotseatBG.getAdapter()
