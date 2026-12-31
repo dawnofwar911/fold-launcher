@@ -138,13 +138,6 @@ internal fun OrigamiDeveloperPage() {
                     description = stringResource(R.string.origami_dev_dock_strip_summary),
                 )
             }
-            OrigamiAnchor("dock_shell_split", icon = Icons.Outlined.Warning) {
-                SwitchPreference(
-                    adapter = prefs.origamiDockShellSplit.getAdapter(),
-                    label = stringResource(R.string.origami_dev_dock_shell_split),
-                    description = stringResource(R.string.origami_dev_dock_shell_split_summary),
-                )
-            }
         }
         PreferenceGroup {
             OrigamiNavRow(

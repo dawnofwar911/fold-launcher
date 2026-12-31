@@ -218,7 +218,12 @@ class DockSplitWatch(private val startedAt: Long) {
     private var lastSignature: String? = null
     private var since = 0L
 
-    fun feed(result: DockWindowsResult, signature: String, now: Long): Verdict {
+    /**
+     * [targetShown]: whether the app being opened has come to the front. A split that was already
+     * up before the try (a third app dropped on a split, build 307) reads SPLIT at once; it only
+     * counts once the app came up in it, else the watch runs to its deadline.
+     */
+    fun feed(result: DockWindowsResult, signature: String, now: Long, targetShown: Boolean = true): Verdict {
         val ms = now - startedAt
         if (result != last || signature != lastSignature) {
             last = result
@@ -228,7 +233,7 @@ class DockSplitWatch(private val startedAt: Long) {
         }
         val held = now - since
         val done = when (result) {
-            DockWindowsResult.SPLIT, DockWindowsResult.POPUP -> held >= POLL_MS / 2
+            DockWindowsResult.SPLIT, DockWindowsResult.POPUP -> targetShown && held >= POLL_MS / 2
             DockWindowsResult.FULL_SCREEN -> ms >= FULL_SCREEN_AFTER_MS && held >= FULL_SCREEN_HOLD_MS
             DockWindowsResult.UNKNOWN -> true
             DockWindowsResult.SETTLING -> false
@@ -255,11 +260,15 @@ class DockSplitWatch(private val startedAt: Long) {
 enum class DockSplitMethod(val log: String) {
     /**
      * WMShell's own split command through Shizuku (`dumpsys activity service SystemUIService
-     * WMShell splitscreen moveToSideStage`). Developer options only, off by default: build 292
-     * ran it while two apps were already split and SystemUI restarted (pid 6407 → 11026, lock
-     * screen, gesture bar gone) at 23:07:50 on 30 Dec 2026.
+     * WMShell splitscreen moveToSideStage`). Build 292 ran it while two apps were already split
+     * and SystemUI restarted (pid 6407 → 11026, lock screen, gesture bar gone) at 23:07:50 on
+     * 30 Dec 2026; build 307 showed it is the only way that splits from full screen on One UI
+     * (launch adjacent opened full screen 4 times out of 4). So: Origami Dock › Split with
+     * Shizuku, on by default, only from one full-screen app, never while a split is up or
+     * moving, one call at a time at least [DockWmShellGuard.MIN_GAP_MS] apart, SystemUI's pid
+     * read before and after; a SystemUI restart turns it off until Origami restarts.
      */
-    SHELL_SPLIT("Shizuku: WMShell splitscreen moveToSideStage (developer option)"),
+    SHELL_SPLIT("Shizuku: WMShell splitscreen moveToSideStage"),
 
     /** startActivity with FLAG_ACTIVITY_LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK from the service (public API). */
     ADJACENT("launch adjacent (LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK)"),
@@ -286,7 +295,14 @@ object DockSplitPlan {
      * (build 292: the pop-up fired on top of a split that had worked and One UI threw it away,
      * "App does not support split screen"); pop-up stays its own menu row and drop target.
      */
-    fun forSplit(shellSplit: Boolean, toggleListed: Boolean): List<DockSplitMethod> = buildList {
+    fun forSplit(shellSplit: Boolean, toggleListed: Boolean, splitUp: Boolean = false): List<DockSplitMethod> = buildList {
+        // A split is up (build 307: Messages dropped on Settings | Spark did nothing at all): only
+        // the plain adjacent launch, which One UI puts into the split's side stage; never WMShell
+        // (the build 292 restart) and never the toggle (it would close the split)
+        if (splitUp) {
+            add(DockSplitMethod.ADJACENT)
+            return@buildList
+        }
         if (shellSplit) add(DockSplitMethod.SHELL_SPLIT)
         add(DockSplitMethod.ADJACENT)
         if (toggleListed) add(DockSplitMethod.A11Y_TOGGLE)
@@ -319,7 +335,17 @@ object DockSplitPlan {
 }
 
 /** How a split or pop-up request ended. */
-enum class DockSplitOutcome { SPLIT, POPUP, NOTHING_WORKED, UNDECIDED, UNCHECKED, CANCELLED }
+enum class DockSplitOutcome {
+    SPLIT,
+    POPUP,
+    NOTHING_WORKED,
+    UNDECIDED,
+    UNCHECKED,
+    CANCELLED,
+
+    /** A third app dropped on a split: the split stayed as it was and the app never came up in it. */
+    UNCHANGED,
+}
 
 /**
  * The try sequence as pure rules: which way runs next after a settled check, and when one is
@@ -349,8 +375,10 @@ object DockSplitSequence {
      * (the build 292 SystemUI restart) and the toggle never does either (it would close it).
      * Returns a Stop, a reason to skip this way (then the caller moves on), or null to go ahead.
      */
-    fun beforeTry(method: DockSplitMethod, index: Int, now: DockWindowsResult): Pair<Next.Stop?, String?> {
-        if (index > 0) {
+    fun beforeTry(method: DockSplitMethod, index: Int, now: DockWindowsResult, splitAtStart: Boolean = false): Pair<Next.Stop?, String?> {
+        // A split that was up before the request is not a result (build 307: "split before try 2/2"
+        // ended a drop on Settings | Spark before anything was launched)
+        if (index > 0 && !(splitAtStart && now == DockWindowsResult.SPLIT)) {
             if (now == DockWindowsResult.SPLIT) return Next.Stop(DockSplitOutcome.SPLIT) to null
             if (now == DockWindowsResult.POPUP) return Next.Stop(DockSplitOutcome.POPUP) to null
             if (now == DockWindowsResult.SETTLING) return Next.Stop(DockSplitOutcome.UNDECIDED) to null
@@ -361,6 +389,19 @@ object DockSplitSequence {
             else -> null
         }
         return null to skip
+    }
+
+    /**
+     * How a drop on a split that was already up ended: SPLIT only when the dropped app came up
+     * (front) and the screen is still split; still split without it is UNCHANGED; full screen is
+     * NOTHING_WORKED (One UI closed the split or opened the app over it).
+     */
+    fun replaceOutcome(result: DockWindowsResult, targetSeen: Boolean, undecided: Boolean): DockSplitOutcome = when {
+        undecided || result == DockWindowsResult.SETTLING -> DockSplitOutcome.UNDECIDED
+        result == DockWindowsResult.SPLIT -> if (targetSeen) DockSplitOutcome.SPLIT else DockSplitOutcome.UNCHANGED
+        result == DockWindowsResult.POPUP -> DockSplitOutcome.POPUP
+        result == DockWindowsResult.UNKNOWN -> DockSplitOutcome.UNCHECKED
+        else -> DockSplitOutcome.NOTHING_WORKED
     }
 
     /**
@@ -385,9 +426,33 @@ object DockShellCommands {
     fun moveToSideStage(taskId: Int, side: DockSplitSide): List<String> =
         SYSTEMUI_SHELL + listOf("splitscreen", "moveToSideStage", taskId.toString(), side.wmShellPosition.toString())
 
-    /** Moves the side stage (the app just opened beside) to [side]: the "swap" for a left drop. */
-    fun setSideStagePosition(side: DockSplitSide): List<String> =
-        SYSTEMUI_SHELL + listOf("splitscreen", "setSideStagePosition", side.wmShellPosition.toString())
+    /** SystemUI's pid (`pidof`): read before and after every WMShell call ([DockWmShellGuard]). */
+    fun systemUiPid(): List<String> = listOf("pidof", SYSTEM_UI_PACKAGE)
+
+    const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+
+    /** The first number `pidof` printed, or null. */
+    fun parsePid(output: String): Int? = output.trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull()?.takeIf { it > 0 }
+
+    /** `ps -A -o PID,NAME`, when `pidof` isn't there. */
+    fun processList(): List<String> = listOf("ps", "-A", "-o", "PID,NAME")
+
+    /** SystemUI's pid from [processList]'s output: the line whose name is exactly com.android.systemui. */
+    fun pidFromPs(output: String): Int? = output.lineSequence()
+        .map { it.trim().split(Regex("\\s+")) }
+        .firstOrNull { it.size >= 2 && it[1] == SYSTEM_UI_PACKAGE }
+        ?.get(0)?.toIntOrNull()
+
+    /** The pid in a SystemUIService dump's header ("SERVICE com.android.systemui/.SystemUIService f28b847 pid=11026 user=0"). */
+    fun pidFromDump(output: String): Int? = Regex("SystemUIService\\s+\\S+\\s+pid=(\\d+)").find(output)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** WMShell's help from its "splitscreen" part on, one line, at most [max] chars (for the log). */
+    fun helpSection(help: String, name: String = "splitscreen", max: Int = 700): String {
+        val at = help.indexOf(name)
+        if (at < 0) return "(no $name section)"
+        val one = help.substring(at).replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+        return if (one.length <= max) one else one.substring(0, max) + "…"
+    }
 
     fun startPopup(flatComponent: String, userId: Int): List<String> =
         listOf("am", "start", "--windowingMode", "5", "--user", userId.toString(), "-n", flatComponent)
@@ -412,6 +477,89 @@ object DockShellCommands {
         val head = if (nl < 0) raw else raw.substring(0, nl)
         val code = head.removePrefix("exit=").trim().toIntOrNull() ?: -1
         return code to (if (nl < 0) "" else raw.substring(nl + 1))
+    }
+}
+
+/**
+ * Keeps the WMShell split command safe (build 292 restarted SystemUI with it; build 307 needs it,
+ * since nothing else splits from full screen on One UI): one call at a time at least
+ * [MIN_GAP_MS] apart, SystemUI's pid read before and after each call, and the way turned off
+ * for the rest of the session (until Origami's process restarts) once SystemUI restarted
+ * within [ATTRIBUTE_MS] of one of our calls, or showed up with another pid in a call's own dump.
+ * Pure rules (times in uptime ms) for OrigamiDockSplitShizukuTest.
+ */
+class DockWmShellGuard {
+    /** Why the way is off for this session, or null while it may run. */
+    @Volatile
+    var disabledReason: String? = null
+        private set
+
+    private var lastPid: Int? = null
+    private var lastCallAt: Long? = null
+
+    /** How long to wait before the next call may run (0 = now). */
+    fun waitMs(now: Long): Long = lastCallAt?.let { maxOf(0L, it + MIN_GAP_MS - now) } ?: 0L
+
+    /**
+     * A fresh SystemUI pid just before a call. False (and the way turned off) when SystemUI has a
+     * new pid soon after our last call, or the pid can't be read at all: never call blind.
+     */
+    fun beforeCall(pid: Int?, now: Long): Boolean {
+        if (disabledReason != null) return false
+        if (pid == null) return false
+        val last = lastPid
+        val at = lastCallAt
+        if (last != null && pid != last && at != null && now - at <= ATTRIBUTE_MS) {
+            disable("SystemUI restarted (pid $last → $pid) ${(now - at) / 1000} s after a WMShell split")
+            return false
+        }
+        lastPid = pid
+        return true
+    }
+
+    /** A call ran at [now]; [dumpPid] is the pid in its own output, if it printed one. */
+    fun called(now: Long, dumpPid: Int?): Boolean {
+        lastCallAt = now
+        val last = lastPid
+        if (dumpPid != null && last != null && dumpPid != last) {
+            disable("SystemUI had another pid during the WMShell call (pid $last → $dumpPid)")
+            return false
+        }
+        if (dumpPid != null) lastPid = dumpPid
+        return disabledReason == null
+    }
+
+    /** A read-only WMShell call (its help) printed [dumpPid]: false (way off) when SystemUI's pid changed. */
+    fun observed(dumpPid: Int?): Boolean {
+        val last = lastPid
+        if (dumpPid != null && last != null && dumpPid != last) {
+            disable("SystemUI had another pid in WMShell's help (pid $last → $dumpPid)")
+            return false
+        }
+        if (dumpPid != null) lastPid = dumpPid
+        return disabledReason == null
+    }
+
+    /** SystemUI's pid read a moment after a call settled: false (way off) when it changed or is gone. */
+    fun afterCall(pid: Int?): Boolean {
+        val last = lastPid
+        if (last != null && pid != last) {
+            disable(if (pid == null) "SystemUI not running after a WMShell split (pid $last gone)" else "SystemUI restarted (pid $last → $pid) after a WMShell split")
+            return false
+        }
+        return disabledReason == null
+    }
+
+    fun disable(reason: String) {
+        if (disabledReason == null) disabledReason = reason
+    }
+
+    companion object {
+        const val MIN_GAP_MS = 1500L
+        const val ATTRIBUTE_MS = 60_000L
+
+        /** How long after a split settled the second pid reading is taken. */
+        const val AFTER_CHECK_MS = 1000L
     }
 }
 
@@ -445,6 +593,16 @@ object DockTaskList {
         }
         return out.values.toList()
     }
+
+    /**
+     * The app on screen when the service doesn't know it (build 307: Origami's own Settings was on
+     * screen, "to the right of ?", "no task found for the app on screen"): the one visible task
+     * that isn't [target] or a home / recents package. Null when there isn't exactly one.
+     */
+    fun onlyVisibleOther(tasks: List<DockTask>, target: String, homes: Set<String>): DockTask? =
+        tasks.filter { it.visible == true && it.pkg != target && it.pkg !in homes }.singleOrNull()
+
+    fun visibleCount(tasks: List<DockTask>): Int = tasks.count { it.visible == true }
 
     /** The task of [pkg]: a visible one first, else the first listed (the most recent). */
     fun taskOf(tasks: List<DockTask>, pkg: String): DockTask? {

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Button
@@ -294,6 +295,15 @@ private fun OrigamiDockBehaviourGroup() {
                 adapter = prefs.origamiDockHaptics.getAdapter(),
                 label = stringResource(R.string.origami_dock_haptics),
                 description = stringResource(R.string.origami_dock_haptics_summary),
+            )
+        }
+        // Build 307: on One UI only WMShell's own split command (through Shizuku) splits from full
+        // screen, so it is on by default here, guarded (DockWmShellGuard); was a Developer option
+        OrigamiAnchor("dock_shell_split", icon = Icons.Outlined.VerticalSplit) {
+            SwitchPreference(
+                adapter = prefs.origamiDockShellSplit.getAdapter(),
+                label = stringResource(R.string.origami_dock_shell_split),
+                description = stringResource(R.string.origami_dock_shell_split_summary),
             )
         }
     }

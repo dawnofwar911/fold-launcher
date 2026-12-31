@@ -17,8 +17,6 @@
     <string name="origami_dev_section_screens" translatable="false">Screens</string>
     <string name="origami_dev_section_dock" translatable="false">Origami Dock</string>
     <string name="origami_dev_dock_strip" translatable="false">Show trigger strip</string>
-    <string name="origami_dev_dock_shell_split" translatable="false">Split through WMShell (Shizuku)</string>
-    <string name="origami_dev_dock_shell_split_summary" translatable="false">Experimental. Uses SystemUI\'s own split command for split view and the left half. It restarted SystemUI once in testing, so it is off by default and never runs while a split is already up</string>
     <string name="origami_dev_dock_strip_summary" translatable="false">Tints the dock\'s strip or handle pink over apps (green while a finger is on it) and logs touches on and outside it</string>
     <string name="origami_dev_section_diagnostics" translatable="false">Diagnostics</string>
     <string name="origami_dev_section_setup" translatable="false">Setup and layout</string>

@@ -52,8 +52,10 @@ object OrigamiDock {
     const val KEY_DEBUG_STRIP = "pref_origamiDockDebugStrip"
 
     /**
-     * Developer options › Split through WMShell (Shizuku): the SystemUI shell command
-     * (moveToSideStage). Off by default since build 292 restarted SystemUI with it.
+     * Origami Dock › Split with Shizuku: the SystemUI shell command (moveToSideStage). A Developer
+     * option, off, after build 292 restarted SystemUI with it while a split was up; on by default
+     * since build 307 showed it is the only way One UI splits from full screen (guarded by
+     * DockWmShellGuard, never while a split is up).
      */
     const val KEY_SHELL_SPLIT = "pref_origamiDockShellSplit"
     const val KEY_PINNED = "pref_origamiDockPinned"
@@ -110,7 +112,7 @@ object OrigamiDock {
             handleHint = sp.getBoolean(KEY_HANDLE_HINT, false),
             holdToOpen = sp.getBoolean(KEY_HOLD_TO_OPEN, false),
             debugStrip = sp.getBoolean(KEY_DEBUG_STRIP, false),
-            shellSplit = sp.getBoolean(KEY_SHELL_SPLIT, false),
+            shellSplit = sp.getBoolean(KEY_SHELL_SPLIT, true),
             recents = intOf(sp, KEY_RECENTS, 3).coerceIn(0, 5),
             drawerButton = sp.getBoolean(KEY_DRAWER_BUTTON, true),
             autoHideSeconds = intOf(sp, KEY_AUTO_HIDE, DockAutoHide.DEFAULT_SECONDS),

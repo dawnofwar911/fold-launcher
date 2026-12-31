@@ -206,7 +206,7 @@ class OrigamiDockService :
         }
         // Shizuku (if Origami has it): start the dock's shell service now, so split view is quick
         log(
-            "split/pop-up: ${DockShell.state()}, WMShell way ${if (s?.shellSplit == true) "on (developer option)" else "off"}, " +
+            "split/pop-up: ${DockShell.state()}, split with Shizuku ${if (s?.shellSplit == true) "on" else "off (setting)"}${DockSplitter.guard.disabledReason?.let { " but paused: $it" } ?: ""}, " +
                 "toggle split ${if (toggleSplitListed()) "listed" else "not listed"} (system actions: ${systemActionIds()}), keyboard: ${s?.keyboardMode?.id}",
         )
         if (s?.enabled == true && DockShell.available()) DockShell.connect()
@@ -591,6 +591,8 @@ class OrigamiDockService :
         log("trigger: reveal (${settings?.trigger?.id})")
         splitter.cancel("dock opened again")
         overlay.begin(content(), dockScreen(), DockStyle.from(this))
+        // Split with Shizuku: shell service and WMShell's help ready before the drop
+        runCatching { splitter.warmUp() }
     }
 
     override fun onRevealFollow(travelDp: Float) = overlay.follow(travelDp)
@@ -746,14 +748,14 @@ class OrigamiDockService :
     }
 
     /** Menu › Open in split view: the right half (C7), through [DockSplitter]. */
-    override fun onSplit(app: DockApp) = splitter.split(app, DockSplitSide.RIGHT, currentPackage())
+    override fun onSplit(app: DockApp) = splitter.split(app, DockSplitSide.RIGHT, splitOnScreen())
 
     override fun onPopup(app: DockApp) = splitter.popup(app)
 
     override fun onDrop(app: DockApp, target: DockDropTarget) {
         when (target) {
             DockDropTarget.FULL_SCREEN -> onLaunch(app)
-            DockDropTarget.LEFT, DockDropTarget.RIGHT -> splitter.split(app, DockDragRules.sideOf(target)!!, currentPackage())
+            DockDropTarget.LEFT, DockDropTarget.RIGHT -> splitter.split(app, DockDragRules.sideOf(target)!!, splitOnScreen())
             DockDropTarget.POPUP -> splitter.popup(app)
             DockDropTarget.CANCEL -> Unit
         }
@@ -768,8 +770,8 @@ class OrigamiDockService :
 
     override fun popupAvailable(): Boolean = DockShell.available()
 
-    /** The left half is only reliable with the WMShell swap (Developer options); adjacent opens on the right (C7). */
-    override fun leftReliable(): Boolean = shellSplitAllowed()
+    /** The left half is only reliable with Split with Shizuku (moveToSideStage takes the side); adjacent opens on the right (C7). */
+    override fun leftReliable(): Boolean = shellSplitAllowed() && DockSplitter.guard.disabledReason == null
 
     // ---- DockSplitter.Host ----
 
@@ -801,6 +803,8 @@ class OrigamiDockService :
 
     override fun shellSplitAllowed(): Boolean = settings?.shellSplit == true && DockShell.available()
 
+    override fun shellSplitOn(): Boolean = settings?.shellSplit == true
+
     override fun toggleSplitListed(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
         runCatching { systemActions.any { it.id == DockSplitPlan.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN } }.getOrDefault(false)
 
@@ -823,6 +827,12 @@ class OrigamiDockService :
     }
 
     override fun currentPackage(): String? = foregroundPkg.takeIf { foreground == DockForeground.APP }
+
+    /**
+     * The app a split goes beside: any app, and Origami's own Settings too (build 307 split
+     * Settings | Spark, but logged "to the right of ?" and once found no task to move).
+     */
+    private fun splitOnScreen(): String? = foregroundPkg.takeIf { foreground == DockForeground.APP || foreground == DockForeground.ORIGAMI_OTHER }
 
     override fun hapticsOn(): Boolean = settings?.haptics != false
 
