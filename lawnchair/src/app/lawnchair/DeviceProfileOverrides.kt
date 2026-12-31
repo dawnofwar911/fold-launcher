@@ -124,6 +124,9 @@ class DeviceProfileOverrides @Inject constructor(
         val foldableShownHotseatIcons: Int = -1,
         val foldableDatabaseHotseatIcons: Int = -1,
         val foldableDatabaseAllAppsColumns: Int = -1,
+
+        // Origami: Dock style on the inner screen (HomeDockStyle key), foldables only
+        val foldHomeDockStyle: String? = null,
     ) {
         constructor(
             prefs: PreferenceManager,
@@ -169,6 +172,11 @@ class DeviceProfileOverrides @Inject constructor(
             } else {
                 -1
             },
+            foldHomeDockStyle = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
+                prefs.foldHomeDockStyle.get()
+            } else {
+                null
+            },
         )
 
         /**
@@ -208,8 +216,23 @@ class DeviceProfileOverrides @Inject constructor(
                 idp.numDatabaseAllAppsColumns = foldableDatabaseAllAppsColumns
             }
 
-            // Ensure database can hold enough icons for multi-row / multi-page dock
-            val requiredSlots = idp.numShownHotseatIcons * numHotseatRows * numDockPages
+            // Ensure database can hold enough icons for multi-row / multi-page dock, on either
+            // screen (Origami: the inner screen's own icons per row and Dock style, HomeDockStyle).
+            // The database only grows with these, so an item is never past its end; items past
+            // what a screen shows stay in it, hidden on that screen.
+            val cover = app.lawnchair.hotseat.HomeDockStyle.Layout(
+                idp.numShownHotseatIcons.coerceAtLeast(1),
+                numHotseatRows,
+                numDockPages,
+                fullWidth = false,
+            )
+            val innerLayout = if (foldableDatabaseHotseatIcons > 0) {
+                app.lawnchair.hotseat.HomeDockStyle.inner(foldHomeDockStyle, foldableDatabaseHotseatIcons, numHotseatRows, numDockPages)
+            } else {
+                null
+            }
+            idp.foldInnerHotseatIcons = innerLayout?.icons ?: -1
+            val requiredSlots = app.lawnchair.hotseat.HomeDockStyle.databaseSlots(cover, innerLayout, idp.numDatabaseHotseatIcons)
             if (idp.numDatabaseHotseatIcons < requiredSlots) {
                 idp.numDatabaseHotseatIcons = requiredSlots
             }

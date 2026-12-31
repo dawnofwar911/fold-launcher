@@ -233,6 +233,12 @@ public class InvariantDeviceProfile {
      * sizes that share the same DB.
      */
     public int numDatabaseHotseatIcons;
+    /**
+     * Origami: the inner screen's (two-panel) dock icons per row, from Dock icons and Dock style
+     * (HomeDockStyle); -1 = numDatabaseHotseatIcons, as Launcher3 does. The database can be larger
+     * (rows x pages), so it no longer doubles as the icons per row.
+     */
+    public int foldInnerHotseatIcons = -1;
 
     public float[] hotseatBarBottomSpace;
     public float[] hotseatQsbSpace;
@@ -1200,8 +1206,9 @@ public class InvariantDeviceProfile {
                     typeIndex = INDEX_DEFAULT;
                 }
             }
-            numShownHotseatIcons =
-                    isTwoPanels ? inv.numDatabaseHotseatIcons : inv.numShownHotseatIcons;
+            numShownHotseatIcons = !isTwoPanels ? inv.numShownHotseatIcons
+                    : inv.foldInnerHotseatIcons > 0 ? inv.foldInnerHotseatIcons // Origami
+                    : inv.numDatabaseHotseatIcons;
             numAllAppsColumns = isTwoPanels ? inv.numDatabaseAllAppsColumns : inv.numAllAppsColumns;
             hotseatSpecsId = isTwoPanels ? inv.hotseatSpecsTwoPanelId : inv.hotseatSpecsId;
             workspaceCellSpecsId = isTwoPanels ? inv.workspaceCellSpecsTwoPanelId

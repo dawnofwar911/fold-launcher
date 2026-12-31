@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: Dock style on the inner screen (Settings > Home screen > Dock > Icons). -->
+<resources>
+    <string name="fold_home_dock_style">Dock style</string>
+    <string name="fold_home_dock_style_description">Uses your Dock icons, rows and pages. Dock items keep their order and are never removed</string>
+    <string name="fold_home_dock_style_standard">Standard</string>
+    <string name="fold_home_dock_style_standard_description">Exactly your Dock icons, rows and pages</string>
+    <string name="fold_home_dock_style_extended">Extended row</string>
+    <string name="fold_home_dock_style_extended_description">One row across the whole inner screen, at least 6 icons</string>
+    <string name="fold_home_dock_style_two_rows">Two rows + pages</string>
+    <string name="fold_home_dock_style_two_rows_description">Two rows of icons, swipe sideways in the dock for more pages</string>
+    <string name="fold_home_dock_style_changed">Dock style changed. Items that don\'t fit are kept, not removed</string>
+    <string name="fold_home_dock_style_undo">Undo</string>
+    <string name="fold_home_dock_style_min_icons">Extended row: at least %1$d on the inner screen</string>
+    <string name="fold_home_dock_style_min_pages">Two rows + pages: at least %1$d on the inner screen</string>
+    <string name="fold_home_dock_style_sets_rows_extended">Extended row is one row on the inner screen</string>
+    <string name="fold_home_dock_style_sets_rows_two">Two rows + pages uses two rows on the inner screen</string>
+    <string name="fold_home_dock_style_sets_width">Extended row spans the whole inner screen</string>
+</resources>

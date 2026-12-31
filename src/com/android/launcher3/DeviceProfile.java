@@ -238,6 +238,8 @@ public class DeviceProfile {
     private int mFoldDockBottomSpacePx;
     // Fold: "Dock width": share of the home grid width the dock spans (1 = icons on the columns)
     private float mFoldDockWidthFactor = 1f;
+    // Origami: Dock style Extended row: the dock's icons spread across every panel
+    private boolean mFoldDockFullWidth = false;
     // Fold: "Search bar width": share of the width inside the workspace side padding; < 0 = match
     // the home grid (same edges as the outer icons)
     private float mFoldQsbWidthFactor = app.lawnchair.dock.DockSearchWidth.AUTO;
@@ -531,6 +533,18 @@ public class DeviceProfile {
         numShownHotseatIcons = displayOptionSpec.numShownHotseatIcons;
         numHotseatRows = Math.max(1, Math.min(2, PreferenceManager.getInstance(context).getHotseatRows().get()));
         numHotseatPages = Math.max(1, Math.min(5, PreferenceManager.getInstance(context).getDockPages().get()));
+        // Origami: Dock style on the inner screen (two panels) derives rows / pages / full width
+        // from the stored Dock settings, never writing them (app.lawnchair.hotseat.HomeDockStyle).
+        // The icons per row already come from it (InvariantDeviceProfile.foldInnerHotseatIcons).
+        if (InvariantDeviceProfile.deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+                && (mTypeIndex == INDEX_TWO_PANEL_PORTRAIT || mTypeIndex == INDEX_TWO_PANEL_LANDSCAPE)) {
+            app.lawnchair.hotseat.HomeDockStyle.Layout dockLayout = app.lawnchair.hotseat.HomeDockStyle.inner(
+                    PreferenceManager.getInstance(context).getFoldHomeDockStyle().get(),
+                    numShownHotseatIcons, numHotseatRows, numHotseatPages);
+            numHotseatRows = dockLayout.getRows();
+            numHotseatPages = dockLayout.getPages();
+            mFoldDockFullWidth = dockLayout.getFullWidth();
+        }
         mHotseatColumnSpan = inv.getLogicalColumns();
 
         numShownAllAppsColumns = displayOptionSpec.numAllAppsColumns;
@@ -984,7 +998,10 @@ public class DeviceProfile {
         updateHotseatWidthAndBorderSpace(inv.getLogicalColumns());
         int numWorkspaceColumns = getPanelCount() * inv.getLogicalColumns();
         if (mDeviceProperties.isTwoPanels()) {
-            updateHotseatWidthAndBorderSpace(inv.numDatabaseHotseatIcons);
+            // Origami: start from the icons per row (the database can hold more: rows x pages), or
+            // every column for Dock style Extended row; never wider than the workspace
+            updateHotseatWidthAndBorderSpace(mFoldDockFullWidth ? numWorkspaceColumns
+                    : Math.min(numShownHotseatIcons, numWorkspaceColumns));
             // If hotseat doesn't fit with current width, increase column span to fit by multiple
             // of 2.
             while (hotseatBorderSpace < getHotseatProfile().getMinIconSpacePx()
@@ -2313,6 +2330,11 @@ public class DeviceProfile {
                 + hotseatBorderSpace * (numShownHotseatIcons
                     - (getHotseatProfile().getAreNavButtonsInline() ? 0 : 1))
                 + additionalQsbSpace;
+    }
+
+    /** Origami: whether Dock style Extended row spreads the dock across every panel. */
+    public boolean isFoldDockFullWidth() {
+        return mFoldDockFullWidth;
     }
 
     /** Fold: whether the dock's search bar sits above the dock icons (One UI) by the user's choice. */

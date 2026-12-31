@@ -31,6 +31,12 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   layout's old width (home grid on one panel, dock on two), old stored values mean the same, the
   inner screen's Home grid spans both pages and Custom 100% is the full width, Dock keeps Launcher3's
   width, Custom is clamped, and picking a choice stores it ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
+- `HomeDockStyleTest`: the inner screen's Dock style (`HomeDockStyle`): Standard is exactly the
+  stored Dock settings, Extended row / Two rows + pages derive only their minimums and fixed rows
+  (never stored, so back to Standard is the same dock), rank ↔ page/row/column round trip, dock items
+  keep their order and are only hidden (never lost) across style and count switches, each screen shows
+  its own count of the same ordered items, the dock database holds every rank either screen shows, and
+  the style is an inner-screen-only setting ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit

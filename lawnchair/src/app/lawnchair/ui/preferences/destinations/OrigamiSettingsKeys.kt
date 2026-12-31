@@ -53,6 +53,7 @@ internal object OrigamiSettingsKeys {
         Row("pref_foldDiyOverlapAnimation", OrigamiPageId.HOME_GRID, "fine_grid", R.string.fold_diy_overlap_animation, Kind.BOOL),
         Row("fold_paper_page_dots", OrigamiPageId.HOME_GRID, "paper_dots", R.string.fold_paper_page_dots_label, Kind.BOOL),
         Row("page_indicator_height_factor", OrigamiPageId.HOME_GRID, "page_indicator_height", R.string.page_indicator_height, Kind.PERCENT),
+        Row("pref_foldHomeDockStyle", OrigamiPageId.HOME_DOCK, "dock_style", R.string.fold_home_dock_style, Kind.TEXT),
         Row("pref_hotseatColumnsUnfolded", OrigamiPageId.HOME_DOCK, "dock_icons", R.string.dock_icons, Kind.NUMBER),
         Row("pref_hotseatColumns", OrigamiPageId.HOME_DOCK, "dock_icons", R.string.dock_icons, Kind.NUMBER),
         Row("pref_hotseatRows", OrigamiPageId.HOME_DOCK, "dock_rows", R.string.dock_rows, Kind.NUMBER),

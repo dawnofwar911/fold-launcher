@@ -56,6 +56,8 @@ object ScreenOnly {
         "glance_wide_inner",
         // Glance & Feed › Glance width on the inner screen (Normal / Full width)
         "glance_width",
+        // Home screen › Dock › Dock style (app.lawnchair.hotseat.HomeDockStyle)
+        "pref_foldHomeDockStyle",
     )
 
     /** Key prefixes (lower case) used only on the inner screen: the whole of Origami Dock. */
