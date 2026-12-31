@@ -62,7 +62,8 @@ object EgGlanceGating {
         "glance_placement",
         // glance-settings v1: the Glance size sheet: height, width, plate, frosted glass
         "glance_size",
-        "glance_wide",
+        // Settings redesign stage E: Width on Size and position (wide layouts follow it)
+        "glance_width",
     )
 
     /**
