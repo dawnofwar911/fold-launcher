@@ -232,9 +232,12 @@ object GlanceBold {
         return support.split(SEPARATOR).filterNot { it.trim().equals(eyebrow.trim(), ignoreCase = true) }.joinToString(SEPARATOR)
     }
 
-    /** "4:32", "12:05", "1:02:03" for a countdown. Rounds up so it never shows 0:00 while still running. */
+    /**
+     * "4:32", "12:05", "1:02:03" for a countdown. Rounds down like android.widget.Chronometer (and
+     * Samsung's Now Bar, Enhanced Glance's docs/LAUNCHER_API.md), so it reads 0:00 in the last second.
+     */
     fun formatRemaining(remainingMs: Long): String {
-        val totalSeconds = kotlin.math.ceil(remainingMs.coerceAtLeast(0) / 1000.0).toLong()
+        val totalSeconds = remainingMs.coerceAtLeast(0) / 1000
         val hours = totalSeconds / 3600
         val minutes = (totalSeconds % 3600) / 60
         val seconds = totalSeconds % 60

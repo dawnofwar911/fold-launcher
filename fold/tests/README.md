@@ -7,6 +7,9 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   fall back to the built-in cards while Enhanced Glance can't supply them), a feed provider still
   saved as the removed built-in feed, what the one-time cleanup of the old Glance/feed data leaves
   alone, and the Enhanced Feed / Enhanced Glance release-key pins.
+  Also the Glance timer countdown (`GlanceCountdown`): remaining time rounds down like
+  android.widget.Chronometer (Enhanced Glance docs/LAUNCHER_API.md), the 1-row title ticks just past
+  each second, and the 2-row bold countdown shows half a roll ahead so its roll is half done on the second.
 - `EgGlanceGatingTest`: Origami's Enhanced Glance hosting settings (placement, Glance height,
   2-row plate) apply only while Enhanced Glance is the Glance source (chosen and usable); with any
   other source the upstream Lawnchair layout is used (pinned, 1 row, no plate) and the stored
