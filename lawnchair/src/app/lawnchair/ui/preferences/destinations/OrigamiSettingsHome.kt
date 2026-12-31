@@ -111,9 +111,10 @@ fun OrigamiSettingsHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     OrigamiSettingsHeaderLayout(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(TopAppBarDefaults.windowInsets),
+        // The header is the first item of the Settings home's scrolling list now (build 372):
+        // the scaffold's status-bar strip and content padding have taken the system bars, so it
+        // doesn't pad for them again
+        modifier = modifier.fillMaxWidth(),
         // B+: no screen picker
         pill = {},
         actions = if (pillInCorner) NoHeaderActions else actions,

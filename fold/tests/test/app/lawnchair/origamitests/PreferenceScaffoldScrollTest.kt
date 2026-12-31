@@ -20,4 +20,18 @@ class PreferenceScaffoldScrollTest {
     fun standardTopBarStillCollapses() {
         assertTrue(PreferenceScaffoldScroll.topBarTakesScroll(hasHeader = false))
     }
+
+    // Build 372: the crane header was drawn over the list with no background, so the search bar
+    // and rows slid under the logo. It is now the list's first item, with an opaque status-bar strip
+    @Test
+    fun pageWithItsOwnHeaderScrollsItAwayWithTheList() {
+        assertTrue(PreferenceScaffoldScroll.headerScrollsWithContent(hasHeader = true))
+        assertTrue(PreferenceScaffoldScroll.statusBarStripOnly(hasHeader = true))
+    }
+
+    @Test
+    fun standardTopBarStaysTheTopBar() {
+        assertFalse(PreferenceScaffoldScroll.headerScrollsWithContent(hasHeader = false))
+        assertFalse(PreferenceScaffoldScroll.statusBarStripOnly(hasHeader = false))
+    }
 }

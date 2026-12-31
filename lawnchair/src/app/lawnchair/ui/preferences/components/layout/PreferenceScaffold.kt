@@ -17,8 +17,13 @@
 
 package app.lawnchair.ui.preferences.components.layout
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
@@ -44,24 +49,37 @@ fun PreferenceScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = { BottomSpacer() },
     perScreen: Boolean = false,
-    // Origami: a header of the page's own instead of the top app bar (the Settings home's crane)
-    header: (@Composable () -> Unit)? = null,
+    // Origami: the page draws a header of its own at the top of its scrolling content instead of
+    // the top app bar (the Settings home's crane, [PreferenceLayout] header)
+    hasOwnHeader: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // The scaffold's own colour (Scaffold's default), also behind the status bar on a page with
+    // its own header, so the list scrolls away under an opaque strip and never under the clock
+    val containerColor = MaterialTheme.colorScheme.background
     val scrollBehavior = if (isExpandedScreen) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         // Origami: only a collapsing top bar takes part in the page's scroll. With a header of the
         // page's own (the Settings home's crane) no app bar ever measures itself, so the collapse
         // behaviour's height limit stays at -Float.MAX_VALUE and it swallowed every upward drag:
         // the Settings home on the cover couldn't scroll (build 370, About Origami cut off)
-        modifier = if (PreferenceScaffoldScroll.topBarTakesScroll(hasHeader = header != null)) {
+        modifier = if (PreferenceScaffoldScroll.topBarTakesScroll(hasHeader = hasOwnHeader)) {
             modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
         } else {
             modifier
         },
+        containerColor = containerColor,
         topBar = {
-            if (header != null) {
-                header()
+            if (PreferenceScaffoldScroll.statusBarStripOnly(hasHeader = hasOwnHeader)) {
+                // Origami: only an opaque strip the height of the status bar; the page's header
+                // scrolls with its list (One UI), so nothing is ever drawn over the rows (build
+                // 372: the transparent crane header sat over the list and rows slid under it)
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(TopAppBarDefaults.windowInsets)
+                        .background(containerColor),
+                )
             } else {
                 TopBar(
                     backArrowVisible = backArrowVisible,
@@ -86,4 +104,14 @@ object PreferenceScaffoldScroll {
      * own has no app bar to collapse, so it must not hand its scroll to one (it would eat it).
      */
     fun topBarTakesScroll(hasHeader: Boolean): Boolean = !hasHeader
+
+    /**
+     * A page with a header of its own keeps only an opaque status-bar strip as its top bar; the
+     * header itself is the first item of the scrolling list, so it scrolls away with the rows and
+     * never sits over them (build 372).
+     */
+    fun statusBarStripOnly(hasHeader: Boolean): Boolean = hasHeader
+
+    /** Whether the page's own header is placed inside its scrolling content. */
+    fun headerScrollsWithContent(hasHeader: Boolean): Boolean = hasHeader
 }
