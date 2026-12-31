@@ -198,6 +198,29 @@ android {
         generateLocaleConfig = true
     }
 
+    // Origami: Settings screenshot tests (fold/tests/test/.../SettingsScreenshotTest.kt) render the
+    // real Settings under Robolectric and compare them with the images in fold/tests/screenshots
+    // (Roborazzi, verify). A missing or changed image fails the test and leaves the new image
+    // (*_actual.png) and a side-by-side diff (*_compare.png) in the unit test results, which CI
+    // uploads when tests fail. Record new images locally with -PorigamiRecordScreenshots.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all { test ->
+                def record = project.hasProperty('origamiRecordScreenshots')
+                test.systemProperty 'roborazzi.test.record', record ? 'true' : 'false'
+                test.systemProperty 'roborazzi.test.verify', record ? 'false' : 'true'
+                test.systemProperty 'roborazzi.compare.output.dir',
+                    "${project.layout.buildDirectory.get().asFile}/test-results/${test.name}/screenshots"
+                test.systemProperty 'robolectric.logging', 'stdout'
+                test.inputs.files(project.fileTree('fold/tests/screenshots'))
+                    .withPropertyName('origamiScreenshots')
+                    .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+                test.maxHeapSize = '3g'
+            }
+        }
+    }
+
     buildFeatures {
         aidl = true
         buildConfig = true
@@ -446,6 +469,11 @@ addFrameworkJar('framework-16.jar')
 dependencies {
     // Origami: unit tests (fold/tests/test)
     testImplementation libs.junit
+    // Origami: Settings screenshot tests (Robolectric renders, Roborazzi compares)
+    testImplementation libs.robolectric
+    testImplementation libs.roborazzi
+    testImplementation platform(libs.compose.bom)
+    testImplementation libs.compose.ui.test.junit4
 
     implementation projects.iconloaderlib
     implementation projects.searchuilib
