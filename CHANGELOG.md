@@ -4,6 +4,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Home dock styles (31 Dec 2026)
+- Home screen › Dock › Dock style (inner screen) has two more styles: **Swipe-up tray** (today's
+  dock; swipe up on it or tap its handle for more dock apps, recent apps and your folders) and
+  **Split dock** (your apps, the search bar in the middle, then recent apps).
+- Extended row can put the search bar in the row (**Search bar in the row**), and Two rows + pages
+  can **Rest at one row** and open with a swipe up.
+- Every option starts off, so your dock looks as it did. Dock items keep their order; anything
+  removed from the tray waits behind Undo first.
 ### Origami Dock stage 1 (31 Dec 2026)
 - Pinned apps › Custom: your own list for the dock, chosen and ordered in Settings › Origami
   Dock › Choose pinned apps. The Home dock isn't changed; switching back shows it as before.

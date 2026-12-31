@@ -47,6 +47,12 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   keep their order and are only hidden (never lost) across style and count switches, each screen shows
   its own count of the same ordered items, the dock database holds every rank either screen shows, and
   the style is an inner-screen-only setting ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
+- `HomeDockStylesBuildTest`: the remaining home dock styles (Search bar in the row, Swipe-up tray,
+  Split dock, Two rows + pages resting at one row): default options change no stored dock, the
+  tray's ranks are kept in the database and new items go to its first free rank, Rest at one row
+  keeps every item where the open dock has it, the Split dock's bar is centred and its recents
+  shrink first (pinned never), the tray swipe, read-only recents after Clear, options inner-only
+  ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit

@@ -69,7 +69,10 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
         val inner = isFoldableDevice && editingInner()
         val innerStyle = editedDockStyle(inner)
         val shownRows = if (inner) {
-            app.lawnchair.hotseat.HomeDockStyle.inner(innerStyle, prefs.hotseatColumnsUnfolded.getAdapter().state.value, hotseatRows.getAdapter().state.value, dockPages.getAdapter().state.value).rows
+            app.lawnchair.hotseat.HomeDockStyle.inner(
+                innerStyle, prefs.hotseatColumnsUnfolded.getAdapter().state.value, hotseatRows.getAdapter().state.value, dockPages.getAdapter().state.value,
+                app.lawnchair.hotseat.HomeDockStyle.Options(restOneRow = prefs.foldHomeDockRestOneRow.getAdapter().state.value),
+            ).rows
         } else {
             hotseatRows.getAdapter().state.value
         }
@@ -97,6 +100,10 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
             prefs2.hotseatBackgroundCornerRadius.getAdapter(),
             prefs.hotseatBGAlpha.getAdapter(),
             prefs.foldHomeDockStyle.getAdapter(),
+            prefs.foldHomeDockInlineSearch.getAdapter(),
+            prefs.foldHomeDockRestOneRow.getAdapter(),
+            prefs.foldHomeDockTrayApps.getAdapter(),
+            prefs.foldHomeDockSplitRecents.getAdapter(),
             prefs2.dockWidthFactor.getAdapter(),
             prefs2.dockSearchWidthFactor.getAdapter(),
             prefs2.dockSearchAboveDock.getAdapter(),

@@ -26,7 +26,9 @@ class HomeDockStyleTest {
             assertEquals(Layout(icons, rows, pages, false), HomeDockStyle.inner(Style.STANDARD, icons, rows, pages))
         }
         assertEquals(Style.STANDARD, Style.of(null))
-        assertEquals(Style.STANDARD, Style.of("tray")) // unknown (or a later build's) value
+        assertEquals(Style.STANDARD, Style.of("dock_v9")) // unknown (or a later build's) value
+        assertEquals(Style.TRAY, Style.of("tray"))
+        assertEquals(Style.SPLIT, Style.of("split"))
         assertEquals(Style.EXTENDED, Style.of("extended"))
         assertEquals(Style.TWO_ROWS, Style.of("two_rows"))
     }

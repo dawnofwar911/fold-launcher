@@ -119,6 +119,9 @@ public class Hotseat extends FrameLayout implements Insettable {
     private final int mPageIndicatorHeight;
 
     private final ActivityContext mActivity;
+    // Origami: Dock style Split dock's recents side and the tray handle (docs/HOME_DOCK.md)
+    private final app.lawnchair.hotseat.HomeDockRecentsView mFoldRecents;
+    private final app.lawnchair.hotseat.HomeDockTrayHandle mFoldTrayHandle;
 
     PreferenceManager2 preferenceManager2;
     PreferenceManager preferenceManager;
@@ -184,6 +187,15 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
 
         addView(mQsb);
+
+        // In the icons' container, so they fade and move with the dock icons (all apps, overview,
+        // taskbar stash); laid out by onLayout below, in the container's coordinates
+        mFoldRecents = new app.lawnchair.hotseat.HomeDockRecentsView(context);
+        mFoldRecents.setVisibility(GONE);
+        mIconsContainer.addView(mFoldRecents);
+        mFoldTrayHandle = new app.lawnchair.hotseat.HomeDockTrayHandle(context);
+        mFoldTrayHandle.setVisibility(GONE);
+        mIconsContainer.addView(mFoldTrayHandle);
 
         // Create an initial page so alpha/translation channels have a target during construction.
         mPagedView.resetPages(false, null, mActivity.getDeviceProfile());
@@ -571,7 +583,10 @@ public class Hotseat extends FrameLayout implements Insettable {
 
         int width;
         int foldQsbWidth = dp.getFoldHotseatQsbWidthPx(); // Fold: Search bar width setting
-        if (dp.isQsbInline) {
+        app.lawnchair.hotseat.HomeDockSplit.Geometry split = dp.getFoldDockSplitGeometry();
+        if (split != null) {
+            width = split.getQsbWidth(); // Origami: Split dock, the bar between pinned and recents
+        } else if (dp.isQsbInline) {
             width = dp.hotseatQsbWidth;
         } else if (foldQsbWidth > 0) {
             width = foldQsbWidth; // Fold: independent of the dock's width
@@ -581,6 +596,40 @@ public class Hotseat extends FrameLayout implements Insettable {
 
         mQsb.measure(makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY),
                 makeMeasureSpec(dp.getHotseatProfile().getQsbHeight(), MeasureSpec.EXACTLY));
+
+        // Origami: Split dock's recents, from the divider to the grid's right edge
+        boolean showRecents = split != null && split.getRecents() > 0 && !dp.isVerticalBarLayout();
+        mFoldRecents.setVisibility(showRecents ? VISIBLE : GONE);
+        if (showRecents) {
+            int dividerSpace = Math.max(0, split.getRecentsLeft() - split.getDividerX());
+            int recentsWidth = split.getRecentsRight() - split.getDividerX();
+            int gap = Math.max(dp.hotseatBorderSpace, dp.getHotseatProfile().getMinIconSpacePx());
+            mFoldRecents.bind(split.getRecents(), dp.iconSizePx, gap, dividerSpace);
+            mFoldRecents.measure(makeMeasureSpec(Math.max(0, recentsWidth), MeasureSpec.EXACTLY),
+                    makeMeasureSpec(Math.max(0, dp.hotseatCellHeightPx), MeasureSpec.EXACTLY));
+        } else {
+            mFoldRecents.bind(0, dp.iconSizePx, 0, 0);
+        }
+        // Origami: the tray handle (Swipe-up tray, Two rows + pages at one row)
+        boolean showHandle = dp.isFoldDockTray();
+        mFoldTrayHandle.setVisibility(showHandle ? VISIBLE : GONE);
+        if (showHandle) {
+            float density = getResources().getDisplayMetrics().density;
+            mFoldTrayHandle.measure(
+                    makeMeasureSpec(Math.round(app.lawnchair.hotseat.HomeDockTrayHandle.WIDTH_DP * density), MeasureSpec.EXACTLY),
+                    makeMeasureSpec(Math.round(app.lawnchair.hotseat.HomeDockTrayHandle.HEIGHT_DP * density), MeasureSpec.EXACTLY));
+        }
+    }
+
+    /** Origami: the tray handle, or null when this dock has no tray (HomeDockTrayTouchController). */
+    @Nullable
+    public View getFoldTrayHandle() {
+        return mFoldTrayHandle.getVisibility() == VISIBLE ? mFoldTrayHandle : null;
+    }
+
+    /** Origami: reads the Split dock's recent apps again. */
+    public void refreshFoldRecents() {
+        mFoldRecents.refresh();
     }
 
     @Override
@@ -614,7 +663,12 @@ public class Hotseat extends FrameLayout implements Insettable {
 
         int qsbMeasuredWidth = mQsb.getMeasuredWidth();
         int left;
-        if (dp.isQsbInline) {
+        app.lawnchair.hotseat.HomeDockSplit.Geometry split = dp.getFoldDockSplitGeometry();
+        boolean rtl = Utilities.isRtl(getResources());
+        if (split != null) {
+            // Origami: Split dock, centred between the pinned apps and the recents
+            left = rtl ? width - split.getQsbRight() : split.getQsbLeft();
+        } else if (dp.isQsbInline) {
             int qsbSpace = dp.hotseatBorderSpace;
             left = Utilities.isRtl(getResources()) ? r - getPaddingRight() + qsbSpace
                     : l + getPaddingLeft() - qsbMeasuredWidth - qsbSpace;
@@ -625,7 +679,30 @@ public class Hotseat extends FrameLayout implements Insettable {
 
         int bottom = height - dp.getQsbOffsetY();
         int top = bottom - dp.getHotseatProfile().getQsbHeight();
+        if (dp.isFoldDockSearchRow()) {
+            // Origami: search bar in the dock's row: centred on the icons
+            int rowCentre = paddingTop + dp.hotseatCellHeightPx / 2;
+            top = rowCentre - dp.getHotseatProfile().getQsbHeight() / 2;
+            bottom = top + dp.getHotseatProfile().getQsbHeight();
+        }
         mQsb.layout(left, top, right, bottom);
+
+        // Origami: in the icons' container (it starts at paddingLeft, paddingTop)
+        if (mFoldRecents.getVisibility() == VISIBLE && split != null) {
+            int rl = (rtl ? width - split.getRecentsRight() : split.getDividerX()) - paddingLeft;
+            int rr = rl + mFoldRecents.getMeasuredWidth();
+            mFoldRecents.layout(rl, 0, rr, mFoldRecents.getMeasuredHeight());
+        }
+        if (mFoldTrayHandle.getVisibility() == VISIBLE) {
+            // Above the topmost thing in the dock (the search bar above the icons, or the icons)
+            int contentTop = paddingTop;
+            if (mQsb.getVisibility() == VISIBLE && top < contentTop) contentTop = Math.max(0, top);
+            int hw = mFoldTrayHandle.getMeasuredWidth();
+            int hh = mFoldTrayHandle.getMeasuredHeight();
+            int hl = (width - hw) / 2 - paddingLeft;
+            int ht = contentTop - hh - paddingTop;
+            mFoldTrayHandle.layout(hl, ht, hl + hw, ht + hh);
+        }
     }
 
     /**
