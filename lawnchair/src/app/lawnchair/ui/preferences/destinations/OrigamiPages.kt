@@ -689,10 +689,10 @@ private fun OrigamiHomeFoldersPage() {
                     folderRows.onChange(rows)
                     // Per-screen trim: the style is shared, its grid is set on the other screen too
                     otherScreenForPreset()?.let { other ->
-                        val rowsKey = app.lawnchair.preferences.ScreenScope.keyFor("pref_folderRows", other)
+                        val rowsKey = ScreenScope.keyFor("pref_folderRows", other)
                         com.android.launcher3.LauncherPrefs.getPrefs(context).edit().putInt(rowsKey, rows).apply()
                         presetScope.launch {
-                            prefs2.writeRawValue(app.lawnchair.preferences.ScreenScope.keyFor("folder_columns", other), columns)
+                            prefs2.writeRawValue(ScreenScope.keyFor("folder_columns", other), columns)
                         }
                     }
                 }

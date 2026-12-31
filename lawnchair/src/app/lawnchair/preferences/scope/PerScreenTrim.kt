@@ -112,7 +112,12 @@ object PerScreenTrim {
     /** Moved from per-screen to shared: Look › Glass and blur (and the old wallpaper blur keys). */
     @JvmField
     val MOVED_GLASS: Set<String> = setOf(
-        ,
+        "pref_enableWallpaperBlur", "pref_glassBlurEnabled", "pref_glassBlurRadius",
+        "pref_glassBlurStyle", "pref_glassMaxOpacity", "pref_glassSurfaceDock",
+        "pref_glassSurfaceDrawer", "pref_glassSurfaceFolders", "pref_glassSurfacePopups",
+        "pref_glassSurfaceSearch", "pref_glassSurfaceSheets", "pref_glassSurfaceWallpaper",
+        "pref_glassSurfaceWidgets", "pref_glassTextureEnabled", "pref_glassTextureIntensity",
+        "pref_glassTextureStyle", "pref_wallpaperBlur", "pref_wallpaperBlurFactor",
     )
 
     /** Every key that was per screen before the trim and is shared now. */

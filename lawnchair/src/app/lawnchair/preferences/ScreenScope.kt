@@ -22,6 +22,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences2.PreferenceManager2
 import com.android.launcher3.InvariantDeviceProfile
@@ -180,7 +181,7 @@ object ScreenScope {
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
             // Per-screen trim: the moved keys read per screen until its migration has run
             SettingScopes.trimPending = runCatching {
-                sp.getInt(app.lawnchair.preferences.scope.PerScreenTrim.KEY_DONE, 0) != app.lawnchair.preferences.scope.PerScreenTrim.DONE
+                sp.getInt(PerScreenTrim.KEY_DONE, 0) != PerScreenTrim.DONE
             }.getOrDefault(true)
             checkCrashLoop(sp)
             migrateScreenOnly(sp)
