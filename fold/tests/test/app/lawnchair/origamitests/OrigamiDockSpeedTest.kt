@@ -91,8 +91,8 @@ class OrigamiDockSpeedTest {
     @Test fun aFreshListThatAgreesKeepsTheDecision() {
         val fresh = drag.map { it.copy() }
         assertNull(DockTaskCache.agree(drag, fresh, spark))
-        // order or other apps' hidden tasks don't matter
-        val reordered = fresh.reversed() + DockTask(9800, "com.example.other", false)
+        // the order of the split's tasks and other apps' hidden tasks don't matter
+        val reordered = listOf(fresh[1], fresh[0], fresh[4], fresh[2], fresh[3]) + DockTask(9800, "com.example.other", false)
         assertNull(DockTaskCache.agree(drag, reordered, spark))
         // and both lists decide the same move
         val a = DockSplitReplace.decide(DockWindowsResult.SPLIT, drag, spark, spotify, DockSplitSide.RIGHT, DockSplitMembers(), 0, homes)
@@ -109,6 +109,8 @@ class OrigamiDockSpeedTest {
         assertNotNull(DockTaskCache.agree(drag, drag.map { if (it.id == 9712) it.copy(visible = true) else it }, spark))
         // the split changed
         assertNotNull(DockTaskCache.agree(drag, drag.map { if (it.id == 9492) it.copy(visible = false) else it }, spark))
+        // the dropped app's tasks in another order: the move takes the first one, so decide again
+        assertNotNull(DockTaskCache.agree(drag, listOf(drag[0], drag[1], drag[3], drag[2], drag[4]), spark))
         // the dropped app got a new task
         assertNotNull(DockTaskCache.agree(drag, drag + DockTask(9750, spark, false, "x"), spark))
         // nothing read
