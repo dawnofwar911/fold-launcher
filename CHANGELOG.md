@@ -10,7 +10,23 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   home screens.
 - A safety check on every bulk change to home (DIY fine grid conversion, Glance resize and its
   Undo, the pile-up recovery, restoring a layout copy, Import layout's Undo): if it would leave
-  fewer apps, folders or widgets than it should, nothing is changed and the debug log says why.
+  fewer apps, folders or widgets than it should, nothing is changed and the debug log says why
+  ("home item guard").
+
+### Blank home after a fold, Shizuku drops (31 Dec 2026)
+- Home can no longer stay blank after folding or unfolding: 1.5 s after every fold change it is
+  checked, and anything still hiding it (a rebuild that never showed, the unfold pose, the -1 feed
+  left half open, pages or dock left see-through, a missing first bind) is put back and logged
+  ("home guard" in the debug log). Home items are never moved or removed by it.
+- Folding or unfolding with the -1 feed open no longer leaves home shifted out and faded once the
+  feed's window goes; home comes back at once.
+- The unfold pose is no longer made again after it was dropped for being held too long.
+- Shizuku dropping (wireless debugging, Auto Blocker) no longer leaves the dock without split
+  until Origami restarts: the dock's shell service binds again by itself when Shizuku is back,
+  and a dead service is noticed at once and retried with a growing wait. Glass's live capture
+  rebinds the same way, and a quick Shizuku flap no longer rebuilds home twice.
+- Glass & blur and Origami Dock show one quiet line when Shizuku isn't running (only while a
+  setting that needs it is on), with Open Shizuku.
 
 ### Dock split after build 385 (31 Dec 2026)
 - Dropping an app on a split that was in it a moment ago works again: the dock read only the

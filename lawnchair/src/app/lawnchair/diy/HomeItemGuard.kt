@@ -24,7 +24,7 @@ package app.lawnchair.diy
  * putting a backup or an import's Undo copy back) counts the table's rows by item type before it
  * writes and again before it commits ([HomeItemGuardDb]). When fewer rows of any type are left
  * than the batch may leave, it refuses: the transaction is rolled back, so nothing changes, and
- * one "home guard: refused" line goes to the FoldHome log with the counts.
+ * one "home item guard: ... refused" line goes to the FoldHome log with the counts.
  *
  * What a batch may leave ([Expect]):
  * - [Expect.Same]: moves only (positions, pages, spans). Every type keeps its count.
@@ -123,7 +123,7 @@ object HomeItemGuard {
             val a = after.ofType(t)
             if (a < b) "${typeName(t)} $b -> $a" else null
         }
-        val head = "home guard: $label on $table ($expect)"
+        val head = "home item guard: $label on $table ($expect)"
         return when (expect) {
             Expect.Same -> {
                 val gained = (before.types + after.types).mapNotNull { t ->

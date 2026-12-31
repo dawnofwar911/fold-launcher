@@ -132,7 +132,7 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   anonymised and keep the layout's shape (separate-layouts plan, M0).
 - `HomeItemGuardTest`: the home item-count guard (`HomeItemGuard`): a bulk write that would leave
   fewer home items of a type than it may (moves only, no loss, a whole copy, a replace with its own
-  Undo) is refused and rolled back, with one "home guard:" log line; run on the sample databases.
+  Undo) is refused and rolled back, with one "home item guard:" log line; run on the sample databases.
 - `FoldBindTimingTest`: the fold timing baseline (`FoldBindTiming`): one "fold timing:" line per
   fold with the configuration change's main-thread steps, the bind's first page, all pages and the
   first frame after it, for a relayout and a hidden rebuild.

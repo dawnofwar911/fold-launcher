@@ -77,6 +77,18 @@ public class LauncherClient {
     /** Origami: whether windowAttached(2) went out for this client's window and wasn't undone. */
     private boolean mWindowAttached;
 
+    /** Origami: the last feed progress the overlay sent this client (0 home, 1 feed). */
+    float mLastProgress;
+
+    /**
+     * Origami: whether a feed window is attached to a launcher window now (the home guard: a
+     * launcher showing feed progress with no feed window left is stuck, see HomeGuard).
+     */
+    public static boolean foldIsWindowAttached() {
+        LauncherClient c = sAttached.get();
+        return c != null && c.mWindowAttached && !c.mDestroyed;
+    }
+
     private final String mId = Integer.toHexString(System.identityHashCode(this));
 
     public void setAttachExtras(AttachExtras extras) {
@@ -132,6 +144,7 @@ public class LauncherClient {
                 case 2:
                     if ((mClient.mServiceState & 1) != 0) {
                         float floatValue = (float) message.obj;
+                        mClient.mLastProgress = floatValue;
                         mClient.mScrollCallback.onOverlayScrollChanged(floatValue);
                     }
                     return true;
@@ -511,6 +524,20 @@ public class LauncherClient {
             Log.i(FEED_TAG, "overlay: detach client " + mId + " (" + reason + ")");
         }
         mWindowAttached = false;
+        // Origami: the feed's window goes with this detach, so home must not stay where the feed
+        // was (shifted out and faded by its progress). A fold or unfold with the feed open
+        // detaches it (reconnect) and nothing sent progress 0 again: a blank home candidate,
+        // 31 Dec. Put home back now; the feed sends its own progress again once it attaches.
+        if (mLastProgress > 0f) {
+            float was = mLastProgress;
+            mLastProgress = 0f;
+            Log.i(FEED_TAG, "overlay: window detached with the feed at " + was + "; home put back");
+            try {
+                mActivity.runOnUiThread(() -> mScrollCallback.onOverlayScrollChanged(0f));
+            } catch (RuntimeException ignored) {
+                // LC-Ignored: activity gone
+            }
+        }
         if (sAttached.get() == this) {
             sAttached = new WeakReference<>(null);
         }
