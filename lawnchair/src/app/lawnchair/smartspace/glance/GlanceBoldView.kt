@@ -66,6 +66,9 @@ class GlanceBoldView @JvmOverloads constructor(
     private var reserveButtons = false
     private var plate = false
 
+    // Origami: the plate's padding without drawing it (the wide Glance draws one plate behind all of it)
+    private var plateDrawn = true
+
     private var textColor = Color.WHITE
     private var accentColor = Color.WHITE
     private var colorsSet = false
@@ -457,10 +460,19 @@ class GlanceBoldView @JvmOverloads constructor(
         requestLayout()
     }
 
-    /** A soft translucent plate behind the block (Glass and blur on for widgets). */
-    fun setPlate(on: Boolean) {
-        if (plate == on) return
+    /**
+     * A soft translucent plate behind the block (Glass and blur on for widgets). [drawn] false
+     * keeps the plate's spacing but leaves the drawing to the host (the wide Glance's one plate).
+     */
+    @JvmOverloads
+    fun setPlate(on: Boolean, drawn: Boolean = true) {
+        if (plate == on && plateDrawn == drawn) {
+            // The look (soft / frosted) may have changed
+            if (on && drawn) applyColors()
+            return
+        }
         plate = on
+        plateDrawn = drawn
         val h = if (on) resources.getDimensionPixelSize(R.dimen.glance_bold_plate_padding_horizontal) else 0
         val v = if (on) resources.getDimensionPixelSize(R.dimen.glance_bold_plate_padding_vertical) else 0
         setPadding(h, v, h, v)
@@ -488,15 +500,7 @@ class GlanceBoldView @JvmOverloads constructor(
         content?.let { c -> (0 until visual.childCount).forEach { styleVisual(visual.getChildAt(it) as ImageView, c.visualStyle) } }
         // Fold: feathered plate, no stroke, drawn inside the view so no bound clips it into a line.
         // Dark glass under light text, light glass under dark text.
-        background = if (plate) {
-            FeatheredPlateDrawable(
-                color = if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT,
-                radius = resources.getDimension(R.dimen.glance_bold_plate_corner),
-                feather = resources.getDimension(R.dimen.glance_bold_plate_feather),
-            )
-        } else {
-            null
-        }
+        background = if (plate && plateDrawn) plateDrawable(context, textColor) else null
     }
 
     private fun styleButton(view: TextView) {
@@ -592,6 +596,40 @@ class GlanceBoldView @JvmOverloads constructor(
     }
 
     companion object {
+        /**
+         * Origami: the Glance's background plate for text in [textColor]: the soft feathered plate,
+         * or with "Frosted glass" on, the same frosted home-backdrop glass as the wide layouts'
+         * small cards ([app.lawnchair.theme.blur.BlurTokens.GlanceWideTileBackground], the
+         * widgets' Glass & blur switch; a plain translucent plate when glass is off).
+         */
+        @JvmStatic
+        fun plateDrawable(context: Context, textColor: Int): Drawable {
+            val res = context.resources
+            val frosted = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlateFrosted.get() }.getOrDefault(false)
+            if (frosted) {
+                val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { context.getColor(if (isLight(textColor)) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50) }
+                        .getOrDefault(if (isLight(textColor)) Color.BLACK else Color.WHITE)
+                } else {
+                    if (isLight(textColor)) Color.BLACK else Color.WHITE
+                }
+                val d = runCatching { app.lawnchair.theme.blur.BlurTokens.GlanceWideTileBackground.resolve(context) }.getOrNull() ?: GradientDrawable()
+                d.cornerRadius = res.getDimension(R.dimen.glance_bold_plate_corner)
+                d.setColor(ColorUtils.setAlphaComponent(base, FROSTED_ALPHA))
+                return d
+            }
+            // Fold: feathered plate, no stroke, drawn inside the view so no bound clips it into a line.
+            // Dark glass under light text, light glass under dark text.
+            return FeatheredPlateDrawable(
+                color = if (isLight(textColor)) PLATE_DARK else PLATE_LIGHT,
+                radius = res.getDimension(R.dimen.glance_bold_plate_corner),
+                feather = res.getDimension(R.dimen.glance_bold_plate_feather),
+            )
+        }
+
+        /** As the wide layouts' small cards (GlanceWideStyle.plate, not strong). */
+        private const val FROSTED_ALPHA = 0x33
+
         private const val SUPPORT_ALPHA = 0.8f
         private const val TRACK_ALPHA = 0.28f
         private const val TONAL_ALPHA = 0x47

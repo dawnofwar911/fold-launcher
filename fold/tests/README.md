@@ -13,11 +13,14 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   values come back unchanged; a drop while Enhanced Glance is still chosen settles first
   ([docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md)).
 - `GlanceReflowTest`: moving the home screen out of the built-in Glance's way when its size changes
-  (`GlanceReflow`): a page with room shifts as a whole (down when the Glance grows, up when it
-  shrinks); otherwise only the items in the way move, to a free cell, the next page with room or new
-  pages, in reading order; nothing is deleted or resized, nothing lands in a Glance row or on another
-  item; a size no page can take moves nothing. Also the inner-screen-only settings (`ScreenOnly`:
-  one shared value, shown while editing the inner screen, the old inner copy promoted once).
+  (`GlanceReflow`): a page moves down as a whole (back up when the Glance shrinks), only the items
+  pushed past the bottom go to the top of the next page in the same columns, cascading page by page
+  and onto new pages; DIY fine grid moves in whole rows; nothing is deleted or resized, nothing
+  lands in a Glance row or on another item, a size no page can take moves nothing, and `verify`
+  rejects a bad plan. The recovery on other loads (`GlanceReflow.recover`) moves only items off the
+  grid, under the Glance or (without overlap) on another item. Also the inner-screen-only settings
+  (`ScreenOnly`: one shared value, shown while editing the inner screen, the old inner copy promoted
+  once).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit

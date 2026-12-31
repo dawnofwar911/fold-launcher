@@ -113,7 +113,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
             for (i in 1 until childCount) getChildAt(i).visibility = View.GONE
             block.visibility = View.VISIBLE
             block.setReserveButtons(reserveButtons)
-            block.setPlate(useGlassPlate())
+            block.setPlate(useGlassPlate(), drawn = !hostPlate)
             if (iconTintColor != 0) block.setTextColor(iconTintColor)
         } else {
             bold?.visibility = View.GONE
@@ -133,7 +133,19 @@ class BcSmartspaceCard @JvmOverloads constructor(
      */
     private val platePrefListener = PreferenceChangeListener {
         // Settings change it while the launcher sits behind them: apply it on the card's thread.
-        post { if (tall) bold?.setPlate(useGlassPlate()) }
+        post { if (tall) bold?.setPlate(useGlassPlate(), drawn = !hostPlate) }
+    }
+
+    /**
+     * Origami: the wide Glance draws one plate behind the whole Glance (both panels of the inner
+     * screen); the card keeps the plate's spacing but doesn't draw its own.
+     */
+    private var hostPlate = false
+
+    fun setHostPlate(host: Boolean) {
+        if (hostPlate == host) return
+        hostPlate = host
+        if (tall) bold?.setPlate(useGlassPlate(), drawn = !host)
     }
 
     // Origami: the 1-row ticking timer title (see setSmartspaceTarget)
@@ -170,13 +182,15 @@ class BcSmartspaceCard @JvmOverloads constructor(
         super.onAttachedToWindow()
         if (tickTitle != null) post(titleTicker)
         PreferenceManager.getInstance(context).glanceBoldPlate.addListener(platePrefListener)
+        PreferenceManager.getInstance(context).glanceBoldPlateFrosted.addListener(platePrefListener)
         // Changed while this card was detached (another page, a rebuilt Glance).
-        if (tall) bold?.setPlate(useGlassPlate())
+        if (tall) bold?.setPlate(useGlassPlate(), drawn = !hostPlate)
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(titleTicker)
         PreferenceManager.getInstance(context).glanceBoldPlate.removeListener(platePrefListener)
+        PreferenceManager.getInstance(context).glanceBoldPlateFrosted.removeListener(platePrefListener)
         super.onDetachedFromWindow()
     }
 

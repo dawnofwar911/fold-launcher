@@ -49,6 +49,8 @@ object EgGlanceGating {
         "glance_placement",
         "glance_height_rows",
         "pref_foldGlanceBoldPlate",
+        // The plate's look (soft / frosted glass), on the plate's row
+        "pref_foldGlanceBoldPlateFrosted",
         // glance-wide v1: "Full width when unfolded" (docs/contracts/glance-wide-v1.md)
         "glance_wide_inner",
         // The built-in Glance's width (Normal / Full across the inner screen)
