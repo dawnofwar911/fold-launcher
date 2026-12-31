@@ -153,6 +153,7 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.LOOK -> OrigamiLookPage()
         OrigamiPageId.LOOK_ICON_DETAILS -> OrigamiLookIconDetailsPage()
         OrigamiPageId.LOOK_FONTS -> OrigamiLookFontsPage()
+        OrigamiPageId.LOOK_GLASS -> GlassBlurContent()
         OrigamiPageId.LOOK_UNFOLD -> OrigamiLookUnfoldPage()
         OrigamiPageId.GESTURES -> OrigamiGesturesPage()
         OrigamiPageId.GESTURES_RECENTS -> OrigamiGesturesRecentsPage()
