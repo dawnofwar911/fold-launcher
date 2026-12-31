@@ -30,7 +30,7 @@ Tests: `DockSearchWidthTest`.
 
 ## Dock page (Settings › Home screen › Dock)
 
-Order: Show dock and the preview · Layout (Dock style on the inner screen, Dock icons, Rows, Pages,
+Order: Show dock and the preview · Layout (Dock style on the inner screen, Icons, Rows, Pages,
 Dock width on the cover, Show labels) · Search bar · Background (Colour and opacity, Corner radius
 and Margins only while Show background is on) · Position (Space below dock).
 
@@ -40,6 +40,12 @@ and Margins only while Show background is on) · Position (Space below dock).
   redraws when any of them changes.
 - **Dock width** only appears on the cover (and on phones): on two panels Launcher3 keeps its own
   geometry (`DeviceProfile.isFoldDockWidthApplied`), so the row did nothing on the inner screen.
+- **Search bar** (Origami / Google / Off), **Position** (Below dock / Above dock) and **Width**
+  (Dock / Home icons / Custom) are here: where the bar sits. What it does and how it looks
+  (engine, what tapping it opens, the drawer bar's buttons, accent, corners, opacity, outline) is
+  Search › Search bar, linked both ways ("Search engine and look" here, "In the dock" there).
+- **Colour and opacity** reads "Glass" and opens Look › Glass and blur while the glass dock
+  surface is on, since glass replaces the dock's colour (`BlurTokens.DockBackground`).
 - **Margins** are insets of the background plate (`Hotseat.setUpBackground`), so the link is only
   shown while Show background is on. **Space below dock** works either way and moved up from the
   Margins page to the Dock page.

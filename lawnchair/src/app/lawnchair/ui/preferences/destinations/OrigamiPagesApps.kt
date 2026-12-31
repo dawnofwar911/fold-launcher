@@ -312,7 +312,7 @@ internal fun OrigamiSearchPage() {
     val prefs2 = preferenceManager2()
     val mode = prefs2.hotseatMode.getAdapter().state.value
     val provider = prefs2.hotseatQsbProvider.getAdapter().state.value
-    PreferenceGroup(heading = stringResource(R.string.origami_page_dock_search_bar)) {
+    PreferenceGroup {
         OrigamiNavRow(
             OrigamiPageId.SEARCH_DOCK_BAR,
             label = R.string.search_bar_label,
@@ -337,20 +337,6 @@ internal fun OrigamiSearchPage() {
                 adapter = prefs2.foldPixelSearch.getAdapter(),
                 label = stringResource(id = R.string.fold_search_pixel_label),
                 description = stringResource(id = R.string.fold_search_pixel_description),
-            )
-        }
-        OrigamiAnchor("dock_opens_drawer", icon = Icons.Outlined.CallToAction) {
-            SwitchPreference(
-                adapter = prefs2.dockSearchOpensDrawer.getAdapter(),
-                label = stringResource(id = R.string.fold_search_dock_opens_drawer_label),
-                description = stringResource(id = R.string.fold_search_dock_opens_drawer_description),
-            )
-        }
-        OrigamiAnchor("match_dock_bar", icon = Icons.Outlined.Mic) {
-            SwitchPreference(
-                label = stringResource(R.string.allapps_match_qsb_style_label),
-                description = stringResource(R.string.allapps_match_qsb_style_description),
-                adapter = prefs2.matchHotseatQsbStyle.getAdapter(),
             )
         }
     }
@@ -414,7 +400,18 @@ internal fun OrigamiSearchDockBarPage() {
         strokeWidth = stroke.state.value,
         strokeColor = strokeColor.state.value,
     )
-    PreferenceGroup(heading = stringResource(R.string.origami_section_provider)) {
+    // Where the bar sits is on the Dock page; this page is what it does and how it looks (P10)
+    val above = prefs2.dockSearchAboveDock.getAdapter().state.value
+    PreferenceGroup {
+        OrigamiNavRow(
+            OrigamiPageId.HOME_DOCK,
+            label = R.string.origami_search_bar_in_dock,
+            anchor = "search_bar_in_dock",
+            subtitle = stringResource(if (above) R.string.dock_search_position_above else R.string.dock_search_position_below),
+            icon = Icons.Outlined.CallToAction,
+        )
+    }
+    PreferenceGroup(heading = stringResource(R.string.origami_section_what_it_does)) {
         OrigamiRouteRow(
             label = R.string.search_provider,
             destination = DockSearchProvider,
@@ -422,8 +419,22 @@ internal fun OrigamiSearchDockBarPage() {
             subtitle = stringResource(provider.name),
             icon = Icons.Outlined.TravelExplore,
         )
+        OrigamiAnchor("dock_opens_drawer", icon = Icons.Outlined.Search) {
+            SwitchPreference(
+                adapter = prefs2.dockSearchOpensDrawer.getAdapter(),
+                label = stringResource(id = R.string.origami_search_tap_opens_app_search),
+                description = stringResource(id = R.string.fold_search_dock_opens_drawer_description),
+            )
+        }
+        OrigamiAnchor("match_dock_bar", icon = Icons.Outlined.Mic) {
+            SwitchPreference(
+                label = stringResource(R.string.origami_search_same_buttons),
+                description = stringResource(R.string.allapps_match_qsb_style_description),
+                adapter = prefs2.matchHotseatQsbStyle.getAdapter(),
+            )
+        }
     }
-    PreferenceGroup(heading = stringResource(R.string.style)) {
+    PreferenceGroup(heading = stringResource(R.string.origami_section_look_short)) {
         OrigamiAnchor("qsb_accent", icon = Icons.Outlined.Palette) {
             SwitchPreference(adapter = themed, label = stringResource(id = R.string.apply_accent_color_label))
         }
