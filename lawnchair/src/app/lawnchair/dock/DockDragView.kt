@@ -89,6 +89,12 @@ class DockDragView(
         textAlign = Paint.Align.CENTER
     }
     private val rect = RectF()
+
+    // Stage 1 drop preview (One UI drag-to-split): the half it lands in, softly lit, the app's icon large in it
+    private val previewFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val previewRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val previewIcon: Drawable? = iconIn?.constantState?.newDrawable(resources)?.mutate()
+    private val previewRect = RectF()
     private var appearAnim: ValueAnimator? = null
     private var litAnim: ValueAnimator? = null
     private var iconAnim: ValueAnimator? = null
@@ -221,32 +227,38 @@ class DockDragView(
         drawTarget(canvas, DockDropTarget.RIGHT, zones.right, 28f, "Split right", null)
         zones.popup?.let { drawTarget(canvas, DockDropTarget.POPUP, it, 24f, "Pop-up view", "Shizuku") }
         canvas.restore()
+        // Over the targets: the half it lands in, then the icon under the finger
+        drawPreview(canvas)
         drawIcon(canvas)
     }
 
     private fun drawTarget(canvas: Canvas, target: DockDropTarget, r: DockRect, radiusDp: Float, text: String, sub: String?) {
-        val isLit = lit == target
+        // A half under the finger is the preview's (drawPreview): its target stays quiet
+        val half = target == DockDropTarget.LEFT || target == DockDropTarget.RIGHT
+        val isLit = lit == target && !half
         val p = if (isLit) litProgress else 0f
         val a = appear
         rect.set(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat())
         val radius = radiusDp * density
-        fill.color = blend(style.targetSurface, style.accentContainer, p)
-        fill.alpha = (Color.alpha(fill.color) * a).toInt()
+        // The lit half's own target fades back so the preview reads first
+        val quiet = if (half && lit == target) 1f - 0.6f * litProgress else 1f
+        fill.color = blend(style.targetSurface, style.litSurface, p)
+        fill.alpha = (Color.alpha(fill.color) * a * quiet).toInt()
         canvas.drawRoundRect(rect, radius, radius, fill)
         if (isLit && p > 0f) {
             // A soft radial bloom (16 % accent) under the finger, and the 3 dp rim: light, not a line
             val bloomR = max(rect.width(), rect.height()) * 0.6f
             bloom.shader = RadialGradient(
                 fingerX.coerceIn(rect.left, rect.right), fingerY.coerceIn(rect.top, rect.bottom), bloomR,
-                Color.argb((41 * p * a).toInt(), Color.red(style.accent), Color.green(style.accent), Color.blue(style.accent)),
+                Color.argb((41 * p * a).toInt(), Color.red(style.peach), Color.green(style.peach), Color.blue(style.peach)),
                 Color.TRANSPARENT, Shader.TileMode.CLAMP,
             )
             canvas.save()
             canvas.clipRect(rect)
             canvas.drawRoundRect(rect, radius, radius, bloom)
             canvas.restore()
-            rim.strokeWidth = 3f * density * p
-            rim.color = style.accent
+            rim.strokeWidth = 1.5f * density * p
+            rim.color = style.peach
             rim.alpha = (255 * a * p).toInt()
             val inset = rim.strokeWidth / 2f
             rect.inset(inset, inset)
@@ -257,14 +269,15 @@ class DockDragView(
             dashed.alpha = (160 * a).toInt()
             canvas.drawRoundRect(rect, radius, radius, dashed)
         }
-        val textColor = if (isLit) blend(style.onSurface, style.onAccentContainer, p) else style.onSurface
+        val textColor = style.onSurface
         title.color = textColor
-        title.alpha = (255 * a).toInt()
+        title.alpha = (255 * a * quiet).toInt()
         note.color = if (isLit) textColor else style.onSurfaceVariant
         note.alpha = (220 * a).toInt()
         val cy = rect.centerY()
         val line = when {
-            isLit && target != DockDropTarget.FULL_SCREEN -> "Release to open $label here"
+            isLit && target == DockDropTarget.POPUP -> "Release to open $label here"
+            half && lit == target -> null
             else -> sub
         }
         if (line != null && rect.height() > 64f * density) {
@@ -275,14 +288,41 @@ class DockDragView(
         }
     }
 
+    /** The half the app will land in: a soft peach wash, a fine rim, the app's icon large in its middle. */
+    private fun drawPreview(canvas: Canvas) {
+        if (lit != DockDropTarget.LEFT && lit != DockDropTarget.RIGHT) return
+        val area = DockDropPreview.area(lit, zones, width, height, height - zones.cancelTop) ?: return
+        val p = litProgress * appear
+        if (p <= 0f) return
+        val m = 8f * density
+        previewRect.set(area.left + m, area.top + m + 36f * density, area.right - m, area.bottom - m)
+        val radius = 28f * density
+        previewFill.color = style.previewFill
+        previewFill.alpha = (Color.alpha(style.previewFill) * p).toInt()
+        canvas.drawRoundRect(previewRect, radius, radius, previewFill)
+        previewRim.strokeWidth = 1.5f * density
+        previewRim.color = style.peach
+        previewRim.alpha = (128 * p).toInt()
+        canvas.drawRoundRect(previewRect, radius, radius, previewRim)
+        val d = previewIcon ?: return
+        val size = DockDropPreview.iconPx(area, density) * (0.85f + 0.15f * p)
+        val cx = previewRect.centerX()
+        val cy = previewRect.centerY()
+        d.setBounds((cx - size / 2f).toInt(), (cy - size / 2f).toInt(), (cx + size / 2f).toInt(), (cy + size / 2f).toInt())
+        d.alpha = (255 * p).toInt().coerceIn(0, 255)
+        d.draw(canvas)
+    }
+
     private fun drawIcon(canvas: Canvas) {
         val d = icon ?: return
-        val size = DockGeometry.ICON_DP * density * iconScale
+        // Over a half the preview carries the icon: the one under the finger steps back
+        val overHalf = (lit == DockDropTarget.LEFT || lit == DockDropTarget.RIGHT)
+        val size = DockGeometry.ICON_DP * density * iconScale * (if (overHalf) 1f - 0.25f * litProgress else 1f)
         val l = (iconX - size / 2f).toInt()
         val t = (iconY - size / 2f - 24f * density * (iconScale - 1f) / 0.3f).toInt()
         d.setBounds(l, t, l + size.toInt(), t + size.toInt())
         val old = d.alpha
-        d.alpha = (255 * iconAlpha).toInt().coerceIn(0, 255)
+        d.alpha = (255 * iconAlpha * (if (overHalf) 1f - 0.4f * litProgress else 1f)).toInt().coerceIn(0, 255)
         d.draw(canvas)
         d.alpha = old
     }

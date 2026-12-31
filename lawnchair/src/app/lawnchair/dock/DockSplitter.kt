@@ -435,6 +435,18 @@ class DockSplitter(private val host: Host) {
         }
     }
 
+    /**
+     * Stage 1 running dots: the task list (read-only `am stack list`, on the read thread, never
+     * the split worker and never WMShell). Nothing without Shizuku.
+     */
+    fun readTasksForDots(onRead: (List<DockTask>) -> Unit) {
+        if (!DockShell.availableCached()) return
+        io.execute {
+            val tasks = runCatching { readTaskList().tasks }.getOrNull() ?: return@execute
+            onRead(tasks)
+        }
+    }
+
     /** Opens [app] in a pop-up window (menu "Open in pop-up view", drop on the pop-up target). */
     fun popup(app: DockApp) {
         cancel("a new request")

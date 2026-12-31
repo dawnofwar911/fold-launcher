@@ -56,6 +56,23 @@ class DockStyle(val dark: Boolean, val glass: Boolean, val reducedMotion: Boolea
     val onAccentContainer: Int = if (dark) Color.rgb(226, 231, 255) else Color.rgb(20, 30, 66)
     val targetSurface: Int = if (dark) Color.argb(235, 30, 23, 17) else Color.argb(240, 250, 246, 240)
 
+    /**
+     * Stage 1's one accent (Alex: quiet, single peach accent): the drop preview's soft highlight
+     * and rim, and the running dots under dock icons.
+     */
+    val peach: Int = if (dark) Color.rgb(255, 196, 166) else Color.rgb(176, 92, 56)
+
+    /** The drop preview's fill: the accent at 18 % over the glass tint. */
+    val previewFill: Int = Color.argb(46, Color.red(peach), Color.green(peach), Color.blue(peach))
+
+    /** A lit full-screen or pop-up target: the target surface with 18 % of the accent mixed in. */
+    val litSurface: Int = Color.argb(
+        Color.alpha(targetSurface),
+        (Color.red(targetSurface) * 0.82f + Color.red(peach) * 0.18f).toInt(),
+        (Color.green(targetSurface) * 0.82f + Color.green(peach) * 0.18f).toInt(),
+        (Color.blue(targetSurface) * 0.82f + Color.blue(peach) * 0.18f).toInt(),
+    )
+
     /** The search field in the dock's drawer. */
     val field: Int = if (dark) Color.rgb(56, 46, 40) else Color.rgb(234, 226, 216)
 

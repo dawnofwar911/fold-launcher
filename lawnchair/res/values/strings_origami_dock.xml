@@ -33,7 +33,15 @@
     <string name="origami_dock_pinned" translatable="false">Pinned apps</string>
     <string name="origami_dock_pinned_home" translatable="false">Origami dock</string>
     <string name="origami_dock_pinned_custom" translatable="false">Custom</string>
-    <string name="origami_dock_pinned_note" translatable="false">Uses your Home dock\'s apps, in its order. A custom list comes in a later version.</string>
+    <string name="origami_dock_pinned_note" translatable="false">Uses your Home dock\'s apps, in its order</string>
+    <string name="origami_dock_pinned_note_custom" translatable="false">Your own list. The Home dock isn\'t changed</string>
+    <string name="origami_dock_pinned_choose" translatable="false">Choose pinned apps</string>
+    <string name="origami_dock_pinned_none" translatable="false">None yet</string>
+    <string name="origami_dock_pinned_add" translatable="false">Add apps</string>
+    <string name="origami_dock_pinned_full" translatable="false">The list is full</string>
+    <string name="origami_dock_pinned_remove" translatable="false">Remove %1$s</string>
+    <string name="origami_dock_pairs" translatable="false">App pairs</string>
+    <string name="origami_dock_pairs_none" translatable="false">Long-press the dock\'s divider while two apps are side by side</string>
     <string name="origami_dock_recents" translatable="false">Recent apps</string>
     <string name="origami_dock_recents_summary" translatable="false">Portrait fits 3 next to 6 pinned apps, landscape up to 5</string>
     <string name="origami_dock_drawer_button_pref" translatable="false">App drawer button</string>
@@ -56,7 +64,7 @@
     <string name="origami_dock_hide_fullscreen" translatable="false">Hide in full-screen apps and games</string>
     <string name="origami_dock_hide_fullscreen_summary" translatable="false">Games for now (apps that say they are one); full-screen video detection comes later</string>
     <string name="origami_dock_haptics" translatable="false">Haptics</string>
-    <string name="origami_dock_haptics_summary" translatable="false">Ticks on reveal and long-press. Also follows the system setting</string>
+    <string name="origami_dock_haptics_summary" translatable="false">Ticks on reveal, long-press and when a drag reaches a half. Follows the system setting</string>
 
     <string name="origami_dock_section_permissions" translatable="false">Permissions</string>
     <string name="origami_dock_service" translatable="false">Accessibility service</string>
@@ -98,4 +106,13 @@
     <string name="origami_dock_menu_app_info" translatable="false">App info</string>
     <string name="origami_dock_drawer_search" translatable="false">Search apps</string>
     <string name="origami_dock_drawer_empty" translatable="false">No apps match</string>
+
+    <!-- Stage 1: app pairs -->
+    <string name="origami_dock_save_pair" translatable="false">Save pair</string>
+    <string name="origami_dock_save_pair_none" translatable="false">Open two apps side by side first</string>
+    <string name="origami_dock_pair_saved" translatable="false">Pair saved: %1$s | %2$s</string>
+    <string name="origami_dock_pair_title" translatable="false">%1$s | %2$s</string>
+    <string name="origami_dock_pair_description" translatable="false">%1$s and %2$s side by side</string>
+    <string name="origami_dock_remove_pair" translatable="false">Remove pair</string>
+    <string name="origami_dock_pair_missing" translatable="false">An app in this pair isn\'t installed</string>
 </resources>
