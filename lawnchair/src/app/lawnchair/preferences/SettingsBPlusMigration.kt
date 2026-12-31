@@ -28,9 +28,12 @@ import app.lawnchair.folderstyle.FoldFolderStyleValues
 import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences.scope.SettingsBPlusPlan
 import app.lawnchair.preferences.scope.SettingsBackupCodec
+import app.lawnchair.preferences2.PreferenceManager2
 import com.android.launcher3.LauncherPrefs
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Origami settings B+ (docs/PER_SCREEN_SETTINGS.md, "Moving to B+"): the first start of B+ backs
@@ -134,9 +137,9 @@ object SettingsBPlusMigration {
     suspend fun backupNow(context: Context, note: String): File? {
         val app = context.applicationContext ?: context
         return runCatching {
-            val ds = app.lawnchair.preferences2.PreferenceManager2.getInstance(app).rawPreferencesFlow().first()
+            val ds = PreferenceManager2.getInstance(app).rawPreferencesFlow().first()
                 .asMap().entries.associate { it.key.name to it.value }
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 writeBackup(app, LauncherPrefs.getPrefs(app).all, FoldFolderStyle.rawPrefs(app).all, ds, note)
             }
         }.onFailure { Log.e(TAG, "B+ backup failed", it) }.getOrNull()
