@@ -36,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import app.lawnchair.smartspace.BcSmartSpaceUtil
+import app.lawnchair.smartspace.glance.GlanceSubtitle
 import app.lawnchair.smartspace.glance.wide.GlanceWideModel.ChartKind
 import app.lawnchair.smartspace.glance.wide.GlanceWideModel.Detail
 import app.lawnchair.smartspace.glance.wide.GlanceWideModel.Tone
@@ -81,9 +82,10 @@ internal class GlanceWideStyle(val context: Context, val text: Int) {
         return d
     }
 
-    fun text(size: Float, color: Int = text, bold: Boolean = false, tabular: Boolean = false): TextView =
-        // Origami's launcher font (CustomTextView), with a soft shadow under light text like the Glance's own
-        object : app.lawnchair.views.CustomTextView(context) {}.apply {
+    fun text(size: Float, color: Int = text, bold: Boolean = false, tabular: Boolean = false, fitted: Boolean = false): TextView =
+        // Origami's launcher font (CustomTextView), with a soft shadow under light text like the Glance's own;
+        // [fitted]: a line fitted from whole parts ([app.lawnchair.smartspace.glance.GlanceFitPlainTextView])
+        (if (fitted) app.lawnchair.smartspace.glance.GlanceFitPlainTextView(context) else object : app.lawnchair.views.CustomTextView(context) {}).apply {
             if (light) setShadowLayer(dp(2f).toFloat(), 0f, dp(0.5f).toFloat(), 0x66000000)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
             setTextColor(color)
@@ -505,9 +507,16 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
         val title = wide?.tileTitle?.takeIf { it.isNotBlank() }
             ?: header?.title?.takeIf { it.isNotBlank() }
             ?: if (target.featureType == SmartspaceTarget.FeatureType.FEATURE_WEATHER) dateText() else ""
+        val headerSubtitle = header?.subtitle?.takeIf { it.isNotBlank() && it.toString() != title.toString() }
         val subtitle = wide?.tileSubtitle?.takeIf { it.isNotBlank() }
-            ?: header?.subtitle?.takeIf { it.isNotBlank() && it.toString() != title.toString() }
+            ?: headerSubtitle
             ?: target.baseAction?.subtitle
+        // Origami: the card's subtitle parts (Enhanced Glance subtitleParts), fitted to the tile's width
+        val subtitleParts = when {
+            wide?.tileSubtitle?.isNotBlank() == true -> null
+            headerSubtitle != null -> GlanceSubtitle.partsFor(headerSubtitle, header?.subtitleParts)
+            else -> GlanceSubtitle.partsFor(target.baseAction?.subtitle, target.baseAction?.subtitleParts)
+        }
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -524,7 +533,16 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
         }
         val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(s.text(15f, bold = true).apply { text = title })
-        subtitle?.let { texts.addView(s.text(13f, s.secondary).apply { text = it }) }
+        subtitle?.let {
+            if (subtitleParts != null) {
+                val line = s.text(13f, s.secondary, fitted = true) as app.lawnchair.smartspace.glance.GlanceFitPlainTextView
+                line.fit.set(it, subtitleParts)
+                // The tile's full width, so the fit is against the real room (refitted when it changes)
+                texts.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            } else {
+                texts.addView(s.text(13f, s.secondary).apply { text = it })
+            }
+        }
         row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val action: SmartspaceAction? = header?.takeIf { it.hasIntent } ?: target.baseAction?.takeIf { it.hasIntent }
         BcSmartSpaceUtil.setOnClickListener(row, action, null, "FoldGlance")

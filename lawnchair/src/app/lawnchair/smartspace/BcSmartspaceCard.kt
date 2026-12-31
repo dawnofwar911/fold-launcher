@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.text.Layout
+import android.text.TextPaint
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -17,6 +19,7 @@ import android.view.MotionEvent
 import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,6 +34,7 @@ import app.lawnchair.smartspace.glance.GlanceBoldView
 import app.lawnchair.smartspace.glance.GlanceButton
 import app.lawnchair.smartspace.glance.GlanceButtons
 import app.lawnchair.smartspace.glance.GlanceCountdown
+import app.lawnchair.smartspace.glance.GlanceSubtitle
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppCards
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -73,6 +77,16 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var legacyVisibility: IntArray? = null
     private var boldTargetId: String? = null
 
+    // Origami: the 1-row title and subtitle fitted to the card's real width (see fitOneRow)
+    private var titleBasePx = 0f
+    private val titleStepPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TITLE_STEP_SP, resources.displayMetrics)
+    private var subtitleFull: CharSequence? = null
+    private var subtitleParts: List<GlanceSubtitle.Part>? = null
+    private var baseFull: CharSequence? = null
+    private var baseParts: List<GlanceSubtitle.Part>? = null
+    private var subtitleRoom = 0
+    private var baseRoom = 0
+
     override fun onFinishInflate() {
         super.onFinishInflate()
         dateView = findViewById(R.id.date)
@@ -83,6 +97,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         topPadding = paddingTop
         bottomPadding = paddingBottom // Fold
         glanceButtonsGroup = findViewById(R.id.glance_buttons) // Fold
+        titleBasePx = titleTextView?.textSize ?: 0f // Origami: the size the title shrinks one step from
         extrasGroup?.let {
             dndImageView = it.findViewById(R.id.dnd_icon)
             nextAlarmImageView = it.findViewById(R.id.alarm_icon)
@@ -265,6 +280,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
             if (!hasTitle || !hasSubtitle) {
                 subtitle = null
             }
+            subtitleFull = subtitle
+            subtitleParts = GlanceSubtitle.partsFor(subtitle, headerAction.subtitleParts)
             setSubtitle(subtitle, headerAction.contentDescription)
             updateIconTint()
         }
@@ -275,7 +292,10 @@ class BcSmartspaceCard @JvmOverloads constructor(
             val iconView = baseActionIconSubtitleView!!
             if (icon != null) {
                 icon.setTintList(null)
-                iconView.text = baseAction.subtitle
+                baseFull = baseAction.subtitle
+                baseParts = GlanceSubtitle.partsFor(baseAction.subtitle, baseAction.subtitleParts)
+                val baseText = fitted(iconView, baseFull, baseParts, baseRoom)
+                if (!TextUtils.equals(iconView.text, baseText)) iconView.text = baseText
                 iconView.setCompoundDrawablesRelative(icon, null, null, null)
                 iconView.isVisible = true
                 BcSmartSpaceUtil.setOnClickListener(iconView, baseAction, null, "BcSmartspaceCard")
@@ -384,6 +404,66 @@ class BcSmartspaceCard @JvmOverloads constructor(
         view.background = RippleDrawable(ripple, pill, mask)
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!tall && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            fitOneRow(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * Origami: the 1-row card against its real width, on every measure (so fold/unfold and the
+     * Glance's Normal/Full width refit it). The title is never split: it may shrink one text step
+     * before its end "…". A subtitle with parts (Enhanced Glance subtitleParts) shows the whole
+     * parts that fit (GlanceSubtitle.fit), never a mid-word "…"; the header line is fitted first,
+     * leaving the base line its smallest form, then the base line takes what is left.
+     */
+    private fun fitOneRow(pane: Int) {
+        if (pane <= 0) return
+        titleTextView?.let { tv ->
+            if (titleBasePx > 0f && tv.visibility == View.VISIBLE) {
+                val room = pane - tv.compoundPaddingLeft - tv.compoundPaddingRight
+                val text = tv.text ?: ""
+                val paint = TextPaint(tv.paint)
+                val size = GlanceSubtitle.titleSize(titleBasePx, titleStepPx, room.toFloat()) { px ->
+                    paint.textSize = px
+                    Layout.getDesiredWidth(text, paint)
+                }
+                if (tv.textSize != size) tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            }
+        }
+        val subtitleView = subtitleTextView ?: return
+        val row = findViewById<View>(R.id.glance_subtitle_row)
+        val rowRoom = pane - (row?.let { it.paddingLeft + it.paddingRight } ?: 0)
+        val base = baseActionIconSubtitleView?.takeIf { it.visibility == View.VISIBLE }
+        val baseChrome = base?.let { (it.layoutParams as? MarginLayoutParams)?.marginStart.orZero() + it.compoundPaddingLeft + it.compoundPaddingRight } ?: 0
+        val baseMin = base?.let { b ->
+            val smallest = baseParts?.let { GlanceSubtitle.fit(it, 0f, { t -> Layout.getDesiredWidth(t, b.paint) }) } ?: b.text?.toString().orEmpty()
+            Layout.getDesiredWidth(smallest, b.paint).toInt() + 1
+        } ?: 0
+        val subtitleChrome = subtitleView.compoundPaddingLeft + subtitleView.compoundPaddingRight
+        if (subtitleParts != null && subtitleFull != null) {
+            subtitleRoom = rowRoom - subtitleChrome - (if (base != null) baseChrome + baseMin else 0)
+            val shown = fitted(subtitleView, subtitleFull, subtitleParts, subtitleRoom)
+            if (!TextUtils.equals(subtitleView.text, shown)) subtitleView.text = shown
+        }
+        if (base != null && baseParts != null && baseFull != null) {
+            val used = subtitleView.text?.takeIf { it.isNotEmpty() }?.let { Layout.getDesiredWidth(it, subtitleView.paint).toInt() + 1 + subtitleChrome } ?: 0
+            baseRoom = rowRoom - used - baseChrome
+            val shown = fitted(base, baseFull, baseParts, baseRoom)
+            if (!TextUtils.equals(base.text, shown)) base.text = shown
+        }
+    }
+
+    /** [full], or with [parts] the whole parts that fit [room] px in [view]'s paint (the full line until measured). */
+    private fun fitted(view: TextView, full: CharSequence?, parts: List<GlanceSubtitle.Part>?, room: Int): CharSequence? {
+        if (parts == null || room <= 0) return full
+        val paint = view.paint
+        return GlanceSubtitle.fit(parts, room.toFloat(), { Layout.getDesiredWidth(it, paint) })
+    }
+
+    private fun Int?.orZero() = this ?: 0
+
     // Fold: the buttons are 28dp tall; widen what a finger can hit to 48dp around each.
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
@@ -455,7 +535,9 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private fun setSubtitle(subtitle: CharSequence?, charSequence2: CharSequence?) {
         val subtitleView = subtitleTextView ?: return
         // Fold: only touch the text when it changed, so same-card updates don't relayout.
-        if (!TextUtils.equals(subtitleView.text, subtitle)) subtitleView.text = subtitle
+        // Origami: with parts, what fits the room it had at the last measure (refitted in onMeasure).
+        val shown = if (subtitle != null && subtitle === subtitleFull) fitted(subtitleView, subtitle, subtitleParts, subtitleRoom) else subtitle
+        if (!TextUtils.equals(subtitleView.text, shown)) subtitleView.text = shown
         // Fold: Pixel shows the temperature beside the date at its medium size (16sp), larger
         // than other subtitles (14sp).
         // Fold: larger again in the 2-row Glance
@@ -518,3 +600,6 @@ class BcSmartspaceCard @JvmOverloads constructor(
         }
     }
 }
+
+/** Origami: how far the 1-row title may shrink before its end ellipsis (18sp to 16sp). */
+private const val TITLE_STEP_SP = 2f

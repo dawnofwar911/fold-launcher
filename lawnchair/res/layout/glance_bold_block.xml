@@ -60,7 +60,8 @@
                 android:layout_height="@dimen/glance_bold_progress_height"
                 android:visibility="gone" />
 
-            <app.lawnchair.smartspace.DoubleShadowTextView
+            <!-- Origami: fitted from whole parts to its real width (Enhanced Glance supportParts / subtitleParts) -->
+            <app.lawnchair.smartspace.glance.GlanceFitTextView
                 android:id="@+id/glance_bold_support"
                 style="@style/GlanceBoldSupport"
                 android:layout_width="match_parent"
