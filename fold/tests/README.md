@@ -21,6 +21,10 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   grid, under the Glance or (without overlap) on another item. Also the inner-screen-only settings
   (`ScreenOnly`: one shared value, shown while editing the inner screen, the old inner copy promoted
   once).
+- `DockSearchWidthTest`: the home dock's Search bar width (`DockSearchWidth`): unset keeps each
+  layout's old width (home grid on one panel, dock on two), old stored values mean the same, the
+  inner screen's Home grid spans both pages and Custom 100% is the full width, Dock keeps Launcher3's
+  width, Custom is clamped, and picking a choice stores it ([docs/HOME_DOCK.md](../../docs/HOME_DOCK.md)).
 - `ScreenEditStateTest`: which screen Settings edits with separate settings for the cover and the
   inner screen (follows the hinge, a peek at the other screen ends on the next fold or when
   Settings is opened again) and when the Cover / Inner pill's dot is lit
