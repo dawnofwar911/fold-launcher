@@ -22,6 +22,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.folderstyle.FoldFolderStyleValues
+import app.lawnchair.foldmotion.FoldBindTimer
 import app.lawnchair.foldmotion.FoldMotion
 import app.lawnchair.preferences.scope.FoldRecreate
 import app.lawnchair.preferences.scope.GlancePlateSplit
@@ -1021,6 +1022,8 @@ object ScreenScope {
             // Shown again by the recreated launcher (bound / first frame), or by the timeout
             // whatever happens: not recreated after all, the window kept across the recreate,
             // a bind that never reports. Never depends on this (soon destroyed) launcher.
+            // Origami: the rebuild's own "fold timing:" line (measures only)
+            FoldBindTimer.onRebuildStart("hidden rebuild: a create-only setting differs between the screens")
             hideForRebuild(launcher)
             handler.postAtFrontOfQueue {
                 try {

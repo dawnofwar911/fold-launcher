@@ -252,6 +252,8 @@ constructor(
             )
         }
         android.util.Log.d("FoldHome", decision.logLine(cause))
+        // Origami: the fold's timing line names what the model did (FoldBindTimer)
+        app.lawnchair.foldmotion.FoldBindTimer.noteDecision(decision.reason, cause)
         when (decision.action) {
             app.lawnchair.foldmotion.FoldHomeReload.Action.BIND_KEEP_LOADING -> {
                 // Same as Launcher3's bind from memory (startLoader's bindDirectly), workspace

@@ -1,5 +1,7 @@
 package app.lawnchair.backup.layoutimport
 
+import app.lawnchair.diy.HomeItemGuard
+import app.lawnchair.diy.HomeItemGuardDb
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -389,6 +391,9 @@ object LayoutImporter {
 
         sqlDb.beginTransaction()
         try {
+            // Origami: the item-count guard logs what the import replaced (its Undo copy is
+            // already saved, so a replace is never refused)
+            val guardBefore = HomeItemGuardDb.count(sqlDb)
             // Clear the pages (and the dock), keeping Fold's Glance widget where it is.
             val glance = GlanceWidget.COMPONENT.flattenToString()
             val removedContainers = mutableListOf<Int>()
@@ -489,6 +494,7 @@ object LayoutImporter {
                     insertApp(db, app.target, Favorites.CONTAINER_HOTSEAT, rank, rank, 0, rank)
                 }
             }
+            HomeItemGuardDb.verify(sqlDb, "import layout", guardBefore, HomeItemGuard.Expect.Replace)
             sqlDb.setTransactionSuccessful()
         } finally {
             sqlDb.endTransaction()
@@ -677,6 +683,7 @@ object LayoutImporter {
         }
         sqlDb.beginTransaction()
         try {
+            val guardBefore = HomeItemGuardDb.count(sqlDb)
             db.delete(null, null)
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
@@ -695,6 +702,11 @@ object LayoutImporter {
             }
             // Fold: the restored rows use the snapshot's DIY grid; the reload converts them
             FineGridDb.writeMultiplier(sqlDb, multiplier.coerceAtLeast(1))
+            // Origami: the Undo copy arrives whole or not at all (then the import stays, and so
+            // does its Undo file)
+            HomeItemGuardDb.verify(
+                sqlDb, "undo import layout", guardBefore, HomeItemGuard.Expect.Exactly(rows.length()),
+            )
             sqlDb.setTransactionSuccessful()
         } finally {
             sqlDb.endTransaction()

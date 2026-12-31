@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Separate home screens, groundwork (M0, 31 Dec 2026)
+- No change on screen. Each fold writes one "fold timing:" line to the debug log (how long the
+  inner or cover home took to bind again and draw), the baseline for separate cover and inner
+  home screens.
+- A safety check on every bulk change to home (DIY fine grid conversion, Glance resize and its
+  Undo, the pile-up recovery, restoring a layout copy, Import layout's Undo): if it would leave
+  fewer apps, folders or widgets than it should, nothing is changed and the debug log says why
+  ("home item guard").
+
 ### Home dock styles (31 Dec 2026)
 - Home screen › Dock › Dock style (inner screen) has two more styles: **Swipe-up tray** (today's
   dock; swipe up on it or tap its handle for more dock apps, recent apps and your folders) and

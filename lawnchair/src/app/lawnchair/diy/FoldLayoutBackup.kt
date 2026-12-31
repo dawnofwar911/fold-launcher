@@ -131,11 +131,14 @@ object FoldLayoutBackup {
         if (count == 0) return false
         db.beginTransaction()
         try {
+            val guardBefore = HomeItemGuardDb.count(db)
             copyTable(db, TABLE, Favorites.TABLE_NAME)
             if (tableExists(db, STYLE_TABLE) && tableExists(db, FoldItemStyles.TABLE)) {
                 copyTable(db, STYLE_TABLE, FoldItemStyles.TABLE)
             }
             FineGridDb.writeMultiplier(db, multiplier.coerceAtLeast(1))
+            // Origami: the backup arrives whole or not at all
+            HomeItemGuardDb.verify(db, "restore layout backup", guardBefore, HomeItemGuard.Expect.Exactly(count))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -182,6 +185,7 @@ object FoldLayoutBackup {
             val broken = findBroken(context, items, m, columns, rows)
             db.beginTransaction()
             try {
+                val guardBefore = HomeItemGuardDb.count(db)
                 if (broken.isNotEmpty()) {
                     Log.w(LOG_TAG, "Recovery: ${broken.size} desktop items piled up, under the Glance or off the grid")
                     recover(context, db, items, broken, m, columns, rows)
@@ -189,6 +193,7 @@ object FoldLayoutBackup {
                     Log.i(LOG_TAG, "Recovery: the layout looks fine (${items.size} desktop items)")
                 }
                 FineGridDb.writeMeta(db, KEY_RECOVERY, RECOVERY_VERSION.toLong())
+                HomeItemGuardDb.verify(db, "pile-up recovery", guardBefore, HomeItemGuard.Expect.Same)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
