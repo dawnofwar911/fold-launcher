@@ -79,7 +79,7 @@
     <string name="origami_update_latest_release" translatable="false">Latest release</string>
     <string name="origami_update_latest_release_desc" translatable="false">The newest stable release on GitHub</string>
     <string name="origami_update_latest_nightly" translatable="false">Latest nightly build</string>
-    <string name="origami_update_latest_nightly_desc" translatable="false">The rolling fold-nightly release on GitHub</string>
+    <string name="origami_update_latest_nightly_desc" translatable="false">The newest nightly build on GitHub</string>
     <string name="origami_update_automatic" translatable="false">Automatic</string>
     <string name="origami_update_allow_notifications" translatable="false">Allow notifications</string>
     <string name="origami_update_allow_notifications_desc" translatable="false">So the daily check can tell you about new builds</string>
