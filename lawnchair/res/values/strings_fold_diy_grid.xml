@@ -2,7 +2,7 @@
 <!-- Origami: DIY fine grid (Good Lock Home Up style placement and sizes) -->
 <resources>
     <string name="fold_fine_grid">Fine grid (DIY)</string>
-    <string name="fold_fine_grid_description">Split every cell into smaller steps so apps and widgets can be placed and sized freely. Your layout is kept when you turn it on or off.</string>
+    <string name="fold_fine_grid_description">Place and size apps and widgets freely. Your layout is kept</string>
     <string name="fold_fine_grid_precision">Precision</string>
     <string name="fold_fine_grid_precision_entry">%1$d×</string>
     <string name="fold_fine_grid_precision_entry_description">Each cell becomes %1$d × %2$d steps</string>
@@ -15,7 +15,7 @@
     <string name="fold_resize_no_room">Not enough room here</string>
 
     <string name="fold_widget_scale">Scale contents</string>
-    <string name="fold_widget_scale_description">Draw the widget smaller or bigger inside its space, for widgets that don\'t resize well.</string>
+    <string name="fold_widget_scale_description">Draw a widget smaller or bigger, for ones that resize badly</string>
     <string name="fold_widget_scale_value">Contents: %1$d%%</string>
 
     <!-- DIY mode (home screen long-press menu) -->
@@ -32,11 +32,11 @@
     <string name="fold_diy_bring_front">Bring to front</string>
     <string name="fold_diy_send_back">Send to back</string>
     <string name="fold_fine_grid_off_title">Turn off the fine grid?</string>
-    <string name="fold_fine_grid_off_message">Apps and widgets go back to whole cells. Free placement will be rounded to the nearest cell, and items that overlap are moved apart.</string>
+    <string name="fold_fine_grid_off_message">Items snap back to whole cells, and overlapping ones are moved apart.</string>
     <string name="fold_fine_grid_off_confirm">Turn off</string>
     <string name="fold_diy_restore_layout">Restore layout from before DIY</string>
-    <string name="fold_diy_restore_layout_description">Put back the home screen as it was before DIY mode was last opened or the precision was changed</string>
-    <string name="fold_diy_restore_layout_confirm">Your home screen goes back to how it was before DIY mode was last opened. Changes made since then are lost.</string>
+    <string name="fold_diy_restore_layout_description">Home as it was before DIY mode or a precision change</string>
+    <string name="fold_diy_restore_layout_confirm">Your home screen goes back to before DIY mode was last opened. Changes since then are lost.</string>
     <string name="fold_diy_restore_layout_done">Layout restored</string>
     <string name="fold_diy_restore_layout_none">No saved layout yet. One is saved each time DIY mode opens.</string>
 
@@ -77,7 +77,7 @@
     <string name="fold_diy_select_first">Select an item first</string>
     <string name="fold_diy_precision">Precision</string>
     <string name="fold_diy_overlap_animation">Animate overlapping items on launch</string>
-    <string name="fold_diy_overlap_animation_description">When an app is opened from under other DIY Home items, they move aside while it opens</string>
+    <string name="fold_diy_overlap_animation_description">Items covering an app move aside as it opens</string>
     <string name="fold_diy_sticker_emoji">Emoji</string>
     <string name="fold_diy_sticker_text">Text</string>
     <string name="fold_diy_sticker_shape">Shape</string>

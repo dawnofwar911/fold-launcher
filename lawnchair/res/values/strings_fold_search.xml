@@ -14,8 +14,8 @@
     <string name="fold_search_open_provider">Open %1$s app</string>
 
     <string name="fold_search_pixel_label">Pixel-style results</string>
-    <string name="fold_search_pixel_description">Apps first, then shortcuts, settings, contacts, calculator and the web. Enter opens an exact app match, otherwise searches Google</string>
+    <string name="fold_search_pixel_description">Apps first, then settings, contacts and web. Enter opens an exact app</string>
     <string name="fold_search_dock_opens_drawer_label">Dock search bar opens app search</string>
-    <string name="fold_search_dock_opens_drawer_description">Tap to search apps, settings and the web with the keyboard up. Long-press the bar to open the Google app instead</string>
-    <string name="fold_search_auto_keyboard_description">Swipe up and start typing straight away, like Pixel\'s Always show keyboard</string>
+    <string name="fold_search_dock_opens_drawer_description">Search with the keyboard up. Long-press for the Google app</string>
+    <string name="fold_search_auto_keyboard_description">Swipe up and start typing straight away</string>
 </resources>

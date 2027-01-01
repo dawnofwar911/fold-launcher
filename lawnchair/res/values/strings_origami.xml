@@ -2,7 +2,7 @@
 <!-- Origami: Settings > About, the Settings home and the updater. English only for now. -->
 <resources>
     <string name="origami_tagline" translatable="false">The foldable-first launcher for Galaxy Z Fold</string>
-    <string name="origami_description" translatable="false">Works with the Enhanced Glance and Enhanced Feed apps. DIY Home, separate settings for the cover and inner screens, and One UI-style folders.</string>
+    <string name="origami_description" translatable="false">Works with Enhanced Glance and Enhanced Feed. DIY Home, per-screen settings and One UI-style folders.</string>
     <string name="origami_version" translatable="false">Version %1$s</string>
     <string name="origami_source_code" translatable="false">Source code</string>
     <string name="origami_latest_build" translatable="false">Latest build</string>
@@ -38,9 +38,9 @@
     <string name="glass_texture_style_paper" translatable="false">Paper grain</string>
     <string name="fold_drawer_fold_aware_heading" translatable="false">Foldable</string>
     <string name="fold_drawer_fold_aware_label" translatable="false">Fold-aware layout</string>
-    <string name="fold_drawer_fold_aware_description" translatable="false">Inner screen: apps in two panes either side of the fold, under the search bar. Needs an even number of columns</string>
+    <string name="fold_drawer_fold_aware_description" translatable="false">Two panes either side of the fold. Needs even columns</string>
     <string name="fold_drawer_compact_cover_label" translatable="false">Compact rows on the cover screen</string>
-    <string name="fold_drawer_compact_cover_description" translatable="false">Shorter rows in the app drawer, so more apps fit on the narrow screen</string>
+    <string name="fold_drawer_compact_cover_description" translatable="false">Shorter rows, so more apps fit on the narrow screen</string>
     <string name="fold_paper_page_dots_label" translatable="false">Folded-paper page dots</string>
     <string name="fold_empty_home_hint" translatable="false">A blank sheet. Touch and hold to add apps and widgets, or swipe up for all your apps</string>
 
