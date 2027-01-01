@@ -237,7 +237,8 @@ private fun GlanceResizeRestoreRow(copy: GlanceResizeBackup.Info) {
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
     )
     val width = stringResource(if (copy.width == GlancePlacement.WIDTH_FULL) R.string.glance_width_full else R.string.glance_width_normal)
-    OrigamiAnchor("glance_resize_restore") {
+    // Same undo icon (and so the same indent) as the Undo row and Older safety backups
+    OrigamiAnchor("glance_resize_restore", icon = Icons.AutoMirrored.Outlined.Undo) {
         ClickablePreference(
             label = stringResource(R.string.glance_resize_restore),
             subtitle = stringResource(R.string.glance_resize_restore_description, taken, stringResource(R.string.glance_resize_size, copy.rows, width)),
