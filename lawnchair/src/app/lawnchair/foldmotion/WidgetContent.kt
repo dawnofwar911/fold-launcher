@@ -118,35 +118,6 @@ object WidgetContent {
         return onSide || onEnd
     }
 
-    /**
-     * The uniform draw scale (at most 1) that lets a widget whose cells are [cellW] x [cellH] px be
-     * laid out at no less than its provider's minimum [minW] x [minH] px and drawn to fit its cells
-     * (1 when it already fits or a minimum is unknown). 1 Jan 2027: DIY resizing let the Health
-     * widget's cells go below its minimum size, and Health draws only its loading layout there.
-     */
-    @JvmStatic
-    fun minFitScale(cellW: Float, cellH: Float, minW: Int, minH: Int): Float {
-        if (cellW <= 0f || cellH <= 0f) return 1f
-        val sx = if (minW > 0 && cellW < minW) cellW / minW else 1f
-        val sy = if (minH > 0 && cellH < minH) cellH / minH else 1f
-        return minOf(sx, sy, 1f).coerceAtLeast(0.25f)
-    }
-
-    /** The provider's smallest size in px: its resize minimum when it resizes that way, else its minimum. */
-    @JvmStatic
-    fun providerMinPx(minPx: Int, minResizePx: Int, resizes: Boolean): Int =
-        if (resizes && minResizePx in 1..minPx) minResizePx else minPx
-
-    /**
-     * Each size sent to a provider, raised to its minimum ([minWdp] x [minHdp] dp; 0 = unknown),
-     * so it is never told a size it only draws a loading layout for.
-     */
-    @JvmStatic
-    fun atLeastMinimum(sizes: List<android.util.SizeF>, minWdp: Float, minHdp: Float): ArrayList<android.util.SizeF> =
-        sizes.mapTo(ArrayList(sizes.size)) {
-            android.util.SizeF(maxOf(it.width, minWdp), maxOf(it.height, minHdp))
-        }
-
     /** The one limiter the home check uses. */
     @JvmStatic
     val limiter = RefetchLimiter()

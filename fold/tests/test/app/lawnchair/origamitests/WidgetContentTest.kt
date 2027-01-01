@@ -105,22 +105,4 @@ class WidgetContentTest {
         assertFalse(on(10, 250, h = false)) // not resizable sideways
         assertFalse(on(150, 10, v = false))
     }
-
-    @Test fun aWidgetBelowItsMinimumIsLaidOutAtItAndScaledToFit() {
-        // Health after a DIY resize past its minimum: cells 120 x 150 px, minimum 160 x 200 px
-        assertEquals(0.75f, WidgetContent.minFitScale(120f, 150f, 160, 200), 0.001f)
-        assertEquals(1f, WidgetContent.minFitScale(300f, 300f, 160, 200), 0f) // fits
-        assertEquals(1f, WidgetContent.minFitScale(100f, 100f, 0, 0), 0f) // minimum unknown
-        assertEquals(0.25f, WidgetContent.minFitScale(10f, 10f, 400, 400), 0f) // floor
-        assertEquals(110, WidgetContent.providerMinPx(200, 110, resizes = true))
-        assertEquals(200, WidgetContent.providerMinPx(200, 110, resizes = false))
-        assertEquals(200, WidgetContent.providerMinPx(200, 0, resizes = true))
-    }
-
-    @Test fun sizesSentToTheProviderAreNeverBelowItsMinimum() {
-        val sent = WidgetContent.atLeastMinimum(
-            listOf(android.util.SizeF(60f, 70f), android.util.SizeF(150f, 90f)), 100f, 80f,
-        )
-        assertEquals(listOf(android.util.SizeF(100f, 80f), android.util.SizeF(150f, 90f)), sent)
-    }
 }
