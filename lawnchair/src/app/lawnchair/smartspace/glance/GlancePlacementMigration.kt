@@ -54,6 +54,9 @@ object GlancePlacementMigration {
     private const val KEY_STORED_WIDTH = "stored_width" // Origami: the Glance width setting last applied
     private const val OFF = "off"
     private const val KEY_REPLACED = "layout_replaced" // Origami: a restored layout, already laid out for the size in the settings
+    // Origami: separate layouts (M5), what the inner layout was last laid out for
+    private const val KEY_APPLIED_INNER = "applied_inner"
+    private const val KEY_ROWS_INNER = "rows_inner"
 
     internal class Item(
         val id: Int,
@@ -184,7 +187,22 @@ object GlancePlacementMigration {
         } catch (e: RuntimeException) {
             Log.e(TAG, "Failed to apply Glance placement $placement", e)
         }
-        applyInner(context, db, placement, idp, m)
+        applyInner(
+            context, db, placement, idp, m,
+            InnerResize(replaced, rows, storedRows, storedWidth, lastStoredRows, lastStoredWidth),
+        )
+    }
+
+    /** Origami: the cover pass's view of this load, for the inner layout's own reflow (M5). */
+    private class InnerResize(
+        val replaced: Boolean,
+        val rows: Int,
+        val storedRows: Int,
+        val storedWidth: String,
+        val lastStoredRows: Int,
+        val lastStoredWidth: String,
+    ) {
+        val userChanged get() = storedRows != lastStoredRows || storedWidth != lastStoredWidth
     }
 
     /**
@@ -196,11 +214,13 @@ object GlancePlacementMigration {
      * widget when it has none; otherwise the Glance widget row goes and anything the loader would
      * drop (under the Glance, off the wide grid) moves to a free cell or a new page of the inner
      * layout, through the same checked, rolled-back-on-failure write as the cover's. Nothing is
-     * deleted. The size-change reflow and its Undo per screen are M5 (per-screen Glance height).
+     * deleted. M5: a Glance size change reflows the inner layout too, with its own Undo.
      */
-    private fun applyInner(context: Context, db: ModelDbController, placement: GlancePlacement?, idp: InvariantDeviceProfile, m: Int) {
+    private fun applyInner(context: Context, db: ModelDbController, placement: GlancePlacement?, idp: InvariantDeviceProfile, m: Int, r: InnerResize) {
         if (!SeparateLayouts.isOn(context)) return
         val table = HomeLayouts.INNER_TABLE
+        val log = app.lawnchair.layouts.LayoutEditRules.TAG
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         try {
             if (!SeparateLayouts.innerTableExists(db.db)) return
             val grid = SeparateLayouts.gridForLayout(context, idp, HomeLayouts.INNER)
@@ -208,6 +228,7 @@ object GlancePlacementMigration {
             val gridRows = grid[1]
             if (placement == GlancePlacement.FREE) {
                 addWidgetIfMissing(context, db, cols, gridRows, GlancePlacement.rows(context) * m, table, HomeLayouts.INNER)
+                prefs.edit().putString(KEY_APPLIED_INNER, placement.toString()).putInt(KEY_ROWS_INNER, r.rows).apply()
                 return
             }
             db.delete(
@@ -215,21 +236,70 @@ object GlancePlacementMigration {
                 "${Favorites.ITEM_TYPE}=${Favorites.ITEM_TYPE_CUSTOM_APPWIDGET} AND ${Favorites.APPWIDGET_PROVIDER}=?",
                 arrayOf(GlanceWidget.COMPONENT.flattenToString()),
             )
-            if (placement == null) return
+            if (placement == null) {
+                prefs.edit().putString(KEY_APPLIED_INNER, OFF).apply()
+                return
+            }
+            // M5: the inner layout gets the same reflow as the cover when the Glance size changes
+            // (each page moves down as a whole, only what is pushed past the bottom goes to the
+            // next page, never deleted), with its own moves kept for Undo. Before M5 (no record
+            // of what it was laid out for), a load only recovers, exactly as in M2.
+            val appliedPlacement = prefs.getString(KEY_APPLIED_INNER, null)
+            val samePlacement = r.replaced || appliedPlacement == null || appliedPlacement == placement.toString()
+            val appliedRows = if (r.replaced || !prefs.contains(KEY_ROWS_INNER)) r.rows else prefs.getInt(KEY_ROWS_INNER, r.rows)
+            val sizeChanged = samePlacement && appliedRows != r.rows
+            val reflow = sizeChanged || !samePlacement
+            val oldReserved: (Int) -> Int = { screen ->
+                if (!samePlacement) 0 else SeparateLayouts.innerGlanceReservedRows(context, screen, appliedRows) * m
+            }
             val reserved: (Int) -> Int = { screen -> SeparateLayouts.glanceReservedRows(context, HomeLayouts.INNER, screen) * m }
+            val undone = GlanceReflowUndo.restoreIfAsked(
+                context, db, r.storedRows, r.storedWidth, cols, gridRows, reserved, m, table,
+            )
             val items = readDesktopItems(db, table).filter { !it.isGlance }.map {
                 GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY)
             }
             val overlap = allowsOverlap(context, m)
-            val plan = GlanceReflow.recover(
+            fun recoverPlan() = GlanceReflow.recover(
                 items, cols, gridRows, reserved,
                 allowOverlap = overlap, firstNewScreen = db.getNewScreenId(HomeLayouts.INNER), step = m,
             )
-            if (plan.ok) {
-                applyPlanChecked(db, items, plan, cols, gridRows, reserved, overlap, table)
+            var plan = if (reflow) {
+                GlanceReflow.plan(
+                    items, cols, gridRows, oldReserved, reserved,
+                    allowShift = samePlacement && !undone, firstNewScreen = db.getNewScreenId(HomeLayouts.INNER), step = m,
+                )
             } else {
-                Log.w(TAG, "inner layout: ${plan.reason}; nothing moved")
+                recoverPlan()
             }
+            var reflowed = reflow
+            if (!plan.ok && reflow) {
+                // Nothing is deleted or shrunk: only what the loader would drop moves on its own
+                Log.w(log, "glance reflow (inner layout): ${plan.reason}; only moving what's under the Glance")
+                plan = recoverPlan()
+                reflowed = false
+            }
+            if (!plan.ok) {
+                Log.w(TAG, "inner layout: ${plan.reason}; nothing moved")
+                return
+            }
+            if (reflow) {
+                Log.i(log, "glance reflow (inner layout): Glance $appliedRows -> ${r.rows} rows, ${plan.moved} item(s) to move${if (plan.newScreens.isNotEmpty()) ", new pages ${plan.newScreens}" else ""}")
+            }
+            val written = applyPlanChecked(db, items, plan, cols, gridRows, reserved, overlap, table)
+            if (!written) {
+                // The layout is still laid out for the old size; the next load tries again
+                Log.w(log, "glance reflow (inner layout): not written; kept for the next load")
+                return
+            }
+            if (reflowed && sizeChanged && !undone) {
+                if (r.userChanged && plan.moved > 0) {
+                    GlanceReflowUndo.record(context, plan.moves, r.lastStoredRows, r.lastStoredWidth, r.storedRows, r.storedWidth, table)
+                } else if (r.userChanged) {
+                    GlanceReflowUndo.forgetInner(context)
+                }
+            }
+            prefs.edit().putString(KEY_APPLIED_INNER, placement.toString()).putInt(KEY_ROWS_INNER, r.rows).apply()
         } catch (e: RuntimeException) {
             Log.e(TAG, "inner layout: failed to apply Glance placement $placement; nothing changed", e)
         }

@@ -159,6 +159,29 @@ object SeparateLayouts {
         return if (reserves) GlancePlacement.rows(context) else 0
     }
 
+    /**
+     * M5: the Glance rows page [screenId] of the inner layout keeps, by the separate-layouts rule
+     * ([WideHome.reservesGlanceRows]) whether the switch is on or off: for work on the inner
+     * table itself (fine grid conversion, Glance reflow), which is only ever shown with it on.
+     */
+    @JvmStatic
+    fun innerGlanceReservedRows(context: Context, screenId: Int): Int =
+        innerGlanceReservedRows(context, screenId, GlancePlacement.rows(context))
+
+    /** [innerGlanceReservedRows] for a Glance of [rows] rows (the size the layout was laid out for). */
+    @JvmStatic
+    fun innerGlanceReservedRows(context: Context, screenId: Int, rows: Int): Int {
+        val placement = GlancePlacement.current(context)
+        val reserves = WideHome.reservesGlanceRows(
+            separateOn = true,
+            screenId = screenId,
+            pinned = placement == GlancePlacement.PINNED,
+            everyPage = placement == GlancePlacement.EVERY_PAGE,
+            pairedFullWidth = false,
+        )
+        return if (reserves) rows else 0
+    }
+
     /** The page order key of [layout] (Launcher3's own while off). */
     @JvmStatic
     fun screenOrderKey(context: Context, layout: Int): String =

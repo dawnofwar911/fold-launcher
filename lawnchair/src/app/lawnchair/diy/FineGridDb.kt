@@ -8,7 +8,6 @@ import android.util.Log
 import androidx.annotation.WorkerThread
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
-import app.lawnchair.smartspace.glance.GlancePlacement
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.util.GridOccupancy
@@ -104,6 +103,7 @@ object FineGridDb {
             // Fold: a backup of another layout means nothing for a new, empty one
             db.execSQL("DROP TABLE IF EXISTS ${FoldLayoutBackup.TABLE}")
             db.execSQL("DROP TABLE IF EXISTS ${FoldLayoutBackup.STYLE_TABLE}")
+            db.execSQL("DROP TABLE IF EXISTS ${FoldLayoutBackup.INNER_TABLE}")
             // Origami: the inner screen's layout (separate layouts) is kept: favorites being
             // recreated empty is never a new file, and the inner layout is the user's own
             // (HomeLayouts.dropInnerOnEmptyDb, separate-layouts plan "Empty database")
@@ -174,17 +174,40 @@ object FineGridDb {
                 val stored = readMultiplier(db)
                 val items = readDesktop(db)
                 val from = sourceMultiplier(items, stored, columns, rows)
-                if (FineGridPlan.needsConversion(from, target, items.size)) {
-                    // Fold: a copy of the layout before every precision change (DIY safety net)
+                // Origami: separate layouts (M5), the inner layout's rows were written with the
+                // same multiplier (one per file), on the inner screen's own grid
+                val inner = innerGrid(context, db, columns, rows)
+                val innerItems = if (inner != null) readDesktop(db, app.lawnchair.layouts.HomeLayouts.INNER_TABLE) else null
+                val innerFrom = if (inner != null && innerItems != null) sourceMultiplier(innerItems, stored, inner[0], inner[1]) else from
+                val coverConverts = FineGridPlan.needsConversion(from, target, items.size)
+                val innerConverts = innerItems != null && FineGridPlan.needsConversion(innerFrom, target, innerItems.size)
+                val innerGuardBefore = if (inner != null) HomeItemGuardDb.count(db, app.lawnchair.layouts.HomeLayouts.INNER_TABLE) else null
+                if (coverConverts || innerConverts) {
+                    // Fold: a copy of the layout before every precision change (DIY safety net;
+                    // Origami: both layouts, M5)
                     if (backup) {
                         FoldLayoutBackup.save(context, db, from, columns, rows, "precision x$from -> x$target")
                     }
+                }
+                if (coverConverts) {
                     Log.i(TAG, "Converting ${items.size} desktop items from x$from to x$target (grid ${columns}x$rows)")
                     convert(context, db, items, from, target, columns, rows)
+                }
+                if (innerConverts && inner != null && innerItems != null) {
+                    Log.i(app.lawnchair.layouts.LayoutEditRules.TAG, "fine grid: converting ${innerItems.size} inner layout items from x$innerFrom to x$target (inner grid ${inner[0]}x${inner[1]})")
+                    convert(
+                        context, db, innerItems, innerFrom, target, inner[0], inner[1],
+                        table = app.lawnchair.layouts.HomeLayouts.INNER_TABLE,
+                        reservedOf = { screen -> app.lawnchair.layouts.SeparateLayouts.innerGlanceReservedRows(context, screen) },
+                    )
                 }
                 if (FineGridPlan.needsMultiplierWrite(stored, target)) writeMultiplier(db, target)
                 repairStacksOnce(db, target, columns, rows)
                 HomeItemGuardDb.verify(db, "fine grid to x$target", guardBefore, HomeItemGuard.Expect.Same)
+                // Origami: the inner layout too; a loss there rolls both back (M5)
+                if (innerGuardBefore != null) {
+                    HomeItemGuardDb.verify(db, "fine grid to x$target", innerGuardBefore, HomeItemGuard.Expect.Same, app.lawnchair.layouts.HomeLayouts.INNER_TABLE)
+                }
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -214,10 +237,24 @@ object FineGridDb {
     private fun fits(items: List<Row>, countX: Int, countY: Int) =
         items.all { it.x >= 0 && it.y >= 0 && it.x + it.spanX <= countX && it.y + it.spanY <= countY }
 
-    private fun readDesktop(db: SQLiteDatabase): MutableList<Row> {
+    /**
+     * Origami: separate layouts (M5), the inner layout's grid in whole cells (its stored columns
+     * and rows, else twice the cover's columns), or null when [db] has no inner table. The inner
+     * table is converted whenever it exists, switch on or off, so a layout kept for later is
+     * never left at an old precision.
+     */
+    private fun innerGrid(context: Context, db: SQLiteDatabase, columns: Int, rows: Int): IntArray? {
+        if (!app.lawnchair.layouts.SeparateLayouts.innerTableExists(db)) return null
+        val p = runCatching { app.lawnchair.layouts.SeparateLayouts.prefs(context) }.getOrNull()
+        val storedCols = p?.getInt(app.lawnchair.layouts.SeparateLayouts.KEY_INNER_COLUMNS, 0) ?: 0
+        val storedRows = p?.getInt(app.lawnchair.layouts.SeparateLayouts.KEY_INNER_ROWS, 0) ?: 0
+        return app.lawnchair.layouts.WideHome.homeGrid(true, columns, rows, storedCols, storedRows)
+    }
+
+    private fun readDesktop(db: SQLiteDatabase, table: String = Favorites.TABLE_NAME): MutableList<Row> {
         val rows = mutableListOf<Row>()
         db.query(
-            Favorites.TABLE_NAME,
+            table,
             arrayOf(
                 BaseColumns._ID, Favorites.SCREEN, Favorites.CELLX, Favorites.CELLY,
                 Favorites.SPANX, Favorites.SPANY, Favorites.ITEM_TYPE,
@@ -251,6 +288,11 @@ object FineGridDb {
         to: Int,
         columns: Int,
         rows: Int,
+        // Origami: separate layouts (M5), the table and its Glance rows (favorites: the cover's)
+        table: String = Favorites.TABLE_NAME,
+        reservedOf: (Int) -> Int = { screen ->
+            app.lawnchair.layouts.SeparateLayouts.glanceReservedRows(context, app.lawnchair.layouts.HomeLayouts.COVER, screen)
+        },
     ) {
         val countX = columns * to
         val countY = rows * to
@@ -263,7 +305,7 @@ object FineGridDb {
         // New geometry, clamped to the grid and below the Glance rows.
         val reservedByScreen = HashMap<Int, Int>()
         fun reserved(screen: Int) = reservedByScreen.getOrPut(screen) {
-            (runCatching { GlancePlacement.reservedRows(context, screen) }.getOrDefault(0) * to)
+            (runCatching { reservedOf(screen) }.getOrDefault(0) * to)
                 .coerceIn(0, maxOf(0, countY - 1))
         }
         var clamped = false
@@ -338,14 +380,14 @@ object FineGridDb {
                 put(Favorites.SPANX, item.spanX)
                 put(Favorites.SPANY, item.spanY)
             }
-            db.update(Favorites.TABLE_NAME, values, "${BaseColumns._ID}=?", arrayOf(item.id.toString()))
+            db.update(table, values, "${BaseColumns._ID}=?", arrayOf(item.id.toString()))
             if (item.type == Favorites.ITEM_TYPE_WIDGET_STACK) {
                 // Stack members follow their stack.
                 val child = ContentValues().apply {
                     put(Favorites.SPANX, item.spanX)
                     put(Favorites.SPANY, item.spanY)
                 }
-                db.update(Favorites.TABLE_NAME, child, "${Favorites.CONTAINER}=?", arrayOf(item.id.toString()))
+                db.update(table, child, "${Favorites.CONTAINER}=?", arrayOf(item.id.toString()))
             }
         }
     }
