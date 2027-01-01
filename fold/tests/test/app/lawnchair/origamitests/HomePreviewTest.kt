@@ -16,12 +16,16 @@
 
 package app.lawnchair.origamitests
 
+import app.lawnchair.backup.RestoreLogic
 import app.lawnchair.backup.preview.HomePreviewBuilder
 import app.lawnchair.backup.preview.HomePreviewKeys
 import app.lawnchair.backup.preview.PreviewGrid
 import app.lawnchair.backup.preview.PreviewInner
 import app.lawnchair.backup.preview.PreviewKind
 import app.lawnchair.backup.preview.PreviewRow
+import app.lawnchair.backup.preview.SeparatePreviewSpec
+import app.lawnchair.layouts.SeparateLayouts
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -140,5 +144,54 @@ class HomePreviewTest {
         assertEquals("com.a", HomePreviewKeys.packageOf("c:com.a/com.a.B"))
         assertEquals("com.a", HomePreviewKeys.packageOf("p:com.a"))
         assertNull(HomePreviewKeys.packageOf("b:favorites/3"))
+    }
+
+    // ---- Separate layouts (M3): when a layout has its own inner home ----
+
+    @Test fun separateSpecKeysMatchTheSwitchFile() {
+        assertEquals(SeparateLayouts.PREFS + ".xml", SeparatePreviewSpec.PREFS_XML)
+        assertEquals(SeparateLayouts.PREFS + ".xml", RestoreLogic.SEPARATE_LAYOUTS_FILE)
+        assertEquals(SeparateLayouts.KEY_ON, SeparatePreviewSpec.KEY_ON)
+        assertEquals(SeparateLayouts.KEY_ON, RestoreLogic.SEPARATE_LAYOUTS_KEY_ON)
+        assertEquals(SeparateLayouts.KEY_INNER_COLUMNS, SeparatePreviewSpec.KEY_INNER_COLUMNS)
+        assertEquals(SeparateLayouts.KEY_INNER_ROWS, SeparatePreviewSpec.KEY_INNER_ROWS)
+    }
+
+    @Test fun innerHomeOnlyWhenSeparateWasOnAndTheTableIsThere() {
+        assertNull(SeparatePreviewSpec.innerGrid(false, true, 5, 7, 0, 0)) // same home screen
+        assertNull(SeparatePreviewSpec.innerGrid(true, false, 5, 7, 0, 0)) // no inner table
+        // Derived: twice the cover's columns, the cover's rows (the wide page as migrated)
+        assertArrayEquals(intArrayOf(10, 7), SeparatePreviewSpec.innerGrid(true, true, 5, 7, 0, 0))
+        // Stored inner grid wins
+        assertArrayEquals(intArrayOf(12, 8), SeparatePreviewSpec.innerGrid(true, true, 5, 7, 12, 8))
+    }
+
+    @Test fun backupFromBeforeSeparateLayoutsDrawsTheSharedPair() {
+        // No separate-layouts file in the backup: empty settings
+        assertNull(SeparatePreviewSpec.innerGridFromPrefs(emptyMap(), innerTableExists = false, coverColumns = 5, coverRows = 7))
+        // Switched off (inner table kept for next time): still the shared pair
+        assertNull(SeparatePreviewSpec.innerGridFromPrefs(mapOf(SeparatePreviewSpec.KEY_ON to "false"), true, 5, 7))
+        val preview = HomePreviewBuilder.build(rows, grid, null)
+        assertEquals(2, preview.inner.panels.size)
+    }
+
+    @Test fun backupWithSeparateOnDrawsItsInnerHomeWide() {
+        val prefs = mapOf(SeparatePreviewSpec.KEY_ON to "true", SeparatePreviewSpec.KEY_INNER_COLUMNS to "0", SeparatePreviewSpec.KEY_INNER_ROWS to "0")
+        val size = SeparatePreviewSpec.innerGridFromPrefs(prefs, innerTableExists = true, coverColumns = 5, coverRows = 7)!!
+        val innerRows = listOf(
+            row(30, desktop, 0, 0, x = 1, y = 1),
+            row(31, desktop, 0, 0, x = 7, y = 3), // right half of the wide page
+            row(32, desktop, 4, 0, x = 3, y = 0, w = 4, h = 2, key = "p:across"), // across the middle
+            row(33, dock, 0, 4),
+        )
+        val preview = HomePreviewBuilder.build(rows, grid, PreviewInner(innerRows, size[0], size[1]))
+        assertEquals(1, preview.inner.panels.size)
+        assertEquals(10, preview.inner.columns)
+        assertEquals(3, preview.inner.panels[0].size)
+        assertEquals(7f, preview.inner.panels[0].first { it.iconKey == "p:app31" }.x)
+        assertEquals("p:app33", preview.inner.dock[4]?.iconKey)
+        // The cover still draws the cover's rows and dock
+        assertEquals(2, preview.cover.panels[0].size)
+        assertEquals("p:app7", preview.cover.dock[0]?.iconKey)
     }
 }

@@ -1,5 +1,6 @@
 package app.lawnchair.backup.layoutimport.ui
 
+import app.lawnchair.backup.preview.HomePreview
 import app.lawnchair.backup.preview.HomePreviewConfirmation
 import app.lawnchair.backup.preview.HomePreviewPair
 import app.lawnchair.backup.preview.HomePreviewSources
@@ -36,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -142,7 +144,7 @@ private fun ColumnScope.PreviewContent(
     val idp = remember { InvariantDeviceProfile.INSTANCE.get(context) }
 
     // Origami: the home this file gives, both screens, before you import it
-    val preview = remember(plan) { runCatching { HomePreviewSources.fromLayoutPlan(context, plan) }.getOrNull() }
+    val preview by produceState<HomePreview?>(null, plan) { value = HomePreviewSources.forLayoutPlan(context, plan) }
     HomePreviewPair(
         preview = preview,
         wallpaper = rememberCurrentPreviewWallpaper(),

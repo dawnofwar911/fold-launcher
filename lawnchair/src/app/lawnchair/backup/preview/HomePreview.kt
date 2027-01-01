@@ -100,6 +100,50 @@ data class PreviewGrid(
 /** The separate inner home (separate layouts): its own rows and grid, shown as one wide page. */
 class PreviewInner(val rows: List<PreviewRow>, val columns: Int, val gridRows: Int, val multiplier: Int = 1)
 
+/**
+ * Separate layouts (M3): when a layout has its own inner home, and that home's grid. Pure, so it
+ * is unit tested.
+ */
+object SeparatePreviewSpec {
+
+    /** Separate layouts' settings file (SeparateLayouts.PREFS + ".xml") and its keys. */
+    const val PREFS_XML = "origami_separate_layouts.xml"
+    const val KEY_ON = "separate_layouts_on"
+    const val KEY_INNER_COLUMNS = "inner_columns"
+    const val KEY_INNER_ROWS = "inner_rows"
+
+    /**
+     * The inner home's grid (logical columns, rows), or null to draw the shared rows on the inner
+     * screen as its pair of pages: separate layouts must have been on ([separateOn]) and the
+     * database must hold the inner table. A backup from before separate layouts has neither.
+     * Stored 0 = derived (WideHome: twice the cover's columns, the cover's rows).
+     */
+    @JvmStatic
+    fun innerGrid(
+        separateOn: Boolean,
+        innerTableExists: Boolean,
+        coverColumns: Int,
+        coverRows: Int,
+        storedInnerColumns: Int,
+        storedInnerRows: Int,
+    ): IntArray? {
+        if (!separateOn || !innerTableExists) return null
+        return app.lawnchair.layouts.WideHome.homeGrid(true, coverColumns, coverRows, storedInnerColumns, storedInnerRows)
+    }
+
+    /** [innerGrid] from a backup's separate-layouts settings as read ([prefs]: key to value). */
+    @JvmStatic
+    fun innerGridFromPrefs(prefs: Map<String, String>, innerTableExists: Boolean, coverColumns: Int, coverRows: Int): IntArray? =
+        innerGrid(
+            separateOn = prefs[KEY_ON] == "true",
+            innerTableExists = innerTableExists,
+            coverColumns = coverColumns,
+            coverRows = coverRows,
+            storedInnerColumns = prefs[KEY_INNER_COLUMNS]?.toIntOrNull() ?: 0,
+            storedInnerRows = prefs[KEY_INNER_ROWS]?.toIntOrNull() ?: 0,
+        )
+}
+
 object HomePreviewBuilder {
 
     const val CONTAINER_DESKTOP = -100

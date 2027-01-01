@@ -28,6 +28,7 @@ import app.lawnchair.backup.layoutimport.LayoutImporter
 import app.lawnchair.diy.FineGridDb
 import app.lawnchair.diy.FoldLayoutBackup
 import app.lawnchair.layouts.HomeLayouts
+import app.lawnchair.layouts.SeparateLayouts
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.scope.ScreenPairs
@@ -49,8 +50,11 @@ import org.xmlpull.v1.XmlPullParser
  * the layout file's plan) or, for Create backup, the home being saved. Returns null when the rows
  * can't be read; the preview then draws the two empty screens.
  *
- * Separate layouts (M3 and later) hook in at [separateInner]: it is null on main, so the inner
- * screen draws the shared rows as the pair of pages it shows.
+ * Separate layouts (M3): [separateInner] gives the inner screen its own home when the layout had
+ * separate home screens on (a backup: its own switch and inner grid; the live home:
+ * [SeparateLayouts.isOn]). Otherwise the inner screen draws the shared rows as its pair of pages.
+ * Sources that put back only the cover's table (Glance-resize and DIY copies, Import layout and
+ * its Undo) leave the inner home as it is, so with separate on they show the live inner home.
  */
 object HomePreviewSources {
 
@@ -67,14 +71,16 @@ object HomePreviewSources {
     suspend fun fromBackup(context: Context, backup: LawnchairBackup): HomePreview? = withContext(Dispatchers.IO) {
         val dir = tempDir(context)
         try {
-            val names = backup.extract(setOf(LawnchairBackup.LAUNCHER_DB_FILE_NAME, PREFS_XML), dir)
+            val names = backup.extract(setOf(LawnchairBackup.LAUNCHER_DB_FILE_NAME, PREFS_XML, SeparatePreviewSpec.PREFS_XML), dir)
             if (LawnchairBackup.LAUNCHER_DB_FILE_NAME !in names) return@withContext null
             val prefs = File(dir, PREFS_XML).takeIf { it.exists() }?.let { readPrefsXml(it) }.orEmpty()
+            // Separate layouts: the backup's own switch and inner grid (none before separate layouts)
+            val separate = File(dir, SeparatePreviewSpec.PREFS_XML).takeIf { it.exists() }?.let { readPrefsXml(it) }.orEmpty()
             SQLiteDatabase.openDatabase(File(dir, LawnchairBackup.LAUNCHER_DB_FILE_NAME).path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
                 val blobs = HashMap<String, ByteArray>()
                 val rows = readRows(db, Favorites.TABLE_NAME, blobs)
                 val grid = backupGrid(backup.info, prefs, FineGridDb.readMultiplier(db) ?: 1)
-                HomePreviewBuilder.build(rows, grid, separateInner(db, prefs, blobs), blobs).also { log("backup", it) }
+                HomePreviewBuilder.build(rows, grid, separateInner(db, separate, grid, blobs), blobs).also { log("backup", it) }
             }
         } catch (t: Throwable) {
             Log.w(TAG, "home preview: backup not read", t)
@@ -108,7 +114,10 @@ object HomePreviewSources {
                 innerDock = docks.inner,
                 multiplier = snapshot.optInt(LayoutImporter.UNDO_KEY_MULTIPLIER, 1),
             )
-            HomePreviewBuilder.build(rowsFromJson(snapshot.optJSONArray(LayoutImporter.UNDO_KEY_ITEMS) ?: JSONArray()), grid)
+            // The Undo puts back the cover's table only; the inner home stays as it is
+            val blobs = HashMap<String, ByteArray>()
+            val inner = withContext(modelDispatcher) { liveSeparateInner(context, blobs) }
+            HomePreviewBuilder.build(rowsFromJson(snapshot.optJSONArray(LayoutImporter.UNDO_KEY_ITEMS) ?: JSONArray()), grid, inner, blobs)
                 .also { log("layout import undo", it) }
         } catch (t: Throwable) {
             Log.w(TAG, "home preview: import undo copy not read", t)
@@ -144,8 +153,30 @@ object HomePreviewSources {
         }
     }
 
-    /** The home a layout file's [plan] would give (before it is applied). */
-    fun fromLayoutPlan(context: Context, plan: LayoutImporter.Plan): HomePreview {
+    /**
+     * The home a layout file's [plan] would give, both screens. Import layout writes the cover's
+     * table (the shared home); with separate home screens on, the inner home stays as it is, so
+     * the inner screen shows the live inner home (M3 has no per-screen import target yet).
+     */
+    suspend fun forLayoutPlan(context: Context, plan: LayoutImporter.Plan): HomePreview? {
+        val blobs = HashMap<String, ByteArray>()
+        val inner = withContext(modelDispatcher) {
+            runCatching { liveSeparateInner(context, blobs) }
+                .onFailure { Log.w(TAG, "home preview: inner home not read", it) }
+                .getOrNull()
+        }
+        return runCatching { fromLayoutPlan(context, plan, inner, blobs) }
+            .onFailure { Log.w(TAG, "home preview: layout file not drawn", it) }
+            .getOrNull()
+    }
+
+    /** The home a layout file's [plan] would give (before it is applied); [inner] see [forLayoutPlan]. */
+    fun fromLayoutPlan(
+        context: Context,
+        plan: LayoutImporter.Plan,
+        inner: PreviewInner? = null,
+        blobs: Map<String, ByteArray> = emptyMap(),
+    ): HomePreview {
         val rows = ArrayList<PreviewRow>()
         var nextId = 1
         plan.pages.forEachIndexed { page, items ->
@@ -175,19 +206,43 @@ object HomePreviewSources {
         }
         val docks = liveDocks(context)
         val grid = PreviewGrid(plan.columns, plan.rows, docks.cover, docks.inner)
-        return HomePreviewBuilder.build(rows, grid).also { log("layout file", it) }
+        return HomePreviewBuilder.build(rows, grid, inner, blobs).also { log("layout file", it) }
     }
 
     // ---- Separate layouts hook ----
 
     /**
-     * The separate inner home in a layout database, or null to draw the shared rows on the inner
-     * screen. Main has no separate layouts, so this is always null here. Separate layouts (M3)
-     * returns [PreviewInner] with the `favorites_inner` rows ([HomeLayouts.INNER_TABLE]) and the
-     * inner grid when the backup had them switched on (see docs in the restore-preview notes).
+     * The separate inner home in a backup's layout database, or null to draw the shared rows on
+     * the inner screen: the `favorites_inner` rows ([HomeLayouts.INNER_TABLE]) on the inner grid
+     * when the backup had separate home screens on ([separate]: its separate-layouts settings,
+     * empty for a backup from before separate layouts). [grid] is the cover's.
      */
-    @Suppress("UNUSED_PARAMETER")
-    internal fun separateInner(db: SQLiteDatabase, prefs: Map<String, String>, blobs: MutableMap<String, ByteArray>): PreviewInner? = null
+    fun separateInner(db: SQLiteDatabase, separate: Map<String, String>, grid: PreviewGrid, blobs: MutableMap<String, ByteArray>): PreviewInner? {
+        val size = SeparatePreviewSpec.innerGridFromPrefs(separate, tableExists(db, HomeLayouts.INNER_TABLE), grid.columns, grid.rows)
+            ?: return null
+        return PreviewInner(readRows(db, HomeLayouts.INNER_TABLE, blobs), size[0], size[1], grid.multiplier)
+    }
+
+    /**
+     * The live inner home (model thread), or null while "Same home screen on both screens" is on:
+     * [SeparateLayouts.isOn] and the stored inner grid (as SeparateLayouts.homeGrid reads it).
+     */
+    private fun liveSeparateInner(context: Context, blobs: MutableMap<String, ByteArray>): PreviewInner? {
+        if (!SeparateLayouts.isOn(context)) return null
+        val db = LauncherAppState.getInstance(context).model.modelDbController.db
+        val idp = LauncherAppState.getIDP(context)
+        val p = SeparateLayouts.prefs(context)
+        val size = SeparatePreviewSpec.innerGrid(
+            separateOn = true,
+            innerTableExists = SeparateLayouts.innerTableExists(db),
+            coverColumns = idp.logicalColumns,
+            coverRows = idp.logicalRows,
+            storedInnerColumns = p.getInt(SeparateLayouts.KEY_INNER_COLUMNS, 0),
+            storedInnerRows = p.getInt(SeparateLayouts.KEY_INNER_ROWS, 0),
+        ) ?: return null
+        val m = (FineGridDb.readMultiplier(db) ?: 1).coerceAtLeast(1)
+        return PreviewInner(readRows(db, HomeLayouts.INNER_TABLE, blobs), size[0], size[1], m)
+    }
 
     // ---- Reading ----
 
@@ -201,7 +256,9 @@ object HomePreviewSources {
                 val idp = LauncherAppState.getIDP(context)
                 val docks = liveDocks(context)
                 val grid = PreviewGrid(idp.logicalColumns, idp.logicalRows, docks.cover, docks.inner, multiplier(db).coerceAtLeast(1))
-                val inner = if (table == Favorites.TABLE_NAME) separateInner(db, emptyMap(), blobs) else null
+                // Create backup: the live inner home. Glance-resize / DIY copies put back the
+                // cover's table only (they hold no inner rows), so the inner home stays as it is.
+                val inner = liveSeparateInner(context, blobs)
                 HomePreviewBuilder.build(rows, grid, inner, blobs).also { log(table, it) }
             } catch (t: Throwable) {
                 Log.w(TAG, "home preview: $table not read", t)

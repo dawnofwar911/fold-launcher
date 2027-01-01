@@ -20,6 +20,12 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - The Wallpaper switch says why when it can't be used: "Wallpaper can't be saved on this phone"
   (Create backup, live wallpaper) or "This backup has no wallpaper" (Restore).
 - Debug logs: FoldBackupPreview "home preview: …" lines (grid, items, dock, pages per screen, icons).
+- Separate home screens (test build #112): backups now keep the "Same home screen on both screens"
+  switch and the inner grid, and restoring one brings them back. A backup from before separate
+  home screens restores to the same home screen on both screens. Previews draw the inner screen's
+  own home (one wide page) when the backup, or the home being saved, had separate home screens
+  on; previews of copies that only put back the cover's home (Glance resize, DIY, Import layout
+  and its Undo) show the inner home as it stays.
 
 ### Widgets no longer go blank after their app updates (1 Jan 2027)
 - A widget whose app changed its widget (an app update, such as Health/Fitbit on 1 Jan) could go

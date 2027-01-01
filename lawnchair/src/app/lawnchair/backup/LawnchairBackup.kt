@@ -153,6 +153,11 @@ class LawnchairBackup(
         private const val DIY_MODE_FILE_NAME = "fold_diy_mode.xml"
         private const val GLANCE_PLACEMENT_FILE_NAME = "fold_glance_placement.xml"
 
+        // Origami: separate layouts (M3): the "Same home screen on both screens" switch and the
+        // inner grid (SeparateLayouts.PREFS). A backup without it (from before separate layouts)
+        // restores to the same home screen on both screens, see separateLayoutsOff.
+        const val SEPARATE_LAYOUTS_FILE_NAME = RestoreLogic.SEPARATE_LAYOUTS_FILE
+
         const val INFO_FILE_NAME = "info.pb"
         const val WALLPAPER_FILE_NAME = "wallpaper.png"
         const val SCREENSHOT_FILE_NAME = "screenshot.png"
@@ -250,7 +255,24 @@ class LawnchairBackup(
                 FOLDER_STYLE_FILE_NAME to folderStyleFile(context),
                 DIY_MODE_FILE_NAME to sharedPrefsFile(context, DIY_MODE_FILE_NAME),
                 GLANCE_PLACEMENT_FILE_NAME to sharedPrefsFile(context, GLANCE_PLACEMENT_FILE_NAME),
+                SEPARATE_LAYOUTS_FILE_NAME to sharedPrefsFile(context, SEPARATE_LAYOUTS_FILE_NAME),
             )
+        }
+
+        /**
+         * Origami: writes [destination] as the separate-layouts settings file with the switch off
+         * ("Same home screen on both screens"), keeping every other value of [current] (the inner
+         * grid) when there is one. Used when a restored layout comes from a backup without the
+         * file: that home was the same on both screens, and it has no inner layout to show.
+         */
+        @JvmStatic
+        fun separateLayoutsOff(current: File?, destination: File) {
+            rewritePreferences(current?.takeIf { it.exists() }, destination, { it == RestoreLogic.SEPARATE_LAYOUTS_KEY_ON }) {
+                startTag(null, "boolean")
+                attribute(null, "name", RestoreLogic.SEPARATE_LAYOUTS_KEY_ON)
+                attribute(null, "value", "false")
+                endTag(null, "boolean")
+            }
         }
 
         /**
@@ -294,14 +316,24 @@ class LawnchairBackup(
                 }
                 val infoFile = File(stagingDir, INFO_FILE_NAME)
                 val gridPrefs = gridPreferences(infoFile, File(stagingDir, PREFS_FILE_NAME))
+                // Origami: a layout from before separate layouts comes back as the same home
+                // screen on both screens (its database has no inner layout)
+                val separateOff = RestoreLogic.separateLayoutsOffForRestore(
+                    stagedSeparateFile = File(stagingDir, SEPARATE_LAYOUTS_FILE_NAME).exists(),
+                    stagedLauncherDb = stagedLauncherDb.exists(),
+                )
                 getFiles(context, forRestore = true).forEach { (name, destination) ->
                     val staged = File(stagingDir, name)
                     val updateGrid = name == PREFS_FILE_NAME && gridPrefs.isNotEmpty()
-                    if (!staged.exists() && !updateGrid) return@forEach
+                    val switchOff = name == SEPARATE_LAYOUTS_FILE_NAME && separateOff
+                    if (!staged.exists() && !updateGrid && !switchOff) return@forEach
                     destination.parentFile?.mkdirs()
                     val copy = File(destination.path + RESTORING_SUFFIX)
                     replacements += copy to destination
-                    if (updateGrid) {
+                    if (switchOff) {
+                        separateLayoutsOff(readablePrefsFile(destination), copy)
+                        Log.i(TAG, "separate layouts: the backup is from before separate layouts; same home screen on both screens")
+                    } else if (updateGrid) {
                         // With no preferences in the archive, retain the current settings.
                         val source = staged.takeIf { it.exists() } ?: readablePrefsFile(destination)
                         rewritePreferences(source, copy, { it in gridPrefs.keys }) {
