@@ -163,6 +163,40 @@ goes first, 2 = worth showing, 3 = the point of the card, 100 = never dropped). 
   (40/30 → 24 sp) before it ellipsizes.
 - Tests: `GlanceSubtitleTest` (commute and weather-warning examples, 1-row and 2-row, title step).
 
+## Timer action buttons: primary and role (2027-01-01)
+
+Additive and optional (launcher API stays 2, no AIDL change). Enhanced Glance (PR #56, 340b790,
+glance-nightly 235) gives a phone timer's card the clock app's own actions as buttons (running: Pause
++ "+1:00"; paused: Resume + Reset; ringing: **Stop** + "+1:00"; ids `button.timer.<role>`) and adds two
+keys to the button Bundle (EG `docs/LAUNCHER_API.md` section 4):
+
+| Key | Type | |
+| --- | --- | --- |
+| `primary` | boolean? | the one button to press (a ringing timer's Stop). Absent = false |
+| `role` | String? | phone timer buttons only: `stop` / `pause` / `resume` / `cancel` / `reset` / `add_time` / `restart` / `other` |
+
+- **Reading** (`EnhancedGlanceAppCards.toButtons`): into `GlanceButton.primary` (default false) and
+  `GlanceButton.role` (`GlanceButtonRoles.parse`: trimmed, case-insensitive; absent, unknown or the wrong
+  type = `other`). The key strings are local constants (`EnhancedGlanceAppCards.KEY_PRIMARY` / `KEY_ROLE`);
+  origami-core is unchanged. They could move to core's `GlanceBundles` with EG's copy later.
+- **Drawing** (`smartspace/glance/GlanceButtonStyle.kt`, used by `BcSmartspaceCard` and `GlanceBoldView`):
+  a primary button is a filled pill in the wallpaper accent (`GlanceBoldView.accentFor`, the eyebrow's
+  tone; peach on Alex's wallpaper) with its darkest/lightest accent tone as text and no text shadow.
+  Other buttons keep their look: tonal on the 2-row block; outlined on a 1-row card, or tonal there when
+  the row also has a primary. A role other than `other` puts a small Material icon before the label, tinted
+  like the text (stop, pause, play for resume, close for cancel, replay for reset, restart_alt for restart,
+  more_time for add_time; `res/drawable/glance_role_*.xml`). TalkBack reads the role ("Stop timer",
+  "Add time to timer, +1:00"); other buttons read their label as before.
+- **Pressing**: unchanged, `performAction(targetId, button.id)` through the binding (no url, no confirm).
+  Enhanced Glance fires the clock app's notification action itself. Those actions start a service or send
+  a broadcast, which Android's background-activity-start rules don't touch; one that would open a clock
+  screen is still allowed because Origami, in front, binds Enhanced Glance with
+  `BIND_ALLOW_ACTIVITY_STARTS` (Android 14+) and EG sends it with its own BAL opt-in. Origami sends no
+  clock PendingIntent and starts no activity for a button, so no trampoline activity or ActivityOptions
+  change is needed. Each press logs `glance button: role=<role> result=<sent|gone|no provider|failed>`
+  under FoldGlance (`EnhancedGlanceAppClient.pressButton`).
+- Tests: `GlanceTimerButtonsTest` (parsing, defaults, lenient roles, icons, accessibility text).
+
 ## Enhanced Feed (-1 screen)
 
 - **Provider** (`FeedBridge.kt`, `ui/preferences/components/FeedPreference.kt`): upstream's picker
