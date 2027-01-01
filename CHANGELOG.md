@@ -4,6 +4,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Origami Dock handle no longer slides across the keyboard (1 Jan 2027)
+- Right after switching apps, if the keyboard came up while the dock's hint pill was showing, the
+  pill floated diagonally across the keyboard to the right edge. The trigger now jumps straight to
+  its side handle above the keyboard (and back to the bottom strip when the keyboard closes)
+  instead of being slid there by Android, and the pill from the old place is cleared.
+- The open dock still moves up and down with the keyboard, never sideways.
+- Debug logs: new FoldDock lines for every dock and trigger position change, with the reason.
+
 ### Home screen dialogs match Settings (1 Jan 2027)
 - The folder "Add to <folder>" list no longer shows neon pink buttons and plain grey checkboxes:
   it now has Settings' look, with a rounded surface, your accent colour on Cancel / Add and on

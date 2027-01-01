@@ -46,6 +46,12 @@ its drawer) there with a 220 ms decelerate (`DockOverlay.followKeyboard`). The d
 listens for the keyboard's own WindowInsetsAnimation and follows it frame by frame when Android
 sends it IME insets (an accessibility overlay sits above the keyboard and may never get them;
 the window-list path covers that).
+The dock only moves vertically for the keyboard; its x is never changed (`DockDockMove`). The
+trigger never slides between places: a change of kind (bottom strip <-> side handle) or a sideways
+move removes and re-adds its window (`DockTriggerMove.how` = READD) and clears a showing hint pill;
+every dock window also sets PRIVATE_FLAG_NO_MOVE_ANIMATION (`noMoveAnimation`). Before this,
+Android's window move animation slid the strip's window (and the hint pill shown after an app
+switch) diagonally to the side handle. Every position change logs a `FoldDock` line with its reason.
 
 ## Taskbar on the phone
 Removed from System › Advanced › Experimental. `TaskbarOffMigration` (once, marker

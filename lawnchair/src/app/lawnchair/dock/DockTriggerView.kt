@@ -162,6 +162,17 @@ class DockTriggerView(
         a.start()
     }
 
+    /** Stops a hint pill at once (the trigger is moving to another place: the pill mustn't travel with it). */
+    fun cancelHint() {
+        if (hintAnimator == null && hintAlpha <= 0f) return
+        hintAnimator?.removeAllUpdateListeners()
+        hintAnimator?.cancel()
+        hintAnimator = null
+        hintAlpha = 0f
+        invalidate()
+        updateWillDraw()
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (debugTint) {
             debugPaint.color = if (fingerOn) DEBUG_TOUCH else DEBUG_FILL
