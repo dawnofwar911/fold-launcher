@@ -4,6 +4,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Timer buttons on the Glance: Stop stands out (1 Jan 2027)
+- With Enhanced Glance's timer buttons (its glance-nightly 235 or later), a ringing timer's **Stop**
+  is drawn as a filled pill in your wallpaper's accent colour, so it is the obvious one to press; the
+  button beside it (+1:00) stays quiet. Running and paused timers' buttons (Pause, Resume, Reset…)
+  keep the usual quiet pills.
+- Timer buttons get a small icon before their label (stop, pause, play, reset, +time…) and TalkBack
+  says what they do ("Stop timer", "Add time to timer, +1:00"). Other Glance buttons are unchanged.
+
 ### Enhanced Feed matches Origami's glass texture (1 Jan 2027)
 - Enhanced Feed now gets Origami's glass texture with the other glass settings: whether
   **Look › Glass › Texture** is on, its style (Film grain or Paper) and its intensity, so the

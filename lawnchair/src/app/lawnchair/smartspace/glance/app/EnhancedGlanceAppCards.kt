@@ -23,6 +23,7 @@ import android.util.Log
 import androidx.core.os.BundleCompat
 import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceButton
+import app.lawnchair.smartspace.glance.GlanceButtonRoles
 import app.lawnchair.smartspace.glance.GlanceButtons
 import app.lawnchair.smartspace.glance.GlanceCountdown
 import app.lawnchair.smartspace.glance.GlanceSubtitle
@@ -99,6 +100,12 @@ internal object EnhancedGlanceAppCards {
     private const val KEY_LABEL = "label"
     private const val KEY_URL = "url"
     private const val KEY_CONFIRM = "confirm"
+
+    // Timer action buttons (EG 1 Jan 2027, glance-nightly 235, additive, API stays 2): the one
+    // button to press (a ringing timer's Stop) and what a phone timer button does. Local here for
+    // now; they could move to origami-core's GlanceBundles later (docs/ENHANCED_APPS.md).
+    const val KEY_PRIMARY = "primary"
+    const val KEY_ROLE = "role"
 
     /** A button's legacy action id (its index), for providers from before v1 final that send no button id. */
     private const val LEGACY_BUTTON_PREFIX = "button:"
@@ -264,6 +271,8 @@ internal object EnhancedGlanceAppCards {
                 url = url?.takeIf { buttonId == null },
                 confirm = button.getBoolean(KEY_CONFIRM, false),
                 appButton = buttonId?.let { GlanceButton.AppButton(targetId = targetId, id = it) },
+                primary = runCatching { button.getBoolean(KEY_PRIMARY, false) }.getOrDefault(false),
+                role = GlanceButtonRoles.parse(runCatching { button.getString(KEY_ROLE) }.getOrNull()),
             )
         }.take(GlanceButtons.MAX_BUTTONS)
     }

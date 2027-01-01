@@ -34,6 +34,16 @@ data class GlanceButton(
      * press it (performAction) instead of POSTing [url] here.
      */
     val appButton: AppButton? = null,
+    /**
+     * Origami: the one button to press (Enhanced Glance's `primary`, a ringing phone timer's Stop),
+     * drawn as a filled accent pill. Absent = false.
+     */
+    val primary: Boolean = false,
+    /**
+     * Origami: what a phone timer button does (Enhanced Glance's `role`, [GlanceButtonRoles]):
+     * its small icon and accessibility text. [GlanceButtonRoles.OTHER] for every other button.
+     */
+    val role: String = GlanceButtonRoles.OTHER,
 ) {
     /** Origami: where an Enhanced Glance app button is routed: performAction(targetId, id). */
     data class AppButton(val targetId: String, val id: String)
@@ -98,13 +108,13 @@ object GlanceButtons {
         lastPressAt = now
         val client = EnhancedGlanceAppClient.get(context)
         if (!button.confirm) {
-            client.pressButton(app.targetId, app.id)
+            client.pressButton(app.targetId, app.id, button.role)
             return
         }
         runCatching {
             MaterialAlertDialogBuilder(themed(context))
                 .setTitle(context.getString(R.string.glance_button_confirm_title, button.label))
-                .setPositiveButton(button.label) { _, _ -> client.pressButton(app.targetId, app.id) }
+                .setPositiveButton(button.label) { _, _ -> client.pressButton(app.targetId, app.id, button.role) }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }.onFailure {

@@ -8,7 +8,6 @@ import android.graphics.Outline
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
-import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -458,8 +457,7 @@ class GlanceBoldView @JvmOverloads constructor(
         val gap = resources.getDimensionPixelSize(R.dimen.glance_bold_button_gap)
         list.forEachIndexed { i, button ->
             val view = LayoutInflater.from(context).inflate(R.layout.glance_bold_button, buttonsGroup, false) as TextView
-            view.text = button.label
-            view.contentDescription = button.label
+            GlanceButtonStyle.bindContent(view, button)
             (view.layoutParams as? MarginLayoutParams)?.marginStart = if (i == 0) 0 else gap
             view.setOnClickListener { GlanceButtons.press(it.context, button) }
             buttonsGroup.addView(view)
@@ -545,18 +543,25 @@ class GlanceBoldView @JvmOverloads constructor(
         background = if (plate && plateDrawn) plateDrawable(context, textColor) else null
     }
 
+    /** Tonal accent pill; a primary button (a ringing timer's Stop) is filled with the accent. */
     private fun styleButton(view: TextView) {
-        view.setTextColor(textColor)
+        val button = view.tag as? GlanceButton
+        val primary = button?.primary == true
         val radius = resources.getDimension(R.dimen.glance_bold_button_height) / 2f
-        val pill = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(ColorUtils.setAlphaComponent(accentColor, TONAL_ALPHA))
+        val fill = if (primary) GlanceButtonStyle.primaryFill(context, textColor) else ColorUtils.setAlphaComponent(accentColor, TONAL_ALPHA)
+        val label = if (primary) GlanceButtonStyle.onPrimary(context, fill) else textColor
+        view.setTextColor(label)
+        view.background = GlanceButtonStyle.pill(radius, fill, label)
+        GlanceButtonStyle.shadow(view, !primary)
+        if (button != null) {
+            GlanceButtonStyle.applyIcon(
+                view,
+                button,
+                label,
+                resources.getDimensionPixelSize(R.dimen.glance_bold_button_icon_size),
+                resources.getDimensionPixelSize(R.dimen.glance_bold_button_icon_gap),
+            )
         }
-        val mask = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(Color.WHITE)
-        }
-        view.background = RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(textColor, 0x33)), pill, mask)
     }
 
     /** A changed number (a countdown, a score) rises into place. */

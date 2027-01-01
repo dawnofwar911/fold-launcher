@@ -43,4 +43,6 @@
     <!-- motion: how far a changing number rises, and the shared-axis travel between cards -->
     <dimen name="glance_bold_tick_shift">8dp</dimen>
     <dimen name="glance_bold_page_travel">30dp</dimen>
+    <dimen name="glance_bold_button_icon_size">16dp</dimen>
+    <dimen name="glance_bold_button_icon_gap">6dp</dimen>
 </resources>

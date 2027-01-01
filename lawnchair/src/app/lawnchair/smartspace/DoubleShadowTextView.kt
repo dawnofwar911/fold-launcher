@@ -18,6 +18,14 @@ open class DoubleShadowTextView @JvmOverloads constructor(
         setShadowLayer(shadowInfo.ambientShadowBlur, 0f, 0f, shadowInfo.ambientShadowColor)
     }
 
+    /** Origami: false draws the text with no shadow (a filled Glance button's label). */
+    var shadowEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     /**
      * This is KT equivalent of [com.android.launcher3.views.DoubleShadowBubbleTextView.skipDoubleShadow],
      *
@@ -57,6 +65,11 @@ open class DoubleShadowTextView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (!shadowEnabled) {
+            paint.clearShadowLayer()
+            super.onDraw(canvas)
+            return
+        }
         // If text is transparent or shadow alpha is 0, don't draw any shadow
         if (skipDoubleShadow()) {
             super.onDraw(canvas)
