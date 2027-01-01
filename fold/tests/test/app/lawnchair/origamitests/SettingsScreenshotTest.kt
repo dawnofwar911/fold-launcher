@@ -27,6 +27,7 @@ import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.ui.preferences.PreferenceActivity
+import app.lawnchair.ui.preferences.about.OrigamiVersion
 import app.lawnchair.ui.preferences.destinations.OrigamiSetupGate
 import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
@@ -181,8 +182,16 @@ class SettingsScreenshotTest {
     @Test
     fun backupImport_cover() = shoot("backup_import_cover", page("backup"))
 
+    /** The version shows three times here, so a fixed build keeps the image the same each run. */
     @Test
-    fun about_cover() = shoot("about_cover", page("about"))
+    fun about_cover() {
+        OrigamiVersion.currentForTests = OrigamiVersion.Build("0.1.0-0000000", 100, "0000000", isStable = false)
+        try {
+            shoot("about_cover", page("about"))
+        } finally {
+            OrigamiVersion.currentForTests = null
+        }
+    }
 
     @Test
     fun updates_cover() = shoot("updates_cover", page("about/updates"))
