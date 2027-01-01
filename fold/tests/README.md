@@ -201,15 +201,18 @@ failure fails the build. The `Unit test summary` step prints the test counts.
 
 Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed. See
 [docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md).
-- `InstallPlacementTest` (Robolectric): a new app's icon on the inner screen goes to the first free
-  cell of an existing inner page in the inner page order, page 0 included below a pinned Glance's
-  rows (1 Jan 2027 19:39: it went to a brand-new page), on the inner (wide) grid; the cover keeps
-  Launcher3's skip of page 0; no room anywhere adds a page; DIY fine grid places on cell boundaries.
 - `ResizeFrameCloseTest`: the widget resize frame closes once (`ResizeFrameClose`): its own removal
   hides its window and must not close and remove it again (1 Jan 2027 19:38: resizing a widget a
   second time crashed home with a StackOverflowError, either screen); a later frame still closes;
   a runaway crash trace is kept to its head and tail and the log keeps at most 400 AndroidRuntime
   lines in a row (`CrashTrim`).
+- `InstallPlacementTest` (Robolectric): a new app's icon goes to the first free cell below the
+  Glance, page 0 included (1 Jan 2027, Alex: it went to a new page), top to bottom then left to
+  right, so the first app under a Glance-only page 0 lands at the far left of the row under it on
+  the cover and inner grids; the Glance's reserved rows and the "Move anywhere" Glance widget's
+  cells are never used; pages in order; DIY fine grid on cell boundaries. Separate layouts (#117):
+  the cover and the inner screen share one path; inner pages in the inner page order, on the wide
+  inner grid (its right half counts).
 - `WidgetContentTest` (Robolectric): widget updates handed over on the widget host's thread run on
   the main thread in the order they came (1 Jan 2027: the Health widget went blank after "provider
   changed" threw off the main thread and the views after it were lost), a throw while applying still

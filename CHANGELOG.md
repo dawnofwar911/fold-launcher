@@ -4,11 +4,18 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
-### Fix: resizing a widget a second time crashed home (1 Jan 2027)
-- Resizing a widget, then touching it again to change its size more, crashed Origami (on either
+### New apps go under the Glance, not on a new page (1 Jan 2027)
+- A newly installed app's icon now goes in the first free space on the home screen's first page,
+  below the Glance (top to bottom, left to right), so with only the Glance there it lands at the
+  far left of the row under it. Before, the first page was skipped while the Glance sat at its
+  top, so every install made a new page. The Glance's own space is never used, whether it is at
+  the top of the first page, on every page or moved anywhere as a widget.
+
+### Fix: moving a widget right after resizing it crashed home (1 Jan 2027)
+- Resizing a widget, then touching it to move it straight afterwards, crashed Origami (on either
   screen), and One UI then asked which home app to use. The resize frame now closes once and
-  cleanly, so you can resize as often as you like. Nothing on the home screen was changed by the
-  crash; the size you set before it was kept.
+  cleanly, so you can resize and move widgets as often as you like. Nothing on the home screen
+  was changed by the crash; the size you set before it was kept.
 - The debug zip keeps the log from before a crash: a very long crash trace is shortened instead of
   filling the log files.
 
@@ -24,9 +31,9 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   linked from earlier test builds. "Tap to finish setup" on widgets now reads "Tap to set up".
 - Debug logs: FoldLayout "copy cover home to inner screen: …", "start inner screen fresh: …",
   "inner layout: Undo …", "copy cover home: bind prompt …".
-- New apps installed while unfolded now go in the first free space on an inner page (the page
-  under the Glance included, below it), not on a new page each time. Log FoldLayout "install
-  queue: searched N pages of the inner layout …".
+- New apps go in the first free space below the Glance on either screen's layout: the inner
+  screen's pages while unfolded, the cover's while folded (same rule on both), not on a new page
+  each time. Log FoldLayout "install queue: searched N pages of the cover/inner layout …".
 
 ### Backup and restore previews show both screens from the layout itself (1 Jan 2027)
 - The restore screen showed an empty dark box: safety backups (Undo, Older safety backups) only

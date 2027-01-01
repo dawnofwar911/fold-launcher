@@ -114,12 +114,12 @@ public class WorkspaceItemSpaceFinder {
         int[] coordinates = new int[2];
         boolean found = false;
 
-        // First check the preferred screen.
-        // Fold: the first page stays clear only while the Glance is pinned; with the Glance on
-        // every page, row 0 of each page is kept for it. Origami (1 Jan 19:39): on the inner
-        // layout page 0 is searched too, below its Glance rows (InstallPlacement).
+        // Fold: the Glance's rows stay free: the first page's while it is pinned, row 0 of each
+        // page with the Glance on every page. Origami (1 Jan 2027, Alex): page 0 is searched too,
+        // below the Glance, so the first app lands at the far left of the row under it
+        // (InstallPlacement; Launcher3 skipped page 0 while the Glance was pinned).
         final boolean skipFirst = app.lawnchair.layouts.InstallPlacement.skipsFirstPage(
-                separate, layout, GlancePlacement.isPinned(context));
+                GlancePlacement.isPinned(context));
         final int multiplier = Math.max(1, mIDP.foldGridMultiplier);
         int reserveTopRow = GlancePlacement.isOnEveryPage(context)
                 ? GlancePlacement.rows(context) * multiplier
@@ -177,16 +177,13 @@ public class WorkspaceItemSpaceFinder {
             int reserveTopRow, int[] grid) {
         // Origami: the layout's grid (inv's while the layouts are shared)
         GridOccupancy occupied = new GridOccupancy(grid[0], grid[1]);
-        if (reserveTopRow > 0) {
-            occupied.markCells(0, 0, grid[0], reserveTopRow, true); // Fold: Glance rows
-        }
         if (occupiedPos != null) {
             for (ItemInfo r : occupiedPos) {
-                occupied.markCells(r, true);
+                occupied.markCells(r, true); // the "Move anywhere" Glance widget's cells too
             }
         }
-        // Fold: DIY fine grid, cell-aligned spots first
-        return app.lawnchair.diy.FineGrid.findVacantCell(occupied, xy, spanX, spanY,
-                reserveTopRow, Math.max(1, mIDP.foldGridMultiplier));
+        // Fold: Glance rows taken; DIY fine grid, cell-aligned spots first
+        return app.lawnchair.layouts.InstallPlacement.findCellOnPage(occupied, reserveTopRow,
+                spanX, spanY, mIDP.foldGridMultiplier, xy);
     }
 }
