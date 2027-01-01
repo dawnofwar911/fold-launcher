@@ -59,7 +59,11 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     private val screenChanged = Runnable { scheduleGlassResend() }
     private val glassPrefs = PreferenceManager.getInstance(mLauncher).let { p ->
         // launcherTheme: the feed's dark/light (glass.dark) follows Origami's theme setting.
-        listOf(p.glassBlurEnabled, p.glassBlurStyle, p.glassBlurRadius, p.launcherTheme)
+        // Texture (GlassKeys v2): glass.texture / glass.texture_intensity.
+        listOf(
+            p.glassBlurEnabled, p.glassBlurStyle, p.glassBlurRadius, p.launcherTheme,
+            p.glassTextureEnabled, p.glassTextureStyle, p.glassTextureIntensity,
+        )
     }
 
     // Origami: glass.dark follows the system night mode when the theme follows the system.
