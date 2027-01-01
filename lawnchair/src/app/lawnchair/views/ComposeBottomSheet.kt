@@ -186,7 +186,8 @@ class ComposeBottomSheet<T>(context: Context) : AbstractSlideInView<T>(context, 
     private fun Providers(
         content: @Composable () -> Unit,
     ) {
-        LawnchairTheme {
+        // Origami: home-screen sheets and dialogs wear the Settings palette (see OrigamiDialogs).
+        LawnchairTheme(origami = true) {
             ProvideLifecycleState {
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onSurface,
