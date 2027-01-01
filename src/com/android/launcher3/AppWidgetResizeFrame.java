@@ -457,9 +457,14 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             };
     private final Runnable mFoldIdleClose = () -> foldClose("resize finished");
 
+    // Fold (1 Jan 19:38): one close at a time; removing the frame hides its window, which must
+    // not start a second close (ResizeFrameClose).
+    private final app.lawnchair.foldmotion.ResizeFrameClose mFoldCloseGate =
+            new app.lawnchair.foldmotion.ResizeFrameClose();
+
     private void foldClose(String why) {
         removeCallbacks(mFoldIdleClose);
-        if (!mIsOpen) return;
+        if (!mFoldCloseGate.shouldAutoClose(mIsOpen)) return;
         android.util.Log.i("FoldWidget", "resize frame: closed (" + why + ") for widget "
                 + (mWidgetView != null ? mWidgetView.getAppWidgetId() : -1));
         close(false);
@@ -492,7 +497,10 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (visibility != View.VISIBLE) foldClose("home hidden");
+        if (mFoldCloseGate.closeOnWindowHidden(visibility == View.VISIBLE, mIsOpen,
+                isAttachedToWindow() && getParent() != null)) {
+            foldClose("home hidden");
+        }
     }
 
     public boolean beginResizeIfPointInRegion(int x, int y) {
@@ -1181,17 +1189,28 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
     @Override
     protected void handleClose(boolean animate) {
-        if (FeatureFlags.ENABLE_WIDGET_TRANSITION_FOR_RESIZING.get()) {
-            mWidgetView.clearCellChildViewPreLayoutListener();
-            mWidgetView.setLayoutTransition(null);
+        // Fold: a close from inside this one (the removal below detaches the frame, which hides
+        // its window) is ignored instead of removing the frame again and again (StackOverflowError).
+        if (!mFoldCloseGate.begin()) {
+            android.util.Log.w("FoldWidget", "resize frame: a second close while closing, ignored");
+            return;
         }
-        removeCallbacks(mFoldIdleClose);
-        mDragLayer.removeView(this);
-        mWidgetView.removeOnLayoutChangeListener(mWidgetViewLayoutListener);
-        mWidgetView.removeOnAttachStateChangeListener(mFoldWidgetAttach);
-        if (mCellLayout != null) {
-            mCellLayout.setFoldShowFineDots(false); // Fold
-            mCellLayout.setFoldGuides(null); // Fold: DIY alignment guides
+        try {
+            mIsOpen = false; // Fold: closed from here on, for every callback the removal fires
+            if (FeatureFlags.ENABLE_WIDGET_TRANSITION_FOR_RESIZING.get()) {
+                mWidgetView.clearCellChildViewPreLayoutListener();
+                mWidgetView.setLayoutTransition(null);
+            }
+            removeCallbacks(mFoldIdleClose);
+            mWidgetView.removeOnAttachStateChangeListener(mFoldWidgetAttach);
+            mWidgetView.removeOnLayoutChangeListener(mWidgetViewLayoutListener);
+            if (getParent() == mDragLayer) mDragLayer.removeView(this);
+            if (mCellLayout != null) {
+                mCellLayout.setFoldShowFineDots(false); // Fold
+                mCellLayout.setFoldGuides(null); // Fold: DIY alignment guides
+            }
+        } finally {
+            mFoldCloseGate.end();
         }
     }
 
