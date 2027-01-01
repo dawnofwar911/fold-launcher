@@ -48,7 +48,7 @@ fun ChangesDialog(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    val changes = changelogState?.changes
+    val changes = changelogState?.changes.orEmpty()
     val releases = changelogState?.releases.orEmpty()
     val stable = changelogState?.stable == true
     val currentBuild = changelogState?.currentBuildNumber ?: 0
@@ -119,7 +119,7 @@ fun ChangesDialog(
                         }
                     }
                     // Origami, Nightly: one entry per merged pull request
-                    changes.isNullOrEmpty() -> item { NoChanges() }
+                    changes.isEmpty() -> item { NoChanges() }
                     else -> itemsIndexed(changes) { index, change ->
                         PreferenceGroupItem(
                             cutTop = index != 0,
