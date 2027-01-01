@@ -38,6 +38,8 @@ import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 import com.android.launcher3.widget.LauncherWidgetHolder;
 
+import app.lawnchair.foldmotion.WidgetContent;
+
 import dagger.assisted.Assisted;
 import dagger.assisted.AssistedFactory;
 import dagger.assisted.AssistedInject;
@@ -189,6 +191,17 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
         RemoteViews views = getHolderListener(view.getAppWidgetId()).addHolder(mUpdateHandler);
         view.updateAppWidget(views);
         return view;
+    }
+
+    /** Fold: the shared host keeps each widget's last RemoteViews; applies them again. */
+    @NonNull
+    @Override
+    public WidgetContent.Refetch foldRequestContent(@NonNull LauncherAppWidgetHostView view) {
+        if (mViews.get(view.getAppWidgetId()) != view) return WidgetContent.Refetch.NOT_REGISTERED;
+        RemoteViews views = getHolderListener(view.getAppWidgetId()).mRemoteViews;
+        if (views == null) return WidgetContent.Refetch.SYSTEM_HAS_NONE;
+        view.updateAppWidget(views);
+        return WidgetContent.Refetch.GOT_CONTENT;
     }
 
     @NonNull

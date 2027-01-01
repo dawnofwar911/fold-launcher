@@ -75,6 +75,12 @@ import app.lawnchair.theme.color.tokens.ColorTokens;
 
 public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
         implements OnClickListener, ItemInfoUpdateReceiver {
+
+    /** Fold: lays out children of its own; never repaired as one content view. */
+    @Override
+    protected boolean foldHostsOneContentView() {
+        return false;
+    }
     private static final float SETUP_ICON_SIZE_FACTOR = 2f / 5;
     private static final float MIN_SATURATION = 0.7f;
 

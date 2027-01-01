@@ -9,14 +9,15 @@ package app.lawnchair.foldmotion
  * from its provider and none is still held, no Origami hold is still on, and the notification
  * dots were refreshed since home was shown. Anything else is logged (FoldHome "home check") and
  * healed: holds let go, held widget updates applied, placeholder widgets inflated, the dots
- * refreshed, home bound again from memory when its first bind never came.
+ * refreshed, home bound again from memory when its first bind never came, and widgets without
+ * content asked for it again (the system's current RemoteViews, else a nudge to the provider).
  */
 object HomeWatchdog {
 
     /** How long after home is shown it is checked. */
     const val CHECK_AFTER_MS = 2000L
 
-    /** A widget whose provider hasn't sent content this long after home was shown is reported (not healed). */
+    /** A widget whose provider hasn't sent content this long after home was shown is reported and asked again. */
     const val CONTENT_SLOW_MS = CHECK_AFTER_MS
 
     /** What home looked like at the check (gathered from the launcher; plain values). */
@@ -51,6 +52,7 @@ object HomeWatchdog {
         INFLATE_PLACEHOLDERS("placeholder widgets inflated"),
         REFRESH_DOTS("dots refreshed"),
         BIND_FROM_MEMORY("home bound again"),
+        REQUEST_CONTENT("widget content asked for again"),
     }
 
     data class Verdict(val problems: List<String>, val heals: Set<Heal>) {
@@ -79,8 +81,11 @@ object HomeWatchdog {
             if (s.hostListening) heals += Heal.INFLATE_PLACEHOLDERS
         }
         if (s.widgetsWithoutContent > 0) {
-            // A provider can be slow; reported so the log shows it, not healed
             problems += "${s.widgetsWithoutContent} of ${s.widgets} widgets without content from their provider yet"
+            // 1 Jan 2027 (Health widget blank): the content may have been lost on the way, not
+            // slow; the system is asked again for what it holds (at most every 30 s a widget,
+            // see WidgetContent). Needs the host listening; held widgets get theirs applied first.
+            if (s.hostListening) heals += Heal.REQUEST_CONTENT
         }
         if (s.dotsConnected && !s.dotsRefreshedSinceShown) {
             problems += "notification dots not refreshed since home was shown"

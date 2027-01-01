@@ -233,6 +233,8 @@ public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverla
             // Fold: lets the drag controller know where the finger is even when a child has
             // disallowed interception (widget stack long-press, see LauncherDragController)
             if (mDragController != null) mDragController.foldOnDispatchTouch(ev);
+            // Fold: a touch outside an open widget resize frame's handles closes it first
+            com.android.launcher3.AppWidgetResizeFrame.foldOnDragLayerDown(mContainer, ev);
             // Fold: DIY mode - second finger (snap off) and pinch to resize an icon
             int fold = mContainer == null ? app.lawnchair.diy.FoldDiyGestures.PASS
                     : app.lawnchair.diy.FoldDiyGestures.onTouch(mContainer, this, ev);

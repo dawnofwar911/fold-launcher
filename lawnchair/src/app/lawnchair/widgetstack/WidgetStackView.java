@@ -76,6 +76,12 @@ import java.util.Map;
 public class WidgetStackView extends LauncherAppWidgetHostView
         implements StateManager.StateListener<LauncherState> {
 
+    /** Fold: lays out children of its own; never repaired as one content view. */
+    @Override
+    protected boolean foldHostsOneContentView() {
+        return false;
+    }
+
     private static final String TAG = "WidgetStackView";
 
     private static final long DOTS_IDLE_MS = 1500;

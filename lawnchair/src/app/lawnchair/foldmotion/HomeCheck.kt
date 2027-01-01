@@ -2,6 +2,7 @@ package app.lawnchair.foldmotion
 
 import android.os.SystemClock
 import android.util.Log
+import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.notification.NotificationListener
 import com.android.launcher3.widget.LauncherAppWidgetHostView
@@ -22,8 +23,20 @@ internal object HomeCheck {
      */
     fun run(launcher: Launcher, shownAt: Long, holds: List<String>, releaseHolds: () -> List<String>) {
         val now = SystemClock.uptimeMillis()
+        // One view per widget first (a stale view of a widget behind its live one, 1 Jan 2027)
+        val duplicates = runCatching {
+            val ws = launcher.workspace
+            val pages = (0 until (ws?.childCount ?: 0)).mapNotNull { ws?.getPageAt(it) as? CellLayout }
+            val holder = launcher.appWidgetHolder
+            WidgetDuplicates.sweep(
+                pages,
+                { v -> holder.foldIsRegistered(v) },
+                { v -> (v as? LauncherAppWidgetHostView)?.foldHasContent() == true },
+            )
+        }.getOrDefault(0)
         val held = ArrayList<LauncherAppWidgetHostView>()
         val placeholders = ArrayList<PendingAppWidgetHostView>()
+        val empty = ArrayList<LauncherAppWidgetHostView>()
         var widgets = 0
         var noContent = 0
         var unapplied = 0
@@ -36,7 +49,13 @@ internal object HomeCheck {
                         val info = view.appWidgetInfo
                         if (info != null && !(info is LauncherAppWidgetProviderInfo && info.isCustomWidget)) {
                             widgets++
-                            if (!view.foldHasContent()) noContent++
+                            if (!view.foldContentIsClean() && !view.foldIsDeferringUpdates()) {
+                                runCatching { view.foldRepairContent("home check: ${view.childCount} content views") }
+                            }
+                            if (!view.foldHasContent()) {
+                                noContent++
+                                empty += view
+                            }
                             if (view.foldIsDeferringUpdates()) {
                                 heldNow++
                                 held += view
@@ -67,7 +86,8 @@ internal object HomeCheck {
         )
         val verdict = HomeWatchdog.evaluate(snapshot)
         if (verdict.ok) {
-            Log.d(TAG, HomeWatchdog.logLine(snapshot, verdict, emptyList()))
+            Log.d(TAG, HomeWatchdog.logLine(snapshot, verdict, emptyList()) +
+                if (duplicates > 0) "; duplicate widget views removed ($duplicates)" else "")
             return
         }
         val healed = ArrayList<String>()
@@ -91,6 +111,9 @@ internal object HomeCheck {
                         NotificationListener.addNotificationsChangedListener(popup)
                         healed += heal.label
                     }
+                    HomeWatchdog.Heal.REQUEST_CONTENT -> {
+                        requestContent(launcher, empty, now)?.let { healed += it }
+                    }
                     HomeWatchdog.Heal.BIND_FROM_MEMORY -> {
                         launcher.model.rebindForDeviceProfileChange("home check: first bind missing")
                         healed += heal.label
@@ -98,6 +121,33 @@ internal object HomeCheck {
                 }
             }.onFailure { Log.w(TAG, "home check: ${heal.label} failed", it) }
         }
+        if (duplicates > 0) healed += "duplicate widget views removed ($duplicates)"
         Log.w(TAG, HomeWatchdog.logLine(snapshot, verdict, healed))
+    }
+
+    /**
+     * Asks the system again for the content of each widget in [empty] that still has none (after
+     * held updates were applied), at most every 30 s a widget; one "widget content:" line each.
+     * The healed label, or null when every widget was asked too recently.
+     */
+    private fun requestContent(launcher: Launcher, empty: List<LauncherAppWidgetHostView>, now: Long): String? {
+        val holder = launcher.appWidgetHolder
+        var asked = 0
+        var got = 0
+        for (v in empty) {
+            if (v.foldHasContent()) continue
+            val name = WidgetContent.name(v.appWidgetId, v.appWidgetInfo?.provider)
+            val attached = if (v.isAttachedToWindow) "on home" else "not attached"
+            if (!WidgetContent.limiter.tryAsk(v.appWidgetId, now)) {
+                Log.i(WidgetContent.TAG, WidgetContent.line(name, "no content, $attached; ${WidgetContent.Refetch.TOO_SOON.label}"))
+                continue
+            }
+            val r = runCatching { holder.foldRequestContent(v) }.getOrDefault(WidgetContent.Refetch.FAILED)
+            asked++
+            if (r == WidgetContent.Refetch.GOT_CONTENT) got++
+            Log.i(WidgetContent.TAG, WidgetContent.line(name, "no content, $attached; ${r.label}"))
+        }
+        if (asked == 0) return null
+        return "${HomeWatchdog.Heal.REQUEST_CONTENT.label} ($asked widgets, $got with content now)"
     }
 }

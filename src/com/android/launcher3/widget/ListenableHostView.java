@@ -22,6 +22,8 @@ import android.widget.RemoteViews;
 
 import com.android.launcher3.util.SafeCloseable;
 
+import app.lawnchair.foldmotion.WidgetContent;
+
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -36,6 +38,9 @@ public class ListenableHostView extends LauncherAppWidgetHostView {
 
     @Override
     public void updateAppWidget(RemoteViews remoteViews) {
+        // Fold: off the main thread the update (and its listeners) run later on it, see
+        // LauncherAppWidgetHostView#updateAppWidget
+        if (WidgetContent.postIfOffMain(() -> updateAppWidget(remoteViews))) return;
         super.updateAppWidget(remoteViews);
         mUpdateListeners.forEach(Runnable::run);
     }
