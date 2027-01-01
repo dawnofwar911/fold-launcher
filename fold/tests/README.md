@@ -149,6 +149,14 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   fold with the configuration change's main-thread steps, the bind's first page, all pages and the
   first frame after it, for a relayout and a hidden rebuild.
 
+- `SeparateLayoutsStorageTest`: separate home screens, storage (`HomeLayouts`, `WidgetIdRefs`;
+  separate-layouts plan M1): with Same home screen on (the only state while `SeparateLayouts.AVAILABLE`
+  is false) the loader reads only `favorites` even when `favorites_inner` exists and every write goes to
+  `favorites`; with it on, both are read, writes go to the item's table, ids stay unique, pages are per
+  layout; `favorites` recreated empty keeps the inner table; a linked widget id is deleted only once no
+  row of either table uses it (removal on one screen, a stack member, an uninstall removing both rows
+  and deleting the id once), and the ghost clean-up and system restore keep inner-only widgets.
+
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
 ```

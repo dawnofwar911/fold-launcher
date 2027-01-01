@@ -104,6 +104,12 @@ object FineGridDb {
             // Fold: a backup of another layout means nothing for a new, empty one
             db.execSQL("DROP TABLE IF EXISTS ${FoldLayoutBackup.TABLE}")
             db.execSQL("DROP TABLE IF EXISTS ${FoldLayoutBackup.STYLE_TABLE}")
+            // Origami: the inner screen's layout (separate layouts) is kept: favorites being
+            // recreated empty is never a new file, and the inner layout is the user's own
+            // (HomeLayouts.dropInnerOnEmptyDb, separate-layouts plan "Empty database")
+            if (app.lawnchair.layouts.HomeLayouts.dropInnerOnEmptyDb(wholeFileNew = false)) {
+                db.execSQL("DROP TABLE IF EXISTS ${app.lawnchair.layouts.HomeLayouts.INNER_TABLE}")
+            }
         }.onFailure { Log.w(TAG, "Couldn't clear the fine grid tables", it) }
     }
 

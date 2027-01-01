@@ -553,6 +553,21 @@ public class RestoreDbTask {
                     .put(LauncherSettings.Favorites.APPWIDGET_ID, newWidgetIds[i])
                     .put(LauncherSettings.Favorites.RESTORED, state)
                     .commit();
+            // Origami: the inner layout's rows use the same widget ids (linked widgets) or their
+            // own; remap them too, and keep the new id while either table uses it
+            // (separate-layouts plan, "Lookups by id"). No inner table: as before.
+            boolean hasInner = app.lawnchair.layouts.SeparateLayouts.innerTableExists(
+                    controller.getDb());
+            int innerResult = 0;
+            if (hasInner) {
+                innerResult = new ContentWriter(context,
+                        new ContentWriter.CommitParams(controller, where, args,
+                                app.lawnchair.layouts.HomeLayouts.INNER_TABLE))
+                        .put(LauncherSettings.Favorites.APPWIDGET_ID, newWidgetIds[i])
+                        .put(LauncherSettings.Favorites.RESTORED, state)
+                        .commit();
+                FileLog.d(TAG, "restoreAppWidgetIds: inner layout rows remapped: " + innerResult);
+            }
             if (result == 0) {
                 // TODO(b/234700507): Remove the logs after the bug is fixed
                 FileLog.e(TAG, "restoreAppWidgetIds: remapping failed since the widget is not in"
@@ -561,7 +576,18 @@ public class RestoreDbTask {
                         Favorites.TABLE_NAME,
                         new String[]{Favorites.APPWIDGET_ID},
                         "appWidgetId=?", new String[]{oldWidgetId}, null, null, null)) {
-                    if (!cursor.moveToFirst()) {
+                    boolean coverHasOld = cursor.moveToFirst();
+                    Boolean innerHasOld = null;
+                    if (hasInner) {
+                        try (Cursor inner = controller.getDb().query(
+                                app.lawnchair.layouts.HomeLayouts.INNER_TABLE,
+                                new String[]{Favorites.APPWIDGET_ID},
+                                "appWidgetId=?", new String[]{oldWidgetId}, null, null, null)) {
+                            innerHasOld = inner.moveToFirst();
+                        }
+                    }
+                    if (app.lawnchair.layouts.WidgetIdRefs.deleteNewIdAfterRestore(result,
+                            coverHasOld, hasInner ? innerResult : null, innerHasOld)) {
                         // The widget no long exists.
                         FileLog.d(TAG, "Deleting widgetId: " + newWidgetIds[i] + " with old id: "
                                 + oldWidgetId);

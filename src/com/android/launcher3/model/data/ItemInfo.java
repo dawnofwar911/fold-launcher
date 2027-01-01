@@ -163,6 +163,14 @@ public class ItemInfo {
     public int rank = 0;
 
     /**
+     * Origami: the home layout this item belongs to (separate-layouts plan, M1):
+     * {@link app.lawnchair.layouts.HomeLayouts#COVER} (table favorites, always while "Same home
+     * screen on both screens" is on) or {@link app.lawnchair.layouts.HomeLayouts#INNER}
+     * (favorites_inner). Not written as a column: the table says it.
+     */
+    public int layout = app.lawnchair.layouts.HomeLayouts.COVER;
+
+    /**
      * Title of the item
      */
     @Nullable
@@ -219,6 +227,7 @@ public class ItemInfo {
         itemType = info.itemType;
         animationType = info.animationType;
         container = info.container;
+        layout = info.layout;
         user = info.user;
         contentDescription = info.contentDescription;
         mComponentName = info.getTargetComponent();

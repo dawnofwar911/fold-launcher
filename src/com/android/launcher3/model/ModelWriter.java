@@ -403,7 +403,8 @@ public class ModelWriter {
                 final ContentWriter writer = new ContentWriter(mContext);
                 item.onAddToDatabase(writer);
                 writer.put(Favorites._ID, item.id);
-                mModel.getModelDbController().insert(writer.getValues(mContext));
+                // Origami: the item's own home table (favorites while the layouts are shared)
+                mModel.getModelDbController().insert(tableOf(item), writer.getValues(mContext));
             }
 
             synchronized (mBgDataModel) {
@@ -447,7 +448,7 @@ public class ModelWriter {
         notifyDelete(items);
         enqueueDeleteRunnable(newModelTask(() -> {
             for (ItemInfo item : items) {
-                mModel.getModelDbController().delete(itemIdMatch(item.id), null);
+                mModel.getModelDbController().delete(tableOf(item), itemIdMatch(item.id), null);
             }
             mBgDataModel.removeItem(mContext, items, mOwner);
             verifier.verifyModel();
@@ -462,10 +463,10 @@ public class ModelWriter {
         notifyDelete(Collections.singleton(info));
 
         enqueueDeleteRunnable(newModelTask(() -> {
-            mModel.getModelDbController().delete(
+            mModel.getModelDbController().delete(tableOf(info),
                     Favorites.CONTAINER + "=" + info.id, null);
 
-            mModel.getModelDbController().delete(
+            mModel.getModelDbController().delete(tableOf(info),
                     Favorites._ID + "=" + info.id, null);
 
             List<ItemInfo> itemsToDelete = new ArrayList<>(info.getContents());
@@ -484,9 +485,26 @@ public class ModelWriter {
         if (holder != null && !info.isCustomWidget() && info.isWidgetIdAllocated()) {
             // Deleting an app widget ID is a void call but writes to disk before returning
             // to the caller...
-            enqueueDeleteRunnable(newModelTask(() -> holder.deleteAppWidgetId(info.appWidgetId)));
+            // Origami: a widget id the other screen's layout still uses (a linked widget) is kept;
+            // without an inner table this always deletes, as before (separate-layouts plan)
+            enqueueDeleteRunnable(newModelTask(() -> {
+                if (app.lawnchair.layouts.SeparateLayouts.mayDeleteHostId(
+                        mModel.getModelDbController().getDb(), info.appWidgetId,
+                        tableOf(info), info.id)) {
+                    holder.deleteAppWidgetId(info.appWidgetId);
+                }
+            }));
         }
         deleteItemFromDatabase(info, reason);
+    }
+
+    /**
+     * Origami: the home table an item's row is in: favorites, or favorites_inner for an inner
+     * layout item once separate layouts are on (separate-layouts plan, M1). Always favorites
+     * while "Same home screen on both screens" is on.
+     */
+    private String tableOf(ItemInfo item) {
+        return app.lawnchair.layouts.SeparateLayouts.tableForWrite(mContext, item.layout);
     }
 
     private void notifyDelete(Collection<? extends ItemInfo> items) {
@@ -578,7 +596,7 @@ public class ModelWriter {
 
         @Override
         public void runImpl() {
-            mModel.getModelDbController().update(
+            mModel.getModelDbController().update(tableOf(mItem),
                     mWriter.get().getValues(mContext), itemIdMatch(mItemId), null);
             updateItemArrays(mItem, mItemId);
             mBgDataModel.updateItems(Collections.singletonList(mItem), mOwner);
@@ -601,7 +619,7 @@ public class ModelWriter {
                 for (int i = 0; i < count; i++) {
                     ItemInfo item = mItems.get(i);
                     final int itemId = item.id;
-                    mModel.getModelDbController().update(
+                    mModel.getModelDbController().update(tableOf(item),
                             mValues.get(i), itemIdMatch(itemId), null);
                     updateItemArrays(item, itemId);
                 }

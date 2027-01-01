@@ -38,7 +38,15 @@ class WidgetStackLoader {
      * that lost their widgets, turns one-widget stacks back into plain widgets and forgets
      * widgets whose stack row is gone (their rows are removed by deleteUnparentedApps).
      */
-    fun finalizeStacks(loadedItems: IntSparseArrayMap<ItemInfo>, db: ModelDbController) {
+    fun finalizeStacks(loadedItems: IntSparseArrayMap<ItemInfo>, db: ModelDbController) =
+        finalizeStacks(loadedItems, db, writes = true)
+
+    /**
+     * Origami: [writes] false for the inner layout's load (separate-layouts plan, M1): the same
+     * in memory, but nothing is written or deleted (an empty stack is left out of the model, a
+     * one-widget stack stays a stack) until the inner layout's checks are its own (M2).
+     */
+    fun finalizeStacks(loadedItems: IntSparseArrayMap<ItemInfo>, db: ModelDbController, writes: Boolean) {
         val emptyStacks = IntArray()
         for (i in 0 until stacks.size()) {
             val stack = stacks.valueAt(i)
@@ -54,7 +62,7 @@ class WidgetStackLoader {
             stack.sortByRank()
             when (stack.size()) {
                 0 -> emptyStacks.add(stack.id)
-                1 -> dissolve(stack, stack.contents[0], loadedItems, db)
+                1 -> if (writes) dissolve(stack, stack.contents[0], loadedItems, db)
                 else -> {
                     // Every widget shows at the stack's size; the views letterbox the ones that
                     // can't grow or shrink that far.
@@ -67,7 +75,7 @@ class WidgetStackLoader {
         }
         if (!emptyStacks.isEmpty()) {
             try {
-                db.delete(Utilities.createDbSelectionQuery(Favorites._ID, emptyStacks), null)
+                if (writes) db.delete(Utilities.createDbSelectionQuery(Favorites._ID, emptyStacks), null)
             } catch (e: Exception) {
                 Log.e(TAG, "Couldn't delete empty widget stacks", e)
             }
