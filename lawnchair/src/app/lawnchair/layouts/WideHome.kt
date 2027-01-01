@@ -127,6 +127,25 @@ object WideHome {
     fun usesGlanceOverlay(wideHome: Boolean, everyPage: Boolean, overlayWanted: Boolean): Boolean =
         overlayWanted && (everyPage || !wideHome)
 
+    /**
+     * The largest home grid (columns, rows) of either screen: how far a widget may grow. Shared
+     * layouts: the cover's grid (the one grid both screens use). Separate: the larger of the
+     * cover's and the inner page's, each way.
+     */
+    @JvmStatic
+    fun largestGrid(separateOn: Boolean, coverColumns: Int, coverRows: Int, innerColumns: Int, innerRows: Int): IntArray =
+        if (!separateOn) intArrayOf(coverColumns, coverRows)
+        else intArrayOf(maxOf(coverColumns, innerColumns), maxOf(coverRows, innerRows))
+
+    /**
+     * The smallest home grid of either screen: the default size a new widget takes, so it fits
+     * on the screen it is dropped on whichever that is. Shared layouts: the cover's grid.
+     */
+    @JvmStatic
+    fun smallestGrid(separateOn: Boolean, coverColumns: Int, coverRows: Int, innerColumns: Int, innerRows: Int): IntArray =
+        if (!separateOn) intArrayOf(coverColumns, coverRows)
+        else intArrayOf(minOf(coverColumns, innerColumns), minOf(coverRows, innerRows))
+
     const val FIRST_SCREEN = 0
     const val SECOND_SCREEN = 1
 }

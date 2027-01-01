@@ -106,8 +106,12 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
         mPM = context.getApplicationContext().getPackageManager();
         int minSpanX = 0;
         int minSpanY = 0;
-        int maxSpanX = idp.numColumns;
-        int maxSpanY = idp.numRows;
+        // Origami: separate layouts (M2), a widget may grow to the larger screen's grid and takes
+        // a default size that fits the smaller one; both are inv's grid while off
+        final int[] largest = app.lawnchair.layouts.SeparateLayouts.largestHomeGrid(context, idp);
+        final int[] smallest = app.lawnchair.layouts.SeparateLayouts.smallestHomeGrid(context, idp);
+        int maxSpanX = largest[0];
+        int maxSpanY = largest[1];
         int spanX = 0;
         int spanY = 0;
 
@@ -164,13 +168,13 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
         // before the grid was switched on. Only the smallest size gets sub-cell precision.
         final int foldM = Math.max(1, idp.foldGridMultiplier);
         if (foldM > 1) {
-            spanX = foldWholeCells(spanX, foldM, idp.numColumns);
-            spanY = foldWholeCells(spanY, foldM, idp.numRows);
-            if (maxSpanX < idp.numColumns) {
-                maxSpanX = foldWholeCells(maxSpanX, foldM, idp.numColumns);
+            spanX = foldWholeCells(spanX, foldM, smallest[0]);
+            spanY = foldWholeCells(spanY, foldM, smallest[1]);
+            if (maxSpanX < largest[0]) {
+                maxSpanX = foldWholeCells(maxSpanX, foldM, largest[0]);
             }
-            if (maxSpanY < idp.numRows) {
-                maxSpanY = foldWholeCells(maxSpanY, foldM, idp.numRows);
+            if (maxSpanY < largest[1]) {
+                maxSpanY = foldWholeCells(maxSpanY, foldM, largest[1]);
             }
         }
 
@@ -198,11 +202,11 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
         this.minSpanY = Math.min(spanY, minSpanY);
         this.maxSpanX = maxSpanX;
         this.maxSpanY = maxSpanY;
-        this.mIsMinSizeFulfilled = Math.min(spanX, minSpanX) <= idp.numColumns
-            && Math.min(spanY, minSpanY) <= idp.numRows;
+        this.mIsMinSizeFulfilled = Math.min(spanX, minSpanX) <= smallest[0]
+            && Math.min(spanY, minSpanY) <= smallest[1];
         // Ensures the default span X and span Y will not exceed the current grid size.
-        this.spanX = Math.min(spanX, idp.numColumns);
-        this.spanY = Math.min(spanY, idp.numRows);
+        this.spanX = Math.min(spanX, smallest[0]);
+        this.spanY = Math.min(spanY, smallest[1]);
     }
 
     /**

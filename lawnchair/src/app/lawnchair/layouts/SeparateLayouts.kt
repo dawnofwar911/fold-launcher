@@ -50,9 +50,25 @@ object SeparateLayouts {
 
     @Volatile private var cached: Boolean? = null
 
+    // Tests only (setOnForTest): null in every real run, so the switch reads as below
+    @Volatile private var onForTest: Boolean? = null
+
+    /**
+     * Tests only: answers [isOn] with [on] (null: back to the real answer) and drops the prepared
+     * bind sets. Nothing in the app calls it.
+     */
+    @JvmStatic
+    @androidx.annotation.VisibleForTesting
+    fun setOnForTest(on: Boolean?) {
+        onForTest = on
+        cached = null
+        bindSets.clear()
+    }
+
     /** Whether the switch is on (never, in M1: see [AVAILABLE]). */
     @JvmStatic
     fun isOn(context: Context): Boolean {
+        onForTest?.let { return it }
         if (!AVAILABLE) return false
         cached?.let { return it }
         val on = runCatching {
@@ -82,6 +98,26 @@ object SeparateLayouts {
         val cols = (p?.getInt(KEY_INNER_COLUMNS, 0) ?: 0) * m
         val rows = (p?.getInt(KEY_INNER_ROWS, 0) ?: 0) * m
         return WideHome.homeGrid(true, inv.numColumns, inv.numRows, cols, rows)
+    }
+
+    /**
+     * How far a widget may grow on either screen ([WideHome.largestGrid]): exactly
+     * inv.numColumns x inv.numRows while off. Widget span limits (provider info, stacks, the
+     * Glance widget) use it; each page still clamps to its own grid when it places or resizes.
+     */
+    @JvmStatic
+    fun largestHomeGrid(context: Context, inv: InvariantDeviceProfile): IntArray {
+        if (!isOn(context)) return intArrayOf(inv.numColumns, inv.numRows)
+        val inner = homeGrid(context, inv, true)
+        return WideHome.largestGrid(true, inv.numColumns, inv.numRows, inner[0], inner[1])
+    }
+
+    /** The default size limit for a new widget ([WideHome.smallestGrid]); inv's grid while off. */
+    @JvmStatic
+    fun smallestHomeGrid(context: Context, inv: InvariantDeviceProfile): IntArray {
+        if (!isOn(context)) return intArrayOf(inv.numColumns, inv.numRows)
+        val inner = homeGrid(context, inv, true)
+        return WideHome.smallestGrid(true, inv.numColumns, inv.numRows, inner[0], inner[1])
     }
 
     /** The grid the loader checks rows of [layout] against ([WideHome.gridForLayout]). */

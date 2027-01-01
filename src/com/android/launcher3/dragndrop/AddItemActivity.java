@@ -291,7 +291,11 @@ public class AddItemActivity extends BaseActivity
     private PackageItemInfo setupWidget() {
         final LauncherAppWidgetProviderInfo widgetInfo = LauncherAppWidgetProviderInfo
                 .fromProviderInfo(this, mRequest.getAppWidgetProviderInfo(this));
-        if (widgetInfo.minSpanX > mIdp.numColumns || widgetInfo.minSpanY > mIdp.numRows) {
+        // Origami: the home grid of the screen in use (the wide inner page's with separate
+        // layouts on; inv's grid otherwise, exactly as before)
+        final int homeColumns = mDeviceProfile.getHomeColumns();
+        final int homeRows = mDeviceProfile.getHomeRows();
+        if (widgetInfo.minSpanX > homeColumns || widgetInfo.minSpanY > homeRows) {
             // Cannot add widget
             return null;
         }
@@ -302,8 +306,8 @@ public class AddItemActivity extends BaseActivity
 
         PendingAddWidgetInfo pendingInfo =
                 new PendingAddWidgetInfo(widgetInfo, CONTAINER_PIN_WIDGETS);
-        pendingInfo.spanX = Math.min(mIdp.numColumns, widgetInfo.spanX);
-        pendingInfo.spanY = Math.min(mIdp.numRows, widgetInfo.spanY);
+        pendingInfo.spanX = Math.min(homeColumns, widgetInfo.spanX);
+        pendingInfo.spanY = Math.min(homeRows, widgetInfo.spanY);
         mWidgetOptions = pendingInfo.getDefaultSizeOptions(this);
         mWidgetCell.getWidgetView().setTag(pendingInfo);
 

@@ -68,6 +68,33 @@ class SeparateLayoutsBindTest {
         assertFalse(WideHome.reservesGlanceRows(false, 0, pinned = false, everyPage = false, pairedFullWidth = false))
     }
 
+    // ---- Widget span limits and the every-page Glance on the wide page (M2 4/n) ----
+
+    @Test fun widgetLimitsAreTheCoverGridWhileOff() {
+        assertArrayEquals(intArrayOf(4, 6), WideHome.largestGrid(false, 4, 6, 8, 6))
+        assertArrayEquals(intArrayOf(4, 6), WideHome.smallestGrid(false, 4, 6, 8, 6))
+    }
+
+    @Test fun widgetsGrowToTheWidePageAndDefaultToTheSmallerGrid() {
+        assertArrayEquals(intArrayOf(8, 6), WideHome.largestGrid(true, 4, 6, 8, 6))
+        assertArrayEquals(intArrayOf(4, 6), WideHome.smallestGrid(true, 4, 6, 8, 6))
+        // each way on its own (an inner grid with fewer rows than the cover)
+        assertArrayEquals(intArrayOf(8, 6), WideHome.largestGrid(true, 4, 6, 8, 5))
+        assertArrayEquals(intArrayOf(4, 5), WideHome.smallestGrid(true, 4, 6, 8, 5))
+    }
+
+    @Test fun everyPageGlanceFloatsOnTheWidePageWithoutAPair() {
+        // every page: the overlay, on the wide page too (one slot per page, no pair to span)
+        assertTrue(WideHome.usesGlanceOverlay(wideHome = true, everyPage = true, overlayWanted = true))
+        // full width at the top of page 0: a wide item in the grid, no overlay
+        assertFalse(WideHome.usesGlanceOverlay(wideHome = true, everyPage = false, overlayWanted = true))
+        // the slot is the whole wide page for full width, one cover page's worth otherwise
+        assertEquals(8, WideHome.glanceSpanX(wideHome = true, fullWidth = true, coverColumns = 4, homeColumns = 8))
+        assertEquals(4, WideHome.glanceSpanX(wideHome = true, fullWidth = false, coverColumns = 4, homeColumns = 8))
+        // every page of either layout keeps the Glance rows
+        assertTrue(WideHome.reservesGlanceRows(true, 3, pinned = false, everyPage = true, pairedFullWidth = false))
+    }
+
     // ---- One wide inner page ----
 
     @Test fun onTheInnerScreenIsOneWidePage() {

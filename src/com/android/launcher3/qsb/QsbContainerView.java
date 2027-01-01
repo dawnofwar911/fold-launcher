@@ -315,8 +315,9 @@ public class QsbContainerView extends FrameLayout {
 
         protected Bundle createBindOptions() {
             InvariantDeviceProfile idp = LauncherAppState.getIDP(getContext());
+            // Origami: separate layouts (M2), the largest home grid's width (inv's while off)
             return WidgetSizes.getWidgetSizeOptions(getContext(), mWidgetInfo.provider,
-                    idp.numColumns, 1);
+                    app.lawnchair.layouts.SeparateLayouts.largestHomeGrid(getContext(), idp)[0], 1);
         }
 
         protected View getDefaultView(ViewGroup container, boolean showSetupIcon) {

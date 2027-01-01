@@ -21,6 +21,8 @@ import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import app.lawnchair.layouts.HomeLayouts
+import app.lawnchair.layouts.SeparateLayouts
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.model.data.FolderInfo
@@ -49,8 +51,11 @@ object HomeDockPreviewItems {
     /**
      * The dock items, at most [maxRanks] ranks, and up to [recents] recent apps. [onLoaded] runs
      * on the main thread, with [Snapshot.EMPTY] when the model can't be read.
+     *
+     * Origami: separate layouts (M2), [layout] is whose dock is shown (the inner screen's for the
+     * Dock style picker); with "Same home screen on both screens" on, the one shared dock.
      */
-    fun load(context: Context, maxRanks: Int, recents: Int, onLoaded: (Snapshot) -> Unit) {
+    fun load(context: Context, maxRanks: Int, recents: Int, layout: Int = HomeLayouts.INNER, onLoaded: (Snapshot) -> Unit) {
         val app = context.applicationContext
         val model = runCatching { LauncherAppState.INSTANCE.get(app).model }.getOrNull()
         if (model == null) {
@@ -65,7 +70,7 @@ object HomeDockPreviewItems {
                 }
                 model.enqueueModelUpdateTask { _, dataModel, apps ->
                     val read = try {
-                        val all = synchronized(dataModel) { dataModel.itemsIdMap.copy() }
+                        val all = SeparateLayouts.ofLayout(app, synchronized(dataModel) { dataModel.itemsIdMap.copy() }, layout)
                         val dock = all.filter { it.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT }
                         val byRank = arrayOfNulls<Item>(maxRanks.coerceAtLeast(0))
                         val pinned = HashSet<String>()

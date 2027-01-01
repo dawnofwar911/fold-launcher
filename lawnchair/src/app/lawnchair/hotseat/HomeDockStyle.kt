@@ -216,6 +216,11 @@ object HomeDockStyle {
      * The dock database's size: every rank either screen can show, so an item placed on the larger
      * dock is never past the database's end (Launcher3 would skip it on the next load). At least
      * the inner screen's Dock icons, as before.
+     *
+     * Origami: separate layouts (M2): each layout keeps its own dock rows in its own table, but
+     * the loader checks both tables' dock ranks against this one count, so it stays the larger of
+     * the two screens' docks in separate mode too: a rank one screen shows is never dropped by the
+     * other's smaller dock. Lowering a count never deletes; ranks past a dock stay stored, hidden.
      */
     @JvmStatic
     fun databaseSlots(cover: Layout, inner: Layout?, innerIcons: Int): Int =

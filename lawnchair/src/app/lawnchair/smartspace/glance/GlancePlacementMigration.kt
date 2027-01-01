@@ -9,6 +9,8 @@ import android.provider.BaseColumns
 import android.util.Log
 import androidx.annotation.WorkerThread
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.layouts.HomeLayouts
+import app.lawnchair.layouts.SeparateLayouts
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.WorkspaceLayoutManager
@@ -104,10 +106,16 @@ object GlancePlacementMigration {
                 )
                 if (placement != null) {
                     val sizeChanged = samePlacement && (appliedRows != rows || appliedFull != full)
+                    // Origami: separate layouts (M2): the cover's own pages only (no paired page-1
+                    // reservation); exactly as before while "Same home screen" is on
+                    val separateOn = SeparateLayouts.isOn(context)
                     val oldReserved: (Int) -> Int = { screen ->
-                        if (!samePlacement) 0 else reservedFor(placement, screen, appliedRows, appliedFull) * m
+                        if (!samePlacement) 0 else reservedFor(placement, screen, appliedRows, appliedFull && !separateOn) * m
                     }
-                    val newReserved: (Int) -> Int = { screen -> GlancePlacement.reservedRows(context, screen) * m }
+                    val newReserved: (Int) -> Int = { screen ->
+                        (if (separateOn) SeparateLayouts.glanceReservedRows(context, HomeLayouts.COVER, screen)
+                        else GlancePlacement.reservedRows(context, screen)) * m
+                    }
                     // Set straight back to the size before the last resize: that is Undo, so the
                     // items go back exactly (not a second reflow, and the last copy is kept)
                     if (sizeChanged && (storedRows != lastStoredRows || storedWidth != lastStoredWidth)) {
@@ -145,7 +153,7 @@ object GlancePlacementMigration {
                         // A copy of the whole home screen before a resize moves anything (Backup &
                         // restore > Restore home from before the Glance resize)
                         if (keepForUndo) GlanceResizeBackup.save(context, db.db, m, lastStoredRows, lastStoredWidth, storedRows, storedWidth, plan.moved)
-                        val written = applyPlanChecked(db, items, plan, idp, newReserved, allowsOverlap(context, m))
+                        val written = applyPlanChecked(db, items, plan, idp.numColumns, idp.numRows, newReserved, allowsOverlap(context, m))
                         if (written && keepForUndo) {
                             GlanceReflowUndo.record(context, plan.moves, lastStoredRows, lastStoredWidth, storedRows, storedWidth)
                         } else if (!written && sizeChanged && GlancePlacement.held == null) {
@@ -175,6 +183,55 @@ object GlancePlacementMigration {
                 .apply()
         } catch (e: RuntimeException) {
             Log.e(TAG, "Failed to apply Glance placement $placement", e)
+        }
+        applyInner(context, db, placement, idp, m)
+    }
+
+    /**
+     * Origami: separate layouts (M2), the inner layout's own Glance, on `favorites_inner` with the
+     * wide page's grid and the inner reserved rows. Does nothing while "Same home screen on both
+     * screens" is on or without the inner table, so with the switch off this is exactly today.
+     *
+     * Only the every-load part runs here: "Move anywhere" adds the inner layout's own Glance
+     * widget when it has none; otherwise the Glance widget row goes and anything the loader would
+     * drop (under the Glance, off the wide grid) moves to a free cell or a new page of the inner
+     * layout, through the same checked, rolled-back-on-failure write as the cover's. Nothing is
+     * deleted. The size-change reflow and its Undo per screen are M5 (per-screen Glance height).
+     */
+    private fun applyInner(context: Context, db: ModelDbController, placement: GlancePlacement?, idp: InvariantDeviceProfile, m: Int) {
+        if (!SeparateLayouts.isOn(context)) return
+        val table = HomeLayouts.INNER_TABLE
+        try {
+            if (!SeparateLayouts.innerTableExists(db.db)) return
+            val grid = SeparateLayouts.gridForLayout(context, idp, HomeLayouts.INNER)
+            val cols = grid[0]
+            val gridRows = grid[1]
+            if (placement == GlancePlacement.FREE) {
+                addWidgetIfMissing(context, db, cols, gridRows, GlancePlacement.rows(context) * m, table, HomeLayouts.INNER)
+                return
+            }
+            db.delete(
+                table,
+                "${Favorites.ITEM_TYPE}=${Favorites.ITEM_TYPE_CUSTOM_APPWIDGET} AND ${Favorites.APPWIDGET_PROVIDER}=?",
+                arrayOf(GlanceWidget.COMPONENT.flattenToString()),
+            )
+            if (placement == null) return
+            val reserved: (Int) -> Int = { screen -> SeparateLayouts.glanceReservedRows(context, HomeLayouts.INNER, screen) * m }
+            val items = readDesktopItems(db, table).filter { !it.isGlance }.map {
+                GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY)
+            }
+            val overlap = allowsOverlap(context, m)
+            val plan = GlanceReflow.recover(
+                items, cols, gridRows, reserved,
+                allowOverlap = overlap, firstNewScreen = db.getNewScreenId(HomeLayouts.INNER), step = m,
+            )
+            if (plan.ok) {
+                applyPlanChecked(db, items, plan, cols, gridRows, reserved, overlap, table)
+            } else {
+                Log.w(TAG, "inner layout: ${plan.reason}; nothing moved")
+            }
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "inner layout: failed to apply Glance placement $placement; nothing changed", e)
         }
     }
 
@@ -243,13 +300,15 @@ object GlancePlacementMigration {
         db: ModelDbController,
         items: List<GlanceReflow.Item>,
         plan: GlanceReflow.Plan,
-        idp: InvariantDeviceProfile,
+        columns: Int,
+        rows: Int,
         reserved: (Int) -> Int,
         allowOverlap: Boolean,
+        table: String = Favorites.TABLE_NAME, // Origami: favorites_inner for the inner layout (M2)
     ): Boolean {
         if (plan.moves.isEmpty()) return true
-        val problems = GlanceReflow.verify(items, plan, idp.numColumns, idp.numRows) {
-            reserved(it).coerceIn(0, idp.numRows - 1)
+        val problems = GlanceReflow.verify(items, plan, columns, rows) {
+            reserved(it).coerceIn(0, rows - 1)
         }
         if (problems.isNotEmpty()) {
             Log.e(TAG, "reflow: plan rejected before writing (${problems.size} problem(s), first: ${problems.first()}); nothing moved")
@@ -258,19 +317,19 @@ object GlancePlacementMigration {
         val sql = db.db
         sql.beginTransaction()
         try {
-            val guardBefore = HomeItemGuardDb.count(sql)
+            val guardBefore = HomeItemGuardDb.count(sql, table)
             for (move in plan.moves) {
                 val values = ContentValues().apply {
                     put(Favorites.SCREEN, move.toScreen)
                     put(Favorites.CELLX, move.toX)
                     put(Favorites.CELLY, move.toY)
                 }
-                sql.update(Favorites.TABLE_NAME, values, "${BaseColumns._ID}=?", arrayOf(move.id.toString()))
+                sql.update(table, values, "${BaseColumns._ID}=?", arrayOf(move.id.toString()))
             }
             // Read back: the same items, where the plan says
             val expected = items.associateBy { it.id }.toMutableMap()
             plan.moves.forEach { mv -> expected[mv.id]?.let { expected[mv.id] = it.copy(screen = mv.toScreen, x = mv.toX, y = mv.toY) } }
-            val now = readDesktopItems(db).filter { !it.isGlance }.associateBy { it.id }
+            val now = readDesktopItems(db, table).filter { !it.isGlance }.associateBy { it.id }
             val wrong = expected.values.firstOrNull { e ->
                 val n = now[e.id]
                 n == null || n.screen != e.screen || n.x != e.x || n.y != e.y || n.spanX != e.spanX || n.spanY != e.spanY
@@ -282,10 +341,10 @@ object GlancePlacementMigration {
             // The written layout, checked again as the loader will read it: no new overlap, nothing
             // under the Glance or off the grid, and nothing the loader would drop that it kept before
             val written = now.values.map { GlanceReflow.Item(it.id, it.screen, it.x, it.y, it.spanX, it.spanY) }
-            val res: (Int) -> Int = { reserved(it).coerceIn(0, idp.numRows - 1) }
+            val res: (Int) -> Int = { reserved(it).coerceIn(0, rows - 1) }
             val again = GlanceReflow.overlappingPairs(written) - GlanceReflow.overlappingPairs(items)
-            val dropsBefore = GlanceReflow.loaderDrops(items, idp.numColumns, idp.numRows, allowOverlap) { 0 }
-            val dropsAfter = GlanceReflow.loaderDrops(written, idp.numColumns, idp.numRows, allowOverlap, res)
+            val dropsBefore = GlanceReflow.loaderDrops(items, columns, rows, allowOverlap) { 0 }
+            val dropsAfter = GlanceReflow.loaderDrops(written, columns, rows, allowOverlap, res)
             val under = written.firstOrNull { it.y < res(it.screen) }
             val newDrops = dropsAfter - dropsBefore
             if (again.isNotEmpty() || under != null || newDrops.isNotEmpty()) {
@@ -298,7 +357,7 @@ object GlancePlacementMigration {
                 return false
             }
             // Origami: the item-count guard (moves only)
-            HomeItemGuardDb.verify(sql, "Glance reflow", guardBefore, HomeItemGuard.Expect.Same)
+            HomeItemGuardDb.verify(sql, "Glance reflow", guardBefore, HomeItemGuard.Expect.Same, table)
             sql.setTransactionSuccessful()
         } catch (e: RuntimeException) {
             Log.e(TAG, "reflow: writing failed; rolled back, nothing moved", e)
@@ -307,20 +366,24 @@ object GlancePlacementMigration {
             sql.endTransaction()
         }
         plan.moves.forEach { Log.i(TAG, "reflow: $it") }
-        Log.i(TAG, "reflow: ${plan.moved} item(s) moved${if (plan.newScreens.isNotEmpty()) ", new pages ${plan.newScreens}" else ""}; checked, all ${items.size} items in place")
+        Log.i(TAG, "reflow${if (table != Favorites.TABLE_NAME) " ($table)" else ""}: ${plan.moved} item(s) moved${if (plan.newScreens.isNotEmpty()) ", new pages ${plan.newScreens}" else ""}; checked, all ${items.size} items in place")
         return true
     }
 
-    private fun addWidgetIfMissing(context: Context, db: ModelDbController, idp: InvariantDeviceProfile, rows: Int) {
-        val items = readDesktopItems(db)
+    private fun addWidgetIfMissing(context: Context, db: ModelDbController, idp: InvariantDeviceProfile, rows: Int) =
+        addWidgetIfMissing(context, db, idp.numColumns, idp.numRows, rows, Favorites.TABLE_NAME, HomeLayouts.COVER)
+
+    /** Origami: [addWidgetIfMissing] on one home table with its own grid (separate layouts, M2). */
+    private fun addWidgetIfMissing(context: Context, db: ModelDbController, columns: Int, gridRows: Int, rows: Int, table: String, layout: Int) {
+        val items = readDesktopItems(db, table)
         if (items.any { it.isGlance }) return
 
         // The top of the first page, or the first free full-width row(s) on it, or a new page.
-        val occupied = occupancy(idp, items.filter { it.screen == WorkspaceLayoutManager.FIRST_SCREEN_ID }, reservedRows = 0)
+        val occupied = occupancy(columns, gridRows, items.filter { it.screen == WorkspaceLayoutManager.FIRST_SCREEN_ID }, reservedRows = 0)
         var screen = WorkspaceLayoutManager.FIRST_SCREEN_ID
-        var row = (0..idp.numRows - rows).firstOrNull { occupied.isRegionVacant(0, it, idp.numColumns, rows) }
+        var row = (0..gridRows - rows).firstOrNull { occupied.isRegionVacant(0, it, columns, rows) }
         if (row == null) {
-            screen = db.newScreenId
+            screen = if (table == Favorites.TABLE_NAME) db.newScreenId else db.getNewScreenId(layout)
             row = 0
         }
 
@@ -335,7 +398,7 @@ object GlancePlacementMigration {
             put(Favorites.SCREEN, screen)
             put(Favorites.CELLX, 0)
             put(Favorites.CELLY, row)
-            put(Favorites.SPANX, idp.numColumns)
+            put(Favorites.SPANX, columns)
             put(Favorites.SPANY, rows)
             put(Favorites.ITEM_TYPE, Favorites.ITEM_TYPE_CUSTOM_APPWIDGET)
             put(Favorites.APPWIDGET_ID, widgetId)
@@ -343,8 +406,8 @@ object GlancePlacementMigration {
             put(Favorites.PROFILE_ID, db.getSerialNumberForUser(Process.myUserHandle()))
             put(Favorites.RESTORED, 0)
         }
-        db.insert(values)
-        Log.d(TAG, "Added the Glance widget on screen $screen row $row")
+        db.insert(table, values)
+        Log.d(TAG, "Added the Glance widget on screen $screen row $row${if (table != Favorites.TABLE_NAME) " ($table)" else ""}")
     }
 
     /**
@@ -435,17 +498,22 @@ object GlancePlacementMigration {
         Log.d(TAG, "Moved item ${item.id} out of the Glance row to screen $screen (${cell[0]}, ${cell[1]})")
     }
 
-    private fun occupancy(idp: InvariantDeviceProfile, items: List<Item>, reservedRows: Int): GridOccupancy {
-        val occupied = GridOccupancy(idp.numColumns, idp.numRows)
-        if (reservedRows > 0) occupied.markCells(0, 0, idp.numColumns, reservedRows, true)
+    private fun occupancy(idp: InvariantDeviceProfile, items: List<Item>, reservedRows: Int): GridOccupancy =
+        occupancy(idp.numColumns, idp.numRows, items, reservedRows)
+
+    private fun occupancy(columns: Int, rows: Int, items: List<Item>, reservedRows: Int): GridOccupancy {
+        val occupied = GridOccupancy(columns, rows)
+        if (reservedRows > 0) occupied.markCells(0, 0, columns, reservedRows, true)
         items.forEach { occupied.markCells(it.x, it.y, it.spanX, it.spanY, true) }
         return occupied
     }
 
-    internal fun readDesktopItems(db: ModelDbController): List<Item> {
+    /** The desktop rows of [table] (`favorites` unless the inner layout's, separate layouts M2). */
+    internal fun readDesktopItems(db: ModelDbController, table: String = Favorites.TABLE_NAME): List<Item> {
         val glance = GlanceWidget.COMPONENT.flattenToString()
         val items = mutableListOf<Item>()
         db.query(
+            table,
             arrayOf(
                 BaseColumns._ID, Favorites.SCREEN, Favorites.CELLX, Favorites.CELLY,
                 Favorites.SPANX, Favorites.SPANY, Favorites.ITEM_TYPE, Favorites.APPWIDGET_PROVIDER,
