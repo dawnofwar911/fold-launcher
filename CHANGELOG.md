@@ -13,6 +13,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   and the sheets opened from home (customise an app or folder, gesture permission prompts).
   Android's own dialogs (app info, uninstall, allow widget) are unchanged.
 
+### Updates sheet opens once, at full height (1 Jan 2027)
+- Tapping **Download and install** now loads the list of changes first (a small spinner on that
+  row, for at most 3 seconds), then opens the Updates sheet once at its full height. It no longer
+  slides up with a springy overshoot; it slides up and stops.
+- After the daily update check (which doesn't fetch the changes), the sheet used to say
+  "Couldn't load updates" even when online; it now loads them on the tap. Opening the sheet again
+  is instant. If GitHub doesn't answer in time, the sheet opens with the last changes it loaded for
+  your build (and says so), or says it couldn't load them; you can still download the update.
+
 ### New apps go under the Glance, not on a new page (1 Jan 2027)
 - A newly installed app's icon now goes in the first free space on the home screen's first page,
   below the Glance (top to bottom, left to right), so with only the Glance there it lands at the
