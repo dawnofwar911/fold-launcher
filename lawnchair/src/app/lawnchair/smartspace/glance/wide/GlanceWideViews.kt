@@ -50,8 +50,8 @@ import kotlin.math.roundToInt
 
 /** Origami: glance-wide colours and text, from the Glance's own text colour (so they read over the wallpaper). */
 /**
- * [tintOnly]: the wide Glance's one plate behind is the frosted (blurred) layer, so the small cards
- * on it are a light tint only, never a second blur.
+ * [tintOnly]: the small cards are a light tint only, no blur: the screen's Frosted glass is off, or
+ * the wide Glance's one plate behind is the frosted layer (never a second blur). See GlanceWideTileLook.
  */
 internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly: Boolean = false) {
     val light = ColorUtils.calculateLuminance(text) > 0.5
@@ -71,7 +71,7 @@ internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly
         Tone.DIM -> faint
     }
 
-    /** A plate behind a tile or a boxed figure: the system neutral tone that backs the text, Glass & blur when on. */
+    /** A plate behind a tile or a boxed figure: the system neutral tone that backs the text; frosted glass only when not [tintOnly]. */
     fun plate(radiusDp: Float, strong: Boolean = true): android.graphics.drawable.Drawable {
         val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { context.getColor(if (light) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50) }
