@@ -16,9 +16,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
@@ -40,22 +46,50 @@ import com.android.launcher3.R
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The Updates sheet. Origami: its notes are loaded before it opens ([UpdateNotesSheet]), so it
+ * opens once at its full height (skipPartiallyExpanded) and never grows while open; it slides up
+ * without a spring bounce ([SheetMotion]). [lastLoaded]: GitHub didn't answer, these are the last
+ * notes this channel loaded.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChangesDialog(
     changelogState: ChangelogState?,
     sheetState: SheetState,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
+    lastLoaded: Boolean = false,
+    offerBuild: Int = 0,
+    offerVersion: String = "",
+) {
+    // Settings' expressive motion overshoots the sheet's expand; the sheet (and its buttons) move
+    // without a bounce
+    MaterialExpressiveTheme(motionScheme = SheetMotion) {
+        ChangesSheet(changelogState, sheetState, onDismiss, onDownload, lastLoaded, offerBuild, offerVersion)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChangesSheet(
+    changelogState: ChangelogState?,
+    sheetState: SheetState,
+    onDismiss: () -> Unit,
+    onDownload: () -> Unit,
+    lastLoaded: Boolean,
+    offerBuild: Int,
+    offerVersion: String,
 ) {
     val changes = changelogState?.changes.orEmpty()
     val releases = changelogState?.releases.orEmpty()
     val stable = changelogState?.stable == true
     val currentBuild = changelogState?.currentBuildNumber ?: 0
-    val latestBuild = changelogState?.latestBuildNumber ?: 0
+    // The offered build names the header whatever notes are shown (none, or an older offer's)
+    val latestBuild = offerBuild.takeIf { it > 0 } ?: changelogState?.latestBuildNumber ?: 0
     // Origami: a stable build names versions, never commits ("1.0.0 → 1.1.0")
     val installed = OrigamiVersion.current
-    val latestVersion = changelogState?.latestVersion.orEmpty()
+    val latestVersion = offerVersion.ifEmpty { changelogState?.latestVersion.orEmpty() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -86,8 +120,16 @@ fun ChangesDialog(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(top = 8.dp, bottom = if (lastLoaded && changelogState != null) 4.dp else 16.dp),
                 )
+                if (lastLoaded && changelogState != null) {
+                    Text(
+                        text = stringResource(R.string.origami_changes_last_loaded),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
+                }
             }
             LazyColumn(
                 modifier = Modifier
@@ -96,9 +138,9 @@ fun ChangesDialog(
             ) {
                 when {
                     changelogState == null -> item {
-                        // Offline or GitHub's limit reached
+                        // Offline or GitHub's limit reached (and nothing loaded before)
                         Text(
-                            text = stringResource(R.string.changes_dialog_error),
+                            text = stringResource(R.string.origami_changes_offline),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -310,4 +352,19 @@ private fun getTimeAgo(context: Context, dateString: String): String {
         // If date parsing fails, fallback to date prefix
         dateString.substringBefore("T")
     }
+}
+
+/**
+ * Standard motion with the spatial springs critically damped: the sheet slides up and stops, no
+ * overshoot (the stiffness of standard motion). Effects (colour, alpha) as standard.
+ */
+private object SheetMotion : MotionScheme by MotionScheme.standard() {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f)
+
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1400f)
+
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f)
 }

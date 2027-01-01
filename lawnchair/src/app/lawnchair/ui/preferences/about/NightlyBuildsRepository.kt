@@ -66,6 +66,9 @@ class NightlyBuildsRepository(
     @Volatile
     private var downloadJob: Job? = null
 
+    /** The last Updates sheet notes per channel, so the sheet opens instantly the next time. */
+    private val notesCache = UpdateNotesSheet.Cache()
+
     fun checkForUpdate(withChangelog: Boolean = true) {
         coroutineScope.launch {
             runCheck(withChangelog)
@@ -182,8 +185,64 @@ class NightlyBuildsRepository(
             Log.w(TAG, "check failed: ${e.javaClass.simpleName}: ${e.message}")
             UpdateState.Failed
         }
+        // The notes the check fetched open the sheet instantly later
+        (result as? UpdateState.Available)?.changelogState?.let { notesCache.put(notesKey(result), it) }
         updateState.update { result }
         result
+    }
+
+    private fun notesKey(offer: UpdateState.Available) = UpdateNotesSheet.Key(
+        channel = offer.channel,
+        fromBuild = currentBuildNumber(),
+        fromSha = BuildConfig.COMMIT_HASH,
+        toTag = offer.tag,
+        toBuild = offer.buildNumber,
+        toSha = offer.commit,
+    )
+
+    /**
+     * The Updates sheet's notes for [offer], loaded BEFORE the sheet opens (the tapped row shows
+     * progress meanwhile), so the sheet opens once at its full height: the check's own notes, the
+     * cached ones, or a fetch of at most [UpdateNotesSheet.FETCH_TIMEOUT_MS] (the daily check
+     * fetches none); then this channel's last notes, or none (the sheet's offline line).
+     */
+    suspend fun notesForSheet(offer: UpdateState.Available): UpdateNotesSheet.Outcome {
+        val outcome = UpdateNotesSheet.load(notesKey(offer), notesCache, known = offer.changelogState) {
+            fetchNotes(offer)
+        }
+        Log.i(TAG, "sheet notes (${offer.channel}, build ${offer.buildNumber}): ${outcome.javaClass.simpleName}")
+        val notes = outcome.notes
+        if (outcome is UpdateNotesSheet.Outcome.Fresh && offer.changelogState == null && notes != null) {
+            updateState.update { if (it == offer) offer.copy(changelogState = notes) else it }
+        }
+        return outcome
+    }
+
+    /** The notes between the installed build and [offer], from GitHub; null when it can't answer. */
+    private suspend fun fetchNotes(offer: UpdateState.Available): ChangelogState? = withContext(Dispatchers.IO) {
+        val currentBuild = currentBuildNumber()
+        val version = OrigamiVersion.stableOfferVersion(offer.channel, offer.tag).orEmpty()
+        if (offer.channel == UpdateChannel.STABLE) {
+            val releases = api.getOrigamiReleases()
+            val latest = releases.firstOrNull { it.tagName == offer.tag }?.let(UpdateChannels::candidateOf)
+                ?: return@withContext null
+            ChangelogState(
+                releases = UpdateNotes.stableReleases(releases, currentBuild, latest),
+                stable = true,
+                currentBuildNumber = currentBuild,
+                latestBuildNumber = latest.build.build,
+                latestVersion = version,
+            )
+        } else {
+            getChangesSinceCurrentVersion(BuildConfig.COMMIT_HASH, offer.commit)?.let {
+                ChangelogState(
+                    changes = it,
+                    currentBuildNumber = currentBuild,
+                    latestBuildNumber = offer.buildNumber,
+                    latestVersion = version,
+                )
+            }
+        }
     }
 
     fun downloadUpdate() {

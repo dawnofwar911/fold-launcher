@@ -1,7 +1,6 @@
 package app.lawnchair.ui.popup
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.app.AppGlobals
 import android.content.ComponentName
 import android.content.Context
@@ -26,6 +25,7 @@ import app.lawnchair.LawnchairLauncher
 import app.lawnchair.override.CustomizeAppDialog
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.ui.OrigamiDialogs
 import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.AppDrawerAppListToFolder
 import app.lawnchair.views.ComposeBottomSheet
@@ -256,7 +256,8 @@ class LawnchairShortcut {
             val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
             val appInfo = launcherApps.getApplicationInfo(packageName, 0, mItemInfo.user)
             val appLabel = context.packageManager.getApplicationLabel(appInfo)
-            AlertDialog.Builder(context)
+            // Origami: the shared launcher dialog look, not the platform default.
+            OrigamiDialogs.builder(context)
                 .setIcon(R.drawable.ic_hourglass_top)
                 .setTitle(context.getString(R.string.pause_apps_dialog_title, appLabel))
                 .setMessage(context.getString(R.string.pause_apps_dialog_message, appLabel))
