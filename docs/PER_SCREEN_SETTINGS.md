@@ -201,6 +201,11 @@ FoldScreenScope):
    turned off in Settings by hand. Marker `fold_glance_plate_split_migrated` = 1.
 4. Developer options › Restore settings with that backup puts its one value back on both screens.
 
+The wide Glance's small cards and boxed figures (Dashboard, Card + tiles) follow the same two
+settings of the screen they are on (`GlanceWideTileLook`, 1 Jan 2027): frosted glass only with
+Background plate and Frosted glass on and no one plate drawn behind them; otherwise a light tint
+with no blur. Before, they drew the widgets' Glass & blur glass even with Frosted glass off.
+
 ## Glance height per screen (1 Jan 2027)
 
 Alex (1 Jan 2027 21:39): the built-in At a Glance height is set per screen, like the backdrop.

@@ -17,6 +17,13 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   screen with the shorter Glance has a little empty space under it.
 - Undo (the snackbar, or Undo last Glance resize) puts back only the screen you resized.
 
+### Wide Glance tiles follow Frosted glass (1 Jan 2027)
+- On the inner screen, the small cards of the wide At a Glance (Dashboard, Card + tiles) no longer
+  draw frosted glass when **Frosted glass** is off. They follow that screen's Glance backdrop:
+  with Background plate and Frosted glass off they are a light see-through tint with no blur; with
+  the plate on they sit as a light tint on the soft plate; with Frosted glass on the plate behind
+  is the one frosted layer (and each card is frosted only when that plate isn't drawn).
+
 ### Home screen dialogs match Settings (1 Jan 2027)
 - The folder "Add to <folder>" list no longer shows neon pink buttons and plain grey checkboxes:
   it now has Settings' look, with a rounded surface, your accent colour on Cancel / Add and on
