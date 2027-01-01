@@ -122,6 +122,8 @@ internal fun OrigamiAppsPage() {
     val context = LocalContext.current
     val deck = prefs2.deckLayout.getAdapter().state.value
     val drawerList = prefs.drawerList.getAdapter()
+    // Origami: a live preview of the drawer for the screen you're editing (OrigamiDrawerPreview.kt)
+    Column { OrigamiDrawerPreview() }
     PreferenceGroup(heading = stringResource(R.string.layout)) {
         // App drawer, or apps on the home screen (Lawnchair's Deck layout, beta)
         OrigamiAnchor("apps_screen", segmented = true) {

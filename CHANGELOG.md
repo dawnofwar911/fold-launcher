@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### App drawer preview (1 Jan 2027)
+- Settings › App drawer opens with a preview: a few rows of the drawer with your own apps and its
+  search bar, on your wallpaper, for the screen you're editing. It redraws as you change columns,
+  row height, icon size, labels and their size, two-line labels, compact rows on the cover and
+  Fold-aware layout (the inner screen's two panes either side of the hinge). Drawer style Folders
+  shows its folder tiles; Apps screen On Home shows the apps on a home page instead.
+- The drawer's own background shows through: its colour and opacity, or glass over the blurred
+  wallpaper.
+
 ### Updates in one place (1 Jan 2027)
 - Settings › System › Updates is the one page for updates, laid out like the Enhanced apps': Update
   channel (Stable | Nightly as two buttons), Check for updates with what it found, then Download and

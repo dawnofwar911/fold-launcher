@@ -134,6 +134,15 @@ class SettingsScreenshotTest {
     @Config(qualifiers = INNER_NIGHT)
     fun dock_inner_dark() = shoot("dock_inner_dark", page("home/dock"))
 
+    // App drawer, with its preview at the top (placeholders: Robolectric has no launcher model)
+
+    @Test
+    fun apps_cover() = shoot("apps_cover", page("apps"))
+
+    @Test
+    @Config(qualifiers = INNER)
+    fun apps_inner() = shoot("apps_inner", page("apps"))
+
     // Search › Search bar
 
     @Test
