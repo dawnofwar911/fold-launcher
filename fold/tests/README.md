@@ -128,6 +128,14 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   `dark.<role>` for exactly the roles the settings scheme sets (dark leaves tertiaryContainer /
   onTertiaryContainer out), equal to the colours Origami's settings draw with; the change
   signature moves only when a colour or the source changes.
+- `UpdateNotesTest`: the Updates sheet's readable list (`UpdateNotes`): a stable release's notes as
+  headings, bullets (and indented bullets) and paragraphs, without the "Origami 1.1.0." line, the
+  `<!-- build: … -->` marker or "Build N" lines, bold kept and links/code as plain text; which
+  stable releases lie between the installed build and the offered one; on Nightly one entry per
+  merged pull request (GitHub's merge button, the API merge "Merge <title> (#N) into main" and
+  squash merges), titled with the PR title, with direct commits on main by their first line, branch
+  commits, merges of main into a branch and release-bump PRs left out (main's first-parent line),
+  the "#N · sha · age" line and where a tap goes.
 - `UpdateChannelTest`: the updater's update channel: Stable is the default (and the value for a
   missing or unknown stored choice), which releases are stable (not draft, not pre-release, tag
   `v*`; never `fold-nightly`), Stable picks the highest build, the build number comes from the

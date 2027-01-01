@@ -20,6 +20,7 @@ import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import app.lawnchair.blur.GLASS_STYLE_LIQUID
+import app.lawnchair.blur.GLASS_TEXTURE_PAPER
 import app.lawnchair.blur.hasCompositorBlur
 import app.lawnchair.blur.isLauncherGlassSupported
 import app.lawnchair.preferences.PreferenceManager
@@ -50,9 +51,42 @@ object FeedGlassExtras {
      */
     const val KEY_DARK = GlassKeys.KEY_DARK
 
+    /**
+     * Glass texture (GlassKeys v2): the grain Origami draws over its glass, "none" / "film" /
+     * "paper". Always sent, so the feed can tell "texture off" from an older launcher.
+     */
+    const val KEY_TEXTURE = GlassKeys.KEY_TEXTURE
+
+    /** Glass texture strength, Float 0..1 (Origami's "Texture intensity" / 100). */
+    const val KEY_TEXTURE_INTENSITY = GlassKeys.KEY_TEXTURE_INTENSITY
+
     const val VERSION = GlassKeys.VERSION
     const val STYLE_STANDARD = GlassKeys.STYLE_STANDARD
     const val STYLE_LIQUID = GlassKeys.STYLE_LIQUID
+    const val TEXTURE_NONE = GlassKeys.TEXTURE_NONE
+    const val TEXTURE_FILM = GlassKeys.TEXTURE_FILM
+    const val TEXTURE_PAPER = GlassKeys.TEXTURE_PAPER
+
+    /** What [build] sends, before it becomes a Bundle. */
+    data class Values(
+        val enabled: Boolean,
+        val style: String,
+        val radius: Int,
+        val capture: Boolean,
+        val dark: Boolean,
+        val texture: String,
+        val textureIntensity: Float,
+    )
+
+    /** The wire texture value for Origami's texture switch and style setting. */
+    fun textureOf(textureEnabled: Boolean, textureStyle: String): String = when {
+        !textureEnabled -> TEXTURE_NONE
+        textureStyle == GLASS_TEXTURE_PAPER -> TEXTURE_PAPER
+        else -> TEXTURE_FILM
+    }
+
+    /** Origami's "Texture intensity" (0..100) as the wire Float 0..1. */
+    fun textureIntensityOf(intensityPercent: Int): Float = intensityPercent.coerceIn(0, 100) / 100f
 
     /** The glass keys for the screen the launcher is on now. */
     fun build(context: Context): Bundle {
@@ -66,23 +100,34 @@ object FeedGlassExtras {
         // No compositor blur (e.g. an inner screen without cross-window blur): the feed should use
         // its blurred-wallpaper fallback.
         val capture = !runCatching { hasCompositorBlur() }.getOrDefault(false)
-        return Bundle().apply {
-            putInt(KEY_VERSION, VERSION)
-            putBoolean(KEY_ENABLED, enabled)
-            putString(KEY_STYLE, style)
-            putInt(KEY_RADIUS, radius)
-            // 0 = the feed's own default tint
-            putInt(KEY_TINT, 0)
-            putBoolean(KEY_WALLPAPER_CAPTURE, capture)
-            putBoolean(KEY_DARK, dark)
-        }
+        // The grain itself (GlassNoise / OrigamiPaperGrain) is unchanged: the feed draws its own
+        // from the style name and strength.
+        val texture = textureOf(prefs.glassTextureEnabled.get(), prefs.glassTextureStyle.get())
+        val textureIntensity = textureIntensityOf(prefs.glassTextureIntensity.get())
+        return toBundle(Values(enabled, style, radius, capture, dark, texture, textureIntensity))
+    }
+
+    /** [values] as the windowAttached2 extras. */
+    fun toBundle(values: Values): Bundle = Bundle().apply {
+        putInt(KEY_VERSION, VERSION)
+        putBoolean(KEY_ENABLED, values.enabled)
+        putString(KEY_STYLE, values.style)
+        putInt(KEY_RADIUS, values.radius)
+        // 0 = the feed's own default tint
+        putInt(KEY_TINT, 0)
+        putBoolean(KEY_WALLPAPER_CAPTURE, values.capture)
+        putBoolean(KEY_DARK, values.dark)
+        putString(KEY_TEXTURE, values.texture)
+        putFloat(KEY_TEXTURE_INTENSITY, values.textureIntensity)
     }
 
     /** One line for the log: what was sent. */
     fun describe(b: Bundle): String =
         "glass v${b.getInt(KEY_VERSION)} enabled=${b.getBoolean(KEY_ENABLED)} style=${b.getString(KEY_STYLE)} " +
             "radius=${b.getInt(KEY_RADIUS)} opacity=${if (b.containsKey(KEY_OPACITY)) b.getFloat(KEY_OPACITY) else "(feed's own)"} tint=${b.getInt(KEY_TINT)} " +
-            "capture=${b.getBoolean(KEY_WALLPAPER_CAPTURE)} dark=${b.getBoolean(KEY_DARK)}"
+            "capture=${b.getBoolean(KEY_WALLPAPER_CAPTURE)} dark=${b.getBoolean(KEY_DARK)} " +
+            "texture=${b.getString(KEY_TEXTURE) ?: "(feed's own)"} " +
+            "texture_intensity=${if (b.containsKey(KEY_TEXTURE_INTENSITY)) b.getFloat(KEY_TEXTURE_INTENSITY) else "(feed's own)"}"
 
     fun log(b: Bundle, reason: String) {
         Log.i("FoldFeed", "overlay attach ($reason): ${describe(b)}")

@@ -110,6 +110,7 @@ class NightlyBuildsRepository(
             val currentSha = BuildConfig.COMMIT_HASH
             val candidate: UpdateChannels.Candidate?
             val stableExists: Boolean
+            var stableReleases: List<GitHubRelease> = emptyList()
             if (channel == UpdateChannel.NIGHTLY) {
                 val release = api.getOrigamiNightly()
                 candidate = UpdateChannels.candidateOf(release)
@@ -117,6 +118,7 @@ class NightlyBuildsRepository(
                 if (candidate == null) Log.w(TAG, "fold-nightly has no Origami APK: ${release.assets.map { it.name }}")
             } else {
                 val releases = api.getOrigamiReleases()
+                stableReleases = releases
                 candidate = UpdateChannels.newestStable(releases)
                 stableExists = releases.any(UpdateChannels::isStable)
                 if (candidate == null && stableExists) {
@@ -137,13 +139,25 @@ class NightlyBuildsRepository(
                         name = latest.asset.name,
                         url = latest.asset.browserDownloadUrl,
                         changelogState = if (withChangelog) {
-                            getCommitsSinceCurrentVersion(currentSha, latest.build.sha, channel)?.let {
+                            val version = OrigamiVersion.stableOfferVersion(channel, latest.tag).orEmpty()
+                            if (channel == UpdateChannel.STABLE) {
+                                // The release notes of each stable release since the installed build
                                 ChangelogState(
-                                    commits = it,
+                                    releases = UpdateNotes.stableReleases(stableReleases, currentBuild, latest),
+                                    stable = true,
                                     currentBuildNumber = currentBuild,
                                     latestBuildNumber = latest.build.build,
-                                    latestVersion = OrigamiVersion.stableOfferVersion(channel, latest.tag).orEmpty(),
+                                    latestVersion = version,
                                 )
+                            } else {
+                                getChangesSinceCurrentVersion(currentSha, latest.build.sha)?.let {
+                                    ChangelogState(
+                                        changes = it,
+                                        currentBuildNumber = currentBuild,
+                                        latestBuildNumber = latest.build.build,
+                                        latestVersion = version,
+                                    )
+                                }
                             }
                         } else {
                             null
@@ -287,29 +301,29 @@ class NightlyBuildsRepository(
         updateState.update { UpdateState.Downloaded(file) }
     }
 
-    private suspend fun getCommitsSinceCurrentVersion(
+    /**
+     * Nightly: one entry per pull request merged into main (and per direct commit on main) between
+     * the installed build and the offered one ([UpdateNotes.nightlyEntries]), from GitHub's compare
+     * API, else main's newest commits; null when GitHub can't answer (offline, rate limited), which
+     * the sheet says.
+     */
+    private suspend fun getChangesSinceCurrentVersion(
         currentCommitHash: String,
-        latestSha: String = "",
-        channel: UpdateChannel = UpdateChannel.NIGHTLY,
-    ): List<GitHubCommit>? {
+        latestSha: String,
+    ): List<UpdateNotes.Change>? {
         return try {
-            if (channel == UpdateChannel.STABLE && latestSha.isNotEmpty() && currentCommitHash.isNotEmpty()) {
-                // A stable release is behind main: the commits between the installed build and it
+            if (latestSha.isNotEmpty() && currentCommitHash.isNotEmpty()) {
                 val compare = runCatching {
                     api.compareCommits(ORIGAMI_OWNER, ORIGAMI_REPO, currentCommitHash, latestSha)
                 }.getOrNull()
                 if (compare != null && compare.commits.isNotEmpty()) {
-                    return compare.commits.reversed().take(MAX_FALLBACK_COMMITS)
+                    return UpdateNotes.nightlyEntries(compare.commits, latestSha, currentCommitHash)
                 }
             }
+            // Installed from a build GitHub can't compare (a local build) or compare failed:
+            // main's newest commits, down to the installed one when it's among them
             val commits = api.getRepositoryCommits(ORIGAMI_OWNER, ORIGAMI_REPO, ORIGAMI_BRANCH)
-            val currentIndex = commits.indexOfFirst { it.sha.startsWith(currentCommitHash) }
-            if (currentIndex > 0) {
-                commits.take(currentIndex)
-            } else {
-                // Installed from a pull request build (its merge commit isn't on main) or too old
-                commits.take(MAX_FALLBACK_COMMITS)
-            }
+            UpdateNotes.nightlyEntries(commits, latestSha.ifEmpty { commits.firstOrNull()?.sha.orEmpty() }, currentCommitHash)
         } catch (e: Exception) {
             Log.w(TAG, "changelog unavailable: ${e.javaClass.simpleName}: ${e.message}")
             null
@@ -416,4 +430,3 @@ private fun Context.isApkMajorVersionNewer(apkFile: File): Boolean {
     return apkMajor > currentMajor
 }
 
-private const val MAX_FALLBACK_COMMITS = 30
