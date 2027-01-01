@@ -201,6 +201,10 @@ failure fails the build. The `Unit test summary` step prints the test counts.
 
 Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed. See
 [docs/ENHANCED_APPS.md](../../docs/ENHANCED_APPS.md).
+- `InstallPlacementTest` (Robolectric): a new app's icon on the inner screen goes to the first free
+  cell of an existing inner page in the inner page order, page 0 included below a pinned Glance's
+  rows (1 Jan 2027 19:39: it went to a brand-new page), on the inner (wide) grid; the cover keeps
+  Launcher3's skip of page 0; no room anywhere adds a page; DIY fine grid places on cell boundaries.
 - `WidgetContentTest` (Robolectric): widget updates handed over on the widget host's thread run on
   the main thread in the order they came (1 Jan 2027: the Health widget went blank after "provider
   changed" threw off the main thread and the views after it were lost), a throw while applying still

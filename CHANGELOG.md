@@ -16,6 +16,9 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   linked from earlier test builds. "Tap to finish setup" on widgets now reads "Tap to set up".
 - Debug logs: FoldLayout "copy cover home to inner screen: …", "start inner screen fresh: …",
   "inner layout: Undo …", "copy cover home: bind prompt …".
+- New apps installed while unfolded now go in the first free space on an inner page (the page
+  under the Glance included, below it), not on a new page each time. Log FoldLayout "install
+  queue: searched N pages of the inner layout …".
 
 ### Backup and restore previews show both screens from the layout itself (1 Jan 2027)
 - The restore screen showed an empty dark box: safety backups (Undo, Older safety backups) only

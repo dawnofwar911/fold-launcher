@@ -702,6 +702,16 @@ public class LoaderCursor extends CursorWrapper {
             return false;
         }
 
+        // Origami (1 Jan 19:39): an inner row with no size (a broken resize or DIY write) is
+        // skipped and kept in its table (markDeleted never deletes inner rows), so it can't
+        // break every load; the cover's rows keep Launcher3's checks exactly.
+        if (separateLayouts && mLayout == app.lawnchair.layouts.HomeLayouts.INNER
+                && (item.spanX < 1 || item.spanY < 1)) {
+            Log.e(TAG, "inner layout: item " + item.id + " on page " + item.screenId
+                    + " has span " + item.spanX + "x" + item.spanY + "; skipped, kept in its table");
+            return false;
+        }
+
         int foldM = Math.max(1, mIDP.foldGridMultiplier); // Fold: DIY fine grid
         if (!mOccupied.containsKey(item.screenId)) {
             GridOccupancy screen = new GridOccupancy(countX + 1, countY + 1);
