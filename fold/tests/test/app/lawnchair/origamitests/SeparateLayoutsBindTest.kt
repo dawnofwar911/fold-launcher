@@ -1,0 +1,191 @@
+package app.lawnchair.origamitests
+
+import app.lawnchair.foldmotion.FoldBindTiming
+import app.lawnchair.layouts.HomeLayouts
+import app.lawnchair.layouts.HomeLayouts.COVER
+import app.lawnchair.layouts.HomeLayouts.INNER
+import app.lawnchair.layouts.LayoutBindSet
+import app.lawnchair.layouts.SeparateLayouts
+import app.lawnchair.layouts.WideHome
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Separate home screens, the inner layout itself (separate-layouts plan v2, M2; `WideHome`,
+ * `LayoutBindSet`, `HomeLayouts.layoutForAddedItem`): with "Same home screen on both screens" on
+ * (the only state in M2: the switch still can't be turned on) every answer is Launcher3's own:
+ * the inner screen pairs pages on two panels, both screens use the cover's grid, the Glance keeps
+ * today's rows, every item is bound and nothing is prepared. With it on, the inner screen is one
+ * wide page with its own grid, a bind shows only the shown screen's layout, the other layout is
+ * prepared ahead and used only while the model is unchanged, and new items land in the layout
+ * they are added to.
+ */
+class SeparateLayoutsBindTest {
+
+    private data class Item(val id: Int, val layout: Int, val container: Int = -100)
+
+    // ---- The switch stays off in M2 ----
+
+    @Test fun theSwitchStillCantBeTurnedOnInM2() {
+        assertFalse("M2 builds the per-layout bind; the migration (M3) and the Settings row come first", SeparateLayouts.AVAILABLE)
+    }
+
+    @Test fun offTheInnerScreenStaysTwoPairedPanelsWithTheCoversGrid() {
+        assertFalse(WideHome.isWideHome(isTwoPanels = true, separateOn = false))
+        assertTrue(WideHome.pairsPages(isTwoPanels = true, wideHome = false))
+        assertEquals(2, WideHome.panelCount(isTwoPanels = true, wideHome = false))
+        assertEquals(1, WideHome.panelCount(isTwoPanels = false, wideHome = false))
+        assertEquals(COVER, WideHome.shownLayout(isTwoPanels = true, separateOn = false))
+        assertArrayEquals(intArrayOf(5, 7), WideHome.homeGrid(false, 5, 7, 14, 9))
+        assertArrayEquals(intArrayOf(5, 7), WideHome.gridForLayout(INNER, false, 5, 7, 14, 9))
+    }
+
+    @Test fun offEveryItemIsBoundAndCallbacksReachEverything() {
+        val items = listOf(Item(1, COVER), Item(2, INNER), Item(3, COVER))
+        assertEquals(items, LayoutBindSet.select(items, separateOn = false, shownLayout = INNER) { it.layout })
+        assertTrue(LayoutBindSet.shows(false, COVER, INNER))
+        assertTrue(LayoutBindSet.shows(false, INNER, COVER))
+    }
+
+    @Test fun offNewItemsAreAlwaysTheCovers() {
+        assertEquals(COVER, HomeLayouts.layoutForAddedItem(false, INNER, INNER))
+        assertEquals(COVER, HomeLayouts.layoutForAddedItem(false, INNER, null))
+    }
+
+    @Test fun offTheGlanceKeepsTodaysRows() {
+        // pinned: page 0; a full-width Glance on the inner screen's two panels also keeps page 1
+        assertTrue(WideHome.reservesGlanceRows(false, 0, pinned = true, everyPage = false, pairedFullWidth = false))
+        assertFalse(WideHome.reservesGlanceRows(false, 1, pinned = true, everyPage = false, pairedFullWidth = false))
+        assertTrue(WideHome.reservesGlanceRows(false, 1, pinned = true, everyPage = false, pairedFullWidth = true))
+        assertFalse(WideHome.reservesGlanceRows(false, 2, pinned = true, everyPage = false, pairedFullWidth = true))
+        assertTrue(WideHome.reservesGlanceRows(false, 3, pinned = false, everyPage = true, pairedFullWidth = false))
+        assertFalse(WideHome.reservesGlanceRows(false, 0, pinned = false, everyPage = false, pairedFullWidth = false))
+    }
+
+    // ---- One wide inner page ----
+
+    @Test fun onTheInnerScreenIsOneWidePage() {
+        assertTrue(WideHome.isWideHome(isTwoPanels = true, separateOn = true))
+        assertFalse(WideHome.pairsPages(isTwoPanels = true, wideHome = true))
+        assertEquals(1, WideHome.panelCount(isTwoPanels = true, wideHome = true))
+        assertEquals(INNER, WideHome.shownLayout(isTwoPanels = true, separateOn = true))
+        // the cover is never wide
+        assertFalse(WideHome.isWideHome(isTwoPanels = false, separateOn = true))
+        assertEquals(COVER, WideHome.shownLayout(isTwoPanels = false, separateOn = true))
+    }
+
+    @Test fun theInnerGridDefaultsToTodaysTwoPanelsSideBySide() {
+        assertArrayEquals(intArrayOf(10, 7), WideHome.homeGrid(true, 5, 7, 0, 0))
+        // the fine grid counts sub-cells: x24 on a 5x7 grid
+        assertArrayEquals(intArrayOf(240, 168), WideHome.homeGrid(true, 120, 168, 0, 0))
+        // a stored inner grid (M5's setting) wins
+        assertArrayEquals(intArrayOf(8, 6), WideHome.homeGrid(true, 5, 7, 8, 6))
+        assertEquals(10, WideHome.innerColumns(5, -3))
+    }
+
+    @Test fun theLoaderChecksInnerRowsAgainstTheInnerGrid() {
+        // x = 7 on a 5-column cover grid is out of bounds; on the 10-column wide page it is in
+        val inner = WideHome.gridForLayout(INNER, true, 5, 7, 0, 0)
+        assertEquals(10, inner[0])
+        assertTrue(7 + 2 <= inner[0])
+        assertArrayEquals(intArrayOf(5, 7), WideHome.gridForLayout(COVER, true, 5, 7, 0, 0))
+    }
+
+    @Test fun onTheCoversSecondPageKeepsNoGlanceRows() {
+        // the paired page-1 reservation goes on both screens: nothing moves, the rows become free
+        assertTrue(WideHome.reservesGlanceRows(true, 0, pinned = true, everyPage = false, pairedFullWidth = true))
+        assertFalse(WideHome.reservesGlanceRows(true, 1, pinned = true, everyPage = false, pairedFullWidth = true))
+        // every page stays every page
+        assertTrue(WideHome.reservesGlanceRows(true, 1, pinned = false, everyPage = true, pairedFullWidth = false))
+    }
+
+    // ---- Bind per layout ----
+
+    @Test fun onABindShowsOnlyTheShownLayoutFolderContentsIncluded() {
+        val folder = Item(10, INNER)
+        val child = Item(11, INNER, container = 10)
+        val items = listOf(Item(1, COVER), folder, child, Item(2, COVER, container = -101), Item(3, INNER, container = -101))
+        val inner = LayoutBindSet.select(items, true, INNER) { it.layout }
+        assertEquals(listOf(folder, child, Item(3, INNER, container = -101)), inner)
+        val cover = LayoutBindSet.select(items, true, COVER) { it.layout }
+        assertEquals(listOf(Item(1, COVER), Item(2, COVER, container = -101)), cover)
+        assertEquals(items.size, inner.size + cover.size)
+    }
+
+    @Test fun onAlexsLayoutCopiedSplitsIntoTwoWholeLayouts() {
+        val cover = LayoutFixtures.load("alex-cover-5x7").items.map { Item(it.id, COVER, it.container) }
+        val inner = cover.map { Item(it.id + 1000, INNER, if (it.container >= 0) it.container + 1000 else it.container) }
+        val all = cover + inner
+        assertEquals(cover, LayoutBindSet.select(all, true, COVER) { it.layout })
+        assertEquals(inner, LayoutBindSet.select(all, true, INNER) { it.layout })
+        // every folder child is bound with its folder
+        val innerIds = inner.map { it.id }.toSet()
+        inner.filter { it.container >= 0 }.forEach { assertTrue("child ${it.id}", it.container in innerIds) }
+    }
+
+    @Test fun onCallbacksReachOnlyTheShownLayout() {
+        assertTrue(LayoutBindSet.shows(true, INNER, INNER))
+        assertFalse(LayoutBindSet.shows(true, INNER, COVER))
+        assertFalse(LayoutBindSet.shows(true, COVER, INNER))
+    }
+
+    // ---- Preload ----
+
+    @Test fun aPreparedSetIsUsedOnlyWhileTheModelIsUnchanged() {
+        val cache = LayoutBindSet.Cache<List<Int>>()
+        val key = LayoutBindSet.Key(version = 3, modification = 12, layout = INNER)
+        val set = LayoutBindSet.Prepared(key, listOf(1, 2), tookMs = 2)
+        cache.put(set)
+        assertSame(set, cache.get(key))
+        assertTrue(cache.has(key))
+        // an add, remove or update since, or a new load: stale, the bind makes the set again
+        assertNull(cache.get(key.copy(modification = 13)))
+        assertNull(cache.get(key.copy(version = 4)))
+        // the other layout has its own slot
+        assertNull(cache.get(key.copy(layout = COVER)))
+        val cover = LayoutBindSet.Prepared(key.copy(layout = COVER), listOf(3), 1)
+        cache.put(cover)
+        assertNotNull(cache.get(key))
+        assertSame(cover, cache.get(key.copy(layout = COVER)))
+        // a newer set replaces the old one of its layout
+        val newer = LayoutBindSet.Prepared(key.copy(modification = 13), listOf(1), 1)
+        cache.put(newer)
+        assertNull(cache.get(key))
+        assertSame(newer, cache.get(key.copy(modification = 13)))
+        cache.clear()
+        assertFalse(cache.has(key.copy(modification = 13)))
+    }
+
+    @Test fun theNextFoldPreparesTheOtherLayout() {
+        assertEquals(INNER, LayoutBindSet.otherLayout(COVER))
+        assertEquals(COVER, LayoutBindSet.otherLayout(INNER))
+    }
+
+    @Test fun theFoldTimingLineSaysWhetherTheSetWasPreloaded() {
+        assertEquals("inner layout preloaded (84 of 168 items)", LayoutBindSet.planNote(INNER, true, 84, 168, 3))
+        assertEquals("cover layout built 4 ms (84 of 168 items)", LayoutBindSet.planNote(COVER, false, 84, 168, 4))
+        val t = FoldBindTiming("relayout", 0L, 8.3f)
+        assertFalse(t.line().contains("bind items"))
+        t.plan = "inner layout preloaded (84 of 168 items)"
+        val line = t.line()
+        assertTrue(line, line.contains("; bind items: inner layout preloaded (84 of 168 items); frames: "))
+    }
+
+    // ---- New items ----
+
+    @Test fun onNewItemsLandInTheLayoutTheyAreAddedTo() {
+        // dropped on the wide inner page by the launcher's writer
+        assertEquals(INNER, HomeLayouts.layoutForAddedItem(true, INNER, null))
+        // into a folder: the folder's layout, whatever screen the writer works for
+        assertEquals(COVER, HomeLayouts.layoutForAddedItem(true, INNER, COVER))
+        assertEquals(INNER, HomeLayouts.layoutForAddedItem(true, COVER, INNER))
+        // the model's own background writers add to the cover until M4 stamps the install queue
+        assertEquals(COVER, HomeLayouts.layoutForAddedItem(true, COVER, null))
+    }
+}

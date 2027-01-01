@@ -779,6 +779,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                     mDeviceProfile.numHotseatPages);
         }
         mModelWriter = mModel.getWriter(true, mCellPosMapper, this);
+        // Origami: separate layouts (M2), page moves and page order go to the shown layout
+        mModelWriter.setHomeLayout(mDeviceProfile.getHomeLayout());
         updateFixedLandscape();
         // Fold: separate settings for the cover and the inner screen follow the screen in use
         app.lawnchair.preferences.ScreenScope.onDeviceProfile(

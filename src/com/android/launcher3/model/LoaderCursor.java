@@ -685,8 +685,14 @@ public class LoaderCursor extends CursorWrapper {
             return true;
         }
 
-        final int countX = mIDP.numColumns;
-        final int countY = mIDP.numRows;
+        // Origami: separate layouts (M2), inner rows are checked against the inner grid (the
+        // wide page); the cover's rows, and every row while off, against inv's as before
+        final boolean separateLayouts = app.lawnchair.layouts.SeparateLayouts.isOn(mContext);
+        final int[] layoutGrid = separateLayouts
+                ? app.lawnchair.layouts.SeparateLayouts.gridForLayout(mContext, mIDP, mLayout)
+                : null;
+        final int countX = layoutGrid != null ? layoutGrid[0] : mIDP.numColumns;
+        final int countY = layoutGrid != null ? layoutGrid[1] : mIDP.numRows;
         if (item.container == Favorites.CONTAINER_DESKTOP && item.cellX < 0 || item.cellY < 0
                 || item.cellX + item.spanX > countX || item.cellY + item.spanY > countY) {
             Log.e(TAG, "Error loading shortcut " + item
@@ -701,7 +707,10 @@ public class LoaderCursor extends CursorWrapper {
             GridOccupancy screen = new GridOccupancy(countX + 1, countY + 1);
             // Fold: the top row(s) are kept for the Glance on the first page, every page, or none
             // Fold: DIY fine grid, Glance rows in sub-cells
-            int glanceRows = GlancePlacement.reservedRows(mContext, item.screenId) * foldM;
+            int glanceRows = (separateLayouts
+                    ? app.lawnchair.layouts.SeparateLayouts.glanceReservedRows(
+                            mContext, mLayout, item.screenId)
+                    : GlancePlacement.reservedRows(mContext, item.screenId)) * foldM;
             if (glanceRows > 0) {
                 // Mark the first X columns (X is width of the search container) in the first row as
                 // occupied (if the feature is enabled) in order to account for the search

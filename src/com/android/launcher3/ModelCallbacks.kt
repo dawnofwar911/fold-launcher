@@ -185,10 +185,46 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         launcher.workspace.removeExtraEmptyScreen(/* stripEmptyScreens= */ true)
         launcher.workspace.pageIndicator.setPauseScroll(
             /*pause=*/ false,
-            deviceProfile.deviceProperties.isTwoPanels,
+            isPairedHome(),
         )
         launcher.finishBindingItems(pagesBoundFirst)
+        preloadOtherLayout()
     }
+
+    /**
+     * Origami: separate layouts (M2), the inner screen's home is one wide page, so pages are
+     * paired only on two panels with the layouts shared (exactly isTwoPanels while off).
+     */
+    private fun isPairedHome(): Boolean =
+        app.lawnchair.layouts.WideHome.pairsPages(
+            launcher.deviceProfile.deviceProperties.isTwoPanels,
+            launcher.deviceProfile.isWideHome,
+        )
+
+    /**
+     * Origami: separate layouts (M2), after a bind the layout the next fold shows is prepared on
+     * the model thread, so that fold binds it from memory without sorting the model on the main
+     * thread (the fold timing line says "preloaded"). Nothing runs while the switch is off.
+     */
+    private fun preloadOtherLayout() {
+        if (!app.lawnchair.layouts.SeparateLayouts.isOn(launcher)) return
+        val other = app.lawnchair.layouts.LayoutBindSet.otherLayout(launcher.deviceProfile.homeLayout)
+        val context = launcher.applicationContext
+        launcher.model.loadAsync { dataModel ->
+            if (dataModel == null) return@loadAsync
+            val data = synchronized(dataModel) { dataModel.itemsIdMap.copy() }
+            runCatching { app.lawnchair.layouts.SeparateLayouts.preload(context, data, other) }
+                .onFailure { Log.w(TAG, "separate layouts: preload failed", it) }
+        }
+    }
+
+    /** Origami: whether a model callback's [item] is of the layout this screen shows (M2). */
+    private fun isShownLayout(item: ItemInfo): Boolean =
+        app.lawnchair.layouts.LayoutBindSet.shows(
+            app.lawnchair.layouts.SeparateLayouts.isOn(launcher),
+            launcher.deviceProfile.homeLayout,
+            item.layout,
+        )
 
     /**
      * Clear any pending bind callbacks. This is called when is loader is planning to perform a full
@@ -238,7 +274,12 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
      * Update the state of a package, typically related to install state. Implementation of the
      * method from LauncherModel.Callbacks.
      */
-    override fun bindItemsUpdated(updates: Set<ItemInfo>) {
+    override fun bindItemsUpdated(updatesIn: Set<ItemInfo>) {
+        // Origami: separate layouts (M2), the hidden layout picks changes up on its next bind
+        val updates =
+            if (app.lawnchair.layouts.SeparateLayouts.isOn(launcher))
+                updatesIn.filterTo(LinkedHashSet()) { it is PredictedContainerInfo || isShownLayout(it) }
+            else updatesIn
         val workspace = launcher.workspace
         val itemsToRebind = workspace.updateContainerItems(updates, launcher)
         PopupContainerWithArrow.dismissInvalidPopup(launcher)
@@ -329,10 +370,11 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         // in single panel.
         if (actualIds.contains(firstId)) {
             result.add(firstId)
-            if (launcher.deviceProfile.deviceProperties.isTwoPanels && actualIds.contains(pairId)) {
+            if (isPairedHome() && actualIds.contains(pairId)) {
                 result.add(pairId)
             }
         } else if (
+            !app.lawnchair.layouts.SeparateLayouts.isOn(launcher) && // Origami: no pairs then
             LauncherAppState.getIDP(launcher).supportedProfiles.any {
                 it.deviceProperties.isTwoPanels
             } && actualIds.contains(pairId)
@@ -347,7 +389,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     private fun bindScreens(orderedScreenIds: LIntArray) {
         launcher.workspace.pageIndicator.setPauseScroll(
             /*pause=*/ true,
-            launcher.deviceProfile.deviceProperties.isTwoPanels,
+            isPairedHome(),
         )
         if (orderedScreenIds.isEmpty) {
             // If there are no screens, we need to have an empty screen
@@ -365,7 +407,11 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         launcher.workspace.unlockWallpaperFromDefaultPageOnNextLayout()
     }
 
-    override fun bindItemsAdded(items: List<ItemInfo>) {
+    override fun bindItemsAdded(itemsIn: List<ItemInfo>) {
+        // Origami: separate layouts (M2), items of the hidden layout show on its next bind
+        val separateOn = app.lawnchair.layouts.SeparateLayouts.isOn(launcher)
+        val items = if (separateOn) itemsIn.filter { isShownLayout(it) } else itemsIn
+        if (separateOn && items.isEmpty()) return
         val newScreens = LIntSet()
         val nonAnimatedItems = mutableListOf<ItemInfo>()
         val animatedItems = mutableListOf<ItemInfo>()
@@ -405,7 +451,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
     private fun bindAddScreens(orderedScreenIdsArg: LIntArray) {
         var orderedScreenIds = orderedScreenIdsArg
-        if (launcher.deviceProfile.deviceProperties.isTwoPanels) {
+        if (isPairedHome()) {
             if (FeatureFlags.FOLDABLE_SINGLE_PAGE.get()) {
                 orderedScreenIds = filterTwoPanelScreenIds(orderedScreenIds)
             } else {
@@ -458,7 +504,14 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     }
 
     @AnyThread
-    override fun bindCompleteModelAsync(itemIdMap: WorkspaceData, isBindingSync: Boolean) {
+    override fun bindCompleteModelAsync(allItems: WorkspaceData, isBindingSync: Boolean) {
+        // Origami: separate layouts (M2), only the shown screen's layout is bound, from a set
+        // prepared after the last bind when the model hasn't changed since (FoldBindTimer notes
+        // which). While off, allItems itself, exactly as before.
+        val splitStart = android.os.SystemClock.uptimeMillis()
+        val shownLayout = launcher.deviceProfile.homeLayout
+        val (itemIdMap, layoutNote) =
+            app.lawnchair.layouts.SeparateLayouts.itemsToBind(launcher, allItems, shownLayout)
         val taskTracker = CancellationSignal()
         activeBindTask.getAndSet(taskTracker).cancel()
 
@@ -501,7 +554,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
         MAIN_EXECUTOR.execute { clearPendingBinds() }
 
-        val orderedScreenIds = itemIdMap.collectWorkspaceScreens(launcher)
+        val orderedScreenIds = itemIdMap.collectWorkspaceScreens(launcher, shownLayout)
         val currentScreenIds = getPagesToBindSynchronously(orderedScreenIds)
 
         fun setupPendingBind(pendingExecutor: Executor) {
@@ -530,6 +583,15 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
         sortWorkspaceItemsSpatially(currentWorkspaceItems)
         sortWorkspaceItemsSpatially(otherWorkspaceItems)
+        // Origami: the fold timing line gets how long picking and sorting the items took here
+        // (measured with the switch off too, the baseline for the separate-layouts preload)
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            app.lawnchair.foldmotion.FoldBindTimer.notePlan(
+                layoutNote
+                    ?: ("items split ${android.os.SystemClock.uptimeMillis() - splitStart} ms (" +
+                        "${currentWorkspaceItems.size + currentAppWidgets.size} on the first page)")
+            )
+        }
 
         // Tell the workspace that we're about to start binding items
         executeCallbacksTask {
@@ -607,9 +669,9 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
      * Sorts the set of items by hotseat, workspace (spatially from top to bottom, left to right)
      */
     private fun sortWorkspaceItemsSpatially(workspaceItems: MutableList<ItemInfo>) {
-        val idp = launcher.deviceProfile.inv
-        val screenCols = idp.numColumns
-        val screenCellCount = idp.numColumns * idp.numRows
+        // Origami: the shown screen's home grid (inv's except on the wide inner page, M2)
+        val screenCols = launcher.deviceProfile.homeColumns
+        val screenCellCount = launcher.deviceProfile.homeColumns * launcher.deviceProfile.homeRows
         workspaceItems.sortWith { lhs: ItemInfo, rhs: ItemInfo ->
             when {
                 // Between containers, order by hotseat, desktop

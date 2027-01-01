@@ -122,6 +122,16 @@ object FoldBindTimer {
         if (t.cause.isEmpty()) t.cause = cause
     }
 
+    /**
+     * How the fold's bind picked its items (ModelCallbacks.bindCompleteModelAsync, main thread):
+     * the first report of this fold counts.
+     */
+    @JvmStatic
+    fun notePlan(plan: String) = guard {
+        val t = current ?: return@guard
+        if (t.plan == null) t.plan = plan
+    }
+
     /** ScreenScope's hidden rebuild is about to recreate the launcher. */
     @JvmStatic
     fun onRebuildStart(reason: String) = guard {

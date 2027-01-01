@@ -247,6 +247,10 @@ public class DeviceProfile {
     // Fold: "Search bar width": share of the width inside the workspace side padding; < 0 = match
     // the home grid (same edges as the outer icons)
     private float mFoldQsbWidthFactor = app.lawnchair.dock.DockSearchWidth.AUTO;
+    // Origami: separate layouts (M2), see isWideHome()
+    private boolean mIsWideHome = false;
+    private int mHomeColumns;
+    private int mHomeRows;
     public int hotseatBorderSpace;
     // Space required for the bubble bar between the hotseat and the edge of the screen. If there's
     // not enough space, the hotseat will adjust itself for the bubble bar.
@@ -404,6 +408,15 @@ public class DeviceProfile {
 
         mInsets.set(windowBounds.insets);
         this.mDisplayOptionSpec = displayOptionSpec;
+
+        // Origami: separate layouts, the inner screen's home as one wide page with its own grid
+        // (separate-layouts plan, M2). Always false while "Same home screen" is on.
+        mIsWideHome = app.lawnchair.layouts.WideHome.isWideHome(
+                mDeviceProperties.isTwoPanels(),
+                app.lawnchair.layouts.SeparateLayouts.isOn(context));
+        int[] homeGrid = app.lawnchair.layouts.SeparateLayouts.homeGrid(context, inv, mIsWideHome);
+        mHomeColumns = homeGrid[0];
+        mHomeRows = homeGrid[1];
 
         // TODO(b/241386436): shouldn't change any launcher behaviour
         mIsResponsiveGrid = inv.workspaceSpecsId != INVALID_RESOURCE_HANDLE
@@ -806,6 +819,32 @@ public class DeviceProfile {
 
     public DeviceProperties getDeviceProperties() {
         return mDeviceProperties;
+    }
+
+    /**
+     * Origami: whether the home workspace is one wide page (the inner screen with separate
+     * layouts on; separate-layouts plan, M2). Home only: the dock, drawer, folders and widget
+     * picker still follow {@link DeviceProperties#isTwoPanels()}. Always false while "Same home
+     * screen on both screens" is on.
+     */
+    public boolean isWideHome() {
+        return mIsWideHome;
+    }
+
+    /** Origami: the home pages' columns on this screen (inv.numColumns except on the wide page). */
+    public int getHomeColumns() {
+        return mHomeColumns > 0 || inv == null ? mHomeColumns : inv.numColumns;
+    }
+
+    /** Origami: the home pages' rows on this screen (inv.numRows except on the wide page). */
+    public int getHomeRows() {
+        return mHomeRows > 0 || inv == null ? mHomeRows : inv.numRows;
+    }
+
+    /** Origami: the home layout this screen shows (HomeLayouts.COVER or INNER). */
+    public int getHomeLayout() {
+        return mIsWideHome ? app.lawnchair.layouts.HomeLayouts.INNER
+                : app.lawnchair.layouts.HomeLayouts.COVER;
     }
 
     public OverviewProfile getOverviewProfile() {

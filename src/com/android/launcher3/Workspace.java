@@ -598,7 +598,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private boolean isTwoPanelEnabled() {
-        return !FOLDABLE_SINGLE_PAGE.get() && mLauncher.mDeviceProfile.getDeviceProperties().isTwoPanels();
+        // Origami: the inner screen's home is one wide page with separate layouts on (M2)
+        return !FOLDABLE_SINGLE_PAGE.get() && mLauncher.mDeviceProfile.getDeviceProperties().isTwoPanels()
+                && !mLauncher.mDeviceProfile.isWideHome();
     }
 
     public void deferRemoveExtraEmptyScreen() {
@@ -1268,14 +1270,23 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     R.layout.workspace_screen, this, false /* attachToRoot */);
         }
         newScreen.setCellLayoutContainer(this);
+        // Origami: separate layouts (M2), the wide inner page has the inner layout's own grid
+        final boolean separateLayouts = app.lawnchair.layouts.SeparateLayouts.isOn(getContext());
+        if (dp.isWideHome()) {
+            newScreen.setGridSize(dp.getHomeColumns(), dp.getHomeRows());
+        }
         // Fold: the Glance rows stay occupied for drops, resizes, reorders and auto-placement
-        newScreen.setFoldReservedRows(GlancePlacement.reservedRows(getContext(), screenId)
+        newScreen.setFoldReservedRows((separateLayouts
+                ? app.lawnchair.layouts.SeparateLayouts.glanceReservedRows(
+                        getContext(), dp.getHomeLayout(), screenId)
+                : GlancePlacement.reservedRows(getContext(), screenId))
                 * foldGridMultiplier()); // Fold: DIY fine grid sub-cells
         // Fold: with the Glance on every page, row 0 of each page keeps an empty slot for it
         // Origami: a full-width Glance at the top also keeps one on the second page (the right
         // panel of the unfolded inner screen)
+        // Origami: with separate layouts only "every page" keeps a slot past page 0 (no pairs)
         if (screenId != FIRST_SCREEN_ID && (GlancePlacement.isOnEveryPage(getContext())
-                || (GlancePlacement.usesOverlay(getContext())
+                || (!separateLayouts && GlancePlacement.usesOverlay(getContext())
                         && GlancePlacement.reservesTopRow(getContext(), screenId)))) {
             addGlanceSlot(newScreen);
         }
@@ -4234,8 +4245,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private IntSet getPersistedWorkspaceScreenIds() {
-        return getPersistedWorkspaceScreenIds(
-                LauncherPrefs.get(getContext()).get(LauncherPrefs.WORKSPACE_SCREEN_ORDER));
+        // Origami: the shown layout's own page order (separate layouts, M2)
+        return getPersistedWorkspaceScreenIds(LauncherPrefs.get(getContext()).get(
+                mLauncher.getDeviceProfile().isWideHome()
+                        ? LauncherPrefs.WORKSPACE_SCREEN_ORDER_INNER
+                        : LauncherPrefs.WORKSPACE_SCREEN_ORDER));
     }
 
     @VisibleForTesting
