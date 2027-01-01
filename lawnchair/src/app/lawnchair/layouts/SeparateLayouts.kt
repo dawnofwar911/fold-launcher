@@ -39,11 +39,12 @@ object SeparateLayouts {
     private const val TAG = "FoldHome"
 
     /**
-     * Whether the switch can be turned on at all. Still false in M2 (the per-layout bind is built
-     * but the migration, M3, and the Settings row aren't): nothing reads or writes
-     * `favorites_inner`, and every M2 path answers exactly as before.
+     * Whether the switch can be turned on at all. True from M3 (the migration and the Settings
+     * row, Home screen › "Same home screen on both screens"). The stored default is still
+     * "same home screen" (separate off), so until it is turned off every path answers exactly as
+     * before.
      */
-    const val AVAILABLE = false
+    const val AVAILABLE = true
 
     const val PREFS = "origami_separate_layouts"
     const val KEY_ON = "separate_layouts_on"
@@ -82,8 +83,20 @@ object SeparateLayouts {
     const val KEY_INNER_COLUMNS = "inner_columns"
     const val KEY_INNER_ROWS = "inner_rows"
 
-    private fun prefs(context: Context) =
+    @JvmStatic
+    fun prefs(context: Context): android.content.SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * Stores the switch ([on] = separate layouts; "Same home screen on both screens" off) and drops
+     * the prepared bind sets. Only [SeparateLayoutsMigration] calls it, which reloads home after.
+     */
+    @JvmStatic
+    fun setOn(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ON, on).commit()
+        cached = on
+        bindSets.clear()
+    }
 
     /**
      * The home grid (columns, rows, in the cells the loader and CellLayout count, so times the
@@ -236,7 +249,49 @@ object SeparateLayouts {
     fun tablesToLoad(context: Context, db: SQLiteDatabase): List<String> {
         val on = isOn(context)
         // Only look for the table when the switch is on: off, the answer is `favorites` anyway
-        return HomeLayouts.tablesToLoad(on, on && innerTableExists(db))
+        val exists = on && innerTableExists(db)
+        if (on && !exists) {
+            // M3: on, but the database has no inner layout (a backup from before separate layouts
+            // was restored, or a new database): same home screen again, nothing to show or lose
+            Log.w(TAG, "separate layouts: on but the database has no inner layout; same home screen on both screens again")
+            setOn(context, false)
+            SeparateLayoutsMigration.relayout(context)
+        }
+        return HomeLayouts.tablesToLoad(on && exists, exists)
+    }
+
+    /**
+     * M3: Launcher3's grid migration (the cover's grid or dock count changed, so the database file
+     * name did) copies `favorites` into a new file. The inner layout goes with it, exactly as it
+     * is: its grid is its own. Ids that clash with the migrated cover rows are moved up (children
+     * follow their folder). Never throws; a failure is logged and the old file keeps its copy.
+     */
+    @JvmStatic
+    fun carryInnerLayout(context: Context, from: SQLiteDatabase, to: SQLiteDatabase) {
+        try {
+            if (from.path == to.path || !innerTableExists(from)) return
+            com.android.launcher3.provider.LauncherDbUtils.copyTable(
+                from, HomeLayouts.INNER_TABLE, to, HomeLayouts.INNER_TABLE, context,
+            )
+            val clash = to.rawQuery(
+                "SELECT COUNT(*) FROM ${HomeLayouts.INNER_TABLE} WHERE ${Favorites._ID} IN (SELECT ${Favorites._ID} FROM ${Favorites.TABLE_NAME})",
+                null,
+            ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+            if (clash > 0) {
+                val max = to.rawQuery(
+                    "SELECT MAX(m) FROM (SELECT MAX(${Favorites._ID}) AS m FROM ${Favorites.TABLE_NAME} UNION ALL SELECT MAX(${Favorites._ID}) FROM ${HomeLayouts.INNER_TABLE})",
+                    null,
+                ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+                val off = max + 1
+                to.execSQL(
+                    "UPDATE ${HomeLayouts.INNER_TABLE} SET ${Favorites._ID} = ${Favorites._ID} + $off, " +
+                        "${Favorites.CONTAINER} = CASE WHEN ${Favorites.CONTAINER} >= 0 THEN ${Favorites.CONTAINER} + $off ELSE ${Favorites.CONTAINER} END",
+                )
+            }
+            Log.i(TAG, "separate layouts: inner layout moved to ${to.path?.substringAfterLast('/')}${if (clash > 0) " ($clash ids moved up)" else ""}")
+        } catch (t: Throwable) {
+            Log.e(TAG, "separate layouts: couldn't move the inner layout to the new database file; the old file keeps it", t)
+        }
     }
 
     /** The widget ids [table] refers to (empty when it doesn't exist). */

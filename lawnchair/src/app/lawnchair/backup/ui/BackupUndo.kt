@@ -99,9 +99,15 @@ fun BackupUndoGroup(olderPage: OrigamiPageId) {
             when (undo) {
                 UndoChoice.SAFETY_BACKUP -> {
                     val file = latest!!
-                    val isRestore = SafetyBackups.reasonOf(context, file) == SafetyBackups.REASON_RESTORE
+                    val reason = SafetyBackups.reasonOf(context, file)
                     ClickablePreference(
-                        label = stringResource(if (isRestore) R.string.origami_undo_restore else R.string.origami_undo_import),
+                        label = stringResource(
+                            when (reason) {
+                                SafetyBackups.REASON_RESTORE -> R.string.origami_undo_restore
+                                SafetyBackups.REASON_SEPARATE -> R.string.origami_undo_separate
+                                else -> R.string.origami_undo_import
+                            },
+                        ),
                         subtitle = stringResource(R.string.origami_undo_from, whenTaken(context, file)),
                         onClick = { navController.navigate(RestoreBackup(encode(file))) },
                     )
@@ -197,6 +203,7 @@ fun OlderSafetyBackupsContent() {
             val reason = when (SafetyBackups.reasonOf(context, file)) {
                 SafetyBackups.REASON_RESTORE -> R.string.origami_safety_backup_before_restore
                 SafetyBackups.REASON_IMPORT -> R.string.origami_safety_backup_before_import
+                SafetyBackups.REASON_SEPARATE -> R.string.origami_safety_backup_before_separate
                 else -> R.string.origami_safety_backup_before_other
             }
             OrigamiAnchor("backup_" + file.name, icon = Icons.Outlined.History) {

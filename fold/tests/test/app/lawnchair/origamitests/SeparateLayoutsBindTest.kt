@@ -30,10 +30,10 @@ class SeparateLayoutsBindTest {
 
     private data class Item(val id: Int, val layout: Int, val container: Int = -100)
 
-    // ---- The switch stays off in M2 ----
+    // ---- M3: the switch can be turned on (Settings), default same home screen ----
 
-    @Test fun theSwitchStillCantBeTurnedOnInM2() {
-        assertFalse("M2 builds the per-layout bind; the migration (M3) and the Settings row come first", SeparateLayouts.AVAILABLE)
+    @Test fun theSwitchCanBeTurnedOnFromM3() {
+        assertTrue("M3 adds the migration and the Settings row", SeparateLayouts.AVAILABLE)
     }
 
     @Test fun offTheInnerScreenStaysTwoPairedPanelsWithTheCoversGrid() {

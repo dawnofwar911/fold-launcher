@@ -36,6 +36,7 @@ object SafetyBackups {
 
     const val REASON_RESTORE = "restore"
     const val REASON_IMPORT = "import"
+    const val REASON_SEPARATE = "separate layouts" // Origami: separate-layouts plan, M3
 
     fun dir(context: Context) = File(context.filesDir, DIR)
 

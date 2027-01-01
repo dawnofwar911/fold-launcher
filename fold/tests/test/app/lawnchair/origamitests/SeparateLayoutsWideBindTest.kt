@@ -91,6 +91,12 @@ class SeparateLayoutsWideBindTest {
     }
 
     @Test
+    fun theStoredDefaultIsSameHomeScreen() {
+        SeparateLayouts.setOnForTest(null)
+        assertFalse(SeparateLayouts.isOn(context))
+    }
+
+    @Test
     fun switchOffBindsTheWholeModelAsToday() {
         SeparateLayouts.setOnForTest(false)
         val all = model()

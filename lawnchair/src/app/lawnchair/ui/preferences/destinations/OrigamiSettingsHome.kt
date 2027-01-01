@@ -457,7 +457,11 @@ fun OrigamiSettingsCards(
         // "Same settings on both screens": it changes Home, Apps, Search, Gestures, Look and the
         // dock, so it is first in Settings, not on one page (settings review P1). Foldables only.
         if (isFoldableDevice) {
-            EntryCard { SameOnBothScreensSwitch() }
+            EntryCard {
+                SameOnBothScreensSwitch()
+                // Origami: separate home screens (separate-layouts plan, M3), its own switch
+                SameHomeScreenSwitch()
+            }
         }
         OrigamiEntry.entries.groupBy { it.card }.toSortedMap().values.forEach { group ->
             EntryCard {

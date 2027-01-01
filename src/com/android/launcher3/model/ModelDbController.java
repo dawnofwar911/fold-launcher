@@ -446,6 +446,10 @@ public class ModelDbController {
             if (app.lawnchair.diy.FineGridPlan.shouldMarkWholeCells(foldMigrationNeeded)) {
                 app.lawnchair.diy.FineGridDb.markWholeCells(mOpenHelper.getWritableDatabase());
             }
+            // Origami: separate layouts (M3), the inner screen's layout moves to the new file as it
+            // is (the cover's grid or dock changed; the inner grid is its own)
+            app.lawnchair.layouts.SeparateLayouts.carryInnerLayout(mContext,
+                    oldHelper.getWritableDatabase(), mOpenHelper.getWritableDatabase());
         } catch (Exception e) {
             resetLauncherDb(restoreEventLogger);
             throw new Exception("attemptMigrateDb: Failed to migrate grid", e);
@@ -529,6 +533,9 @@ public class ModelDbController {
             if (migrated) {
                 // Fold: the migrated rows are whole cells; the loader converts them up
                 app.lawnchair.diy.FineGridDb.markWholeCells(mOpenHelper.getWritableDatabase());
+                // Origami: separate layouts (M3), the inner layout moves to the new file as it is
+                app.lawnchair.layouts.SeparateLayouts.carryInnerLayout(mContext,
+                        oldHelper.getWritableDatabase(), mOpenHelper.getWritableDatabase());
             }
             return migrated;
         } catch (Exception e) {

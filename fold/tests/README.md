@@ -168,7 +168,16 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   inner grid, the cover's page 1 keeps no Glance rows, a full-width Glance is a wide item rather than a
   paired overlay, a bind shows only the shown layout (folder contents with their folder), a prepared set
   is used only while the model is unchanged, the fold timing line says whether it was preloaded, and new
-  items land in the layout (or folder) they're added to.
+  items land in the layout (or folder) they're added to. Also widget span limits (grow to the larger
+  screen's grid, default to the smaller) and the every-page Glance on the wide page.
+- `SeparateLayoutsWideBindTest` (Robolectric): a bind on the wide inner page on real launcher objects:
+  only the inner layout's items, all inside the wide grid with no overlap (the right half at x >= the
+  cover's columns), the cover binds only its own, the prepared set is used while the model is unchanged,
+  switch off binds the whole model as today; linked widget ids kept on a real SQLite database.
+- `LayoutCopyTest`: separate layouts M3, the copy that becomes the inner layout on the four sample
+  databases: every row once with a new id, pages 0+1 -> inner 0 (right page moved right by the cover's
+  columns, fine grid in sub-cells), dock unchanged, folder and widget-stack children follow their parent,
+  the page order, and the checks catch a missing row, an overlap and a copy not widened.
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'

@@ -34,10 +34,10 @@ class SeparateLayoutsStorageTest {
     private fun rows(list: List<LayoutFixtures.Row>) =
         list.filter { it.itemType == LayoutFixtures.APPWIDGET }.map { it.id to it.appWidgetId }
 
-    // ---- The switch stays off in M1 ----
+    // ---- The switch: available from M3, off unless turned on (SeparateLayoutsWideBindTest) ----
 
-    @Test fun theSwitchCantBeTurnedOnInM1() {
-        assertFalse("M1 ships storage only; M2's per-layout bind sets AVAILABLE", SeparateLayouts.AVAILABLE)
+    @Test fun theSwitchIsAvailableFromM3() {
+        assertTrue("M3 adds the migration and the Settings row", SeparateLayouts.AVAILABLE)
     }
 
     @Test fun loaderIgnoresTheInnerTableWhenOff() {

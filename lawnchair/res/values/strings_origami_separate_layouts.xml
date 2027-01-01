@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: separate home screens for the cover and the inner screen (docs/plans/SEPARATE_LAYOUTS.md, M3). -->
+<resources>
+    <string name="sl_same_home_label" translatable="false">Same home screen on both screens</string>
+    <string name="sl_same_home_on" translatable="false">The cover and inner screen show the same apps and widgets</string>
+    <string name="sl_same_home_off" translatable="false">Each screen has its own home screen; the inner one is a single wide page</string>
+    <string name="sl_separate_title" translatable="false">Separate home screens?</string>
+    <string name="sl_separate_text" translatable="false">The inner screen gets its own home screen: one wide page that starts exactly as it looks now. The cover stays as it is. A backup is taken first, and you can undo.</string>
+    <string name="sl_separate_confirm" translatable="false">Separate</string>
+    <string name="sl_kept_title" translatable="false">Inner home screen from before</string>
+    <string name="sl_kept_text" translatable="false">The inner screen still has its own layout from last time. Use it again, or start from a fresh copy of the cover?</string>
+    <string name="sl_kept_use" translatable="false">Use it again</string>
+    <string name="sl_kept_fresh" translatable="false">Fresh copy</string>
+    <string name="sl_done_text" translatable="false">Cover and inner screen now have their own home screens.</string>
+    <string name="sl_done_undo" translatable="false">Undo</string>
+    <string name="sl_failed" translatable="false">Couldn\'t separate the home screens. Nothing changed.</string>
+    <string name="sl_undone" translatable="false">Both screens show the same home screen again</string>
+    <string name="sl_join_title" translatable="false">Same home screen on both screens?</string>
+    <string name="sl_join_text" translatable="false">Both screens show the cover\'s home screen again. The inner screen\'s own layout is kept, so you can go back to it later.</string>
+    <string name="sl_busy" translatable="false">Copying the home screen…</string>
+    <string name="origami_safety_backup_before_separate" translatable="false">Before separate home screens</string>
+    <string name="origami_undo_separate" translatable="false">Restore home from before separate layouts</string>
+</resources>

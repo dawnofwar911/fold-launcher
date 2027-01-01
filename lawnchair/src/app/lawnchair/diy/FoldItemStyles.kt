@@ -117,8 +117,11 @@ object FoldItemStyles {
     fun load(db: SQLiteDatabase) {
         try {
             create(db)
+            // Origami: separate layouts (M3), the inner layout's items keep their styles too
+            val inner = app.lawnchair.layouts.SeparateLayouts.innerTableExists(db)
             db.execSQL(
-                "DELETE FROM $TABLE WHERE item_id NOT IN (SELECT _id FROM ${Favorites.TABLE_NAME})",
+                "DELETE FROM $TABLE WHERE item_id NOT IN (SELECT _id FROM ${Favorites.TABLE_NAME})" +
+                    if (inner) " AND item_id NOT IN (SELECT _id FROM ${app.lawnchair.layouts.HomeLayouts.INNER_TABLE})" else "",
             )
             val loaded = HashMap<Int, Style>()
             db.rawQuery("SELECT item_id, icon_scale, hide_label, widget_scale, z_order, widget_aspect, rotation, locked, group_id FROM $TABLE", null).use { c ->
