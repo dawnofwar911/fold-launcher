@@ -50,7 +50,7 @@ import com.patrykmichalik.opto.core.firstBlocking
  */
 class OrigamiSearchEntry(
     @StringRes val label: Int,
-    /** The page the row is on; null for an entry on the Settings home itself (About Origami). */
+    /** The page the row is on; null for an entry on the Settings home itself (About & troubleshooting). */
     val page: OrigamiPageId?,
     val anchor: String,
     /** Extra words it is found by (English). */
@@ -103,7 +103,7 @@ enum class OrigamiRowCondition {
     /** A foldable (the Same settings on both screens switch). */
     FOLDABLE,
 
-    /** Origami's in-app updater works (the Origami build): System › Updates. */
+    /** Origami's in-app updater works (the Origami build): About & troubleshooting › Updates. */
     UPDATER,
     ;
 
@@ -159,9 +159,9 @@ object OrigamiSettingsIndex {
     /** The condition a whole page needs (its row on the parent page has it too). */
     private fun pageCondition(page: OrigamiPageId): OrigamiRowCondition = when (page) {
         OrigamiPageId.GLANCE_CARDS, OrigamiPageId.GLANCE_DATE_TIME -> OrigamiRowCondition.GLANCE_BUILT_IN
-        OrigamiPageId.SYSTEM_DEVELOPER, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS -> OrigamiRowCondition.DEVELOPER
+        OrigamiPageId.ABOUT_DEVELOPER, OrigamiPageId.ABOUT_DEVELOPER_TOOLS -> OrigamiRowCondition.DEVELOPER
         OrigamiPageId.DOCK_PINNED -> OrigamiRowCondition.DOCK_ON
-        OrigamiPageId.SYSTEM_UPDATES -> OrigamiRowCondition.UPDATER
+        OrigamiPageId.ABOUT_UPDATES -> OrigamiRowCondition.UPDATER
         else -> OrigamiRowCondition.ALWAYS
     }
 
@@ -355,48 +355,58 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dock_service, OrigamiPageId.DOCK, "dock_service", "accessibility, accessibility service, permission, restricted settings", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_usage, OrigamiPageId.DOCK, "dock_usage", "usage access, usage stats, recents", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_what_it_uses, OrigamiPageId.DOCK, "dock_what_it_uses", "privacy, disclosure, what it uses, permissions", shownWhen = OrigamiRowCondition.DOCK_ON),
-        // System: Backup, From another launcher, Undo, Updates, Troubleshooting
-        e(R.string.create_backup, OrigamiPageId.SYSTEM, "create_backup", "backup, export, save settings"),
-        e(R.string.restore_backup, OrigamiPageId.SYSTEM, "restore_backup", "restore, restore backup, import backup"),
-        e(R.string.origami_section_from_launcher, OrigamiPageId.SYSTEM, "restore_nova", "import, another launcher, other launcher, switch launcher"),
-        e(R.string.origami_nova_backup, OrigamiPageId.SYSTEM, "restore_nova", "nova, nova launcher, novabackup, restore nova backup, import"),
-        e(R.string.origami_layout_file, OrigamiPageId.SYSTEM, "import_layout", "import layout, layout file, one ui, lawnchair, json, re-run layout import"),
-        e(R.string.origami_undo_import, OrigamiPageId.SYSTEM, "undo_import", "undo, undo import, undo restore, safety backup, put back"),
-        e(R.string.origami_older_safety_backups, OrigamiPageId.SYSTEM, "older_backups", "safety backups, older, undo, previous"),
-        e(R.string.origami_updates_title, OrigamiPageId.SYSTEM, "system/updates", "updates, update, software update, new version, upgrade", shownWhen = OrigamiRowCondition.UPDATER),
-        // System › Updates
-        e(R.string.origami_update_channel_label, OrigamiPageId.SYSTEM_UPDATES, "update_channel", "update channel, updates, update, stable, nightly, beta, release, version"),
-        e(R.string.origami_check_updates, OrigamiPageId.SYSTEM_UPDATES, "check_updates", "check for updates, update, new build, up to date, download, install"),
-        e(R.string.origami_update_latest_release, OrigamiPageId.SYSTEM_UPDATES, "latest_build", "latest build, latest release, nightly, github, release notes, apk"),
-        e(R.string.origami_auto_update_label, OrigamiPageId.SYSTEM_UPDATES, "auto_update", "updates, update, automatic, daily, notification, nightly"),
-        e(R.string.origami_run_setup_again, OrigamiPageId.SYSTEM, "setup_again", "setup, set up, welcome, run origami setup again, onboarding"),
-        e(R.string.origami_debug_menu, OrigamiPageId.SYSTEM, "developer", "debug, debug menu, developer, developer options, logs", shownWhen = OrigamiRowCondition.DEVELOPER),
+        // Backup & import
+        e(R.string.create_backup, OrigamiPageId.BACKUP, "create_backup", "backup, export, save settings"),
+        e(R.string.restore_backup, OrigamiPageId.BACKUP, "restore_backup", "restore, restore backup, import backup"),
+        e(R.string.origami_section_from_launcher, OrigamiPageId.BACKUP, "restore_nova", "import, another launcher, other launcher, switch launcher"),
+        e(R.string.origami_nova_backup, OrigamiPageId.BACKUP, "restore_nova", "nova, nova launcher, novabackup, restore nova backup, import"),
+        e(R.string.origami_layout_file, OrigamiPageId.BACKUP, "import_layout", "import layout, layout file, one ui, lawnchair, json, re-run layout import"),
+        e(R.string.origami_undo_import, OrigamiPageId.BACKUP, "undo_import", "undo, undo import, undo restore, safety backup, put back"),
+        e(R.string.origami_older_safety_backups, OrigamiPageId.BACKUP, "older_backups", "safety backups, older, undo, previous"),
+        // About & troubleshooting
+        e(R.string.origami_updates_title, OrigamiPageId.ABOUT, "updates", "updates, update, software update, new version, upgrade", shownWhen = OrigamiRowCondition.UPDATER),
+        e(R.string.fold_debug_share_logs, OrigamiPageId.ABOUT, "share_logs", "logs, debug, debug logs, bug report, zip, troubleshooting"),
+        e(R.string.origami_run_setup_again, OrigamiPageId.ABOUT, "setup_again", "setup, set up, welcome, run origami setup again, onboarding, troubleshooting"),
+        e(R.string.origami_debug_menu, OrigamiPageId.ABOUT, "developer", "debug, debug menu, developer, developer options, logs", shownWhen = OrigamiRowCondition.DEVELOPER),
+        e(R.string.origami_sister_apps, OrigamiPageId.ABOUT, "sister_glance", "sister apps, enhanced glance, enhanced feed, enhanced apps"),
+        e(R.string.origami_credits, OrigamiPageId.ABOUT, "credits", "credits, lawnchair, launcher3, aosp, licence, license"),
+        e(R.string.acknowledgements, OrigamiPageId.ABOUT, "acknowledgements", "acknowledgements, licences, licenses, open source"),
+        e(R.string.origami_privacy_policy, OrigamiPageId.ABOUT, "privacy", "privacy, privacy policy, data"),
+        e(R.string.origami_source_code, OrigamiPageId.ABOUT, "source_code", "source code, github, repository"),
+        // About & troubleshooting › Updates
+        e(R.string.origami_update_channel_label, OrigamiPageId.ABOUT_UPDATES, "update_channel", "update channel, updates, update, stable, nightly, beta, release, version"),
+        e(R.string.origami_check_updates, OrigamiPageId.ABOUT_UPDATES, "check_updates", "check for updates, update, new build, up to date, download, install"),
+        e(R.string.origami_update_latest_release, OrigamiPageId.ABOUT_UPDATES, "latest_build", "latest build, latest release, nightly, github, release notes, apk"),
+        e(R.string.origami_auto_update_label, OrigamiPageId.ABOUT_UPDATES, "auto_update", "updates, update, automatic, daily, notification, nightly"),
         // Settings home
         // The first row of Settings itself: the result clears the search, showing it on top
         OrigamiSearchEntry(R.string.bplus_same_label, null, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen, per screen, split, undo", route = Root, shownWhen = OrigamiRowCondition.FOLDABLE),
-        OrigamiSearchEntry(R.string.origami_about_entry, null, "about", "about, about origami, version, build, build number, credits, licences, licenses, sister apps", route = About),
+        OrigamiSearchEntry(R.string.origami_about_title, null, "about", "about, about origami, troubleshooting, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.LOOK, "gnc", "gesture nav contract, experimental, animation, app to home, motion"),
         // Developer options (searched only while its main switch is on)
-        e(R.string.origami_dev_log_tags, OrigamiPageId.SYSTEM_DEVELOPER, "log_tags", "fold log, tags, verbose, logcat"),
-        e(R.string.origami_dev_crash_notification, OrigamiPageId.SYSTEM_DEVELOPER, "crash_notification", "crash, bug report, notification"),
-        e(R.string.origami_dev_test_crash, OrigamiPageId.SYSTEM_DEVELOPER, "test_crash", "crash, test"),
-        e(R.string.origami_slow_unfold, OrigamiPageId.SYSTEM_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN),
-        e(R.string.origami_dev_rest_toast, OrigamiPageId.SYSTEM_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN),
-        e(R.string.origami_dev_frames_toast, OrigamiPageId.SYSTEM_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
-        e(R.string.origami_dev_force_profile, OrigamiPageId.SYSTEM_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
-        e(R.string.origami_dev_dock_strip, OrigamiPageId.SYSTEM_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip", shownWhen = OrigamiRowCondition.INNER_SCREEN),
-        e(R.string.origami_dev_feed_status, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
-        e(R.string.fold_debug_copy_feed, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),
-        e(R.string.origami_dev_colours, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "colours_provider", "colours, colors, launcher colours, provider"),
-        e(R.string.origami_dev_capabilities, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "capabilities", "blur, suggestions, recents, shizuku"),
-        e(R.string.origami_dev_component_names, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "component_names", "component, package, activity, icon pack"),
-        e(R.string.origami_dev_safety_backups, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "safety_backups", "safety backup, undo"),
-        e(R.string.origami_dev_reset_tips, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "reset_tips", "tips, onboarding, bounce"),
-        e(R.string.origami_dev_trust_feed, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS, "trust_feed", "feed, whitelist, signature", shownWhen = OrigamiRowCondition.DEBUG_BUILD),
+        e(R.string.origami_dev_log_tags, OrigamiPageId.ABOUT_DEVELOPER, "log_tags", "fold log, tags, verbose, logcat"),
+        e(R.string.origami_dev_crash_notification, OrigamiPageId.ABOUT_DEVELOPER, "crash_notification", "crash, bug report, notification"),
+        e(R.string.origami_dev_test_crash, OrigamiPageId.ABOUT_DEVELOPER, "test_crash", "crash, test"),
+        e(R.string.origami_slow_unfold, OrigamiPageId.ABOUT_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.origami_dev_rest_toast, OrigamiPageId.ABOUT_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.origami_dev_frames_toast, OrigamiPageId.ABOUT_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
+        e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
+        e(R.string.origami_dev_dock_strip, OrigamiPageId.ABOUT_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.origami_dev_feed_status, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
+        e(R.string.fold_debug_copy_feed, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),
+        e(R.string.origami_dev_colours, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "colours_provider", "colours, colors, launcher colours, provider"),
+        e(R.string.origami_dev_capabilities, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "capabilities", "blur, suggestions, recents, shizuku"),
+        e(R.string.origami_dev_component_names, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "component_names", "component, package, activity, icon pack"),
+        e(R.string.origami_dev_safety_backups, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "safety_backups", "safety backup, undo"),
+        e(R.string.origami_dev_reset_tips, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "reset_tips", "tips, onboarding, bounce"),
+        e(R.string.origami_dev_trust_feed, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "trust_feed", "feed, whitelist, signature", shownWhen = OrigamiRowCondition.DEBUG_BUILD),
     )
 
     /** The page titles themselves (a search for "Dock" opens the Dock page). */
-    private val pages: List<OrigamiSearchEntry> = OrigamiPageId.entries.map { OrigamiSearchEntry(it.title, it, "", shownWhen = pageCondition(it)) }
+    private val pages: List<OrigamiSearchEntry> = OrigamiPageId.entries
+        // About & troubleshooting is found by the Settings home's own entry (route About)
+        .filter { it != OrigamiPageId.ABOUT }
+        .map { OrigamiSearchEntry(it.title, it, "", shownWhen = pageCondition(it)) }
 
     fun search(context: Context, query: String, max: Int = 30): List<OrigamiSearchEntry> {
         val q = query.trim().lowercase()

@@ -209,7 +209,7 @@ fun PreferenceNavigation(
         ) { OrigamiPageScreen(OrigamiPageId.GESTURES_RECENTS) }
         composable<BackupAndRestore>(
             deepLinks = getDeepLink(BackupAndRestore),
-        ) { OrigamiPageScreen(OrigamiPageId.SYSTEM) }
+        ) { OrigamiPageScreen(OrigamiPageId.BACKUP) }
 
         composable<About>(
             deepLinks = getDeepLink(About),
@@ -218,8 +218,8 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(AboutLicenses),
         ) { Acknowledgements() }
 
-        // Origami: the old debug menu route opens Developer options (System › Advanced)
-        composable<DebugMenu> { OrigamiPageScreen(OrigamiPageId.SYSTEM_DEVELOPER) }
+        // Origami: the old debug menu route opens Developer options (About & troubleshooting)
+        composable<DebugMenu> { OrigamiPageScreen(OrigamiPageId.ABOUT_DEVELOPER) }
 
         composable<SelectIcon> { backStackEntry ->
             val args: SelectIcon = backStackEntry.toRoute()

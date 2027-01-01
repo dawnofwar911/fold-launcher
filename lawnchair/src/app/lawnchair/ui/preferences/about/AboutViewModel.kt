@@ -86,7 +86,7 @@ class AboutViewModel(
 
     companion object {
         // Origami: its own links. Lawnchair is credited and linked under Credits (About.kt). The
-        // channel's latest build is on System › Updates (Latest release / Latest nightly build).
+        // channel's latest build is on About & troubleshooting › Updates (Latest release / Latest nightly build).
         private val topLinks = listOf(
             Link(
                 iconResId = R.drawable.ic_github,

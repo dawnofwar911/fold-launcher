@@ -109,8 +109,8 @@ PAGE_FN = {
     "OrigamiGlanceDateTimePage": "GLANCE_DATE_TIME", "OrigamiLookPage": "LOOK",
     "OrigamiLookIconDetailsPage": "LOOK_ICON_DETAILS", "OrigamiLookFontsPage": "LOOK_FONTS",
     "OrigamiLookUnfoldPage": "LOOK_UNFOLD", "OrigamiGesturesPage": "GESTURES",
-    "OrigamiGesturesRecentsPage": "GESTURES_RECENTS", "OrigamiSystemPage": "SYSTEM",
-    "OrigamiSystemAdvancedPage": "SYSTEM_ADVANCED",
+    "OrigamiGesturesRecentsPage": "GESTURES_RECENTS", "OrigamiBackupPage": "BACKUP",
+    "OrigamiAboutPage": "ABOUT",
 }
 # Whole pages without row anchors: their settings count on the row that opens them
 WHOLE_PAGES = {"GlassBlurPreferences": ("LOOK", "glass")}

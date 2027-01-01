@@ -171,18 +171,21 @@ class SettingsScreenshotTest {
     @Config(qualifiers = INNER)
     fun origamiDock_inner() = shoot("origami_dock_inner", page("dock"))
 
-    // System, and System › Updates (the one place for update options). About isn't shot: opening
-    // it checks for updates over the network, so its Updates row's status would vary.
+    // Backup & import, About & troubleshooting and its Updates page (Option C). About doesn't check
+    // for updates when it opens, so its Updates row reads the installed build offline.
 
     @Test
-    fun system_cover() = shoot("system_cover", page("system"))
+    fun backupImport_cover() = shoot("backup_import_cover", page("backup"))
 
     @Test
-    fun updates_cover() = shoot("updates_cover", page("system/updates"))
+    fun about_cover() = shoot("about_cover", page("about"))
+
+    @Test
+    fun updates_cover() = shoot("updates_cover", page("about/updates"))
 
     @Test
     @Config(qualifiers = INNER)
-    fun updates_inner() = shoot("updates_inner", page("system/updates"))
+    fun updates_inner() = shoot("updates_inner", page("about/updates"))
 
     private fun page(id: String): PreferenceRoute = OrigamiPage(id)
 

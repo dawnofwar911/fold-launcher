@@ -198,11 +198,8 @@ private fun PreferenceScreen(
                                     launchSingleTop = true
                                     popUpTo(navController.graph.id)
                                 }
-                                if (route == app.lawnchair.ui.preferences.navigation.About) {
-                                    onRouteChange(app.lawnchair.ui.preferences.navigation.About)
-                                } else {
-                                    app.lawnchair.ui.preferences.destinations.origamiEntryOf(route)?.let { onRouteChange(it.page.route) }
-                                }
+                                // About & troubleshooting's rows and pages light About
+                                app.lawnchair.ui.preferences.navigation.SettingsDeepLink.topRouteOf(route)?.let(onRouteChange)
                             },
                             // Origami: the pill and the ⋮ are at the screen's top right
                             pillInCorner = true,

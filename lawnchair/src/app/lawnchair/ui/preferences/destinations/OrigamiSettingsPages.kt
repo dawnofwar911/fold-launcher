@@ -37,7 +37,7 @@ import androidx.compose.material.icons.outlined.CallToAction
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search as OutlinedSearch
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -111,8 +111,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 /**
- * Origami: the Settings pages (work/settings-design/PLAN.md). Seven entries on the Settings home
- * (Home screen, App drawer, Search, Glance & Feed, Look, Gestures, System), each a short page of a
+ * Origami: the Settings pages (work/settings-design/PLAN.md). Entries on the Settings home (Home
+ * screen, App drawer, Search, Glance & Feed, Look, Gestures, Origami Dock, Backup & import, then
+ * About & troubleshooting on its own card), each a short page of a
  * few sections; anything longer is a sub-page behind a row that shows its current value. Every
  * setting has one home. Pages are built from Lawnchair's and Origami's own controls and adapters
  * (OrigamiPages.kt); keys, defaults and pickers are unchanged, only the arrangement is new.
@@ -174,17 +175,25 @@ enum class OrigamiPageId(
     /** Origami Dock › Pinned apps › Custom: choose and order the dock's own list (stage 1). */
     DOCK_PINNED("dock/pinned", R.string.origami_dock_pinned_choose, DOCK, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
 
-    SYSTEM("system", R.string.origami_entry_system, perScreen = false),
+    /** Backup & import (Option C, 1 Jan 2027): backup and restore, other launchers, undo. */
+    BACKUP("backup", R.string.origami_backup_import_title, perScreen = false),
 
     /** Every safety backup but the newest (that one is the Undo row). */
-    SYSTEM_SAFETY_BACKUPS("system/safety-backups", R.string.origami_older_safety_backups, SYSTEM, perScreen = false),
+    BACKUP_OLDER("backup/older", R.string.origami_older_safety_backups, BACKUP, perScreen = false),
 
-    /** Everything about updates in one place (channel, check, download, install, daily check); About links here too. */
-    SYSTEM_UPDATES("system/updates", R.string.origami_updates_title, SYSTEM, perScreen = false),
+    /**
+     * About & troubleshooting (Option C): the app, Updates, Troubleshooting (Share debug logs, Run
+     * setup again, Developer options once unlocked), Sister apps, Credits and legal. Opened by the
+     * Settings home's own About card (route About).
+     */
+    ABOUT("about", R.string.origami_about_title, perScreen = false),
+
+    /** Everything about updates in one place (channel, check, download, install, daily check). */
+    ABOUT_UPDATES("about/updates", R.string.origami_updates_title, ABOUT, perScreen = false),
 
     /** Developer options (work/settings-design/developer-audit.md, mockups v2/39). */
-    SYSTEM_DEVELOPER("system/advanced/developer", R.string.origami_debug_menu, SYSTEM, perScreen = false),
-    SYSTEM_DEVELOPER_TOOLS("system/advanced/developer/tools", R.string.origami_dev_page_tools, SYSTEM_DEVELOPER, perScreen = false),
+    ABOUT_DEVELOPER("about/developer", R.string.origami_debug_menu, ABOUT, perScreen = false),
+    ABOUT_DEVELOPER_TOOLS("about/developer/tools", R.string.origami_dev_page_tools, ABOUT_DEVELOPER, perScreen = false),
     ;
 
     val top: OrigamiPageId get() = parent?.top ?: this
@@ -212,7 +221,7 @@ enum class OrigamiEntry(
     LOOK(OrigamiPageId.LOOK, R.string.origami_entry_look_summary, Icons.Outlined.Palette, 1),
     GESTURES(OrigamiPageId.GESTURES, R.string.origami_entry_gestures_summary, Icons.Outlined.Swipe, 1),
     DOCK(OrigamiPageId.DOCK, R.string.origami_dock_entry_summary, Icons.Outlined.CallToAction, 1, badge = R.string.origami_dock_new),
-    SYSTEM(OrigamiPageId.SYSTEM, R.string.origami_entry_system_summary, Icons.Outlined.Settings, 2),
+    BACKUP(OrigamiPageId.BACKUP, R.string.origami_backup_import_summary, Icons.Outlined.SettingsBackupRestore, 2),
 }
 
 /**
@@ -233,9 +242,10 @@ fun origamiPageForOldRoute(route: PreferenceRoute): OrigamiPage? = when (route) 
     is GeneralAdvancedIcons -> OrigamiPageId.LOOK_ICON_DETAILS.route
     is Gestures -> OrigamiPageId.GESTURES.route
     is Quickstep -> OrigamiPageId.GESTURES_RECENTS.route
-    is BackupAndRestore -> OrigamiPageId.SYSTEM.route
+    is BackupAndRestore -> OrigamiPageId.BACKUP.route
     is ExperimentalFeatures -> OrigamiPage(OrigamiPageId.LOOK.id, "gnc")
-    is DebugMenu -> OrigamiPageId.SYSTEM_DEVELOPER.route
+    is DebugMenu -> OrigamiPageId.ABOUT_DEVELOPER.route
+    is app.lawnchair.ui.preferences.navigation.About -> OrigamiPageId.ABOUT.route
     else -> null
 }
 
@@ -244,14 +254,30 @@ fun origamiPageForOldRoute(route: PreferenceRoute): OrigamiPage? = when (route) 
  * and row that now holds it. Only ids that are no longer pages are redirected.
  */
 object OrigamiLegacyPages {
+    private val BACKUP_ROWS = setOf("create_backup", "restore_backup", "restore_nova", "import_layout", "undo_import", "older_backups", "glance_resize_restore")
+
     fun redirect(id: String, anchor: String): OrigamiPage? {
         if (OrigamiPageId.entries.any { it.id == id }) return null
         return when (id) {
-            // System › Advanced (removed): its switch is in Look › Motion, Developer options on System
+            // System (split, Option C): its backup rows went to Backup & import, the rest to About
+            "system" -> when (anchor) {
+                in BACKUP_ROWS -> OrigamiPage(OrigamiPageId.BACKUP.id, anchor)
+                "safety_backups" -> OrigamiPage(OrigamiPageId.BACKUP.id, "undo_import")
+                "system/updates", "updates" -> OrigamiPage(OrigamiPageId.ABOUT.id, "updates")
+                "auto_update" -> OrigamiPage(OrigamiPageId.ABOUT_UPDATES.id, "auto_update")
+                "setup_again" -> OrigamiPage(OrigamiPageId.ABOUT.id, "setup_again")
+                "developer", "system/advanced", "system/advanced/developer" -> OrigamiPage(OrigamiPageId.ABOUT.id, "developer")
+                else -> OrigamiPage(OrigamiPageId.BACKUP.id, "")
+            }
+            "system/safety-backups" -> OrigamiPage(OrigamiPageId.BACKUP_OLDER.id, anchor)
+            // System › Advanced (removed): its switch is in Look › Motion, Developer options in About
             "system/advanced" -> when (anchor) {
-                "system/advanced/developer", "developer" -> OrigamiPage(OrigamiPageId.SYSTEM.id, "developer")
+                "system/advanced/developer", "developer" -> OrigamiPage(OrigamiPageId.ABOUT.id, "developer")
                 else -> OrigamiPage(OrigamiPageId.LOOK.id, "gnc")
             }
+            "system/updates" -> OrigamiPage(OrigamiPageId.ABOUT_UPDATES.id, anchor)
+            "system/advanced/developer" -> resolve(OrigamiPage(OrigamiPageId.ABOUT_DEVELOPER.id, anchor))
+            "system/advanced/developer/tools" -> resolve(OrigamiPage(OrigamiPageId.ABOUT_DEVELOPER_TOOLS.id, anchor))
             else -> null
         }
     }
@@ -261,9 +287,8 @@ object OrigamiLegacyPages {
         redirect(route.id, route.anchor)?.let { return it }
         return when {
             // Rows that moved off a page that is still there
-            route.id == OrigamiPageId.SYSTEM.id && route.anchor == "safety_backups" -> OrigamiPage(route.id, "undo_import")
-            route.id == OrigamiPageId.SYSTEM_DEVELOPER_TOOLS.id && route.anchor == "reimport" -> OrigamiPage(OrigamiPageId.SYSTEM.id, "import_layout")
-            route.id == OrigamiPageId.SYSTEM_DEVELOPER_TOOLS.id && route.anchor == "safety_backups" -> OrigamiPage(OrigamiPageId.SYSTEM.id, "undo_import")
+            route.id == OrigamiPageId.ABOUT_DEVELOPER.id && route.anchor == "share_logs" -> OrigamiPage(OrigamiPageId.ABOUT.id, "share_logs")
+            route.id == OrigamiPageId.ABOUT_DEVELOPER_TOOLS.id && route.anchor == "reimport" -> OrigamiPage(OrigamiPageId.BACKUP.id, "import_layout")
             else -> route
         }
     }
@@ -291,7 +316,7 @@ fun origamiEntryOf(route: PreferenceRoute?): OrigamiEntry? {
         is app.lawnchair.ui.preferences.navigation.RestoreBackup,
         is app.lawnchair.ui.preferences.navigation.RestoreNovaBackup,
         is app.lawnchair.ui.preferences.navigation.ImportLayout,
-        -> OrigamiPageId.SYSTEM
+        -> OrigamiPageId.BACKUP
         else -> origamiPageForOldRoute(route)?.let { OrigamiPageId.of(it.id) } ?: return null
     }
     return OrigamiEntry.entries.firstOrNull { it.page == page.top }

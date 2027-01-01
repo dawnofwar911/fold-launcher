@@ -32,4 +32,17 @@
     <string name="origami_section_troubleshooting" translatable="false">Troubleshooting</string>
     <string name="origami_run_setup_again" translatable="false">Run setup again</string>
     <string name="origami_run_setup_again_summary" translatable="false">Enhanced apps and permissions</string>
+
+    <!-- Settings home entries and page titles (System is split, step 2) -->
+    <string name="origami_backup_import_title" translatable="false">Backup &amp; import</string>
+    <string name="origami_backup_import_summary" translatable="false">Backup, restore, other launchers</string>
+    <string name="origami_about_title" translatable="false">About &amp; troubleshooting</string>
+    <string name="origami_about_entry_summary" translatable="false">%1$s · updates, debug logs</string>
+
+    <!-- About & troubleshooting -->
+    <string name="origami_credits_and_legal" translatable="false">Credits and legal</string>
+    <string name="origami_sister_open" translatable="false">Open</string>
+    <string name="origami_sister_get_button" translatable="false">Get</string>
+    <string name="origami_sister_installed_version" translatable="false">Installed · %1$s</string>
+    <string name="origami_sister_not_installed" translatable="false">Not installed · nightly build on GitHub</string>
 </resources>

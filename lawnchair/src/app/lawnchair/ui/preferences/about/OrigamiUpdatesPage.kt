@@ -80,11 +80,11 @@ import com.google.android.msdl.data.model.MSDLToken
 import kotlinx.coroutines.launch
 
 /*
- * Origami: Settings › System › Updates, the one place for everything about updates (as the
+ * Origami: Settings › About & troubleshooting › Updates, the one place for everything about updates (as the
  * Enhanced apps' About › Updates): Update channel (Stable | Nightly, connected buttons), Check for
  * updates with the installed build or what the check found, then the one next step (Download and
  * install, its progress, Install), the channel's newest build on GitHub; then Automatic: the daily
- * check and, when it can't notify, Allow notifications. System and About each show one Updates row
+ * check and, when it can't notify, Allow notifications. About & troubleshooting shows one Updates row
  * ([OrigamiUpdatesRow]) with the same state line, and open this page.
  *
  * The update notification opens this page with [OrigamiUpdater.EXTRA_INSTALL_UPDATE]: it downloads
@@ -92,7 +92,7 @@ import kotlinx.coroutines.launch
  * and enable_nightly_auto_updater.
  */
 
-/** The Updates page's content (OrigamiPageId.SYSTEM_UPDATES). */
+/** The Updates page's content (OrigamiPageId.ABOUT_UPDATES). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OrigamiUpdatesPage() {
@@ -226,14 +226,15 @@ internal fun OrigamiUpdatesPage() {
 }
 
 /**
- * The Updates row on System and on About: the state line, then whether it checks daily
+ * The Updates row on About & troubleshooting: the state line, then whether it checks daily
  * ("Up to date (0.1.0-abc1234 (430)) · checks daily", "Build 431 is available · checks daily").
  */
 @Composable
 fun OrigamiUpdatesRow() {
     OrigamiNavRow(
-        OrigamiPageId.SYSTEM_UPDATES,
+        OrigamiPageId.ABOUT_UPDATES,
         subtitle = origamiUpdatesSummary(),
+        anchor = "updates",
         icon = Icons.Outlined.SystemUpdate,
     )
 }

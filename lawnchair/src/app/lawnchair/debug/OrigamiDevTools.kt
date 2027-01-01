@@ -49,7 +49,7 @@ import dev.dawnofwar911.core.protocol.LauncherColors
 import java.util.Locale
 
 /**
- * Origami: what Settings › System › Advanced › Developer options does outside its page
+ * Origami: what Settings › About & troubleshooting › Developer options does outside its page
  * (work/settings-design/developer-audit.md): the rest-check and frame-stats toasts FoldMotion and
  * OverlayScrollFrames raise, the Diagnostics rows' readings (feed and overlay, colours provider,
  * device capabilities), Reset tips, and the release-build defaults. Nothing here may throw into

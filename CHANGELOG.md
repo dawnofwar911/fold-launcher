@@ -4,6 +4,21 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### System split into Backup & import and About & troubleshooting (1 Jan 2027)
+- Settings no longer has a System entry. In its place, **Backup & import** (Backup, restore, other
+  launchers): Backup, From another launcher and Undo, as in step 1.
+- **About Origami** is now **About & troubleshooting** (the same name and layout as Enhanced
+  Glance's): the app and its version, Updates (the same Updates page, now opened from here),
+  Troubleshooting (Share debug logs, Run setup again, and Developer options once unlocked by
+  tapping the version 7 times), Sister apps (Enhanced Glance and Feed with Open), and Credits and
+  legal (Credits, Acknowledgements, Privacy policy, Source code).
+- Updates and Share debug logs are each in one place now. Opening About no longer checks for
+  updates (the daily check and the Updates page do).
+- Links to the old pages (System, System › Updates, Developer options, Backup & restore, the
+  update notification, the launcher's settings search) open the new page and row. On the inner
+  screen the list lights the right entry, and Updates and Developer options open above About, so
+  Back goes to About. No stored setting changes.
+
 ### System tidy-up, step 1 (1 Jan 2027)
 - System: Backup (Create backup, Restore backup), From another launcher (Nova Launcher backup,
   Layout file) and Undo (one "Undo last import" row and Older safety backups, with one line on when

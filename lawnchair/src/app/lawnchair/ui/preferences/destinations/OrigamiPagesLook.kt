@@ -475,39 +475,18 @@ internal fun OrigamiGesturesRecentsPage() {
     }
 }
 
-// ---- System ----
+// ---- Backup & import ----
 
 /**
- * System (Option C step 1, 1 Jan 2027): Backup (create, restore), From another launcher (Nova
- * Launcher backup, Layout file), Undo (one undo row, Older safety backups), Updates, and
- * Troubleshooting (Run setup again; Developer options once unlocked by 7 taps on the version in
- * About). Plain titles throughout; rows that come and go (Developer options, a Glance resize copy)
- * are last in their group, so the rest never move. The Advanced page is gone: its switch is in
- * Look › Motion and Developer options is here.
+ * Backup & import (Option C, 1 Jan 2027; was the Backup half of System): Backup (Create backup,
+ * Restore backup), From another launcher (Nova Launcher backup, Layout file) and Undo (Undo last
+ * import, Older safety backups, one line on when safety backups are saved). Plain titles; a row
+ * that comes and goes (a Glance resize copy) is last in its group, so the rest never move.
+ * Updates, Run setup again and Developer options are on About & troubleshooting.
  */
 @Composable
-internal fun OrigamiSystemPage() {
-    OrigamiBackupGroups(olderPage = OrigamiPageId.SYSTEM_SAFETY_BACKUPS)
-    val prefs2 = preferenceManager2()
-    val origamiUpdater = app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
-    if (origamiUpdater) {
-        PreferenceGroup {
-            app.lawnchair.ui.preferences.about.OrigamiUpdatesRow()
-        }
-    } else if (BuildConfig.APPLICATION_ID.contains("nightly")) {
-        PreferenceGroup(heading = stringResource(R.string.updater)) {
-            OrigamiAnchor("auto_update", icon = Icons.Outlined.Update) {
-                SwitchPreference(
-                    adapter = prefs2.autoUpdaterNightly.getAdapter(),
-                    label = stringResource(id = R.string.auto_updater_label),
-                    description = stringResource(id = R.string.auto_updater_description),
-                )
-            }
-        }
-    }
-    PreferenceGroup(heading = stringResource(R.string.origami_section_troubleshooting)) {
-        OrigamiTroubleshootingRows(developerPage = OrigamiPageId.SYSTEM_DEVELOPER)
-    }
+internal fun OrigamiBackupPage() {
+    OrigamiBackupGroups(olderPage = OrigamiPageId.BACKUP_OLDER)
 }
 
 /** Backup, From another launcher and Undo: the backup-and-import part of Settings. */

@@ -82,7 +82,7 @@ import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import kotlinx.coroutines.launch
 
-// ---- System › Developer options (work/settings-design/developer-audit.md, v2/39) ----
+// ---- About & troubleshooting › Developer options (work/settings-design/developer-audit.md, v2/39) ----
 
 /**
  * Developer options: its main switch (pref_enableDebugMenu: tapping the version 7 times in About
@@ -137,7 +137,7 @@ internal fun OrigamiDeveloperPage() {
         }
         PreferenceGroup {
             OrigamiNavRow(
-                OrigamiPageId.SYSTEM_DEVELOPER_TOOLS,
+                OrigamiPageId.ABOUT_DEVELOPER_TOOLS,
                 subtitle = stringResource(R.string.origami_dev_page_tools_summary),
                 icon = Icons.Outlined.Analytics,
             )
@@ -299,7 +299,7 @@ internal fun OrigamiDeveloperToolsPage() {
         onPauseOrDispose { }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_dev_section_setup)) {
-        // Run setup again and importing a layout are in System only (one place each, Option C)
+        // Run setup again is in About, importing a layout in Backup & import (one place each, Option C)
         // Origami settings B+: every setting back as it was before the update (its first start's backup)
         val restoreScope = rememberCoroutineScope()
         OrigamiAnchor("restore_bplus", icon = Icons.Outlined.History, tone = OrigamiRowDecor.Tone.DANGER, splittable = false) {
@@ -317,7 +317,7 @@ internal fun OrigamiDeveloperToolsPage() {
         }
         OrigamiRouteRow(
             label = R.string.origami_dev_safety_backups,
-            destination = app.lawnchair.ui.preferences.navigation.OrigamiPage(OrigamiPageId.SYSTEM.id, "undo_import"),
+            destination = app.lawnchair.ui.preferences.navigation.OrigamiPage(OrigamiPageId.BACKUP.id, "undo_import"),
             anchor = "safety_backups",
             subtitle = stringResource(R.string.origami_dev_safety_backups_summary),
             endWidget = { Text(backups.toString(), style = MaterialTheme.typography.bodyLarge) },
