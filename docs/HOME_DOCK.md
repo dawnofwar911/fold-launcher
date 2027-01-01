@@ -92,6 +92,27 @@ theme colour). Never the service thumbnail. One log line per load: `preview wall
 The options' defaults are what each style did before it had them, so no stored dock changed when
 they were added (`HomeDockStylesBuildTest.defaultOptionsChangeNothingForTheExistingStyles`).
 
+**Applying a style** (`HomeDockApply`, found on the Fold on 1 Jan 2027: "not all the docks seem to
+change"). Picking a style rebuilds the dock straight away (the pref reloads the grid); what home then
+does matches the style's picture:
+
+- **Extended row**: the icons spread across the whole inner screen. The gap between dock icons is
+  no longer capped at the hotseat spec's largest gap for a full-width row (it was, so the row stayed
+  at the usual width with one more icon). With Search bar width not set, the search bar keeps the
+  width of as many home columns as dock icons instead of stretching with the row.
+- **Split dock** / Extended row's **Search bar in the row**: the bar goes into the row on any grid,
+  not only Launcher3's scalable grids (where it sat above the icons and Split dock did nothing); the
+  hotseat's widths are worked out for these styles on any grid too. Standard, Swipe-up tray and Two
+  rows keep Launcher3's sizing exactly as before.
+- **Two rows + pages**: a paged dock draws only the page in view (it drew the next page beside the
+  current one, which looked like one long row with items twice). Sideways clip only.
+- **Swipe-up tray** already applied (the small accent handle above the dock, swipe up for the tray).
+- One log line per dock laid out (FoldHomeDock): `dock style: applied <style> icons= rows= pages=
+  fullWidth= search=row|above|below|off split= tray= gap= width= scalableGrid=`, plus `notApplied=`
+  naming anything of the style this screen couldn't do. No dock item is moved, renumbered or deleted.
+
+Tests: `HomeDockApplyTest`.
+
 **The tray** (B, and D at one row; `HomeDockTray`, Launcher3's bottom sheet): swipe down, tap
 outside, Home or opening an app closes it. B shows Folders (the home screen's folders; tap one to
 show its apps in the tray), Recent (with Clear), the search bar (opens app search), then the dock
