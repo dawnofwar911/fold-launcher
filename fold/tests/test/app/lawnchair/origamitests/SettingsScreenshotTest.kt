@@ -24,6 +24,7 @@ import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.ui.preferences.PreferenceActivity
@@ -241,7 +242,7 @@ class SettingsScreenshotTest {
             putBoolean(OrigamiSetupGate.PREF_SETUP_DONE, true)
             putInt(PerScreenTrim.KEY_DONE, PerScreenTrim.DONE)
             putInt(GlancePlateSplit.KEY_DONE, GlancePlateSplit.DONE)
-            putInt(app.lawnchair.preferences.scope.GlanceHeightSplit.KEY_DONE, app.lawnchair.preferences.scope.GlanceHeightSplit.DONE)
+            putInt(GlanceHeightSplit.KEY_DONE, GlanceHeightSplit.DONE)
             putBoolean(ScreenScope.KEY_ENABLED, !sameSettings)
             for ((key, value) in prefs) {
                 when (value) {
