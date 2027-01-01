@@ -543,8 +543,9 @@ internal fun OrigamiSystemPage() {
     val origamiUpdater = app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
     if (origamiUpdater) {
         // Updates: one row with the update state; its page holds every update option (channel,
-        // check, download and install, the daily check). About opens the same page.
-        PreferenceGroup(heading = stringResource(R.string.updater)) {
+        // check, download and install, the daily check). About opens the same page. No heading:
+        // the row is its own title.
+        PreferenceGroup {
             app.lawnchair.ui.preferences.about.OrigamiUpdatesRow()
         }
     } else if (BuildConfig.APPLICATION_ID.contains("nightly")) {
