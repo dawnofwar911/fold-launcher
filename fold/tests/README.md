@@ -13,7 +13,8 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
 - `SettingsScreenshotTest`: screenshots of the real Settings pages (Robolectric + Roborazzi), compared
   with the images in [screenshots/](screenshots/README.md): Settings home on the cover (light, dark,
   Same settings off) and the inner screen's two panes (light, dark, Same settings off), Home screen ›
-  Dock (cover, inner, dark, and the per-screen "Cover 5 · Inner 7" Dock icons row), Search › Search bar,
+  Dock (cover, inner, dark, and the per-screen "Cover 5 · Inner 7" Dock icons row), Home screen
+  (cover, cover with Same settings off, inner: the "Both screens" switches at the top since 1 Jan), Search › Search bar,
   Glance & Feed › Size and position, Look › Glass & blur, Origami Dock, Backup & import, About &
   troubleshooting and its Updates page (cover and inner). A changed page fails with
   its new image and a diff in the unit test results.
