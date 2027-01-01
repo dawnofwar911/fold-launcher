@@ -46,8 +46,8 @@ object FoldDrawerLayout {
     /** Row height on the cover with compact rows, as a factor of the normal row height. */
     const val COVER_COMPACT_ROW_FACTOR = 0.85f
 
-    /** How far apart the two panes move, in dp. */
-    private const val HINGE_GUTTER_DP = 24f
+    /** How far apart the two panes move, in dp (also drawn by App drawer's preview, DrawerPreviewSpec). */
+    const val HINGE_GUTTER_DP = 24f
 
     private fun prefs(context: Context) = PreferenceManager2.getInstance(context)
 
