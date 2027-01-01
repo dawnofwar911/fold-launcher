@@ -1000,7 +1000,10 @@ public class DeviceProfile {
      * necessary.
      */
     public void recalculateHotseatWidthAndBorderSpace() {
-        if (!mIsScalableGrid) return;
+        // Origami: also for a Dock style that needs the widths (Extended row, the bar in the row)
+        if (!app.lawnchair.hotseat.HomeDockApply.sizesHotseat(mIsScalableGrid, mFoldDockStyleLayout)) {
+            return;
+        }
 
         updateHotseatWidthAndBorderSpace(inv.getLogicalColumns());
         int numWorkspaceColumns = getPanelCount() * inv.getLogicalColumns();
@@ -1491,9 +1494,10 @@ public class DeviceProfile {
         int numBorders = (numShownHotseatIcons - 1 + numExtraBorder);
         if (numBorders <= 0) return 0;
 
-        float hotseatIconsTotalPx = iconSizePx * numShownHotseatIcons;
-        int hotseatBorderSpacePx = (int) (hotseatWidthPx - hotseatIconsTotalPx) / numBorders;
-        return Math.min(hotseatBorderSpacePx, getHotseatProfile().getMaxIconSpacePx());
+        // Origami: Extended row spreads across the whole width (no largest-gap cap; HomeDockApply)
+        return app.lawnchair.hotseat.HomeDockApply.borderSpace(hotseatWidthPx, iconSizePx,
+                numShownHotseatIcons, numExtraBorder, getHotseatProfile().getMaxIconSpacePx(),
+                mFoldDockFullWidth);
     }
 
     private void updateAllAppsWithResponsiveMeasures() {
@@ -2259,9 +2263,19 @@ public class DeviceProfile {
      */
     public int getFoldHotseatQsbWidthPx() {
         if (!isFoldQsbWidthApplied()) return -1;
-        return app.lawnchair.dock.DockSearchWidth.widthPx(mFoldQsbWidthFactor,
+        int width = app.lawnchair.dock.DockSearchWidth.widthPx(mFoldQsbWidthFactor,
                 mDeviceProperties.isTwoPanels() || getPanelCount() > 1,
                 getFoldQsbAvailableWidthPx(), getFoldQsbMatchGridWidthPx());
+        if (width <= 0 && mFoldDockFullWidth
+                && mFoldQsbWidthFactor <= app.lawnchair.dock.DockSearchWidth.AUTO) {
+            // Origami: Extended row's icons span the screen; with Search bar width not set the bar
+            // keeps the width of as many home columns as dock icons (as the style's picture draws it)
+            int columns = Math.min(Math.max(1, numShownHotseatIcons),
+                    Math.max(1, getPanelCount() * inv.getLogicalColumns()));
+            width = getIconToIconWidthForColumns(columns)
+                    - (iconSizePx - getIconVisibleSizePx(iconSizePx));
+        }
+        return width;
     }
 
     /**
@@ -2360,14 +2374,16 @@ public class DeviceProfile {
      * only on a scalable grid with a search bar, the dock along the bottom and no taskbar.
      */
     private boolean isFoldDockSearchInRow(boolean isQsbEnable) {
-        return mFoldDockStyleLayout != null
-                && mFoldDockStyleLayout.getInlineSearch()
-                && isQsbEnable
-                && mIsScalableGrid
-                && !isTaskbarPresent
-                && !inv.isFixedLandscape
-                && !isVerticalBarLayout()
-                && hotseatProfile.getQsbHeight() > 0;
+        // Not only on scalable grids any more: Split dock did nothing on the inner screen
+        // (app.lawnchair.hotseat.HomeDockApply)
+        return app.lawnchair.hotseat.HomeDockApply.searchInRow(mFoldDockStyleLayout, isQsbEnable,
+                isTaskbarPresent, inv.isFixedLandscape, isVerticalBarLayout(),
+                hotseatProfile.getQsbHeight());
+    }
+
+    /** Origami: whether the grid is Launcher3's scalable kind (for the dock style log line). */
+    public boolean isFoldScalableGrid() {
+        return mIsScalableGrid;
     }
 
     /** Origami: the inner screen's dock as its Dock style lays it out, or null. */
