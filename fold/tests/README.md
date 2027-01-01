@@ -174,7 +174,8 @@ Glance and feed logic, and its tests, live in Enhanced Glance and Enhanced Feed.
   the main thread in the order they came (1 Jan 2027: the Health widget went blank after "provider
   changed" threw off the main thread and the views after it were lost), a throw while applying still
   means the host listens, each widget is asked again for its content at most every 30 s, and the
-  "widget content:" log line. `HomeWatchdogTest` covers the home check asking for it.
+  "widget content:" log line, and which touches keep the widget resize frame (its handles only).
+  `HomeWatchdogTest` covers the home check asking for it.
 - `WidgetPickerSizesTest`: widget picker previews with the DIY fine grid on
   (`WidgetPreviewContainerSize.forSpans`): the preview container is matched on the whole cells
   the user sees and handed back in sub-cells, so it is the same at every precision (x2-x4, Free

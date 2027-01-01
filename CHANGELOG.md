@@ -12,7 +12,13 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - The home check 2 s after home is shown now asks the system again for the content of any widget
   that has none (at most every 30 s a widget), and asks the widget's app to update when the system
   holds nothing. It never adds, removes, moves or resizes a widget.
-- Debug logs: FoldWidget "widget content:" lines name the widget (id and provider) and what happened.
+- A widget whose app sends nothing after its widget changed (Health showed only its loading
+  picture until resized) is asked 3 s later: the system's content, else the app is asked to update.
+- The widget resize frame no longer stays on home after a resize: it goes 2.5 s after you let go
+  of a handle, when you touch anywhere but a handle (also on the widget itself), when home is hidden,
+  and when the widget's view is replaced.
+- Debug logs: FoldWidget "widget content:" lines name the widget (id and provider) and what
+  happened; "resize frame: closed (…)" says why the frame went.
 
 ### System split into Backup & import and About & troubleshooting (1 Jan 2027)
 - Settings no longer has a System entry. In its place, **Backup & import** (Backup, restore, other

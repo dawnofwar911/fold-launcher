@@ -90,4 +90,19 @@ class WidgetContentTest {
         )
         assertEquals("id 7 (no provider)", WidgetContent.name(7, null))
     }
+
+    @Test fun aTouchOnAResizeHandleKeepsTheFrameAnywhereElseClosesIt() {
+        // frame 300 x 500 px, 48 px touch targets, resizable both ways
+        fun on(x: Int, y: Int, h: Boolean = true, v: Boolean = true) =
+            WidgetContent.onResizeHandle(x, y, 300, 500, 48, 0, 0, h, v)
+        assertTrue(on(10, 250)) // left handle
+        assertTrue(on(290, 250)) // right
+        assertTrue(on(150, 10)) // top
+        assertTrue(on(150, 490)) // bottom
+        assertFalse(on(150, 250)) // the widget's middle
+        assertFalse(on(-5, 250)) // outside the frame
+        assertFalse(on(400, 900))
+        assertFalse(on(10, 250, h = false)) // not resizable sideways
+        assertFalse(on(150, 10, v = false))
+    }
 }

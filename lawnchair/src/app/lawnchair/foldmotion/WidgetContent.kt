@@ -102,6 +102,22 @@ object WidgetContent {
         }
     }
 
+    /**
+     * Whether a touch at ([x], [y]) in a widget resize frame of [w] x [h] px is on one of its
+     * handles (the same regions AppWidgetResizeFrame.beginResizeIfPointInRegion grabs); anywhere
+     * else a touch down closes the frame (1 Jan 2027: the frame was left on home after a resize).
+     */
+    @JvmStatic
+    fun onResizeHandle(
+        x: Int, y: Int, w: Int, h: Int, target: Int, topAdjust: Int, bottomAdjust: Int,
+        horizontal: Boolean, vertical: Boolean,
+    ): Boolean {
+        if (x < 0 || y < 0 || x > w || y > h) return false
+        val onSide = horizontal && (x < target || x > w - target)
+        val onEnd = vertical && (y < target + topAdjust || y > h - target + bottomAdjust)
+        return onSide || onEnd
+    }
+
     /** The one limiter the home check uses. */
     @JvmStatic
     val limiter = RefetchLimiter()

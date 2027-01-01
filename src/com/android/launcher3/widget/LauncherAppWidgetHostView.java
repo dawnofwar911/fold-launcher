@@ -198,7 +198,31 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
                 WidgetContent.name(getAppWidgetId(), info != null ? info.provider : null),
                 "provider info changed; content " + (had ? "cleared" : "still none")
                         + " until the provider sends new views"));
+        // Fold: some providers (Health, 1 Jan 2027) send nothing until their options change (a
+        // resize); when no content came, ask for it (system's views, else an options nudge)
+        removeCallbacks(mFoldAskAfterProviderChange);
+        postDelayed(mFoldAskAfterProviderChange, FOLD_ASK_AFTER_PROVIDER_CHANGE_MS);
     }
+
+    private static final long FOLD_ASK_AFTER_PROVIDER_CHANGE_MS = 3000;
+    private final Runnable mFoldAskAfterProviderChange = () -> {
+        if (foldHasContent() || !isAttachedToWindow()
+                || !(mActivityContext instanceof com.android.launcher3.Launcher launcher)) {
+            return;
+        }
+        if (!WidgetContent.getLimiter().tryAsk(getAppWidgetId(), SystemClock.uptimeMillis())) return;
+        WidgetContent.Refetch r;
+        try {
+            r = launcher.getAppWidgetHolder().foldRequestContent(this);
+        } catch (RuntimeException e) {
+            r = WidgetContent.Refetch.FAILED;
+        }
+        AppWidgetProviderInfo pi = getAppWidgetInfo();
+        Log.i(WidgetContent.TAG, WidgetContent.line(
+                WidgetContent.name(getAppWidgetId(), pi != null ? pi.provider : null),
+                "no content " + FOLD_ASK_AFTER_PROVIDER_CHANGE_MS + " ms after its provider changed; "
+                        + r.getLabel()));
+    };
 
     @Override
     public void onViewDataChanged(int viewId) {
