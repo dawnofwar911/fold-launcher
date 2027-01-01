@@ -35,7 +35,11 @@ import com.android.launcher3.widget.util.WidgetSizes
 
 /**
  * Origami: "Make separate" for a linked widget (separate-layouts plan, M4; rules in
- * [LayoutEditRules]). A widget the migration copied is linked: both screens' rows use one
+ * [LayoutEditRules]). Since 1 Jan 16:15 no new setup links widgets (separate home screens start
+ * fresh, and "Copy cover home to inner screen" gives every widget its own id), so the menu only
+ * ever offers this for a widget still linked from an M3/M4 test build ([SeparateLayouts.linkedWidgetIds]
+ * is empty otherwise). Kept rather than splitting them on load: splitting needs a new id and a
+ * bind for each, which may ask, and a load must never open prompts or change widgets on its own. A widget the migration copied is linked: both screens' rows use one
  * `appWidgetId`, so it is one widget with one setup. Make separate gives the row on the screen in
  * use a new id for the same provider, so each screen's copy can be set up on its own. The other
  * screen keeps the old id and its setup. Nothing is deleted: Undo gives the row its linked id

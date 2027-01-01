@@ -279,6 +279,11 @@ private fun OrigamiHomePage() {
         PreferenceGroup(heading = stringResource(R.string.sl_both_screens_header)) {
             OrigamiAnchor("same_on_both", splittable = false) { SameOnBothScreensSwitch() }
             OrigamiAnchor("same_home", splittable = false) { SameHomeScreenSwitch() }
+            // Only while each screen has its own home (1 Jan 16:15, like One UI)
+            if (InnerHomeOps.separate(context).collectAsState().value) {
+                OrigamiAnchor("inner_copy", splittable = false) { InnerHomeCopyRow() }
+                OrigamiAnchor("inner_fresh", splittable = false) { InnerHomeFreshRow() }
+            }
         }
     }
     PreferenceGroup(heading = stringResource(R.string.layout)) {

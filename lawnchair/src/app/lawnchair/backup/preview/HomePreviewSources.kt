@@ -209,6 +209,32 @@ object HomePreviewSources {
         return HomePreviewBuilder.build(rows, grid, inner, blobs).also { log("layout file", it) }
     }
 
+    /**
+     * Home screen › Both screens: the cover as it is and the inner screen as "Copy cover home to
+     * inner screen" ([copy]) or a fresh start would leave it, on the default wide inner grid.
+     */
+    suspend fun innerAfter(context: Context, copy: Boolean): HomePreview? = withContext(modelDispatcher) {
+        try {
+            val db = LauncherAppState.getInstance(context).model.modelDbController.db
+            val blobs = HashMap<String, ByteArray>()
+            val rows = readRows(db, Favorites.TABLE_NAME, blobs)
+            val idp = LauncherAppState.getIDP(context)
+            val m = (FineGridDb.readMultiplier(db) ?: 1).coerceAtLeast(1)
+            val docks = liveDocks(context)
+            val grid = PreviewGrid(idp.logicalColumns, idp.logicalRows, docks.cover, docks.inner, m)
+            val inner = PreviewInner(
+                SeparatePreviewSpec.innerAfter(rows, copy, idp.numColumns),
+                app.lawnchair.layouts.WideHome.innerColumns(idp.logicalColumns, 0),
+                app.lawnchair.layouts.WideHome.innerRows(idp.logicalRows, 0),
+                m,
+            )
+            HomePreviewBuilder.build(rows, grid, inner, blobs).also { log(if (copy) "inner copy" else "inner fresh", it) }
+        } catch (t: Throwable) {
+            Log.w(TAG, "home preview: inner ${if (copy) "copy" else "fresh start"} not drawn", t)
+            null
+        }
+    }
+
     // ---- Separate layouts hook ----
 
     /**

@@ -316,6 +316,19 @@ object GlancePlacementMigration {
             .commit()
     }
 
+    /**
+     * Origami: the inner layout was replaced (a fresh start, a copy of the cover, or their Undo):
+     * forget what the old inner layout was laid out for, so the next load only recovers (puts
+     * the Glance on / moves what is under it) and never reflows the new rows for an old size.
+     */
+    @JvmStatic
+    fun innerLayoutReplaced(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .remove(KEY_APPLIED_INNER)
+            .remove(KEY_ROWS_INNER)
+            .commit()
+    }
+
     /** The Glance rows page [screen] keeps for [placement] at [rows] rows and full width [full]. */
     private fun reservedFor(placement: GlancePlacement, screen: Int, rows: Int, full: Boolean): Int = when (placement) {
         GlancePlacement.PINNED ->

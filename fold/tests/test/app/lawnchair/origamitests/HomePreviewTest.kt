@@ -122,6 +122,28 @@ class HomePreviewTest {
         assertEquals(2, preview.cover.panels[0].size) // the cover keeps the cover rows
     }
 
+    @Test fun innerAfterCopyPutsThePairsOnTheWidePage() {
+        val inner = SeparatePreviewSpec.innerAfter(rows, copy = true, coverColumns = 5)
+        assertEquals(rows.size, inner.size)
+        val folder = inner.single { it.itemType == 2 }
+        assertEquals(0, folder.screen) // cover page 1 -> right half of inner page 0
+        assertEquals(8, folder.cellX)
+        assertEquals(1, inner.single { it.iconKey == "p:app6" }.screen) // cover page 2 -> inner page 1
+        assertEquals(2, inner.count { it.container == folder.id }) // the folder's apps follow it
+        assertTrue(inner.all { it.id > rows.maxOf { r -> r.id } })
+        val preview = HomePreviewBuilder.build(rows, grid, PreviewInner(inner, columns = 10, gridRows = 7))
+        assertEquals(3, preview.inner.panels[0].size) // app, widget and the folder on one wide page
+    }
+
+    @Test fun innerAfterFreshIsTheDockOnly() {
+        val inner = SeparatePreviewSpec.innerAfter(rows, copy = false, coverColumns = 5)
+        assertEquals(listOf("p:app7", "p:app8"), inner.map { it.iconKey })
+        assertTrue(inner.all { it.container == dock })
+        val preview = HomePreviewBuilder.build(rows, grid, PreviewInner(inner, columns = 10, gridRows = 7))
+        assertTrue(preview.inner.panels[0].isEmpty())
+        assertEquals(2, preview.inner.dock.count { it != null })
+    }
+
     @Test fun emptyLayoutStillHasBothScreens() {
         val preview = HomePreviewBuilder.build(emptyList(), grid)
         assertEquals(1, preview.cover.pageCount)

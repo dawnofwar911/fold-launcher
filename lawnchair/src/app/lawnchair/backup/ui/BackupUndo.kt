@@ -107,6 +107,7 @@ fun BackupUndoGroup(olderPage: OrigamiPageId) {
                             when (reason) {
                                 SafetyBackups.REASON_RESTORE -> R.string.origami_undo_restore
                                 SafetyBackups.REASON_SEPARATE -> R.string.origami_undo_separate
+                                SafetyBackups.REASON_INNER_COPY, SafetyBackups.REASON_INNER_FRESH -> R.string.origami_undo_inner
                                 else -> R.string.origami_undo_import
                             },
                         ),
@@ -208,6 +209,8 @@ fun OlderSafetyBackupsContent() {
                 SafetyBackups.REASON_RESTORE -> R.string.origami_safety_backup_before_restore
                 SafetyBackups.REASON_IMPORT -> R.string.origami_safety_backup_before_import
                 SafetyBackups.REASON_SEPARATE -> R.string.origami_safety_backup_before_separate
+                SafetyBackups.REASON_INNER_COPY -> R.string.origami_safety_backup_before_inner_copy
+                SafetyBackups.REASON_INNER_FRESH -> R.string.origami_safety_backup_before_inner_fresh
                 else -> R.string.origami_safety_backup_before_other
             }
             OrigamiAnchor("backup_" + file.name, icon = Icons.Outlined.History) {

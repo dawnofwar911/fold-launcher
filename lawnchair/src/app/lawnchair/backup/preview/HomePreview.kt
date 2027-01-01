@@ -131,6 +131,31 @@ object SeparatePreviewSpec {
         return app.lawnchair.layouts.WideHome.homeGrid(true, coverColumns, coverRows, storedInnerColumns, storedInnerRows)
     }
 
+    /**
+     * The inner home "Copy cover home to inner screen" ([copy]) or a fresh start (the default
+     * inner view: the dock only) would give, from the cover's [rows] written for [coverColumns]
+     * (in the rows' own cells, DIY sub-cells included): the same plan the write uses
+     * ([app.lawnchair.layouts.LayoutCopy]), drawn before anything changes.
+     */
+    @JvmStatic
+    fun innerAfter(rows: List<PreviewRow>, copy: Boolean, coverColumns: Int): List<PreviewRow> {
+        val src = rows.map {
+            app.lawnchair.layouts.LayoutCopy.Row(it.id, it.container, it.screen, it.cellX, it.cellY, it.spanX, it.spanY, it.itemType)
+        }
+        val first = (rows.maxOfOrNull { it.id } ?: 0) + 1
+        val plan = if (copy) {
+            app.lawnchair.layouts.LayoutCopy.plan(src, coverColumns, first, emptyList())
+        } else {
+            app.lawnchair.layouts.LayoutCopy.freshStart(src, first)
+        }
+        val byId = rows.associateBy { it.id }
+        return plan.source.mapIndexed { i, s ->
+            val r = plan.rows[i]
+            val old = byId.getValue(s.id)
+            PreviewRow(r.id, r.container, r.itemType, r.screen, r.x, r.y, r.spanX, r.spanY, old.rank, old.iconKey)
+        }
+    }
+
     /** [innerGrid] from a backup's separate-layouts settings as read ([prefs]: key to value). */
     @JvmStatic
     fun innerGridFromPrefs(prefs: Map<String, String>, innerTableExists: Boolean, coverColumns: Int, coverRows: Int): IntArray? =

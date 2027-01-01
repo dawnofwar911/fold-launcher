@@ -17,8 +17,16 @@
 package app.lawnchair.layouts
 
 /**
- * Origami: the copy of the cover's home screen that becomes the inner screen's own layout when
- * separate layouts are turned on (separate-layouts plan v2, M3 "Migration"; pure, LayoutCopyTest).
+ * Origami: the inner screen's own layout, made from the cover's (separate-layouts plan v2; pure,
+ * LayoutCopyTest). Two plans:
+ *
+ * - [freshStart] (turning separate home screens on, and Home screen › "Start inner screen fresh",
+ *   since 1 Jan 16:15, like One UI): only the dock, copied as its own items (dock folders and app
+ *   pairs with their contents). No pages; the Glance is added by the load as on any new layout.
+ * - [plan] (Home screen › "Copy cover home to inner screen"): every row, as below.
+ *
+ * Both give fully independent items: new ids, and every real widget ([widgetsToRebind]) gets its
+ * own new widget id outside this planner ([IndependentWidgets]); none is linked to the cover.
  *
  * Every row of `favorites` is copied once, with a new id:
  * - **Desktop pages are paired onto the wide grid**, the same pairs the inner screen shows today
@@ -28,8 +36,9 @@ package app.lawnchair.layouts
  * - **Dock rows** are copied as they are (their own rank and cell).
  * - **Folder, app pair and widget stack contents** (container = the parent's id) point at the
  *   parent's new id. A child whose parent isn't in the table keeps its container as it was.
- * - **Widgets keep their appWidgetId** (linked: the same widget on both screens); that is done by
- *   copying the row's other columns untouched, outside this planner.
+ * - **Widgets** get a new appWidgetId each (since 1 Jan 16:15; M3's copy kept the cover's id, so
+ *   both screens showed one linked widget). Launcher-drawn custom widgets (the Glance) keep theirs:
+ *   they are not host ids.
  *
  * [check] then proves the copy: the same number of rows of each type and place, every desktop
  * row inside the wide grid, and no two inner items overlapping unless they overlapped on the
@@ -52,8 +61,42 @@ object LayoutCopy {
         val itemType: Int = 0,
     )
 
-    /** The copy: [rows] (new ids), [idMap] old id -> new id, the inner [screenOrder]. */
-    class Plan(val rows: List<Row>, val idMap: Map<Int, Int>, val screenOrder: List<Int>)
+    // LauncherSettings.Favorites item types the plans care about
+    const val TYPE_APPWIDGET = 4
+    const val TYPE_CUSTOM_APPWIDGET = 5
+    const val TYPE_WIDGET_STACK = 100
+
+    /**
+     * The copy: [rows] (new ids), [idMap] old id -> new id, the inner [screenOrder]. [source]: the
+     * cover rows the plan copies (all of them for [plan], the dock for [freshStart]), which
+     * [check] compares the written rows against.
+     */
+    class Plan(val rows: List<Row>, val idMap: Map<Int, Int>, val screenOrder: List<Int>, val source: List<Row> = emptyList())
+
+    /**
+     * The default inner view: the cover's dock copied as the inner screen's own dock (apps,
+     * shortcuts, folders and app pairs with their contents, new ids), and one empty first page
+     * (the Glance goes on it when it is on). Nothing else of the cover is copied.
+     */
+    @JvmStatic
+    fun freshStart(cover: List<Row>, firstFreeId: Int): Plan {
+        val widgetTypes = setOf(TYPE_APPWIDGET, TYPE_CUSTOM_APPWIDGET, TYPE_WIDGET_STACK)
+        val keep = LinkedHashSet<Int>()
+        cover.filter { it.container == CONTAINER_HOTSEAT && it.itemType !in widgetTypes }.forEach { keep += it.id }
+        // what is inside them (a folder's apps, an app pair's two apps), however deep
+        var grew = true
+        while (grew) {
+            grew = false
+            cover.forEach { if (it.container >= 0 && it.container in keep && keep.add(it.id)) grew = true }
+        }
+        val picked = cover.filter { it.id in keep }
+        val p = planRows(picked, 0, firstFreeId)
+        return Plan(p.first, p.second, listOf(0), picked)
+    }
+
+    /** The ids (in [rows]) of the real widgets that need their own new widget id in a copy. */
+    @JvmStatic
+    fun widgetsToRebind(rows: List<Row>): List<Int> = rows.filter { it.itemType == TYPE_APPWIDGET }.map { it.id }
 
     /** The inner page a cover desktop page lands on. */
     @JvmStatic
@@ -71,6 +114,11 @@ object LayoutCopy {
      */
     @JvmStatic
     fun plan(cover: List<Row>, coverColumns: Int, firstFreeId: Int, coverOrder: List<Int>): Plan {
+        val p = planRows(cover, coverColumns, firstFreeId)
+        return Plan(p.first, p.second, screenOrder(cover, coverOrder), cover)
+    }
+
+    private fun planRows(cover: List<Row>, coverColumns: Int, firstFreeId: Int): Pair<List<Row>, Map<Int, Int>> {
         var next = maxOf(firstFreeId, (cover.maxOfOrNull { it.id } ?: 0) + 1)
         val idMap = LinkedHashMap<Int, Int>()
         cover.forEach { idMap[it.id] = next++ }
@@ -85,7 +133,7 @@ object LayoutCopy {
                 else -> r.copy(id = idMap.getValue(r.id))
             }
         }
-        return Plan(rows, idMap, screenOrder(cover, coverOrder))
+        return rows to idMap
     }
 
     /**
