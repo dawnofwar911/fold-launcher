@@ -114,33 +114,36 @@ public class WorkspaceItemSpaceFinder {
         int[] coordinates = new int[2];
         boolean found = false;
 
-        int screenCount = workspaceScreens.size();
-        // First check the preferred screen.
-        IntSet screensToExclude = new IntSet();
-        
-        // Fold: the first page stays clear only while the Glance is pinned; with the Glance on
-        // every page, row 0 of each page is kept for it.
-        if (GlancePlacement.isPinned(context)) {
-            screensToExclude.add(FIRST_SCREEN_ID);
-        }
+        // Fold: the Glance's rows stay free: the first page's while it is pinned, row 0 of each
+        // page with the Glance on every page. Origami (1 Jan 2027, Alex): page 0 is searched too,
+        // below the Glance, so the first app lands at the far left of the row under it
+        // (InstallPlacement; Launcher3 skipped page 0 while the Glance was pinned).
+        final boolean skipFirst = app.lawnchair.layouts.InstallPlacement.skipsFirstPage(
+                GlancePlacement.isPinned(context));
+        final int multiplier = Math.max(1, mIDP.foldGridMultiplier);
         int reserveTopRow = GlancePlacement.isOnEveryPage(context)
-                ? GlancePlacement.rows(context) * Math.max(1, mIDP.foldGridMultiplier)
+                ? GlancePlacement.rows(context) * multiplier
                 : 0; // Fold: Glance height in rows (DIY fine grid sub-cells)
-
-        for (int screen = 0; screen < screenCount; screen++) {
-            screenId = workspaceScreens.get(screen);
-            // Origami: each page's own Glance rows (a full-width Glance keeps the second page's)
-            int reserveHere = Math.max(reserveTopRow, (separate
-                    ? app.lawnchair.layouts.SeparateLayouts.glanceReservedRows(
-                            context, layout, screenId)
-                    : GlancePlacement.reservedRows(context, screenId))
-                    * Math.max(1, mIDP.foldGridMultiplier));
-            if (!screensToExclude.contains(screenId) && findNextAvailableIconSpaceInScreen(
-                    screenItems.get(screenId), coordinates, spanX, spanY, reserveHere, grid)) {
-                // We found a space for it
-                found = true;
-                break;
-            }
+        final int everyPageRows = reserveTopRow;
+        final int[] foundXy = new int[2];
+        Integer page = app.lawnchair.layouts.InstallPlacement.firstPageWithRoom(
+                workspaceScreens.toArray(), skipFirst, FIRST_SCREEN_ID, candidate -> {
+                    // Origami: each page's own Glance rows (a full-width Glance keeps the second page's)
+                    int reserveHere = app.lawnchair.layouts.InstallPlacement.reservedRows(
+                            everyPageRows, (separate
+                                    ? app.lawnchair.layouts.SeparateLayouts.glanceReservedRows(
+                                            context, layout, candidate)
+                                    : GlancePlacement.reservedRows(context, candidate))
+                                    * multiplier);
+                    return findNextAvailableIconSpaceInScreen(screenItems.get(candidate),
+                            foundXy, spanX, spanY, reserveHere, grid);
+                });
+        if (page != null) {
+            // We found a space for it
+            found = true;
+            screenId = page;
+            coordinates[0] = foundXy[0];
+            coordinates[1] = foundXy[1];
         }
 
         if (!found) {
@@ -167,16 +170,13 @@ public class WorkspaceItemSpaceFinder {
             int reserveTopRow, int[] grid) {
         // Origami: the layout's grid (inv's while the layouts are shared)
         GridOccupancy occupied = new GridOccupancy(grid[0], grid[1]);
-        if (reserveTopRow > 0) {
-            occupied.markCells(0, 0, grid[0], reserveTopRow, true); // Fold: Glance rows
-        }
         if (occupiedPos != null) {
             for (ItemInfo r : occupiedPos) {
-                occupied.markCells(r, true);
+                occupied.markCells(r, true); // the "Move anywhere" Glance widget's cells too
             }
         }
-        // Fold: DIY fine grid, cell-aligned spots first
-        return app.lawnchair.diy.FineGrid.findVacantCell(occupied, xy, spanX, spanY,
-                reserveTopRow, Math.max(1, mIDP.foldGridMultiplier));
+        // Fold: Glance rows taken; DIY fine grid, cell-aligned spots first
+        return app.lawnchair.layouts.InstallPlacement.findCellOnPage(occupied, reserveTopRow,
+                spanX, spanY, mIDP.foldGridMultiplier, xy);
     }
 }
