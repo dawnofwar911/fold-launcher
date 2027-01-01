@@ -120,7 +120,9 @@ object OrigamiDock {
             stripWidthPercent = DockGeometry.clampWidthPercent(intOf(sp, KEY_STRIP_WIDTH, DockGeometry.STRIP_WIDTH_DEFAULT_PERCENT)),
             handleHint = sp.getBoolean(KEY_HANDLE_HINT, false),
             holdToOpen = sp.getBoolean(KEY_HOLD_TO_OPEN, false),
-            debugStrip = sp.getBoolean(KEY_DEBUG_STRIP, false),
+            // Developer options › Show trigger strip, only while Developer options are shown
+            debugStrip = sp.getBoolean(KEY_DEBUG_STRIP, false) &&
+                sp.getBoolean(app.lawnchair.debug.DeveloperOptions.KEY_SHOWN, false),
             shellSplit = sp.getBoolean(KEY_SHELL_SPLIT, true),
             splitCover = sp.getBoolean(KEY_SPLIT_COVER, true),
             recents = intOf(sp, KEY_RECENTS, 3).coerceIn(0, 5),

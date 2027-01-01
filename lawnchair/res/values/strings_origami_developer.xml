@@ -7,7 +7,7 @@
     <!-- Origami: System > Advanced > Developer options (work/settings-design/developer-audit.md, v2/39) -->
     <string name="origami_dev_page_tools" translatable="false">Diagnostics and resets</string>
     <string name="origami_dev_page_tools_summary" translatable="false">Feed, colours, capabilities, setup, backups</string>
-    <string name="origami_dev_main_switch" translatable="false">Use developer options</string>
+    <string name="origami_dev_main_switch" translatable="false">Show developer options</string>
     <string name="origami_dev_banner" translatable="false">For testing and bug reports. Nothing here changes your layout.</string>
     <string name="origami_dev_on" translatable="false">On</string>
     <string name="origami_dev_off" translatable="false">Off</string>
@@ -93,6 +93,6 @@
     <!-- About Origami: tap the version 7 times -->
     <string name="origami_dev_taps_left" translatable="false">%1$d taps away from developer options</string>
     <string name="origami_dev_tap_left" translatable="false">1 tap away from developer options</string>
-    <string name="origami_dev_unlocked" translatable="false">Developer options are on</string>
-    <string name="origami_dev_already_on" translatable="false">Developer options are already on</string>
+    <string name="origami_dev_unlocked" translatable="false">Developer options enabled</string>
+    <string name="origami_dev_already_on" translatable="false">Developer options already enabled</string>
 </resources>
