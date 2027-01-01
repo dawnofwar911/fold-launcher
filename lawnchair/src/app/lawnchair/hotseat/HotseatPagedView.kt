@@ -1,6 +1,7 @@
 package app.lawnchair.hotseat
 
 import android.content.Context
+import android.graphics.Canvas
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -108,6 +109,23 @@ class HotseatPagedView @JvmOverloads constructor(
         if (mMaxScroll > 0) {
             mPageIndicator?.setScroll(l, mMaxScroll)
         }
+    }
+
+    /**
+     * Origami: a paged dock draws only the page in view (and the one sliding in while paging). The
+     * dock is narrower than the screen on the inner screen and nothing clipped the pages, so the
+     * next page was drawn right beside the current one, like one long row (Two rows + pages;
+     * HomeDockApply.clipsPages). Only sideways: labels and dots may still reach above and below.
+     */
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!HomeDockApply.clipsPages(childCount) || width <= 0) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        val save = canvas.save()
+        canvas.clipRect(scrollX, -height, scrollX + width, height * 2)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {

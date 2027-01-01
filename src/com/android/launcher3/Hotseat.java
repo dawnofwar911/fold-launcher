@@ -374,6 +374,7 @@ public class Hotseat extends FrameLayout implements Insettable {
         DeviceProfile dp = mActivity.getDeviceProfile();
 
         mPagedView.resetPages(hasVerticalHotseat, mWorkspace, dp);
+        logFoldDockStyle(dp);
 
         if (bubbleBarEnabled) {
             for (CellLayout page : getPageLayouts()) {
@@ -394,6 +395,35 @@ public class Hotseat extends FrameLayout implements Insettable {
                 }
             }
         }
+    }
+
+    // Origami: the last "dock style: applied" line, so a rebind with the same dock logs nothing
+    private static String sLastFoldDockStyleLog;
+
+    /**
+     * Origami: one log line per dock the inner screen's Dock style lays out (after picking a style,
+     * a count or an option), with what home really does: icons, rows, pages, full width, where the
+     * search bar is, Split and tray, and what couldn't be done here (app.lawnchair.hotseat.HomeDockApply).
+     */
+    private void logFoldDockStyle(DeviceProfile dp) {
+        app.lawnchair.hotseat.HomeDockStyle.Layout layout = dp.getFoldDockStyleLayout();
+        if (layout == null || !(mActivity instanceof Launcher)) return; // not Settings' previews
+        android.graphics.Rect padding = dp.getHotseatLayoutPadding(getContext());
+        boolean qsbEnabled = dp.getHotseatProfile().getQsbHeight() > 0;
+        boolean inRow = dp.isFoldDockSearchRow();
+        String line = app.lawnchair.hotseat.HomeDockApply.describe(
+                app.lawnchair.hotseat.HomeDockStyleSettings.style(preferenceManager), layout,
+                dp.numShownHotseatIcons, dp.numHotseatRows, dp.numHotseatPages,
+                app.lawnchair.hotseat.HomeDockApply.searchPlace(qsbEnabled, inRow, dp.isFoldQsbAboveDock()),
+                dp.isFoldDockSplit(), dp.isFoldDockTray(), dp.hotseatBorderSpace,
+                dp.getDeviceProperties().getWidthPx() - padding.left - padding.right,
+                dp.getDeviceProperties().getWidthPx(), dp.isFoldScalableGrid());
+        java.util.List<String> missing = app.lawnchair.hotseat.HomeDockApply.missing(layout, inRow,
+                dp.isFoldDockTray(), dp.numHotseatRows, dp.numHotseatPages);
+        if (!missing.isEmpty()) line += " notApplied=" + String.join(",", missing);
+        if (line.equals(sLastFoldDockStyleLog)) return;
+        sLastFoldDockStyleLog = line;
+        android.util.Log.i(app.lawnchair.hotseat.HomeDockApply.TAG, line);
     }
 
     /**
