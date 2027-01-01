@@ -61,8 +61,17 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
         val inner = layout == app.lawnchair.layouts.HomeLayouts.INNER &&
             app.lawnchair.layouts.SeparateLayouts.isOn(context)
 
+        val separate = app.lawnchair.layouts.SeparateLayouts.isOn(context)
         val screenSet = IntSet()
-        forEach { if (it.container == CONTAINER_DESKTOP) screenSet.add(it.screenId) }
+        // Origami: separate layouts (M4), only the pages of [layout] (both tables number their
+        // pages 0, 1, 2..., so the other layout's pages aren't this one's); every page while off
+        forEach {
+            if (it.container == CONTAINER_DESKTOP &&
+                app.lawnchair.layouts.LayoutBindSet.shows(separate, layout, it.layout)
+            ) {
+                screenSet.add(it.screenId)
+            }
+        }
         // Origami: a page holding only DIY stickers (their own table) is still a page, so they
         // don't vanish on restart. Stickers are the cover's until their inner twin (M4).
         if (!inner) app.lawnchair.diy.FoldStickers.stickerPages(context).forEach { screenSet.add(it) }

@@ -397,6 +397,8 @@ object OrigamiSettingsIndex {
         // Settings home
         // The first row of Settings itself: the result clears the search, showing it on top
         OrigamiSearchEntry(R.string.bplus_same_label, null, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen, per screen, split, undo", route = Root, shownWhen = OrigamiRowCondition.FOLDABLE),
+        // Origami: separate home screens (M4), the switch under Same settings on Settings home
+        OrigamiSearchEntry(R.string.sl_same_home_label, null, "same_home", "same home screen, both screens, separate home screens, own home screen, cover screen mirroring, mirror, layout, apps and widgets, inner screen, cover screen, wide page", route = Root, shownWhen = OrigamiRowCondition.FOLDABLE),
         OrigamiSearchEntry(R.string.origami_about_title, null, "about", "about, about origami, troubleshooting, version, build, build number, credits, licences, licenses, sister apps", route = About),
         e(R.string.gesturenavcontract_label, OrigamiPageId.LOOK, "gnc", "gesture nav contract, experimental, animation, app to home, motion"),
         // Developer options (searched only while its main switch is on)

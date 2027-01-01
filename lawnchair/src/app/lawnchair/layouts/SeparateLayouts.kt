@@ -64,6 +64,7 @@ object SeparateLayouts {
         onForTest = on
         cached = null
         bindSets.clear()
+        linkedWidgetIds = emptySet()
     }
 
     /** Whether the switch is on (never, in M1: see [AVAILABLE]). */
@@ -96,6 +97,7 @@ object SeparateLayouts {
         prefs(context).edit().putBoolean(KEY_ON, on).commit()
         cached = on
         bindSets.clear()
+        if (!on) linkedWidgetIds = emptySet()
     }
 
     /**
@@ -200,10 +202,39 @@ object SeparateLayouts {
         Log.d(TAG, "separate layouts: ${HomeLayouts.name(layout)} layout preloaded, ${p.items.count()} of ${all.count()} items in ${p.tookMs} ms")
     }
 
+    /**
+     * M4: the widget ids both layouts use (linked widgets, [LayoutEditRules.linkedWidgetIds]),
+     * worked out with each prepared bind set, so the widget long-press menu can offer
+     * "Make separate" without reading the model on the main thread. Empty while off.
+     */
+    @JvmStatic
+    @Volatile
+    var linkedWidgetIds: Set<Int> = emptySet()
+        private set
+
+    /** M4: [appWidgetId] is no longer linked (Make separate gave one row a new id). */
+    @JvmStatic
+    fun forgetLinked(appWidgetId: Int) {
+        linkedWidgetIds = linkedWidgetIds - appWidgetId
+    }
+
+    /** M4: [appWidgetId] is linked again (Make separate's Undo). */
+    @JvmStatic
+    fun rememberLinked(appWidgetId: Int) {
+        linkedWidgetIds = linkedWidgetIds + appWidgetId
+    }
+
     private fun prepare(all: WorkspaceData, layout: Int): LayoutBindSet.Prepared<WorkspaceData> {
         val start = android.os.SystemClock.uptimeMillis()
         val picked = android.util.SparseArray<com.android.launcher3.model.data.ItemInfo>()
-        all.forEach { if (LayoutBindSet.shows(true, layout, it.layout)) picked.put(it.id, it) }
+        val widgetRows = ArrayList<LayoutEditRules.WidgetRow>()
+        all.forEach {
+            if (LayoutBindSet.shows(true, layout, it.layout)) picked.put(it.id, it)
+            if (it is com.android.launcher3.model.data.LauncherAppWidgetInfo) {
+                widgetRows += LayoutEditRules.WidgetRow(it.id, it.layout, it.appWidgetId)
+            }
+        }
+        linkedWidgetIds = LayoutEditRules.linkedWidgetIds(true, widgetRows)
         val data = WorkspaceData.ImmutableWorkspaceData(all.version, all.modificationId, emptyList(), picked)
         return LayoutBindSet.Prepared(
             LayoutBindSet.Key(all.version, all.modificationId, layout),

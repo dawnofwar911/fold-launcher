@@ -20,4 +20,10 @@
     <string name="sl_busy" translatable="false">Copying the home screen…</string>
     <string name="origami_safety_backup_before_separate" translatable="false">Before separate home screens</string>
     <string name="origami_undo_separate" translatable="false">Restore home from before separate layouts</string>
+    <!-- M4: widget long-press, a linked widget gets its own copy on this screen -->
+    <string name="sl_make_separate" translatable="false">Make separate</string>
+    <string name="sl_made_separate" translatable="false">This screen has its own copy of the widget</string>
+    <string name="sl_made_separate_setup" translatable="false">Finish setting up this screen's copy</string>
+    <string name="sl_make_separate_failed" translatable="false">Couldn't make a copy. The widget is unchanged.</string>
+    <string name="sl_make_separate_undone" translatable="false">The widget is shared by both screens again</string>
 </resources>
