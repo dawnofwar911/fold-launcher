@@ -72,6 +72,9 @@
     <string name="origami_update_downloaded" translatable="false">Downloaded</string>
     <string name="origami_update_download_install" translatable="false">Download and install</string>
     <string name="origami_update_download_install_desc" translatable="false">Downloads %1$s. Android asks you to confirm the update.</string>
+    <!-- Updates sheet: GitHub didn't answer within 3 s, so it opens with what it has -->
+    <string name="origami_changes_offline" translatable="false">Couldn\'t load the changes. You can still download the update.</string>
+    <string name="origami_changes_last_loaded" translatable="false">Couldn\'t reach GitHub, so these are the last changes loaded.</string>
     <string name="origami_update_name_build" translatable="false">build %1$d</string>
     <string name="origami_update_name_version" translatable="false">version %1$s</string>
     <string name="origami_update_install_build" translatable="false">Install build %1$d</string>
