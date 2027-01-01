@@ -3,6 +3,10 @@
 JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
 `testImplementation libs.junit` are set up in `build.gradle`):
 
+- `DeveloperOptionsTest`: Developer options hidden by default: seven quick taps on the version
+  show it (a slow tap starts again, hints for the last four), "enabled" once and "already enabled"
+  once per burst of taps (`VersionTaps`), and while hidden Settings search finds neither its page
+  nor its rows (`OrigamiSettingsIndex.visible`).
 - `SettingsOptionCRoutesTest`: Settings Option C (System split into Backup & import and About &
   troubleshooting): old page ids and rows open where they are now, About's pages open above
   About, and the one Undo row picks the newest undo.

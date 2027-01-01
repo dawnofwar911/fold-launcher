@@ -27,6 +27,21 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   on; previews of copies that only put back the cover's home (Glance resize, DIY, Import layout
   and its Undo) show the inner home as it stays.
 
+### Developer options hidden by default (1 Jan 2027)
+- Developer options are hidden until you tap Version in Settings › About & troubleshooting seven
+  times quickly (as Android's build number); the row then appears under Troubleshooting. Phones
+  that had it showing start hidden once too; seven taps bring it back with everything as it was.
+- The taps keep up: one message at a time, each replacing the last, so "N taps away" is always the
+  current count. "Developer options enabled" once; further taps say "already enabled" once, not
+  once per tap. Tapping no longer jumps to the page.
+- The switch at the top of the page is now Show developer options: turning it off hides the page
+  again and goes back to About.
+- While hidden, neither Settings search nor the home search finds the page or any of its rows, and
+  its on-screen aids are off (slow unfold, rest check and frame stats toasts, the dock trigger
+  strip, component names in Customise); their values come back when it is shown again. Log tags and
+  the crash notification keep working, and Share debug logs, Updates and Run setup again stay on
+  About & troubleshooting.
+
 ### Widgets no longer go blank after their app updates (1 Jan 2027)
 - A widget whose app changed its widget (an app update, such as Health/Fitbit on 1 Jan) could go
   blank on home and stay blank until the app happened to send it again. The launcher was putting

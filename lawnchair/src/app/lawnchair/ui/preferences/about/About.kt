@@ -17,7 +17,6 @@
 package app.lawnchair.ui.preferences.about
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,10 +57,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.preferenceManager2
-import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.NavigationActionPreference
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
@@ -87,7 +84,7 @@ fun About() {
  * Origami (Option C, 1 Jan 2027): About & troubleshooting, as Enhanced Glance's. The app (crane,
  * name, what it is, the version: tap it 7 times for Developer options, hold it for its release or
  * commit), Updates (one row opening About › Updates), Troubleshooting (Share debug logs, Run setup
- * again, then Developer options once unlocked), Sister apps (Enhanced Glance and Feed, with Open),
+ * again, then Developer options once shown), Sister apps (Enhanced Glance and Feed, with Open),
  * and Credits and legal. Opening it doesn't check for updates (the daily check and About › Updates
  * do), so the page reads the same offline.
  */
@@ -95,35 +92,10 @@ fun About() {
 internal fun OrigamiAboutPage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val prefs = PreferenceManager.getInstance(context)
-    val navController = LocalNavController.current
-    // Tap the version 7 times to turn on Developer options (as Android's build number)
-    var versionTaps by remember { mutableStateOf(0) }
-    var lastToast by remember { mutableStateOf<Toast?>(null) }
-    fun devToast(text: String) {
-        lastToast?.cancel()
-        lastToast = Toast.makeText(context, text, Toast.LENGTH_SHORT).also { it.show() }
-    }
-    val onVersionTap: () -> Unit = {
-        if (prefs.enableDebugMenu.get()) {
-            devToast(context.getString(R.string.origami_dev_already_on))
-            navController.navigate(OrigamiPageId.ABOUT_DEVELOPER.route)
-        } else {
-            versionTaps++
-            val left = DEV_TAPS - versionTaps
-            when {
-                left <= 0 -> {
-                    versionTaps = 0
-                    prefs.enableDebugMenu.set(true)
-                    devToast(context.getString(R.string.origami_dev_unlocked))
-                    navController.navigate(OrigamiPageId.ABOUT_DEVELOPER.route)
-                }
-                left == 1 -> devToast(context.getString(R.string.origami_dev_tap_left))
-                left <= 4 -> devToast(context.getString(R.string.origami_dev_taps_left, left))
-                else -> Unit
-            }
-        }
-    }
+    // Tap the version 7 times to show Developer options (as Android's build number): one toast
+    // at a time, so the count keeps up with fast taps (DeveloperOptions, VersionTaps)
+    val versionTaps = remember { app.lawnchair.debug.VersionTaps() }
+    val onVersionTap: () -> Unit = { app.lawnchair.debug.DeveloperOptions.versionTapped(context, versionTaps) }
 
     // The app: crane, name, what it is, the version
     OrigamiAnchor("about_app") {
@@ -300,4 +272,3 @@ private fun android.content.Context.openUrl(url: String) {
 private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/origami/blob/main/docs/PRIVACY.md"
 
 /** Origami: taps on the version that turn on Developer options. */
-private const val DEV_TAPS = 7

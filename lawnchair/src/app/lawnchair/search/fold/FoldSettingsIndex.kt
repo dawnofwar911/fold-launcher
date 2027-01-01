@@ -106,7 +106,7 @@ object FoldSettingsIndex {
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
         LauncherPage("look", "Look", "look, theme, colours, colors, accent, font, fonts, origami sans, dark mode, icon shape, motion, fold animations, unfold animation", OrigamiPageId.LOOK.route),
         LauncherPage("backup", "Backup & import", "backup, restore, import, import layout, layout file, one ui layout, nova, nova launcher, another launcher, undo import, safety backup", OrigamiPageId.BACKUP.route),
-        LauncherPage("about", "About & troubleshooting", "about, about origami, troubleshooting, version, updates, update, update channel, stable, nightly, debug logs, share logs, bug report, setup again, developer options", app.lawnchair.ui.preferences.navigation.About),
+        LauncherPage("about", "About & troubleshooting", "about, about origami, troubleshooting, version, updates, update, update channel, stable, nightly, debug logs, share logs, bug report, setup again", app.lawnchair.ui.preferences.navigation.About),
         LauncherPage("setup", "Origami setup", "setup, set up, welcome, onboarding, first run", OrigamiSetup),
     )
 

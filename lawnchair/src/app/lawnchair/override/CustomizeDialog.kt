@@ -140,6 +140,8 @@ fun CustomizeAppDialog(
     val prefs = preferenceManager()
     val preferenceManager2 = preferenceManager2()
     val showComponentNames by preferenceManager2.showComponentNames.asState()
+    // Origami: a Developer options switch, so only while Developer options are shown
+    val developerShown = prefs.enableDebugMenu.getAdapter().state.value
     val hiddenApps by preferenceManager2.hiddenApps.asState()
     val adapter = preferenceManager2.hiddenApps.getAdapter()
     val context = LocalContext.current
@@ -185,7 +187,7 @@ fun CustomizeAppDialog(
     ) {
         PreferenceGroup(
             description = componentKey.componentName.flattenToString(),
-            showDescription = showComponentNames,
+            showDescription = showComponentNames && developerShown,
         ) {
             val stringKey = componentKey.toString()
             SwitchPreference(
