@@ -40,11 +40,14 @@ object FoldLog {
         "GlancePlacement",
         // Origami Dock (app.lawnchair.dock): trigger, reveal, hide reasons, launches, strip bounds
         "OrigamiDock",
+        // Origami Dock position changes: the trigger and the open dock, with why (IME, app switch)
+        "FoldDock",
     )
 
     /** Short names for Developer options › Fold log tags ("FoldMotion" is "Motion"). */
     fun label(tag: String): String = when {
         tag == "FoldLog" -> "Log"
+        tag == "FoldDock" -> "Dock position"
         tag.startsWith("Fold") -> tag.removePrefix("Fold")
         tag.startsWith("Origami") -> tag.removePrefix("Origami")
         else -> tag
