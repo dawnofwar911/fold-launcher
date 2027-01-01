@@ -33,6 +33,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.smartspace.glance.GlanceButtonRoles
 import app.lawnchair.smartspace.glance.LauncherVisibility
 import app.lawnchair.smartspace.glance.PermissionRequestActivity
 import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
@@ -345,11 +346,28 @@ class EnhancedGlanceAppClient private constructor(context: Context) {
         app.lawnchair.util.EnhancedAppLinks.settingsIntent(appContext, appPackage())
 
     /** A button on one of the app's cards (id routed, launcher API v1 final section 5). */
-    fun pressButton(targetId: String, buttonId: String) {
+    /**
+     * A button press (section 5): Enhanced Glance presses it (performAction). A phone timer's
+     * button fires the clock app's own notification action from Enhanced Glance; those start a
+     * service or broadcast, and one that opens a clock screen is still allowed because Origami (in
+     * front) binds the app with BIND_ALLOW_ACTIVITY_STARTS and EG sends it with its BAL opt-in, so
+     * Origami starts no activity itself here and needs no trampoline. Logged under FoldGlance as
+     * "glance button: role=… result=…" (sent / gone / no provider / failed).
+     */
+    fun pressButton(targetId: String, buttonId: String, role: String = GlanceButtonRoles.OTHER) {
         scope.launch {
-            val p = provider ?: return@launch
+            val p = provider
+            if (p == null) {
+                Log.i(TAG, "glance button: role=$role result=no provider ($targetId/$buttonId)")
+                return@launch
+            }
             val ok = call("performAction") { p.performAction(targetId, buttonId) }
-            Log.d(TAG, "enhanced-app: button $targetId/$buttonId -> $ok")
+            val result = when (ok) {
+                true -> "sent"
+                false -> "gone"
+                null -> "failed"
+            }
+            Log.i(TAG, "glance button: role=$role result=$result ($targetId/$buttonId)")
             if (ok == false) load("button gone")
         }
     }

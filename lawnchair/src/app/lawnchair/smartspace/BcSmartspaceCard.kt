@@ -1,12 +1,9 @@
 package app.lawnchair.smartspace
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
-import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.Layout
 import android.text.TextPaint
@@ -32,6 +29,7 @@ import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.smartspace.glance.GlanceBold
 import app.lawnchair.smartspace.glance.GlanceBoldView
 import app.lawnchair.smartspace.glance.GlanceButton
+import app.lawnchair.smartspace.glance.GlanceButtonStyle
 import app.lawnchair.smartspace.glance.GlanceButtons
 import app.lawnchair.smartspace.glance.GlanceCountdown
 import app.lawnchair.smartspace.glance.GlanceSubtitle
@@ -381,8 +379,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         val gap = resources.getDimensionPixelSize(R.dimen.glance_button_gap)
         buttons.forEachIndexed { i, button ->
             val view = LayoutInflater.from(context).inflate(R.layout.glance_button, group, false) as TextView
-            view.text = button.label
-            view.contentDescription = button.label
+            GlanceButtonStyle.bindContent(view, button)
             (view.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = if (i == 0) 0 else gap
             styleGlanceButton(view)
             view.setOnClickListener { GlanceButtons.press(it.context, button) }
@@ -392,27 +389,47 @@ class BcSmartspaceCard @JvmOverloads constructor(
         requestLayout()
     }
 
+    /**
+     * Quiet by default: an outlined pill a little below the subtitle. A primary button (a ringing
+     * timer's Stop) is a filled accent pill; beside one, the other buttons go tonal so the row
+     * reads as one pair rather than three styles.
+     */
     private fun styleGlanceButton(view: TextView) {
         val color = glanceTextColor
-        // Slightly lower emphasis than the subtitle.
-        view.setTextColor(ColorUtils.setAlphaComponent(color, (Color.alpha(color) * 0.9f).toInt()))
+        val button = view.tag as? GlanceButton
         val radius = resources.getDimension(R.dimen.glance_button_corner_radius)
-        val pill = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radius
-            setColor(Color.TRANSPARENT)
-            setStroke(
-                resources.getDimensionPixelSize(R.dimen.glance_button_stroke),
-                ColorUtils.setAlphaComponent(color, (Color.alpha(color) * 0.4f).toInt()),
+        val primary = button?.primary == true
+        val textColor: Int
+        if (primary) {
+            val fill = GlanceButtonStyle.primaryFill(context, color)
+            textColor = GlanceButtonStyle.onPrimary(context, fill)
+            view.background = GlanceButtonStyle.pill(radius, fill, textColor)
+        } else if (glanceButtons.any { it.primary }) {
+            textColor = color
+            val tonal = ColorUtils.setAlphaComponent(GlanceBoldView.accentFor(context, color), TONAL_BUTTON_ALPHA)
+            view.background = GlanceButtonStyle.pill(radius, tonal, color)
+        } else {
+            // Slightly lower emphasis than the subtitle.
+            textColor = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * 0.9f).toInt())
+            view.background = GlanceButtonStyle.pill(
+                radius,
+                Color.TRANSPARENT,
+                color,
+                strokeWidth = resources.getDimensionPixelSize(R.dimen.glance_button_stroke),
+                strokeColor = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * 0.4f).toInt()),
             )
         }
-        val mask = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radius
-            setColor(Color.WHITE)
+        view.setTextColor(textColor)
+        GlanceButtonStyle.shadow(view, !primary)
+        if (button != null) {
+            GlanceButtonStyle.applyIcon(
+                view,
+                button,
+                textColor,
+                resources.getDimensionPixelSize(R.dimen.glance_button_icon_size),
+                resources.getDimensionPixelSize(R.dimen.glance_button_icon_gap),
+            )
         }
-        val ripple = ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, 0x33))
-        view.background = RippleDrawable(ripple, pill, mask)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -614,3 +631,6 @@ class BcSmartspaceCard @JvmOverloads constructor(
 
 /** Origami: how far the 1-row title may shrink before its end ellipsis (18sp to 16sp). */
 private const val TITLE_STEP_SP = 2f
+
+/** Origami: a non-primary button's tonal fill beside a primary one (as the 2-row block's tonal pills). */
+private const val TONAL_BUTTON_ALPHA = 0x47
