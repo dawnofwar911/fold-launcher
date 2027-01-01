@@ -26,7 +26,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
@@ -43,7 +48,9 @@ fun ChangesDialog(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    val commits = changelogState?.commits
+    val changes = changelogState?.changes
+    val releases = changelogState?.releases.orEmpty()
+    val stable = changelogState?.stable == true
     val currentBuild = changelogState?.currentBuildNumber ?: 0
     val latestBuild = changelogState?.latestBuildNumber ?: 0
     // Origami: a stable build names versions, never commits ("1.0.0 → 1.1.0")
@@ -87,23 +94,40 @@ fun ChangesDialog(
                     .weight(1f, fill = false)
                     .fillMaxWidth(),
             ) {
-                if (commits != null) {
-                    itemsIndexed(commits) { index, commit ->
-                        PreferenceGroupItem(
-                            cutTop = index != 0,
-                            cutBottom = index != commits.lastIndex,
-                        ) {
-                            CommitItem(commit = commit)
-                        }
-                        Spacer(Modifier.height(3.dp))
-                    }
-                } else {
-                    item {
+                when {
+                    changelogState == null -> item {
+                        // Offline or GitHub's limit reached
                         Text(
                             text = stringResource(R.string.changes_dialog_error),
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
+                    }
+                    // Origami, Stable: each release's notes, newest first
+                    stable -> if (releases.isEmpty()) {
+                        item { NoChanges() }
+                    } else {
+                        itemsIndexed(releases) { index, release ->
+                            PreferenceGroupItem(
+                                cutTop = index != 0,
+                                cutBottom = index != releases.lastIndex,
+                            ) {
+                                ReleaseItem(release = release)
+                            }
+                            Spacer(Modifier.height(3.dp))
+                        }
+                    }
+                    // Origami, Nightly: one entry per merged pull request
+                    changes.isNullOrEmpty() -> item { NoChanges() }
+                    else -> itemsIndexed(changes) { index, change ->
+                        PreferenceGroupItem(
+                            cutTop = index != 0,
+                            cutBottom = index != changes.lastIndex,
+                        ) {
+                            ChangeItem(change = change)
+                        }
+                        Spacer(Modifier.height(3.dp))
                     }
                 }
             }
@@ -135,63 +159,110 @@ fun ChangesDialog(
 }
 
 @Composable
-private fun CommitItem(
-    commit: GitHubCommit,
+private fun NoChanges() {
+    Text(
+        text = stringResource(R.string.changes_dialog_no_changes),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+}
+
+/** Origami: a merged pull request ("Developer options hidden by default", "#116 · e39dea8 · 3h"). */
+@Composable
+private fun ChangeItem(
+    change: UpdateNotes.Change,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-
-    val message = commit.commit.message
-    val title = message.substringBefore("\n").take(100)
-    val description = message.substringAfter("\n", "").take(200)
-
     PreferenceTemplate(
         title = {
             Text(
-                text = title,
+                text = change.title,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         },
         description = {
-            if (description.isNotEmpty()) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            val timeAgo = getTimeAgo(context, commit.commit.author.date)
             Text(
-                text = if (OrigamiVersion.showsCommit(OrigamiVersion.current)) {
-                    stringResource(
-                        R.string.changes_dialog_commit_info,
-                        commit.commit.author.name,
-                        commit.sha.take(7),
-                        timeAgo,
-                    )
-                } else {
-                    stringResource(R.string.origami_changes_commit_info_no_sha, commit.commit.author.name, timeAgo)
-                },
+                text = UpdateNotes.subtitle(
+                    change,
+                    age = getTimeAgo(context, change.date),
+                    showCommit = OrigamiVersion.showsCommit(OrigamiVersion.current),
+                ),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         modifier = modifier,
-        onClick = {
-            openCommitInBrowser(context, commit.sha)
-        },
+        onClick = { openInBrowser(context, UpdateNotes.changeUrl(OrigamiVersion.REPO_URL, change)) },
     )
 }
 
-private fun openCommitInBrowser(context: Context, commitSha: String) {
-    val commitUrl = "${OrigamiVersion.REPO_URL}/commit/$commitSha"
-    val intent = Intent(Intent.ACTION_VIEW, commitUrl.toUri())
-    context.startActivity(intent)
+/** Origami: one stable release and its notes: version, then headings, bullets and paragraphs. */
+@Composable
+private fun ReleaseItem(
+    release: UpdateNotes.Release,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(
+            text = release.version,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (release.notes.isEmpty()) {
+            Text(
+                text = stringResource(R.string.origami_changes_no_notes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        release.notes.forEach { block ->
+            when (block) {
+                is UpdateNotes.Block.Heading -> Text(
+                    text = styled(block.text),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                )
+                is UpdateNotes.Block.Bullet -> Row(
+                    modifier = Modifier.padding(start = (block.level * 16).dp, top = 4.dp),
+                ) {
+                    Text(
+                        text = "•",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(14.dp),
+                    )
+                    Text(text = styled(block.text), style = MaterialTheme.typography.bodyMedium)
+                }
+                is UpdateNotes.Block.Paragraph -> Text(
+                    text = styled(block.text),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** `**bold**` as bold, the rest plain. */
+private fun styled(text: String): AnnotatedString = buildAnnotatedString {
+    UpdateNotes.spans(text).forEach { span ->
+        if (span.bold) {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+        } else {
+            append(span.text)
+        }
+    }
+}
+
+private fun openInBrowser(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 }
 
 private fun getTimeAgo(context: Context, dateString: String): String {

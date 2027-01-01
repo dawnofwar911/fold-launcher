@@ -103,7 +103,14 @@ data class GitHubCommit(
     val sha: String,
     val commit: CommitDetails,
     val author: Author? = null,
+    // Origami: the Updates sheet walks main's first-parent line (UpdateNotes.nightlyEntries)
+    val parents: List<Parent> = emptyList(),
 ) {
+    @Serializable
+    data class Parent(
+        val sha: String,
+    )
+
     @Serializable
     data class CommitDetails(
         val message: String,
