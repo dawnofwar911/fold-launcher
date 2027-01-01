@@ -37,11 +37,12 @@ object DrawerPreviewSpec {
     /** Rows of apps the preview shows. */
     const val ROWS = 3
 
-    /** Tiles the preview can show at most (its widest grid, all rows). */
-    const val MAX_TILES = MAX_COLUMNS * ROWS
-
+    /** App drawer columns' range (its slider). */
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 10
+
+    /** Tiles the preview can show at most (its widest grid, all rows). */
+    const val MAX_TILES = MAX_COLUMNS * ROWS
 
     /** The Galaxy Z Fold8 Ultra's screens (Origami's debug log), for the screen you aren't holding. */
     const val COVER_WIDTH_DP = 411f
