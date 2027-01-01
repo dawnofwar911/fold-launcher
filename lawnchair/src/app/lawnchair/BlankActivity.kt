@@ -46,7 +46,8 @@ class BlankActivity : ComponentActivity() {
             return
         }
         setContent {
-            LawnchairTheme {
+            // Origami: home-screen sheets and dialogs wear the Settings palette (see OrigamiDialogs).
+            LawnchairTheme(origami = true) {
                 EdgeToEdge()
                 Surface(
                     modifier = Modifier.fillMaxSize(),

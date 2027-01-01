@@ -4,11 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
-import android.view.ContextThemeWrapper
 import android.widget.Toast
 import app.lawnchair.smartspace.glance.app.EnhancedGlanceAppClient
 import com.android.launcher3.R
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import app.lawnchair.ui.OrigamiDialogs
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -84,7 +83,7 @@ object GlanceButtons {
             return
         }
         runCatching {
-            MaterialAlertDialogBuilder(themed(context))
+            OrigamiDialogs.builder(context)
                 .setTitle(context.getString(R.string.glance_button_confirm_title, button.label))
                 .setPositiveButton(button.label) { _, _ -> send(context, url) }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -112,7 +111,7 @@ object GlanceButtons {
             return
         }
         runCatching {
-            MaterialAlertDialogBuilder(themed(context))
+            OrigamiDialogs.builder(context)
                 .setTitle(context.getString(R.string.glance_button_confirm_title, button.label))
                 .setPositiveButton(button.label) { _, _ -> client.pressButton(app.targetId, app.id, button.role) }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -122,9 +121,6 @@ object GlanceButtons {
             Log.w(TAG, "Couldn't show the confirm dialog", it)
         }
     }
-
-    private fun themed(context: Context): Context =
-        ContextThemeWrapper(context, com.google.android.material.R.style.Theme_Material3_DynamicColors_DayNight)
 
     private fun send(context: Context, url: String) {
         if (!inFlight.add(url)) return

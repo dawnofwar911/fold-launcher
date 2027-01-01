@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Home screen dialogs match Settings (1 Jan 2027)
+- The folder "Add to <folder>" list no longer shows neon pink buttons and plain grey checkboxes:
+  it now has Settings' look, with a rounded surface, your accent colour on Cancel / Add and on
+  the ticked boxes, and quiet grey for the rest.
+- The same look is used for every dialog Origami opens itself from the home screen: folder colour,
+  Glance button confirmations, Pause app, the "app not installed" and "update this app" prompts,
+  and the sheets opened from home (customise an app or folder, gesture permission prompts).
+  Android's own dialogs (app info, uninstall, allow widget) are unchanged.
+
 ### Updates sheet opens once, at full height (1 Jan 2027)
 - Tapping **Download and install** now loads the list of changes first (a small spinner on that
   row, for at most 3 seconds), then opens the Updates sheet once at its full height. It no longer

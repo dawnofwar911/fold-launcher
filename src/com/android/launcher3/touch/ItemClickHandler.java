@@ -32,7 +32,6 @@ import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_SU
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.LauncherApps;
@@ -82,6 +81,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 import app.lawnchair.gestures.folder.FolderCoverMode;
+import app.lawnchair.ui.OrigamiDialogs;
 
 /**
  * Class for handling clicks on workspace and all-apps items
@@ -313,7 +313,8 @@ public class ItemClickHandler {
             siFuture.thenAcceptAsync(marketLaunchAction, MAIN_EXECUTOR);
             return;
         }
-        new AlertDialog.Builder(launcher)
+        // Origami: the shared launcher dialog look, not the platform default.
+        OrigamiDialogs.builder(launcher)
                 .setTitle(R.string.abandoned_promises_title)
                 .setMessage(R.string.abandoned_promise_explanation)
                 .setPositiveButton(R.string.abandoned_search,
@@ -378,7 +379,8 @@ public class ItemClickHandler {
                     return false;
                 }
 
-                new AlertDialog.Builder(context)
+                // Origami: the shared launcher dialog look, not the platform default.
+                OrigamiDialogs.builder(context)
                         .setTitle(R.string.dialog_update_title)
                         .setMessage(R.string.dialog_update_message)
                         .setPositiveButton(R.string.dialog_update, (d, i) -> {

@@ -18,7 +18,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import android.view.ContextThemeWrapper
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import android.os.Build
@@ -38,7 +37,7 @@ import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.util.Themes
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import app.lawnchair.ui.OrigamiDialogs
 
 /**
  * Origami: the open folder's chrome for Folder style: background blur and corner radius,
@@ -301,14 +300,15 @@ object FoldFolderChrome {
 
     // ---- Folder colour ----
 
-    private fun dialogContext(context: Context): Context =
-        ContextThemeWrapper(context, com.google.android.material.R.style.Theme_Material3_DynamicColors_DayNight)
+    // Origami: both folder dialogs wear the shared launcher dialog look (OrigamiDialogs): the
+    // Settings palette and single accent, not the dynamic-colour default (neon pink on One UI).
 
     @JvmStatic
     fun showColorPicker(folder: Folder) {
         val info = folder.info ?: return
         val launcher = runCatching { Launcher.getLauncher(folder.context) }.getOrNull() ?: return
-        val context = dialogContext(folder.context)
+        val palette = OrigamiDialogs.palette(folder.context)
+        val context = OrigamiDialogs.context(folder.context, palette)
         val density = context.resources.displayMetrics.density
         val current = FoldFolderStyle.folderColor(info)
         val grid = GridLayout(context).apply {
@@ -331,7 +331,7 @@ object FoldFolderChrome {
                     shape = GradientDrawable.OVAL
                     if (color == 0) {
                         setColor(Color.TRANSPARENT)
-                        setStroke((2 * density).toInt(), Themes.getAttrColor(context, android.R.attr.textColorSecondary))
+                        setStroke((2 * density).toInt(), palette.onSurfaceVariant)
                     } else {
                         setColor(color)
                         setStroke((1 * density).toInt(), ColorUtils.setAlphaComponent(Color.GRAY, 0x80))
@@ -347,7 +347,7 @@ object FoldFolderChrome {
                             imageTintList = ColorStateList.valueOf(
                                 if (color != 0 && ColorUtils.calculateLuminance(color) > 0.5) Color.BLACK else Color.WHITE,
                             )
-                            if (color == 0) imageTintList = ColorStateList.valueOf(Themes.getAttrColor(context, android.R.attr.textColorPrimary))
+                            if (color == 0) imageTintList = ColorStateList.valueOf(palette.onSurface)
                         },
                         FrameLayout.LayoutParams(size / 2, size / 2, Gravity.CENTER),
                     )
@@ -361,7 +361,7 @@ object FoldFolderChrome {
             }
             grid.addView(swatch)
         }
-        dialog = MaterialAlertDialogBuilder(context)
+        dialog = OrigamiDialogs.builder(context, palette)
             .setTitle(R.string.fold_folder_color_title)
             .setView(grid)
             .setNegativeButton(android.R.string.cancel, null)
@@ -378,7 +378,8 @@ object FoldFolderChrome {
         val apps: List<AppInfo> = launcher.appsView.appsStore.apps
             .filter { app -> app.targetComponent?.let { (it to app.user) !in inFolder } ?: false }
             .sortedBy { it.title?.toString()?.lowercase() ?: "" }
-        val context = dialogContext(folder.context)
+        val palette = OrigamiDialogs.palette(folder.context)
+        val context = OrigamiDialogs.context(folder.context, palette)
         val checked = BooleanArray(apps.size)
         val density = context.resources.displayMetrics.density
         val adapter = object : BaseAdapter() {
@@ -395,13 +396,13 @@ object FoldFolderChrome {
                     addView(
                         TextView(context).apply {
                             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                            setTextColor(Themes.getAttrColor(context, android.R.attr.textColorPrimary))
+                            setTextColor(palette.onSurface)
                             setPadding(pad, 0, pad, 0)
                             maxLines = 1
                         },
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
                     )
-                    addView(CheckBox(context).apply { isClickable = false; isFocusable = false })
+                    addView(OrigamiDialogs.checkBox(context, palette).apply { isClickable = false; isFocusable = false })
                 }
                 val app = apps[position]
                 (row.getChildAt(0) as ImageView).setImageDrawable(app.newIcon(context))
@@ -418,7 +419,7 @@ object FoldFolderChrome {
                 ((view as? LinearLayout)?.getChildAt(2) as? CheckBox)?.isChecked = checked[position]
             }
         }
-        MaterialAlertDialogBuilder(context)
+        OrigamiDialogs.builder(context, palette)
             .setTitle(context.getString(R.string.fold_folder_add_title, info.title ?: ""))
             .setView(list)
             .setPositiveButton(R.string.fold_folder_add_confirm) { _, _ ->
