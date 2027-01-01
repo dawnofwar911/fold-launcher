@@ -24,7 +24,6 @@ import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
-import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import com.android.launcher3.R
 
@@ -74,11 +73,12 @@ fun HomeDockStylePreference(modifier: Modifier = Modifier) {
         )
     }
     Column(modifier = modifier) {
-        ListPreference(
+        // Origami: each choice with a picture of the dock in that style (OrigamiDockStylePicker)
+        HomeDockStylePickerRow(
             entries = entries,
-            value = current,
-            onValueChange = { picked ->
-                if (picked == current) return@ListPreference
+            current = current,
+            onPick = { picked ->
+                if (picked == current) return@HomeDockStylePickerRow
                 // The stored Dock values are only read here (the style never writes them)
                 undo = snapshot(current, dock.hotseatColumnsUnfolded.get(), dock.hotseatRows.get(), dock.dockPages.get())
                 styleAdapter.onChange(picked.key)

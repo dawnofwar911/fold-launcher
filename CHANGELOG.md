@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Dock style pictures and your wallpaper in previews (1 Jan 2027)
+- Home screen › Dock › Dock style: each choice shows a small picture of the inner screen's dock in
+  that style, with your own dock icons (and Split dock's recent apps) on your wallpaper.
+- Settings' previews (Dock, Home screen grid, Icons, Backup) show your wallpaper. A live wallpaper
+  used to show the wallpaper app's generic picture (a pink and orange gradient on One UI); now it
+  is the frame home last showed (kept while the Shizuku live wallpaper capture runs), else the
+  wallpaper's own colours, else the plain preview colour. The debug log says which
+  ("preview wallpaper: source=...").
+
 ### Separate home screens, groundwork (M0, 31 Dec 2026)
 - No change on screen. Each fold writes one "fold timing:" line to the debug log (how long the
   inner or cover home took to bind again and draw), the baseline for separate cover and inner
