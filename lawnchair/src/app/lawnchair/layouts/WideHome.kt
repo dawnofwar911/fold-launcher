@@ -106,6 +106,27 @@ object WideHome {
         else -> !separateOn && screenId == SECOND_SCREEN && pairedFullWidth
     }
 
+    /**
+     * The pinned Glance's width in cells. Shared layouts: the cover's columns (one panel; a
+     * full-width Glance on two panels is drawn by the overlay across the pair). Wide inner page:
+     * full width is the whole wide page, normal width one cover page's worth of columns.
+     */
+    @JvmStatic
+    fun glanceSpanX(wideHome: Boolean, fullWidth: Boolean, coverColumns: Int, homeColumns: Int): Int = when {
+        !wideHome -> coverColumns
+        fullWidth -> homeColumns
+        else -> minOf(coverColumns, homeColumns)
+    }
+
+    /**
+     * Whether the Glance floats in the overlay. Shared layouts: as today ([overlayWanted]: every
+     * page, or full width across the two panels). Wide inner page: only for every page; a
+     * full-width pinned Glance is simply a wide item in page 0's grid (no pair to span).
+     */
+    @JvmStatic
+    fun usesGlanceOverlay(wideHome: Boolean, everyPage: Boolean, overlayWanted: Boolean): Boolean =
+        overlayWanted && (everyPage || !wideHome)
+
     const val FIRST_SCREEN = 0
     const val SECOND_SCREEN = 1
 }

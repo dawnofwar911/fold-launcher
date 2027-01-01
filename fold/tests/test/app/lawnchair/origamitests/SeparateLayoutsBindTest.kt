@@ -105,6 +105,20 @@ class SeparateLayoutsBindTest {
         assertTrue(WideHome.reservesGlanceRows(true, 1, pinned = false, everyPage = true, pairedFullWidth = false))
     }
 
+    @Test fun theGlanceOnTheWidePageIsAWideItemNotAPairedOverlay() {
+        // shared layouts: today's width and overlay, whatever the wide answers would be
+        assertEquals(5, WideHome.glanceSpanX(false, fullWidth = true, coverColumns = 5, homeColumns = 10))
+        assertTrue(WideHome.usesGlanceOverlay(false, everyPage = false, overlayWanted = true))
+        assertFalse(WideHome.usesGlanceOverlay(false, everyPage = false, overlayWanted = false))
+        // wide page: full width is the whole page, normal width one cover page's worth
+        assertEquals(10, WideHome.glanceSpanX(true, fullWidth = true, coverColumns = 5, homeColumns = 10))
+        assertEquals(5, WideHome.glanceSpanX(true, fullWidth = false, coverColumns = 5, homeColumns = 10))
+        assertEquals(4, WideHome.glanceSpanX(true, fullWidth = false, coverColumns = 5, homeColumns = 4))
+        // a full-width pinned Glance doesn't float on the wide page; every page still does
+        assertFalse(WideHome.usesGlanceOverlay(true, everyPage = false, overlayWanted = true))
+        assertTrue(WideHome.usesGlanceOverlay(true, everyPage = true, overlayWanted = true))
+    }
+
     // ---- Bind per layout ----
 
     @Test fun onABindShowsOnlyTheShownLayoutFolderContentsIncluded() {

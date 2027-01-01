@@ -952,12 +952,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         // Origami: so does a full-width Glance at the top of the first page (it spans both panels
         // of the unfolded inner screen, following the first page as it scrolls).
         boolean everyPage = GlancePlacement.isOnEveryPage(getContext());
-        if (GlancePlacement.usesOverlay(getContext())) {
+        // Origami: separate layouts (M2), on the wide inner page a full-width pinned Glance is a
+        // wide item in page 0's grid; only "every page" floats (and there's no pair to span)
+        final boolean wideHome = mLauncher.getDeviceProfile().isWideHome();
+        if (app.lawnchair.layouts.WideHome.usesGlanceOverlay(wideHome, everyPage,
+                GlancePlacement.usesOverlay(getContext()))) {
             if (mGlanceOverlay == null) {
                 mGlanceOverlay = new GlanceOverlay(this, mFirstPagePinnedItem);
             }
             mGlanceOverlay.setMode(/* followFirstPage */ !everyPage,
-                    /* fullWidth */ GlancePlacement.fullWidth(getContext()));
+                    /* fullWidth */ !wideHome && GlancePlacement.fullWidth(getContext()));
             mFirstPagePinnedItem = addGlanceSlot(firstPage);
             return;
         }
@@ -967,7 +971,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         mGlanceOverlay = null;
 
-        int cellHSpan = mLauncher.getDeviceProfile().inv.numColumns;
+        int cellHSpan = glanceSpanX(); // Origami: the wide inner page's own width (M2)
         // Fold: 1 or 2 rows tall (Glance height), in DIY fine grid sub-cells
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(0, 0, cellHSpan,
                 GlancePlacement.rows(getContext()) * foldGridMultiplier());
@@ -985,11 +989,22 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private View addGlanceSlot(CellLayout page) {
         View slot = new View(getContext());
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
-                0, 0, mLauncher.getDeviceProfile().inv.numColumns,
+                0, 0, glanceSpanX(),
                 GlancePlacement.rows(getContext()) * foldGridMultiplier()); // Fold: sub-cells
         lp.canReorder = false;
         page.addViewToCellLayout(slot, 0, GLANCE_SLOT_ID, lp, true);
         return slot;
+    }
+
+    /**
+     * Origami: the pinned Glance's width in cells: inv.numColumns, except on the wide inner page
+     * with separate layouts on (WideHome.glanceSpanX).
+     */
+    private int glanceSpanX() {
+        DeviceProfile dp = mLauncher.getDeviceProfile();
+        if (!dp.isWideHome()) return dp.inv.numColumns;
+        return app.lawnchair.layouts.WideHome.glanceSpanX(true,
+                GlancePlacement.fullWidth(getContext()), dp.inv.numColumns, dp.getHomeColumns());
     }
 
     /** Fold: whether {@code v} is a Glance slot (an empty view the floating Glance is drawn over). */

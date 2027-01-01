@@ -833,12 +833,13 @@ public class DeviceProfile {
 
     /** Origami: the home pages' columns on this screen (inv.numColumns except on the wide page). */
     public int getHomeColumns() {
-        return mHomeColumns > 0 || inv == null ? mHomeColumns : inv.numColumns;
+        // read live from inv unless wide, exactly as the callers read it before
+        return mIsWideHome || inv == null ? mHomeColumns : inv.numColumns;
     }
 
     /** Origami: the home pages' rows on this screen (inv.numRows except on the wide page). */
     public int getHomeRows() {
-        return mHomeRows > 0 || inv == null ? mHomeRows : inv.numRows;
+        return mIsWideHome || inv == null ? mHomeRows : inv.numRows;
     }
 
     /** Origami: the home layout this screen shows (HomeLayouts.COVER or INNER). */
@@ -1847,7 +1848,20 @@ public class DeviceProfile {
      * (the grid CellLayout, widgets and the model use); see {@link #getLogicalCellSize()}.
      */
     public Point getCellSize(Point result) {
+        if (mIsWideHome) {
+            // Origami: separate layouts (M2), one cell of the wide inner page's own grid
+            return getCellSize(result, getHomeColumns(), getHomeRows(), getHomeCellLayoutWidth());
+        }
         return getCellSize(result, inv.numColumns, inv.numRows);
+    }
+
+    /**
+     * Origami: the width of one home page: {@link #getCellLayoutWidth()} (a panel), except the
+     * wide inner page with separate layouts on, which is the whole workspace (one panel).
+     */
+    public int getHomeCellLayoutWidth() {
+        if (!mIsWideHome) return getCellLayoutWidth();
+        return mDeviceProperties.getAvailableWidthPx() - getTotalWorkspacePadding().x;
     }
 
     /**
@@ -1867,20 +1881,25 @@ public class DeviceProfile {
      * negative at 24x (the border is wider than a sub-cell); only the pitch is meaningful.
      */
     public android.graphics.PointF getFoldPitch() {
-        int w = getCellLayoutWidth() - (cellLayoutPaddingPx.left + cellLayoutPaddingPx.right);
+        // Origami: the wide inner page's own width and grid (separate layouts, M2)
+        int w = getHomeCellLayoutWidth() - (cellLayoutPaddingPx.left + cellLayoutPaddingPx.right);
         int h = getCellLayoutHeight() - (cellLayoutPaddingPx.top + cellLayoutPaddingPx.bottom);
         return new android.graphics.PointF(
-                (w + cellLayoutBorderSpacePx.x) / (float) Math.max(1, inv.numColumns),
-                (h + cellLayoutBorderSpacePx.y) / (float) Math.max(1, inv.numRows));
+                (w + cellLayoutBorderSpacePx.x) / (float) Math.max(1, getHomeColumns()),
+                (h + cellLayoutBorderSpacePx.y) / (float) Math.max(1, getHomeRows()));
     }
 
     private Point getCellSize(Point result, int columns, int rows) {
+        return getCellSize(result, columns, rows, getCellLayoutWidth());
+    }
+
+    private Point getCellSize(Point result, int columns, int rows, int cellLayoutWidth) {
         if (result == null) {
             result = new Point();
         }
 
         int shortcutAndWidgetContainerWidth =
-                getCellLayoutWidth() - (cellLayoutPaddingPx.left + cellLayoutPaddingPx.right);
+                cellLayoutWidth - (cellLayoutPaddingPx.left + cellLayoutPaddingPx.right);
         result.x = calculateCellWidth(shortcutAndWidgetContainerWidth, cellLayoutBorderSpacePx.x,
                 columns);
         int shortcutAndWidgetContainerHeight =
