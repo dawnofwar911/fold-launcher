@@ -285,7 +285,9 @@ class OrigamiDockService :
     // ---- settings ----
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
-        if (key == null || !key.startsWith("pref_origamiDock") || key == OrigamiDock.KEY_CONSENT) return
+        if (key == null || key == OrigamiDock.KEY_CONSENT) return
+        // Developer options shown or hidden switches the trigger strip's debug tint (OrigamiDock.settings)
+        if (!key.startsWith("pref_origamiDock") && key != app.lawnchair.debug.DeveloperOptions.KEY_SHOWN) return
         val old = settings
         val s = OrigamiDock.settings(this)
         settings = s

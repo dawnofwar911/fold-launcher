@@ -17,6 +17,7 @@
 package app.lawnchair.ui.preferences.destinations
 
 import android.widget.Toast
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.backup.SafetyBackups
+import app.lawnchair.debug.DeveloperOptions
 import app.lawnchair.debug.FoldDebugReport
 import app.lawnchair.debug.FoldLog
 import app.lawnchair.debug.OrigamiDevTools
@@ -85,15 +87,25 @@ import kotlinx.coroutines.launch
 // ---- About & troubleshooting › Developer options (work/settings-design/developer-audit.md, v2/39) ----
 
 /**
- * Developer options: its main switch (pref_enableDebugMenu: tapping the version 7 times in About
- * turns it on, and only then is its row shown), then Logs, Unfold motion, Screens,
- * Origami Dock (Show trigger strip) and Diagnostics and resets. Nothing on it changes the layout.
+ * Developer options, hidden by default: tapping the version 7 times in About shows its row
+ * (DeveloperOptions). Its Show developer options switch at the top hides it again and goes back to
+ * About. Then Logs, Unfold motion, Screens, Origami Dock (Show trigger strip) and Diagnostics and
+ * resets. Nothing on it changes the layout.
  */
 @Composable
 internal fun OrigamiDeveloperPage() {
+    val context = LocalContext.current
     val prefs = preferenceManager()
     val developer = prefs.enableDebugMenu.getAdapter()
-    MainSwitchPreference(adapter = developer, label = stringResource(R.string.origami_dev_main_switch)) {
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    MainSwitchPreference(
+        checked = developer.state.value,
+        onCheckedChange = { on ->
+            DeveloperOptions.set(context, on)
+            if (!on) backDispatcher?.onBackPressed()
+        },
+        label = stringResource(R.string.origami_dev_main_switch),
+    ) {
         PreferenceGroup {
             OrigamiAnchor("dev_banner", icon = Icons.Outlined.DeveloperMode) {
                 PreferenceTemplate(title = { Text(stringResource(R.string.origami_dev_banner)) })
