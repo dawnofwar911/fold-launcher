@@ -37,10 +37,8 @@ import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ButtonDefaults
@@ -64,7 +62,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.backup.SafetyBackups
-import app.lawnchair.backup.layoutimport.ui.importLayoutOpener
 import app.lawnchair.debug.FoldDebugReport
 import app.lawnchair.debug.FoldLog
 import app.lawnchair.debug.OrigamiDevTools
@@ -85,11 +82,11 @@ import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import kotlinx.coroutines.launch
 
-// ---- System › Advanced › Developer options (work/settings-design/developer-audit.md, v2/39) ----
+// ---- System › Developer options (work/settings-design/developer-audit.md, v2/39) ----
 
 /**
- * Developer options: its main switch (pref_enableDebugMenu: System › Advanced shows On / Off, and
- * tapping the version 7 times in About Origami turns it on), then Logs, Unfold motion, Screens,
+ * Developer options: its main switch (pref_enableDebugMenu: tapping the version 7 times in About
+ * turns it on, and only then is its row shown), then Logs, Unfold motion, Screens,
  * Origami Dock (Show trigger strip) and Diagnostics and resets. Nothing on it changes the layout.
  */
 @Composable
@@ -148,20 +145,12 @@ internal fun OrigamiDeveloperPage() {
     }
 }
 
-/** Logs: Share debug logs, Fold log tags, Crash notification, Test crash. */
+/** Logs: Fold log tags, Crash notification, Test crash (Share debug logs is in About). */
 @Composable
 private fun OrigamiDevLogsGroup() {
-    val context = LocalContext.current
     val prefs = preferenceManager()
-    val scope = rememberCoroutineScope()
     PreferenceGroup(heading = stringResource(R.string.origami_dev_section_logs)) {
-        OrigamiAnchor("share_logs", icon = Icons.Outlined.Share, tone = OrigamiRowDecor.Tone.ACTION) {
-            ClickablePreference(
-                label = stringResource(R.string.fold_debug_share_logs),
-                subtitle = stringResource(R.string.fold_debug_share_logs_summary),
-                onClick = { scope.launch { FoldDebugReport.share(context) } },
-            )
-        }
+        // Share debug logs is in About only (one place for it, Option C)
         OrigamiAnchor("log_tags", icon = Icons.AutoMirrored.Outlined.Label) { OrigamiDevLogTagsRow() }
         OrigamiAnchor("crash_notification", icon = Icons.Outlined.BugReport) {
             SwitchPreference(
@@ -310,14 +299,7 @@ internal fun OrigamiDeveloperToolsPage() {
         onPauseOrDispose { }
     }
     PreferenceGroup(heading = stringResource(R.string.origami_dev_section_setup)) {
-        // Run setup again lives in System only (settings review P16)
-        OrigamiAnchor("reimport", icon = Icons.Outlined.UploadFile, tone = OrigamiRowDecor.Tone.ACTION) {
-            ClickablePreference(
-                label = stringResource(R.string.origami_dev_reimport),
-                subtitle = stringResource(R.string.origami_dev_reimport_summary),
-                onClick = importLayoutOpener(),
-            )
-        }
+        // Run setup again and importing a layout are in System only (one place each, Option C)
         // Origami settings B+: every setting back as it was before the update (its first start's backup)
         val restoreScope = rememberCoroutineScope()
         OrigamiAnchor("restore_bplus", icon = Icons.Outlined.History, tone = OrigamiRowDecor.Tone.DANGER, splittable = false) {
@@ -335,7 +317,7 @@ internal fun OrigamiDeveloperToolsPage() {
         }
         OrigamiRouteRow(
             label = R.string.origami_dev_safety_backups,
-            destination = app.lawnchair.ui.preferences.navigation.OrigamiPage(OrigamiPageId.SYSTEM.id, "safety_backups"),
+            destination = app.lawnchair.ui.preferences.navigation.OrigamiPage(OrigamiPageId.SYSTEM.id, "undo_import"),
             anchor = "safety_backups",
             subtitle = stringResource(R.string.origami_dev_safety_backups_summary),
             endWidget = { Text(backups.toString(), style = MaterialTheme.typography.bodyLarge) },

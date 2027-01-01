@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: Backup & import (backup, other launchers, undo) and About & troubleshooting (Option C, 1 Jan 2027). English only. -->
+<resources>
+    <!-- Backup -->
+    <string name="origami_create_backup_summary" translatable="false">Settings and layout to a file</string>
+    <string name="origami_restore_backup_summary" translatable="false">From a file you saved</string>
+
+    <!-- From another launcher -->
+    <string name="origami_section_from_launcher" translatable="false">From another launcher</string>
+    <string name="origami_nova_backup" translatable="false">Nova Launcher backup</string>
+    <string name="origami_nova_backup_summary" translatable="false">A .novabackup file</string>
+    <string name="origami_layout_file" translatable="false">Layout file</string>
+    <string name="origami_layout_file_summary" translatable="false">A layout file, like one from One UI</string>
+
+    <!-- Undo -->
+    <string name="origami_section_undo" translatable="false">Undo</string>
+    <string name="origami_undo_import" translatable="false">Undo last import</string>
+    <string name="origami_undo_restore" translatable="false">Undo last restore</string>
+    <string name="origami_undo_from" translatable="false">Home and settings from %1$s</string>
+    <string name="origami_undo_home_only" translatable="false">Home screen from before the last import</string>
+    <string name="origami_undo_nothing" translatable="false">Nothing to undo yet</string>
+    <string name="origami_older_safety_backups" translatable="false">Older safety backups</string>
+    <string name="origami_older_safety_backups_count" translatable="false">%1$d saved · last %2$d kept</string>
+    <string name="origami_older_safety_backups_none" translatable="false">None yet · last %1$d kept</string>
+    <string name="origami_safety_backup_footer" translatable="false">A safety backup is saved before every restore or import.</string>
+    <string name="origami_safety_backup_before_restore" translatable="false">Saved before a restore</string>
+    <string name="origami_safety_backup_before_import" translatable="false">Saved before an import</string>
+    <string name="origami_safety_backup_before_other" translatable="false">Saved automatically</string>
+    <string name="origami_older_safety_backups_empty" translatable="false">No older safety backups yet. The newest one is under Undo last import.</string>
+
+    <!-- Troubleshooting -->
+    <string name="origami_section_troubleshooting" translatable="false">Troubleshooting</string>
+    <string name="origami_run_setup_again" translatable="false">Run setup again</string>
+    <string name="origami_run_setup_again_summary" translatable="false">Enhanced apps and permissions</string>
+</resources>

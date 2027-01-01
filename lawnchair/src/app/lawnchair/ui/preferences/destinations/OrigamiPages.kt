@@ -160,7 +160,7 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.DOCK -> OrigamiDockPage()
         OrigamiPageId.DOCK_PINNED -> OrigamiDockPinnedPage()
         OrigamiPageId.SYSTEM -> OrigamiSystemPage()
-        OrigamiPageId.SYSTEM_ADVANCED -> OrigamiSystemAdvancedPage()
+        OrigamiPageId.SYSTEM_SAFETY_BACKUPS -> app.lawnchair.backup.ui.OlderSafetyBackupsContent()
         OrigamiPageId.SYSTEM_UPDATES -> app.lawnchair.ui.preferences.about.OrigamiUpdatesPage()
         OrigamiPageId.SYSTEM_DEVELOPER -> OrigamiDeveloperPage()
         OrigamiPageId.SYSTEM_DEVELOPER_TOOLS -> OrigamiDeveloperToolsPage()

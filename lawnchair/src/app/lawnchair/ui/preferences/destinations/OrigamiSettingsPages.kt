@@ -175,13 +175,15 @@ enum class OrigamiPageId(
     DOCK_PINNED("dock/pinned", R.string.origami_dock_pinned_choose, DOCK, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
 
     SYSTEM("system", R.string.origami_entry_system, perScreen = false),
-    SYSTEM_ADVANCED("system/advanced", R.string.origami_section_advanced, SYSTEM, perScreen = false),
+
+    /** Every safety backup but the newest (that one is the Undo row). */
+    SYSTEM_SAFETY_BACKUPS("system/safety-backups", R.string.origami_older_safety_backups, SYSTEM, perScreen = false),
 
     /** Everything about updates in one place (channel, check, download, install, daily check); About links here too. */
     SYSTEM_UPDATES("system/updates", R.string.origami_updates_title, SYSTEM, perScreen = false),
 
     /** Developer options (work/settings-design/developer-audit.md, mockups v2/39). */
-    SYSTEM_DEVELOPER("system/advanced/developer", R.string.origami_debug_menu, SYSTEM_ADVANCED, perScreen = false),
+    SYSTEM_DEVELOPER("system/advanced/developer", R.string.origami_debug_menu, SYSTEM, perScreen = false),
     SYSTEM_DEVELOPER_TOOLS("system/advanced/developer/tools", R.string.origami_dev_page_tools, SYSTEM_DEVELOPER, perScreen = false),
     ;
 
@@ -190,7 +192,7 @@ enum class OrigamiPageId(
     val route: OrigamiPage get() = OrigamiPage(id)
 
     companion object {
-        fun of(id: String): OrigamiPageId = entries.firstOrNull { it.id == id } ?: HOME
+        fun of(id: String): OrigamiPageId = entries.firstOrNull { it.id == id } ?: OrigamiLegacyPages.redirect(id, "")?.let { r -> entries.firstOrNull { it.id == r.id } } ?: HOME
     }
 }
 
@@ -219,7 +221,7 @@ enum class OrigamiEntry(
  * Drawer folders, Pop-up menu, Icon pack, Themed icons) keep their own routes.
  */
 fun origamiPageForOldRoute(route: PreferenceRoute): OrigamiPage? = when (route) {
-    is OrigamiPage -> route
+    is OrigamiPage -> OrigamiLegacyPages.resolve(route)
     is HomeScreen -> OrigamiPageId.HOME.route
     is Dock -> OrigamiPageId.HOME_DOCK.route
     is Folders -> OrigamiPageId.HOME_FOLDERS.route
@@ -232,9 +234,39 @@ fun origamiPageForOldRoute(route: PreferenceRoute): OrigamiPage? = when (route) 
     is Gestures -> OrigamiPageId.GESTURES.route
     is Quickstep -> OrigamiPageId.GESTURES_RECENTS.route
     is BackupAndRestore -> OrigamiPageId.SYSTEM.route
-    is ExperimentalFeatures -> OrigamiPageId.SYSTEM_ADVANCED.route
+    is ExperimentalFeatures -> OrigamiPage(OrigamiPageId.LOOK.id, "gnc")
     is DebugMenu -> OrigamiPageId.SYSTEM_DEVELOPER.route
     else -> null
+}
+
+/**
+ * Pages (and rows) that moved: an old page id, from a link made before the move, opens the page
+ * and row that now holds it. Only ids that are no longer pages are redirected.
+ */
+object OrigamiLegacyPages {
+    fun redirect(id: String, anchor: String): OrigamiPage? {
+        if (OrigamiPageId.entries.any { it.id == id }) return null
+        return when (id) {
+            // System › Advanced (removed): its switch is in Look › Motion, Developer options on System
+            "system/advanced" -> when (anchor) {
+                "system/advanced/developer", "developer" -> OrigamiPage(OrigamiPageId.SYSTEM.id, "developer")
+                else -> OrigamiPage(OrigamiPageId.LOOK.id, "gnc")
+            }
+            else -> null
+        }
+    }
+
+    /** [route] with a moved page or row sent to where it is now (anything else as it is). */
+    fun resolve(route: OrigamiPage): OrigamiPage {
+        redirect(route.id, route.anchor)?.let { return it }
+        return when {
+            // Rows that moved off a page that is still there
+            route.id == OrigamiPageId.SYSTEM.id && route.anchor == "safety_backups" -> OrigamiPage(route.id, "undo_import")
+            route.id == OrigamiPageId.SYSTEM_DEVELOPER_TOOLS.id && route.anchor == "reimport" -> OrigamiPage(OrigamiPageId.SYSTEM.id, "import_layout")
+            route.id == OrigamiPageId.SYSTEM_DEVELOPER_TOOLS.id && route.anchor == "safety_backups" -> OrigamiPage(OrigamiPageId.SYSTEM.id, "undo_import")
+            else -> route
+        }
+    }
 }
 
 /** Which Settings home entry [route] belongs to (the inner screen's list highlights it). */

@@ -110,7 +110,8 @@ fun PreferenceNavigation(
         composable<OrigamiPage>(
             deepLinks = getDeepLink(OrigamiPage()),
         ) { backStackEntry ->
-            val route: OrigamiPage = backStackEntry.toRoute()
+            // Origami: a page or row that moved opens where it is now
+            val route: OrigamiPage = app.lawnchair.ui.preferences.destinations.OrigamiLegacyPages.resolve(backStackEntry.toRoute())
             OrigamiPageScreen(OrigamiPageId.of(route.id), route.anchor)
         }
 
@@ -233,7 +234,7 @@ fun PreferenceNavigation(
 
         composable<ExperimentalFeatures>(
             deepLinks = getDeepLink(ExperimentalFeatures),
-        ) { OrigamiPageScreen(OrigamiPageId.SYSTEM_ADVANCED) }
+        ) { OrigamiPageScreen(OrigamiPageId.LOOK, "gnc") } // Origami: its one switch is in Look › Motion
         composable<Predictions>(
             deepLinks = getDeepLink(Predictions),
         ) { PredictionsPreferences() }

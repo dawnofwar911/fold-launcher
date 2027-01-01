@@ -4,6 +4,18 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### System tidy-up, step 1 (1 Jan 2027)
+- System: Backup (Create backup, Restore backup), From another launcher (Nova Launcher backup,
+  Layout file) and Undo (one "Undo last import" row and Older safety backups, with one line on when
+  safety backups are saved). The two undo rows for the same import are now one, and the Undo group
+  is always there, so the page no longer changes shape after a restore or an import.
+- Plain row titles (no accent colour on action rows).
+- System › Advanced is gone: Use GestureNavContract API is in Look › Motion, and Developer options
+  is on System only once unlocked (tap the version 7 times in About).
+- Developer options no longer repeats Share debug logs (About has it) or Re-run layout import
+  (System › From another launcher has it). Old links to those rows open where they are now.
+- No stored setting changes.
+
 ### Updates in one place (1 Jan 2027)
 - Settings › System › Updates is the one page for updates, laid out like the Enhanced apps': Update
   channel (Stable | Nightly as two buttons), Check for updates with what it found, then Download and
