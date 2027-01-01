@@ -163,6 +163,14 @@ object SeparateLayouts {
         )
     }
 
+    /**
+     * The items of [items] that belong to [layout] (all of them while off): for code that reads
+     * the model's dock or pages itself, such as the inner screen's dock tray.
+     */
+    @JvmStatic
+    fun <T : com.android.launcher3.model.data.ItemInfo> ofLayout(context: Context, items: Iterable<T>, layout: Int): List<T> =
+        LayoutBindSet.select(items, isOn(context), layout) { it.layout }
+
     /** The table a write for an item of [layout] goes to (`favorites` while off). */
     @JvmStatic
     fun tableForWrite(context: Context, layout: Int): String =
