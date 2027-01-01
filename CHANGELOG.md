@@ -13,6 +13,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - Fold log (Folder): each open and close says when the background was frozen and when it went
   live again.
 
+### Origami Dock handle no longer slides across the keyboard (1 Jan 2027)
+- Right after switching apps, if the keyboard came up while the dock's hint pill was showing, the
+  pill floated diagonally across the keyboard to the right edge. The trigger now jumps straight to
+  its side handle above the keyboard (and back to the bottom strip when the keyboard closes)
+  instead of being slid there by Android, and the pill from the old place is cleared.
+- The open dock still moves up and down with the keyboard, never sideways.
+- Debug logs: new FoldDock lines for every dock and trigger position change, with the reason.
+
 ### Wide Glance tiles follow Frosted glass (1 Jan 2027)
 - On the inner screen, the small cards of the wide At a Glance (Dashboard, Card + tiles) no longer
   draw frosted glass when **Frosted glass** is off. They follow that screen's Glance backdrop:

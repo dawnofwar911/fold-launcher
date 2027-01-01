@@ -165,6 +165,7 @@ class DockOverlay(
     private val dots = HashMap<String, MutableList<View>>()
     private var revealTicked = false
     private var imeAnim: ValueAnimator? = null
+    private var imeLiveLogged = false
     private val decelerate = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
 
     val isShowing: Boolean get() = root != null
@@ -184,6 +185,7 @@ class DockOverlay(
         lastTravel = 0f
         revealTicked = false
         dots.clear()
+        imeLiveLogged = false
         val r = build(content, screen, style)
         hiddenOffset = style.px(DockGeometry.DOCK_HEIGHT_DP + DockGeometry.DOCK_GAP_ABOVE_INSET_DP + screen.gestureInsetPx / screen.density)
         panel?.apply {
@@ -580,6 +582,8 @@ class DockOverlay(
         val drawerFrom = drawerLp?.y ?: 0
         imeAnim?.cancel()
         callbacks.log("keyboard: dock ${if (target > from) "down" else "up"} from y=$from to y=$target px ($why)")
+        // Up and down only: the dock's x is never touched by the keyboard
+        DockPositionLog.d(DockDockMove.describe(lp.x, from, DockDockMove.keyboardTarget(lp.x, target).first, target, why))
         fun place(y: Int) {
             if (root !== r) return
             lp.y = y
@@ -612,6 +616,10 @@ class DockOverlay(
         val target = dockParams(c, sc.copy(gestureInsetPx = insetPx), s).y
         if (!DockImeFollow.needsMove(lp.y, target)) return
         imeAnim?.cancel()
+        if (!imeLiveLogged) {
+            imeLiveLogged = true
+            DockPositionLog.d(DockDockMove.describe(lp.x, lp.y, lp.x, target, "keyboard animation, following live"))
+        }
         lp.y = target
         runCatching { wm.updateViewLayout(r, lp) }
     }
@@ -1206,7 +1214,7 @@ class DockOverlay(
             } else {
                 flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             }
-            return WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT).apply {
+            return WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT).noMoveAnimation().apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     fitInsetsTypes = 0
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
