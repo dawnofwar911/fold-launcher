@@ -141,7 +141,7 @@ uses Origami's settings".
 | Moving between cards › Paging (Taps / Stack swipe) | `glance_widget_paging` | Origami pages with its own pager (swipe, tap the dots) |
 | Moving between cards › Rotate automatically | `glance_auto_rotate` | Origami doesn't auto-rotate |
 | Moving between cards › Rotate interval | `glance_rotate_seconds` | as above |
-| Wide screens › Tile plates | `glance_wide_plate` | Origami draws the tiles' backdrop itself, from its own per-screen Background plate / Frosted glass (since 1 Jan 2027: frosted only with Frosted glass on) |
+| Wide screens › Tile plates | `glance_wide_plate` | Origami draws the tiles' backdrop itself, from its own per-screen Background plate / Frosted glass (since 1 Jan 2027: frosted only with Frosted glass on; no tile background at all with Background plate off) |
 | Health check: "No widget placed" problem | (status) | not a problem while hosted: Origami shows the cards |
 
 **Keep** (they decide WHAT): Wide screens › Wide layout (`glance_wide_layout`), Tiles show (`glance_wide_tiles`),

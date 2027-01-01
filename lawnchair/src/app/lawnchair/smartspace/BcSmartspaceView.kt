@@ -701,11 +701,11 @@ class BcSmartspaceView @JvmOverloads constructor(
             wideTiles = idx.map { shownTargets[it] }
             ensureWideViews()
             val panel = panelView ?: return
-            val tintOnly = wideTintOnly()
-            panel.bind(wideDetail, wideTextColor, tintOnly)
+            val look = wideTileLook()
+            panel.bind(wideDetail, wideTextColor, look)
             panel.isVisible = wideDetail != null
             val tiles = tilesView ?: return
-            tiles.setTiles(wideTiles, wideTextColor, tintOnly)
+            tiles.setTiles(wideTiles, wideTextColor, look)
             tiles.isVisible = wideTiles.isNotEmpty()
             logWide(d)
         } catch (e: RuntimeException) {
@@ -933,14 +933,16 @@ class BcSmartspaceView @JvmOverloads constructor(
     /**
      * Origami: the small cards follow this screen's backdrop (GlanceWideTileLook): their own
      * frosted glass only with Background plate and Frosted glass on and no one plate drawn behind
-     * (that one is then the only blurred layer, build 332); otherwise a light tint, no blur. Before
-     * 1 Jan 2027 they drew the widgets' glass even with Frosted glass off.
+     * (that one is then the only blurred layer, build 332); a light tint, no blur, with the plate on
+     * otherwise; no background at all with Background plate off (text only, like the top text area).
+     * Before 1 Jan 2027 they drew the widgets' glass even with Frosted glass off.
      */
-    private fun wideTintOnly(): Boolean {
-        val prefs = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context) }.getOrNull() ?: return true
+    private fun wideTileLook(): app.lawnchair.smartspace.glance.wide.GlanceWideTileLook.Look {
+        val prefs = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context) }.getOrNull()
+            ?: return app.lawnchair.smartspace.glance.wide.GlanceWideTileLook.Look.NONE
         val plate = runCatching { prefs.glanceBoldPlate.get() }.getOrDefault(false)
         val frosted = runCatching { prefs.glanceBoldPlateFrosted.get() }.getOrDefault(false)
-        return app.lawnchair.smartspace.glance.wide.GlanceWideTileLook.tintOnly(plate, frosted, widePlateWanted())
+        return app.lawnchair.smartspace.glance.wide.GlanceWideTileLook.look(plate, frosted, widePlateWanted())
     }
 
     /** Lays the one plate behind every box of the wide Glance [g] (card, panel and tiles). */

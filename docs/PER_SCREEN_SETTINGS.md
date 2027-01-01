@@ -168,8 +168,10 @@ FoldScreenScope):
 
 The wide Glance's small cards and boxed figures (Dashboard, Card + tiles) follow the same two
 settings of the screen they are on (`GlanceWideTileLook`, 1 Jan 2027): frosted glass only with
-Background plate and Frosted glass on and no one plate drawn behind them; otherwise a light tint
-with no blur. Before, they drew the widgets' Glass & blur glass even with Frosted glass off.
+Background plate and Frosted glass on and no one plate drawn behind them; a light tint with no blur
+when Background plate is on otherwise; and no background at all (text only, with the usual soft
+text shadow, like the top text area) when Background plate is off. Before, they drew the widgets'
+Glass & blur glass even with Frosted glass off.
 
 ## Dock icons and drawer columns (settings redesign, 31 Dec 2026)
 

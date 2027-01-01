@@ -4,6 +4,12 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Wide Glance tiles have no background with Background plate off (1 Jan 2027)
+- With **Background plate** off, the small cards of the wide At a Glance (Dashboard, Card + tiles)
+  and its boxed figures and chips now have no background at all (no glass, no tint): just the text,
+  with its usual soft shadow, exactly like the top of the Glance. With the plate on they are still
+  a light tint on the soft plate, and with Frosted glass on the big frosted plate is behind them.
+
 ### Origami Dock handle no longer slides across the keyboard (1 Jan 2027)
 - Right after switching apps, if the keyboard came up while the dock's hint pill was showing, the
   pill floated diagonally across the keyboard to the right edge. The trigger now jumps straight to

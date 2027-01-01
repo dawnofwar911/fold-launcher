@@ -25,22 +25,43 @@ package app.lawnchair.smartspace.glance.wide
  * Before, the tiles always drew the home-backdrop glass ([app.lawnchair.theme.blur.BlurTokens.GlanceWideTileBackground])
  * unless the one plate behind the wide Glance was frosted, so with Frosted glass off they still
  * looked frosted.
+ *
+ * Alex (1 Jan 2027, later): with Background plate off the cards have no background at all (no glass,
+ * no tint), text only, exactly like the top text area; the text keeps its usual soft shadow.
  */
 object GlanceWideTileLook {
 
+    /** How a small card (and a boxed figure or chip) is backed. */
+    enum class Look {
+        /** No background at all: text only over the wallpaper, like the top text area (plate off). */
+        NONE,
+
+        /** A light translucent tint, no blur (plate on, frosted off; or the one frosted plate is behind). */
+        TINT,
+
+        /** The card's own frosted glass (plate and frosted on, no one plate drawn behind). */
+        FROSTED,
+    }
+
     /**
-     * Whether each small card draws its own frosted glass: only when the screen's backdrop is on
-     * and frosted ([plate] and [frosted]) and no one plate is drawn behind the wide Glance
-     * ([onePlateDrawn], which is then the one frosted layer). Otherwise the cards are a light
-     * translucent tint with no blur: on the soft plate when the plate is on, plain over the
-     * wallpaper when it is off.
+     * The look of the small cards for this screen's [plate] (Background plate), [frosted] (Frosted
+     * glass) and whether the wide Glance's one plate is drawn behind ([onePlateDrawn], which is then
+     * the one frosted layer, build 332). Plate off: [Look.NONE], whatever a stale Frosted value says.
      */
     @JvmStatic
-    fun tilesFrosted(plate: Boolean, frosted: Boolean, onePlateDrawn: Boolean): Boolean =
-        plate && frosted && !onePlateDrawn
+    fun look(plate: Boolean, frosted: Boolean, onePlateDrawn: Boolean): Look = when {
+        !plate -> Look.NONE
+        frosted && !onePlateDrawn -> Look.FROSTED
+        else -> Look.TINT
+    }
 
-    /** [GlanceWideStyle.tintOnly] for the cards: everything but their own frosted glass. */
+    /** Whether each small card draws its own frosted glass ([Look.FROSTED]). */
     @JvmStatic
-    fun tintOnly(plate: Boolean, frosted: Boolean, onePlateDrawn: Boolean): Boolean =
-        !tilesFrosted(plate, frosted, onePlateDrawn)
+    fun tilesFrosted(plate: Boolean, frosted: Boolean, onePlateDrawn: Boolean): Boolean =
+        look(plate, frosted, onePlateDrawn) == Look.FROSTED
+
+    /** Whether the cards have no background at all ([Look.NONE]): Background plate off. */
+    @JvmStatic
+    fun bare(plate: Boolean, frosted: Boolean, onePlateDrawn: Boolean): Boolean =
+        look(plate, frosted, onePlateDrawn) == Look.NONE
 }

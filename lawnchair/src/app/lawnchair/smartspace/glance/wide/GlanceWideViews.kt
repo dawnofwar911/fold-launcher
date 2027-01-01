@@ -50,10 +50,16 @@ import kotlin.math.roundToInt
 
 /** Origami: glance-wide colours and text, from the Glance's own text colour (so they read over the wallpaper). */
 /**
- * [tintOnly]: the small cards are a light tint only, no blur: the screen's Frosted glass is off, or
- * the wide Glance's one plate behind is the frosted layer (never a second blur). See GlanceWideTileLook.
+ * [look]: how the small cards are backed (GlanceWideTileLook): [GlanceWideTileLook.Look.NONE] no
+ * background at all with Background plate off (text only, like the top text area);
+ * [GlanceWideTileLook.Look.TINT] a light tint, no blur (Frosted glass off, or the wide Glance's one
+ * plate behind is the frosted layer, never a second blur); [GlanceWideTileLook.Look.FROSTED] their own glass.
  */
-internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly: Boolean = false) {
+internal class GlanceWideStyle(
+    val context: Context,
+    val text: Int,
+    val look: GlanceWideTileLook.Look = GlanceWideTileLook.Look.FROSTED,
+) {
     val light = ColorUtils.calculateLuminance(text) > 0.5
     val secondary = ColorUtils.setAlphaComponent(text, 0xC0)
     val faint = ColorUtils.setAlphaComponent(text, 0x40)
@@ -71,8 +77,12 @@ internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly
         Tone.DIM -> faint
     }
 
-    /** A plate behind a tile or a boxed figure: the system neutral tone that backs the text; frosted glass only when not [tintOnly]. */
+    /**
+     * A plate behind a tile or a boxed figure: the system neutral tone that backs the text; frosted
+     * glass only with [GlanceWideTileLook.Look.FROSTED]; nothing (transparent) with [GlanceWideTileLook.Look.NONE].
+     */
     fun plate(radiusDp: Float, strong: Boolean = true): android.graphics.drawable.Drawable {
+        if (look == GlanceWideTileLook.Look.NONE) return android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
         val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { context.getColor(if (light) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50) }
                 .getOrDefault(if (light) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
@@ -80,7 +90,7 @@ internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly
             if (light) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         }
         val color = ColorUtils.setAlphaComponent(base, if (strong) 0x5C else 0x33)
-        val d = if (tintOnly) {
+        val d = if (look != GlanceWideTileLook.Look.FROSTED) {
             GradientDrawable()
         } else {
             runCatching { BlurTokens.GlanceWideTileBackground.resolve(context) }.getOrNull() ?: GradientDrawable()
@@ -296,16 +306,16 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    private var boundTintOnly = false
+    private var boundLook = GlanceWideTileLook.Look.FROSTED
 
-    fun bind(detail: Detail?, textColor: Int, tintOnly: Boolean = false) {
-        if (detail == bound && textColor == boundColor && tintOnly == boundTintOnly && childCount > 0) return
+    fun bind(detail: Detail?, textColor: Int, look: GlanceWideTileLook.Look = GlanceWideTileLook.Look.FROSTED) {
+        if (detail == bound && textColor == boundColor && look == boundLook && childCount > 0) return
         bound = detail
         boundColor = textColor
-        boundTintOnly = tintOnly
+        boundLook = look
         removeAllViews()
         detail ?: return
-        val s = GlanceWideStyle(context, textColor, tintOnly)
+        val s = GlanceWideStyle(context, textColor, look)
         detail.caption?.let { addView(s.text(12f, s.secondary).apply { text = it }, lp(bottom = s.dp(6f))) }
         when (detail) {
             is Detail.Rows -> addRows(detail, s)
@@ -496,14 +506,14 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
     private var color = 0
 
     /** The cards the tiles show, in order (rebuilt only when they or the text colour change). */
-    private var tintOnly = false
+    private var look = GlanceWideTileLook.Look.FROSTED
 
-    fun setTiles(tiles: List<SmartspaceTarget>, textColor: Int, tintOnly: Boolean = false) {
-        if (tiles == this.tiles && textColor == color && tintOnly == this.tintOnly && childCount == tiles.size) return
+    fun setTiles(tiles: List<SmartspaceTarget>, textColor: Int, look: GlanceWideTileLook.Look = GlanceWideTileLook.Look.FROSTED) {
+        if (tiles == this.tiles && textColor == color && look == this.look && childCount == tiles.size) return
         this.tiles = tiles
         color = textColor
-        this.tintOnly = tintOnly
-        val s = GlanceWideStyle(context, textColor, tintOnly)
+        this.look = look
+        val s = GlanceWideStyle(context, textColor, look)
         removeAllViews()
         for (target in tiles) addView(tile(target, s))
     }

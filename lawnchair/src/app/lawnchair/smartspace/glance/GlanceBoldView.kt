@@ -667,7 +667,7 @@ class GlanceBoldView @JvmOverloads constructor(
             val frosted = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlateFrosted.get() }.getOrDefault(false)
             // Origami (build 332): the wide Glance's one plate ([underGlass]) is the one frosted
             // layer again, as the cover's; the small cards on it are a light tint only (no second
-            // blur, GlanceWideStyle.tintOnly), which is what build 328's "frosted on frosted" needed.
+            // blur, GlanceWideTileLook.Look.TINT), which is what build 328's "frosted on frosted" needed.
             if (frosted) {
                 val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching { context.getColor(if (isLight(textColor)) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50) }
