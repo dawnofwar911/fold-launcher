@@ -546,7 +546,18 @@ class OrigamiDockService :
             DockGeometry.triggerRect(s.trigger, sc.width, sc.height, sc.density, sc.gestureInsetPx, s.stripHeightDp, s.stripWidthPercent)
         }
         val existing = trigger
-        if (existing != null && rect == triggerRect && type == triggerType) return
+        val how = DockTriggerMove.how(if (existing != null) triggerRect else null, if (existing != null) triggerType else null, rect, type)
+        if (how == DockTriggerMove.How.SAME) return
+        if (how != DockTriggerMove.How.ADD) {
+            DockPositionLog.d(DockTriggerMove.describe(how, triggerRect, triggerType, rect, type, DockTriggerMove.reason(triggerType, type, overKeyboard, keyboardTop)))
+        }
+        // A new kind of place (bottom strip <-> side handle) or a sideways move: off and on again,
+        // never moved, so Android's window move animation can't slide it across the screen (the
+        // hint pill floated diagonally over the keyboard right after an app switch)
+        if (how == DockTriggerMove.How.READD && existing != null) {
+            existing.cancelHint()
+            runCatching { wm.removeViewImmediate(existing) }
+        }
         val view = existing ?: DockTriggerView(this, this)
         view.trigger = type
         view.hintColor = DockStyle.from(this).hint
@@ -565,7 +576,7 @@ class OrigamiDockService :
             title = "OrigamiDockTrigger"
         }
         try {
-            if (existing == null) wm.addView(view, params) else wm.updateViewLayout(view, params)
+            if (existing == null || how == DockTriggerMove.How.READD) wm.addView(view, params) else wm.updateViewLayout(view, params)
             trigger = view
             triggerRect = rect
             triggerType = type
