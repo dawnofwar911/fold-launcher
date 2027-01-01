@@ -919,9 +919,9 @@ class BcSmartspaceView @JvmOverloads constructor(
             }
             val front = frontIndex.coerceIn(0, shownTargets.size - 1)
             wideFront = front
-            val (detail, tiles) = wideContent(front)
-            wideDetail = detail
-            wideTiles = tiles
+            val (frontDetail, frontTiles) = wideContent(front)
+            wideDetail = frontDetail
+            wideTiles = frontTiles
             // The neighbour's set may show other content now: bound again when next needed
             if (peerIndex == front) peerIndex = -1
             ensureWideViews()
