@@ -14,6 +14,12 @@ name: Origami stable release
 # - APK name: Origami-<version>-<build>.apk (Origami-1.0.0-270.apk), no commit in it.
 # - Signed exactly like the nightly (v3 only, origami-release-2 with the rotation lineage), and
 #   apksigner verify --print-certs must show the same signer certificate before it is published.
+# - Release notes (the body the in-app Updates sheet shows on Stable, UpdateNotes.releaseNotes):
+#   "Origami <version>." + the tagged commit's CHANGELOG.md section for that version + a hidden
+#   "<!-- build: <build> sha: <sha7> -->" line, as Enhanced Glance / Enhanced Feed releases read.
+#   The section is the one headed "## <version>" (e.g. "## 1.1.0 (1 January 2027)"; "## v1.1.0" and
+#   "## [1.1.0]" also match), up to the next "## " heading; the heading line itself is left out.
+#   No such section: the old one-line text ("Origami 1.1.0. Build 300. Download the APK …").
 
 on:
   push:
@@ -98,6 +104,51 @@ jobs:
           [[ -n "$N" && "$N" -gt 0 ]] || { echo "::error title=No build number::could not find a fold.yml run number"; exit 1; }
           echo "Build number $N ($SRC)"
           echo "BUILD_NUMBER=$N" >> "$GITHUB_OUTPUT"
+
+      - name: Release notes (CHANGELOG section of the tagged commit)
+        env:
+          VERSION: ${{ steps.meta.outputs.VERSION }}
+          BUILD: ${{ steps.build_number.outputs.BUILD_NUMBER }}
+          SHA: ${{ steps.commit.outputs.SHA }}
+        run: |
+          set -euo pipefail
+          mkdir -p notes
+          python3 - CHANGELOG.md notes/release-notes.md <<'PY'
+          import os, re, sys
+          version, build, sha = os.environ["VERSION"], os.environ["BUILD"], os.environ["SHA"][:7]
+          src, dst = sys.argv[1], sys.argv[2]
+          text = open(src, encoding="utf-8").read().replace("\r\n", "\n") if os.path.exists(src) else ""
+          # "## 1.1.0 (1 January 2027)", "## v1.1.0", "## [1.1.0] - 2027-01-01"; not "## 1.1.0-rc1" for 1.1.0
+          head = re.compile(r"^##\s+\[?v?" + re.escape(version) + r"\]?(?![0-9A-Za-z.\-])")
+          section, inside = [], False
+          for line in text.split("\n"):
+              if inside and re.match(r"^#{1,2}\s", line):
+                  break
+              if inside:
+                  section.append(line.rstrip())
+              elif head.match(line):
+                  inside = True
+          while section and not section[0].strip():
+              section.pop(0)
+          while section and not section[-1].strip():
+              section.pop()
+          marker = f"<!-- build: {build} sha: {sha} -->"
+          if section:
+              body = f"Origami {version}.\n\n" + "\n".join(section) + f"\n\n{marker}\n"
+              print(f"Release notes: CHANGELOG section for {version}, {len(section)} lines")
+          else:
+              body = (f"Origami {version}. Build {build}. Download the APK on your phone and install it over "
+                      f"any earlier Origami build.\n\n{marker}\n")
+              print(f"::warning title=No changelog section::CHANGELOG.md has no '## {version}' section; "
+                    "the release gets the one-line default notes")
+          open(dst, "w", encoding="utf-8").write(body)
+          PY
+          {
+            echo "### Release notes"
+            echo '```markdown'
+            cat notes/release-notes.md
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v6
         with:
@@ -260,6 +311,11 @@ jobs:
           name: ${{ env.APK_NAME }}
           path: out/*.apk
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: notes/release-notes.md
+
   publish:
     needs: build
     if: needs.build.outputs.release_signed == 'true'
@@ -283,16 +339,37 @@ jobs:
           set -euo pipefail
           ls -l out
           [ -f "out/$APK_NAME" ] || { echo "::error::out/$APK_NAME missing"; exit 1; }
-          NOTES="Origami ${VERSION}. Build ${BUILD}. Download the APK on your phone and install it over any earlier Origami build."
+          # Built from the tagged commit's CHANGELOG.md (build job): "Origami X." + section + build marker
+          NOTES_FILE="out/release-notes.md"
+          if [ ! -s "$NOTES_FILE" ]; then
+            printf 'Origami %s. Build %s. Download the APK on your phone and install it over any earlier Origami build.\n' "$VERSION" "$BUILD" > "$NOTES_FILE"
+          fi
+          MARKER=$(grep -oE '<!-- build: [0-9]+ sha: [0-9a-f]+ -->' "$NOTES_FILE" | tail -1 || true)
           if gh release view "$TAG" >/dev/null 2>&1; then
             # Already there (made by hand or an earlier run): make it a published, non-pre-release
-            # release, replace any Origami APK on it, keep its notes.
+            # release and replace any Origami APK on it. Notes: empty or the old one-line default
+            # ("Origami X. Build N. …") are replaced with the changelog notes; notes written by hand
+            # are kept, with the build marker added or updated.
             gh release edit "$TAG" --draft=false --prerelease=false --title "Origami ${VERSION}"
             for old in $(gh release view "$TAG" --json assets --jq '.assets[].name | select(startswith("Origami") and endswith(".apk"))'); do
               [ "$old" = "$APK_NAME" ] || gh release delete-asset "$TAG" "$old" -y
             done
             gh release upload "$TAG" "out/$APK_NAME" --clobber
+            gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/body.md"
+            KEPT=$(sed -E 's/<!-- build: [0-9]+ sha: [0-9a-f]+ -->//' "$RUNNER_TEMP/body.md" | grep -v '^[[:space:]]*$' || true)
+            if [ -z "$KEPT" ] || grep -qxE "Origami ${VERSION//./\\.}\. Build [0-9]+\. Download the APK .*" <<< "$KEPT"; then
+              gh release edit "$TAG" --notes-file "$NOTES_FILE"
+              echo "Notes set from the changelog"
+            elif [ -n "$MARKER" ]; then
+              if grep -qE '<!-- build: [0-9]+ sha: [0-9a-f]+ -->' "$RUNNER_TEMP/body.md"; then
+                sed -i -E "s/<!-- build: [0-9]+ sha: [0-9a-f]+ -->/$MARKER/" "$RUNNER_TEMP/body.md"
+              else
+                printf '\n\n%s\n' "$MARKER" >> "$RUNNER_TEMP/body.md"
+              fi
+              gh release edit "$TAG" --notes-file "$RUNNER_TEMP/body.md"
+              echo "Hand-written notes kept, build marker: $MARKER"
+            fi
           else
-            gh release create "$TAG" "out/$APK_NAME" --verify-tag --title "Origami ${VERSION}" --notes "$NOTES"
+            gh release create "$TAG" "out/$APK_NAME" --verify-tag --title "Origami ${VERSION}" --notes-file "$NOTES_FILE"
           fi
           gh release view "$TAG" --json tagName,isPrerelease,isDraft,url,assets --jq '{tag: .tagName, prerelease: .isPrerelease, draft: .isDraft, url: .url, assets: [.assets[].name]}'
