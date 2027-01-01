@@ -130,6 +130,21 @@ public class GlassDrawable extends GradientDrawable {
     @Nullable private RenderEffect mBackdropEffect;
     private boolean mBackdropFailed;
     private final Matrix mSourceMatrix = new Matrix();
+    /**
+     * Fold: while frozen (a folder opening or closing) the content blur is recorded once, in the
+     * host's coordinates as if it were not translated, and moved against the host's translation
+     * each frame instead of being re-recorded and re-blurred. See {@link #setContentBackdropFrozen}.
+     */
+    private boolean mBackdropFrozen;
+    /** Fold: the area the frozen backdrop covers, in untranslated host coordinates (empty: none). */
+    private final Rect mFrozenArea = new Rect();
+    private final Rect mFrozenNeed = new Rect();
+    private final Rect mFrozenLimit = new Rect();
+    /** Fold: added to every source's transform: the host's translation while recording frozen. */
+    private float mSourceShiftX;
+    private float mSourceShiftY;
+    /** Fold: how many times the frozen backdrop was recorded since it was frozen (for logs). */
+    private int mFrozenRecords;
     private final ArrayList<View> mSources = new ArrayList<>();
     private final java.util.Set<View> mGlassTree =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -266,6 +281,27 @@ public class GlassDrawable extends GradientDrawable {
     /** Fold: whether launcher views behind this surface are blurred into it too. */
     public boolean isBlurWindowContent() {
         return mBlurWindowContent;
+    }
+
+    /**
+     * Fold: freezes the content blur ({@link #setBlurWindowContent}) while the host moves, such as
+     * a folder opening or closing. The launcher views behind are recorded and blurred once and the
+     * result is moved against the host's translation every frame, so the surface looks exactly as
+     * it does at rest from its first frame (no hard swap when the animation ends) without paying
+     * a re-record and re-blur per frame. Unfreezing goes back to the live content blur, which
+     * draws the same picture once the host is at rest.
+     */
+    public void setContentBackdropFrozen(boolean frozen) {
+        if (mBackdropFrozen == frozen) return;
+        mBackdropFrozen = frozen;
+        mFrozenArea.setEmpty();
+        mFrozenRecords = 0;
+        invalidateSelf();
+    }
+
+    /** Fold: how often the frozen content blur was recorded since {@link #setContentBackdropFrozen}. */
+    public int getFrozenBackdropRecords() {
+        return mFrozenRecords;
     }
 
     @Override
@@ -678,36 +714,148 @@ public class GlassDrawable extends GradientDrawable {
         // The fallback draws this without compositor regions, so without a registered host.
         View host = mBlurHost != null ? mBlurHost : findHost();
         if (host == null) return;
+        if (mBackdropFrozen) {
+            drawFrozenBackdrop((RecordingCanvas) canvas, shape, host);
+            return;
+        }
         try {
             collectSources(host);
             if (mSources.isEmpty()) return;
-            if (mBackdrop == null) {
-                mBackdrop = new RenderNode("GlassBackdrop");
-                mBackdropEffect = RenderEffect.createBlurEffect(
-                        mBlurRadiusPx, mBlurRadiusPx, Shader.TileMode.CLAMP);
-                mBackdrop.setRenderEffect(mBackdropEffect);
-            }
+            ensureBackdropNode();
             // Record a margin around the glass so the blur has real content at its edges.
             int pad = mBlurRadiusPx * 2;
             int left = mRegion.left - pad;
             int top = mRegion.top - pad;
             mBackdrop.setPosition(left, top, mRegion.right + pad, mRegion.bottom + pad);
-            collectGlassTree();
-            RecordingCanvas rc = mBackdrop.beginRecording();
-            try {
-                rc.translate(-left, -top);
-                for (int i = 0; i < mSources.size(); i++) {
-                    drawSource(rc, host, mSources.get(i));
-                }
-            } finally {
-                mBackdrop.endRecording();
-            }
+            recordBackdrop(host, left, top, 0f, 0f);
             int save = canvas.save();
             canvas.clipPath(shape);
             ((RecordingCanvas) canvas).drawRenderNode(mBackdrop);
             canvas.restoreToCount(save);
         } catch (Throwable t) {
             // Hidden API missing on this ROM: keep the wallpaper blur only.
+            Log.w(TAG, "Window content blur unavailable", t);
+            mBackdropFailed = true;
+        }
+    }
+
+    /**
+     * Fold: the area a frozen content blur records, in untranslated host coordinates. It covers
+     * the whole panel at rest ({@code bounds}) and what this frame shows ({@code need}, already
+     * padded), so an open, which moves from its icon to rest, records once. {@code grow} (a host
+     * that moved past the last area, like a close heading to its icon) adds half the panel's size
+     * on every side so it doesn't re-record every frame. Never more than {@code limit} (the drag
+     * layer in the same coordinates) plus {@code pad}, when given.
+     */
+    public static void frozenBackdropArea(@NonNull Rect out, @NonNull Rect bounds,
+            @NonNull Rect need, int pad, boolean grow, @Nullable Rect limit) {
+        int left = bounds.left - pad;
+        int top = bounds.top - pad;
+        int right = bounds.right + pad;
+        int bottom = bounds.bottom + pad;
+        left = Math.min(left, need.left);
+        top = Math.min(top, need.top);
+        right = Math.max(right, need.right);
+        bottom = Math.max(bottom, need.bottom);
+        if (grow) {
+            int margin = Math.max(bounds.width(), bounds.height()) / 2;
+            left -= margin;
+            top -= margin;
+            right += margin;
+            bottom += margin;
+        }
+        if (limit != null) {
+            int l = Math.max(left, limit.left - pad);
+            int t = Math.max(top, limit.top - pad);
+            int r = Math.min(right, limit.right + pad);
+            int b = Math.min(bottom, limit.bottom + pad);
+            if (l < r && t < b) {
+                left = l;
+                top = t;
+                right = r;
+                bottom = b;
+            }
+        }
+        out.set(left, top, right, bottom);
+    }
+
+    private void ensureBackdropNode() {
+        if (mBackdrop == null) {
+            mBackdrop = new RenderNode("GlassBackdrop");
+            mBackdropEffect = RenderEffect.createBlurEffect(
+                    mBlurRadiusPx, mBlurRadiusPx, Shader.TileMode.CLAMP);
+            mBackdrop.setRenderEffect(mBackdropEffect);
+        }
+    }
+
+    /**
+     * Records the launcher views behind the host into {@link #mBackdrop}, whose position is
+     * already set with its top left at ({@code left}, {@code top}). {@code shiftX}/{@code shiftY}
+     * are added to every source's transform (the host's translation, for a frozen recording).
+     */
+    private void recordBackdrop(@NonNull View host, int left, int top, float shiftX, float shiftY) {
+        collectGlassTree();
+        mSourceShiftX = shiftX;
+        mSourceShiftY = shiftY;
+        RecordingCanvas rc = mBackdrop.beginRecording();
+        try {
+            rc.translate(-left, -top);
+            for (int i = 0; i < mSources.size(); i++) {
+                drawSource(rc, host, mSources.get(i));
+            }
+        } finally {
+            mBackdrop.endRecording();
+            mSourceShiftX = 0f;
+            mSourceShiftY = 0f;
+        }
+    }
+
+    /**
+     * Fold: the content blur while frozen. It is kept in untranslated host coordinates, so a host
+     * that only moves (a folder flying out of its icon) shows the views that are really behind it
+     * by drawing the same blurred node shifted against the translation. It is recorded again only
+     * when the host has moved past the area it covers, or the node was dropped.
+     */
+    private void drawFrozenBackdrop(@NonNull RecordingCanvas canvas, @NonNull Path shape,
+            @NonNull View host) {
+        try {
+            float tx = host.getTranslationX();
+            float ty = host.getTranslationY();
+            int pad = mBlurRadiusPx * 2;
+            // What this frame shows, in untranslated host coordinates.
+            mFrozenNeed.set(mRegion);
+            mFrozenNeed.offset(Math.round(tx), Math.round(ty));
+            mFrozenNeed.inset(-pad, -pad);
+            // The drag layer the sources live in, in the same coordinates: nothing to record past it.
+            Rect limit = null;
+            if (host.getParent() instanceof View) {
+                View parent = (View) host.getParent();
+                limit = mFrozenLimit;
+                limit.set(-host.getLeft() - pad, -host.getTop() - pad,
+                        parent.getWidth() - host.getLeft() + pad,
+                        parent.getHeight() - host.getTop() + pad);
+                if (!mFrozenNeed.intersect(limit)) return;
+                limit.inset(pad, pad);
+            }
+            boolean stale = mBackdrop == null || !mBackdrop.hasDisplayList()
+                    || mFrozenArea.isEmpty() || !mFrozenArea.contains(mFrozenNeed);
+            if (stale) {
+                collectSources(host);
+                if (mSources.isEmpty()) return;
+                ensureBackdropNode();
+                Rect area = mFrozenArea;
+                boolean grow = !area.isEmpty();
+                frozenBackdropArea(area, getBounds(), mFrozenNeed, pad, grow, limit);
+                mBackdrop.setPosition(area.left, area.top, area.right, area.bottom);
+                recordBackdrop(host, area.left, area.top, tx, ty);
+                mFrozenRecords++;
+            }
+            int save = canvas.save();
+            canvas.clipPath(shape);
+            canvas.translate(-tx, -ty);
+            canvas.drawRenderNode(mBackdrop);
+            canvas.restoreToCount(save);
+        } catch (Throwable t) {
             Log.w(TAG, "Window content blur unavailable", t);
             mBackdropFailed = true;
         }
@@ -742,6 +890,7 @@ public class GlassDrawable extends GradientDrawable {
             // above leaves the parent's own scroll out.
             mSourceMatrix.preTranslate(-parent.getScrollX(), -parent.getScrollY());
             host.transformMatrixToLocal(mSourceMatrix);
+            mSourceMatrix.postTranslate(mSourceShiftX, mSourceShiftY);
             rc.save();
             rc.concat(mSourceMatrix);
             rc.drawRenderNode(v.updateDisplayListIfDirty());
@@ -755,6 +904,7 @@ public class GlassDrawable extends GradientDrawable {
             // A view's own content is drawn after its scroll, which the transform leaves out.
             mSourceMatrix.preTranslate(-v.getScrollX(), -v.getScrollY());
             host.transformMatrixToLocal(mSourceMatrix);
+            mSourceMatrix.postTranslate(mSourceShiftX, mSourceShiftY);
             rc.save();
             rc.concat(mSourceMatrix);
             ((GlassBackdropContent) v).drawGlassBackdropContent(rc);
