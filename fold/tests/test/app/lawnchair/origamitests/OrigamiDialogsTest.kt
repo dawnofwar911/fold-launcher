@@ -18,6 +18,7 @@ package app.lawnchair.origamitests
 
 import android.content.Context
 import android.content.DialogInterface
+import android.os.Looper
 import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import app.lawnchair.theme.color.ColorOption
@@ -30,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -85,6 +87,8 @@ class OrigamiDialogsTest {
             .setNegativeButton(android.R.string.cancel, null)
             .create()
         dialog.show()
+        // The dialog is styled in its OnShowListener, which Dialog posts to the main looper.
+        shadowOf(Looper.getMainLooper()).idle()
         try {
             assertEquals(dark.accent, dialog.getButton(DialogInterface.BUTTON_POSITIVE).currentTextColor)
             assertEquals(dark.accent, dialog.getButton(DialogInterface.BUTTON_NEGATIVE).currentTextColor)
