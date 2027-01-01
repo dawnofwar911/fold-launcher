@@ -27,13 +27,10 @@ import app.lawnchair.preferences.scope.SettingScopes
  * - **One value.** A screen-only setting is never split per screen ([ScreenScope.isPerScreen] is
  *   false): it has no `__inner` copy, no differs dot, no place in "N settings differ" or the
  *   per-screen sheet, and Match / Copy never touch it.
- * - **Settings shows it for its screen.** With separate settings on, its row is shown only while
- *   Settings edits its screen (the pill, a peek, or the screen in use) and hidden while it edits
- *   the other one ([applies] / [shown]); settings search leaves it out then too. A whole page
- *   that is screen-only (Origami Dock, Look › Unfold animation) stays reachable: it shows an
- *   "Inner screen only" banner with an Edit inner screen button, and its rows dimmed and
- *   untouchable (`ScreenOnlyGate` in the settings UI). With separate settings off there is one
- *   set of settings and everything is shown as usual.
+ * - **Seen and changed on both screens** (Alex, 1 Jan 2027): its row (or whole page) is shown
+ *   and editable on either screen, with a quiet grey hint on the other screen ("Inner screen" /
+ *   "Applies to the inner screen", [hintOn]); settings search finds it on either screen. A change
+ *   made there writes the one value, exactly as on its own screen. No coloured tag, no dot.
  *
  * A new screen-only setting: add its stored key to [INNER] / [COVER] (or a prefix to
  * [INNER_PREFIXES]), and pass `screenOnly = Screen.INNER` (or COVER) to its row's
@@ -79,28 +76,43 @@ object ScreenOnly {
     fun isScreenOnly(key: String?): Boolean = screenOf(key) != null
 
     /**
-     * Whether a row for [screen] (null: both screens) is shown in Settings: B+ (One UI style,
-     * settings follow the screen you're holding) only on that screen ([editing] is the screen in
-     * use), whether or not the screens share their settings ([enabled] is kept for callers). On the
-     * other screen it is hidden, never drawn as a dimmed or "off" row; the page says "More …
-     * settings on the inner screen" instead.
+     * Whether a row for [screen] (null: both screens) is shown in Settings. Since 1 Jan 2027 always
+     * (Alex: "see and edit inner-only settings from the cover"): a screen-only row is shown and
+     * editable on both screens, with a grey hint on the other one ([hintOn]). [enabled] and
+     * [editing] are kept for callers.
      */
     @JvmStatic
     @Suppress("UNUSED_PARAMETER")
-    fun applies(screen: Screen?, enabled: Boolean, editing: Screen): Boolean =
-        screen == null || editing == screen
+    fun applies(screen: Screen?, enabled: Boolean, editing: Screen): Boolean = true
 
     /** [applies] for Settings' [ui] state. */
     @JvmStatic
     fun applies(screen: Screen?, ui: ScreenScope.UiState): Boolean = applies(screen, ui.enabled, ui.editing)
 
-    /** Whether Settings shows the setting stored as [key] while editing [editing] (any separate settings). */
+    /** Whether Settings shows the setting stored as [key] while editing [editing]: always (see [applies]). */
     @JvmStatic
     fun shownWhileEditing(key: String, editing: Screen): Boolean = applies(screenOf(key), enabled = true, editing = editing)
 
-    /** Whether Settings shows the setting stored as [key] in [state]: only on [key]'s own screen (B+). */
+    /** Whether Settings shows the setting stored as [key] in [state]: always (see [applies]). */
     @JvmStatic
     fun shown(key: String, state: ScreenScope.UiState): Boolean = applies(screenOf(key), state)
+
+    /**
+     * The screen a row's grey hint names while Settings is on [editing]: [screen] when the row is
+     * used on one screen only and that is the other screen ("Inner screen" on the cover, "Cover
+     * screen" on the inner one), else null (no hint: a row for both screens, or on its own screen).
+     */
+    @JvmStatic
+    fun hintOn(screen: Screen?, editing: Screen): Screen? =
+        if (screen != null && screen != editing) screen else null
+
+    /** [hintOn] for Settings' [ui] state. */
+    @JvmStatic
+    fun hintOn(screen: Screen?, ui: ScreenScope.UiState): Screen? = hintOn(screen, ui.editing)
+
+    /** [hintOn] for the setting stored as [key]. */
+    @JvmStatic
+    fun hintFor(key: String, ui: ScreenScope.UiState): Screen? = hintOn(screenOf(key), ui)
 
     /**
      * Which stored copy wins when [key] becomes screen-only: the inner screen's copy

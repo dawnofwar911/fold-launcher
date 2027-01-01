@@ -10,7 +10,7 @@
 
     <!-- Glance settings link -->
     <string name="origami_enhanced_glance_get">Get Enhanced Glance</string>
-    <string name="origami_enhanced_glance_get_summary">Origami\'s extended Glance cards are now the Enhanced Glance app</string>
+    <string name="origami_enhanced_glance_get_summary">Origami\'s extra Glance cards are now the Enhanced Glance app</string>
 
     <!-- Glance fallback card while Enhanced Glance is chosen but can't supply cards -->
     <string name="origami_glance_fallback_install_title">Get Enhanced Glance</string>

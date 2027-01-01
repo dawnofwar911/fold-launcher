@@ -61,6 +61,7 @@ import javax.inject.Inject;
 
 import app.lawnchair.preferences2.PreferenceManager2;
 import app.lawnchair.smartspace.SmartspaceAppWidgetProvider;
+import app.lawnchair.smartspace.glance.BuiltInGlanceWidgetPicker;
 import app.lawnchair.smartspace.glance.GlancePlacement;
 import app.lawnchair.smartspace.glance.GlanceWidget;
 
@@ -333,8 +334,11 @@ public class WidgetsModel {
             if (GlanceWidget.COMPONENT.equals(item.componentName)) {
                 return GlancePlacement.isFree(mContext);
             }
+            // Origami: Lawnchair's own At a Glance widget only draws the built-in Glance, so it
+            // is offered only while that is the Glance provider (and never in Move anywhere).
+            // Picker list only: the component stays enabled, so placed ones are kept.
             if (SmartspaceAppWidgetProvider.componentName.equals(item.componentName)
-                    && GlancePlacement.isFree(mContext)) {
+                    && !BuiltInGlanceWidgetPicker.offer(mContext)) {
                 return false;
             }
             if (item.widgetInfo != null) {

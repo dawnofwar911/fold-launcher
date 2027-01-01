@@ -3,7 +3,7 @@
 <resources>
     <string name="bplus_same_label" translatable="false">Same settings on both screens</string>
     <string name="bplus_same_on" translatable="false">One layout for the cover and inner screen</string>
-    <string name="bplus_same_off" translatable="false">Sizes, grids, labels and the dock have a value per screen</string>
+    <string name="bplus_same_off" translatable="false">Each screen has its own sizes, grids, labels and dock</string>
     <string name="bplus_cover_inner" translatable="false">Cover %1$s · Inner %2$s</string>
     <string name="bplus_cover_screen" translatable="false">Cover screen</string>
     <string name="bplus_inner_screen" translatable="false">Inner screen</string>
@@ -15,8 +15,6 @@
     <string name="bplus_keep_cover" translatable="false">Keep cover</string>
     <string name="bplus_keep_inner" translatable="false">Keep inner</string>
     <string name="bplus_join_failed" translatable="false">Couldn\'t combine the settings. Nothing changed</string>
-    <string name="bplus_more_inner" translatable="false">More %1$s settings on the inner screen</string>
-    <string name="bplus_more_cover" translatable="false">More %1$s settings on the cover screen</string>
     <string name="bplus_fold_to_change" translatable="false">Fold or unfold to change the other screen</string>
     <string name="bplus_restore_label" translatable="false">Restore settings from before B+</string>
     <string name="bplus_restore_summary" translatable="false">Puts every setting back as it was before the settings update (a copy made on its first start)</string>

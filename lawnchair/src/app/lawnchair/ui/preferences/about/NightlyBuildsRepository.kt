@@ -228,7 +228,7 @@ class NightlyBuildsRepository(
             return
         }
         Log.i(TAG, "downloaded ${available.name} (build ${available.buildNumber})")
-        updateState.update { UpdateState.Downloaded(file) }
+        updateState.update { UpdateState.Downloaded(file, available) }
         if (installWhenDownloaded) {
             installWhenDownloaded = false
             installOnMain(file)

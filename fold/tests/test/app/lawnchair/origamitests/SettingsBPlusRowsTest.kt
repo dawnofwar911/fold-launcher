@@ -85,16 +85,20 @@ class SettingsBPlusRowsTest {
         assertEquals(listOf("home_icon_size_factor"), SplitRowRule.splitKeys(listOf("pref_hotseatColumns", "home_icon_size_factor", "icon_shape"), SettingScopes::isPerScreen) { it in pairs })
     }
 
-    @Test fun screenOnlyRowsAreHiddenOnTheOtherScreenWhateverTheSwitch() {
+    @Test fun screenOnlyRowsAreShownOnBothScreensWhateverTheSwitch() {
+        // 1 Jan 2027: seen and edited on either screen, with a grey hint on the other one
         for (separate in listOf(false, true)) {
             val cover = ScreenScope.UiState(enabled = separate, editing = Screen.COVER, physical = Screen.COVER)
             val inner = ScreenScope.UiState(enabled = separate, editing = Screen.INNER, physical = Screen.INNER)
-            assertFalse(ScreenOnly.shown("pref_origamiDockEnabled", cover))
+            assertTrue(ScreenOnly.shown("pref_origamiDockEnabled", cover))
             assertTrue(ScreenOnly.shown("pref_origamiDockEnabled", inner))
             assertTrue(ScreenOnly.shown("fold_drawer_compact_cover", cover))
-            assertFalse(ScreenOnly.shown("fold_drawer_compact_cover", inner))
+            assertTrue(ScreenOnly.shown("fold_drawer_compact_cover", inner))
             assertTrue(ScreenOnly.shown("home_icon_size_factor", cover))
             assertTrue(ScreenOnly.shown("home_icon_size_factor", inner))
+            assertEquals(Screen.INNER, ScreenOnly.hintFor("pref_origamiDockEnabled", cover))
+            assertEquals(null, ScreenOnly.hintFor("pref_origamiDockEnabled", inner))
+            assertEquals(Screen.COVER, ScreenOnly.hintFor("fold_drawer_compact_cover", inner))
         }
     }
 }

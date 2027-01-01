@@ -110,7 +110,8 @@ fun PreferenceNavigation(
         composable<OrigamiPage>(
             deepLinks = getDeepLink(OrigamiPage()),
         ) { backStackEntry ->
-            val route: OrigamiPage = backStackEntry.toRoute()
+            // Origami: a page or row that moved opens where it is now
+            val route: OrigamiPage = app.lawnchair.ui.preferences.destinations.OrigamiLegacyPages.resolve(backStackEntry.toRoute())
             OrigamiPageScreen(OrigamiPageId.of(route.id), route.anchor)
         }
 
@@ -208,7 +209,7 @@ fun PreferenceNavigation(
         ) { OrigamiPageScreen(OrigamiPageId.GESTURES_RECENTS) }
         composable<BackupAndRestore>(
             deepLinks = getDeepLink(BackupAndRestore),
-        ) { OrigamiPageScreen(OrigamiPageId.SYSTEM) }
+        ) { OrigamiPageScreen(OrigamiPageId.BACKUP) }
 
         composable<About>(
             deepLinks = getDeepLink(About),
@@ -217,8 +218,8 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(AboutLicenses),
         ) { Acknowledgements() }
 
-        // Origami: the old debug menu route opens Developer options (System › Advanced)
-        composable<DebugMenu> { OrigamiPageScreen(OrigamiPageId.SYSTEM_DEVELOPER) }
+        // Origami: the old debug menu route opens Developer options (About & troubleshooting)
+        composable<DebugMenu> { OrigamiPageScreen(OrigamiPageId.ABOUT_DEVELOPER) }
 
         composable<SelectIcon> { backStackEntry ->
             val args: SelectIcon = backStackEntry.toRoute()
@@ -233,7 +234,7 @@ fun PreferenceNavigation(
 
         composable<ExperimentalFeatures>(
             deepLinks = getDeepLink(ExperimentalFeatures),
-        ) { OrigamiPageScreen(OrigamiPageId.SYSTEM_ADVANCED) }
+        ) { OrigamiPageScreen(OrigamiPageId.LOOK, "gnc") } // Origami: its one switch is in Look › Motion
         composable<Predictions>(
             deepLinks = getDeepLink(Predictions),
         ) { PredictionsPreferences() }

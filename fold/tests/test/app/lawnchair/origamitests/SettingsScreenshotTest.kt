@@ -27,6 +27,7 @@ import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.ui.preferences.PreferenceActivity
+import app.lawnchair.ui.preferences.about.OrigamiVersion
 import app.lawnchair.ui.preferences.destinations.OrigamiSetupGate
 import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
@@ -134,6 +135,15 @@ class SettingsScreenshotTest {
     @Config(qualifiers = INNER_NIGHT)
     fun dock_inner_dark() = shoot("dock_inner_dark", page("home/dock"))
 
+    // App drawer, with its preview at the top (placeholders: Robolectric has no launcher model)
+
+    @Test
+    fun apps_cover() = shoot("apps_cover", page("apps"))
+
+    @Test
+    @Config(qualifiers = INNER)
+    fun apps_inner() = shoot("apps_inner", page("apps"))
+
     // Search › Search bar
 
     @Test
@@ -165,11 +175,39 @@ class SettingsScreenshotTest {
     @Config(qualifiers = COVER_NIGHT)
     fun glassBlur_cover_dark() = shoot("glass_blur_cover_dark", page("look/glass"))
 
-    // Origami Dock (inner screen only)
+    // Origami Dock (inner screen only; shown on the cover too, with a grey subtitle)
 
     @Test
     @Config(qualifiers = INNER)
     fun origamiDock_inner() = shoot("origami_dock_inner", page("dock"))
+
+    /** On the cover: its settings shown and editable, under "Applies to the inner screen" (1 Jan 2027). */
+    @Test
+    fun origamiDock_cover() = shoot("origami_dock_cover", page("dock"))
+
+    // Backup & import, About & troubleshooting and its Updates page (Option C). About doesn't check
+    // for updates when it opens, so its Updates row reads the installed build offline.
+
+    @Test
+    fun backupImport_cover() = shoot("backup_import_cover", page("backup"))
+
+    /** The version shows three times here, so a fixed build keeps the image the same each run. */
+    @Test
+    fun about_cover() {
+        OrigamiVersion.currentForTests = OrigamiVersion.Build("0.1.0-0000000", 100, "0000000", isStable = false)
+        try {
+            shoot("about_cover", page("about"))
+        } finally {
+            OrigamiVersion.currentForTests = null
+        }
+    }
+
+    @Test
+    fun updates_cover() = shoot("updates_cover", page("about/updates"))
+
+    @Test
+    @Config(qualifiers = INNER)
+    fun updates_inner() = shoot("updates_inner", page("about/updates"))
 
     private fun page(id: String): PreferenceRoute = OrigamiPage(id)
 

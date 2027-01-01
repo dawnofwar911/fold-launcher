@@ -1,9 +1,6 @@
 package app.lawnchair.ui.preferences.components
 
-import android.annotation.SuppressLint
-import android.app.WallpaperManager
 import android.graphics.drawable.Drawable
-import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,14 +26,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
-import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.ui.util.isPlayStoreFlavor
 import app.lawnchair.util.FileAccessManager
 import app.lawnchair.util.FileAccessState
-import app.lawnchair.util.scaleDownToDisplaySize
+import app.lawnchair.wallpaper.PreviewWallpaper
 import com.android.launcher3.R
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import kotlinx.coroutines.Dispatchers
@@ -55,11 +50,17 @@ fun ColumnScope.WithWallpaper(
     val hasPermission = wallpaperAccessState == FileAccessState.Full
     var showPermissionDialog by remember { mutableStateOf(false) }
 
-    val wallpaperDrawable = wallpaperDrawable(hasPermission)
+    val preview = previewWallpaper(hasPermission)
 
-    content(wallpaperDrawable)
+    content(preview?.drawable)
 
-    if (displayWallpaperButton && !hasPermission && !isPlayStoreFlavor()) {
+    // Origami: access only helps a static wallpaper the preview couldn't read (a live one comes
+    // from the Shizuku capture, and a readable file needs nothing)
+    val accessWouldHelp = preview?.source.let {
+        it != PreviewWallpaper.Source.STATIC_FILE && it != PreviewWallpaper.Source.LIVE_FRAME &&
+            it != PreviewWallpaper.Source.LIVE_CAPTURE && it != PreviewWallpaper.Source.GLASS_STILL
+    } && !isLiveWallpaperNow()
+    if (displayWallpaperButton && !hasPermission && accessWouldHelp && !isPlayStoreFlavor()) {
         Row(
             horizontalArrangement = Arrangement.Center,
             modifier = modifier
@@ -101,6 +102,9 @@ fun ColumnScope.WithWallpaper(
     }
 }
 
+/** Whether a live wallpaper is set now (cached briefly by glass). */
+private fun isLiveWallpaperNow(): Boolean = app.lawnchair.blur.isLiveWallpaper()
+
 @Composable
 fun WallpaperPreview(
     wallpaper: Drawable?,
@@ -115,35 +119,29 @@ fun WallpaperPreview(
     )
 }
 
-@SuppressLint("MissingPermission")
+/**
+ * The wallpaper behind Settings' previews. Origami: from [PreviewWallpaper] (the frame home last
+ * showed for a live wallpaper, a static one where it can be read, else the wallpaper's colours or
+ * the box's theme colour), never a live wallpaper service's generic thumbnail.
+ */
 @Composable
 fun wallpaperDrawable(
     hasPermission: Boolean,
-): Drawable? {
-    val context = LocalContext.current
-    val wallpaperManager = remember { WallpaperManager.getInstance(context) }
-    val wallpaperInfo = wallpaperManager.wallpaperInfo
+): Drawable? = previewWallpaper(hasPermission)?.drawable
 
-    val wallpaperDrawable by produceState<Drawable?>(
+/** [wallpaperDrawable] and where it came from; null while it loads. */
+@Composable
+fun previewWallpaper(
+    hasPermission: Boolean,
+): PreviewWallpaper.Result? {
+    val context = LocalContext.current
+    val result by produceState<PreviewWallpaper.Result?>(
         key1 = hasPermission,
         initialValue = null,
     ) {
-        value = when {
-            wallpaperInfo != null -> wallpaperInfo.loadThumbnail(context.packageManager)
-
-            hasPermission -> {
-                withContext(Dispatchers.IO) {
-                    wallpaperManager.drawable?.let {
-                        val size = Size(it.intrinsicWidth, it.intrinsicHeight).scaleDownToDisplaySize(context)
-                        val bitmap = it.toBitmap(size.width, size.height)
-                        bitmap.toDrawable(context.resources)
-                    }
-                }
-            }
-
-            else -> null
+        value = withContext(Dispatchers.IO) {
+            runCatching { PreviewWallpaper.load(context, hasPermission) }.getOrNull()
         }
     }
-
-    return wallpaperDrawable
+    return result
 }

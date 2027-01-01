@@ -61,13 +61,12 @@ The Origami branding (launcher icon and the app name inside Lawnchair's strings)
 inside its own translation. After merging upstream Lawnchair or a translation sync, regenerate them
 with `python3 fold/tools/generate_locale_overrides.py`.
 
-**Updates:** Settings → About → Check for updates installs the newest build on your **update
-channel** over the installed one. With Settings → General → Check for updates automatically (on by
-default), Origami checks once a day and posts a notification when a new build is out; tap it to
-install.
+**Updates:** Settings → About & troubleshooting → Updates → Check for updates installs the newest
+build on your **update channel** over the installed one. With Check for updates daily on the same
+page (on by default), Origami checks once a day and posts a notification when a new build is out;
+tap it to install.
 
-Settings → General → Update channel (Settings → System → Updates in the new settings) picks which
-releases it offers:
+Update channel on that page picks which releases it offers:
 
 - **Stable** (the default, also for installs that never chose): the newest
   [release](https://github.com/dawnofwar911/origami/releases) that is not a draft or a

@@ -3,10 +3,10 @@
     <!-- Origami: Settings > Look > Motion -->
     <string name="fold_motion_heading">Motion</string>
     <string name="fold_animations_label">Fold animations</string>
-    <string name="fold_animations_description">Home unfolds when you open the phone, and folders open like a sheet</string>
+    <string name="fold_animations_description">Home unfolds with the phone; folders open like a sheet</string>
     <string name="fold_unfold_animation_label">Unfold animation</string>
     <string name="fold_unfold_style_paper">Paper unfold</string>
-    <string name="fold_unfold_style_paper_description">The two halves spring flat like opening a book, and the icons spread out from the hinge. With system animations off, only a soft light passes.</string>
+    <string name="fold_unfold_style_paper_description">The halves spring flat like a book, and icons spread from the hinge</string>
     <string name="fold_unfold_style_off">Off</string>
     <string name="fold_unfold_style_off_description">Home appears as it is</string>
 </resources>

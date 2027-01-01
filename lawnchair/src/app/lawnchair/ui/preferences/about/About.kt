@@ -16,35 +16,41 @@
 
 package app.lawnchair.ui.preferences.about
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DynamicFeed
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.VolunteerActivism
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,38 +58,46 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lawnchair.preferences.PreferenceManager
-import app.lawnchair.ui.preferences.LocalIsExpandedScreen
+import app.lawnchair.preferences.getAdapter
+import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.preferences.LocalNavController
-import app.lawnchair.ui.preferences.destinations.OrigamiPageId
 import app.lawnchair.ui.preferences.components.NavigationActionPreference
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
-import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
-import app.lawnchair.ui.preferences.components.layout.PreferenceGroupHeading
-import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
-import app.lawnchair.ui.preferences.components.layout.PreferenceLayoutLazyColumn
+import app.lawnchair.ui.preferences.components.controls.SwitchPreference
+import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
+import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
+import app.lawnchair.ui.preferences.destinations.OrigamiAnchor
+import app.lawnchair.ui.preferences.destinations.OrigamiPageId
+import app.lawnchair.ui.preferences.destinations.OrigamiPageScreen
+import app.lawnchair.ui.preferences.destinations.OrigamiTroubleshootingRows
 import app.lawnchair.ui.preferences.navigation.AboutLicenses
+import app.lawnchair.util.EnhancedAppLinks
+import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The About route (the Settings home's About card, deep links): About & troubleshooting. */
 @Composable
-fun About(
-    modifier: Modifier = Modifier,
-    viewModel: AboutViewModel = viewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+fun About() {
+    OrigamiPageScreen(OrigamiPageId.ABOUT)
+}
+
+/**
+ * Origami (Option C, 1 Jan 2027): About & troubleshooting, as Enhanced Glance's. The app (crane,
+ * name, what it is, the version: tap it 7 times for Developer options, hold it for its release or
+ * commit), Updates (one row opening About › Updates), Troubleshooting (Share debug logs, Run setup
+ * again, then Developer options once unlocked), Sister apps (Enhanced Glance and Feed, with Open),
+ * and Credits and legal. Opening it doesn't check for updates (the daily check and About › Updates
+ * do), so the page reads the same offline.
+ */
+@Composable
+internal fun OrigamiAboutPage() {
     val context = LocalContext.current
-
-    val sheetState = rememberModalBottomSheetState(true)
-    var openBottomSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
-    val prefs: PreferenceManager = PreferenceManager.getInstance(context)
+    val prefs = PreferenceManager.getInstance(context)
     val navController = LocalNavController.current
-    // Origami: tap the version 7 times to turn on Developer options (as Android's build number)
+    // Tap the version 7 times to turn on Developer options (as Android's build number)
     var versionTaps by remember { mutableStateOf(0) }
     var lastToast by remember { mutableStateOf<Toast?>(null) }
     fun devToast(text: String) {
@@ -93,7 +107,7 @@ fun About(
     val onVersionTap: () -> Unit = {
         if (prefs.enableDebugMenu.get()) {
             devToast(context.getString(R.string.origami_dev_already_on))
-            navController.navigate(OrigamiPageId.SYSTEM_DEVELOPER.route)
+            navController.navigate(OrigamiPageId.ABOUT_DEVELOPER.route)
         } else {
             versionTaps++
             val left = DEV_TAPS - versionTaps
@@ -102,7 +116,7 @@ fun About(
                     versionTaps = 0
                     prefs.enableDebugMenu.set(true)
                     devToast(context.getString(R.string.origami_dev_unlocked))
-                    navController.navigate(OrigamiPageId.SYSTEM_DEVELOPER.route)
+                    navController.navigate(OrigamiPageId.ABOUT_DEVELOPER.route)
                 }
                 left == 1 -> devToast(context.getString(R.string.origami_dev_tap_left))
                 left <= 4 -> devToast(context.getString(R.string.origami_dev_taps_left, left))
@@ -111,55 +125,19 @@ fun About(
         }
     }
 
-    // Origami: the update notification opens About to download and install the new build
-    LaunchedEffect(Unit) {
-        val intent = context.findActivity()?.intent
-        if (viewModel.updatesSupported && intent != null &&
-            intent.getBooleanExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE, false)
+    // The app: crane, name, what it is, the version
+    OrigamiAnchor("about_app") {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            intent.removeExtra(OrigamiUpdater.EXTRA_INSTALL_UPDATE)
-            viewModel.downloadAndInstall()
-        }
-    }
-    // Origami: back from allowing "install unknown apps": carry on with the install
-    LifecycleResumeEffect(Unit) {
-        viewModel.onResumed()
-        onPauseOrDispose { }
-    }
-
-    if (openBottomSheet) {
-        val updateState = uiState.updateState
-        if (updateState is UpdateState.Available) {
-            ChangesDialog(
-                changelogState = updateState.changelogState,
-                onDismiss = {
-                    scope.launch {
-                        sheetState.hide()
-                    }.invokeOnCompletion {
-                        openBottomSheet = false
-                    }
-                },
-                onDownload = {
-                    viewModel.downloadUpdate()
-                },
-                sheetState = sheetState,
-            )
-        }
-    }
-
-    PreferenceLayoutLazyColumn(
-        label = stringResource(id = R.string.about_label),
-        modifier = modifier,
-        backArrowVisible = !LocalIsExpandedScreen.current,
-    ) {
-        item {
-            Spacer(Modifier.padding(top = 8.dp))
-        }
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_origami_about),
@@ -168,51 +146,31 @@ fun About(
                         .size(72.dp)
                         .clip(CircleShape),
                 )
-            }
-        }
-        item {
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-        item {
-            Text(
-                text = stringResource(id = R.string.derived_app_name),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        // Origami: what it is, under the name
-        item {
-            Text(
-                text = stringResource(id = R.string.origami_tagline),
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item {
-            Text(
-                text = stringResource(id = R.string.origami_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-        }
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(id = R.string.derived_app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(id = R.string.origami_tagline),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(id = R.string.origami_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
                 Text(
                     text = stringResource(R.string.origami_version, OrigamiVersion.display(OrigamiVersion.current)),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
                         .combinedClickable(
                             onClick = onVersionTap,
                             onLongClick = {
@@ -220,157 +178,126 @@ fun About(
                                 val versionUrl = OrigamiVersion.versionLink(OrigamiVersion.current)
                                 context.startActivity(Intent(Intent.ACTION_VIEW, versionUrl.toUri()))
                             },
-                        ),
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    // Updates: one row with the update state; its page holds every update option
+    if (OrigamiUpdater.isSupported) {
+        PreferenceGroup {
+            OrigamiUpdatesRow()
         }
-        item {
-            UpdateSection(
-                updateState = uiState.updateState,
-                onInstall = {
-                    viewModel.installUpdate(it)
-                },
-                onForceInstall = {
-                    viewModel.installUpdate(it, forceInstall = true)
-                },
-                onViewChanges = {
-                    openBottomSheet = true
-                    scope.launch {
-                        sheetState.show()
-                    }
-                },
-                onDismissMajorUpdate = {
-                    viewModel.resetToDownloaded(it)
-                },
-                onCheck = if (viewModel.updatesSupported) {
-                    { viewModel.checkForUpdate() }
-                } else {
-                    null
-                },
+    } else if (BuildConfig.APPLICATION_ID.contains("nightly")) {
+        PreferenceGroup(heading = stringResource(R.string.updater)) {
+            OrigamiAnchor("auto_update", icon = Icons.Outlined.Update) {
+                SwitchPreference(
+                    adapter = preferenceManager2().autoUpdaterNightly.getAdapter(),
+                    label = stringResource(id = R.string.auto_updater_label),
+                    description = stringResource(id = R.string.auto_updater_description),
+                )
+            }
+        }
+    }
+
+    // Troubleshooting: Share debug logs (the one place for it), Run setup again, Developer options
+    PreferenceGroup(heading = stringResource(R.string.origami_section_troubleshooting)) {
+        OrigamiAnchor("share_logs", icon = Icons.Outlined.Share) {
+            ClickablePreference(
+                label = stringResource(R.string.fold_debug_share_logs),
+                subtitle = stringResource(R.string.fold_debug_share_logs_summary),
+                onClick = { scope.launch { app.lawnchair.debug.FoldDebugReport.share(context) } },
             )
         }
-        item {
-            Spacer(modifier = Modifier.requiredHeight(16.dp))
+        OrigamiTroubleshootingRows(developerPage = OrigamiPageId.ABOUT_DEVELOPER)
+    }
+
+    PreferenceGroup(heading = stringResource(R.string.origami_sister_apps)) {
+        SisterAppRow(
+            anchor = "sister_glance",
+            title = stringResource(R.string.origami_enhanced_glance_app),
+            icon = Icons.Outlined.AutoAwesome,
+            pkg = EnhancedAppLinks.GLANCE_PACKAGE,
+            downloadUrl = EnhancedAppLinks.GLANCE_DOWNLOAD,
+        )
+        SisterAppRow(
+            anchor = "sister_feed",
+            title = stringResource(R.string.origami_enhanced_feed_app),
+            icon = Icons.Outlined.DynamicFeed,
+            pkg = EnhancedAppLinks.FEED_PACKAGE,
+            downloadUrl = EnhancedAppLinks.FEED_DOWNLOAD,
+        )
+    }
+
+    // Credit Lawnchair and AOSP Launcher3, which Origami is based on (Apache 2.0)
+    PreferenceGroup(heading = stringResource(R.string.origami_credits_and_legal)) {
+        OrigamiAnchor("credits", icon = Icons.Outlined.VolunteerActivism) {
+            OrigamiCreditsPreference()
         }
-        // Fold: share logs without adb
-        item {
-            PreferenceGroupHeading(stringResource(R.string.fold_debug_heading))
-        }
-        item {
-            PreferenceGroupItem(cutTop = false, cutBottom = false) {
-                ClickablePreference(
-                    label = stringResource(R.string.fold_debug_share_logs),
-                    subtitle = stringResource(R.string.fold_debug_share_logs_summary),
-                    onClick = {
-                        scope.launch { app.lawnchair.debug.FoldDebugReport.share(context) }
-                    },
-                )
-            }
-        }
-        item {
-            Spacer(modifier = Modifier.requiredHeight(16.dp))
-        }
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                uiState.topLinks.forEach { link ->
-                    LawnchairLink(
-                        iconResId = link.iconResId,
-                        label = stringResource(id = link.labelResId),
-                        modifier = Modifier.weight(weight = 1f),
-                        url = link.url,
-                    )
-                }
-            }
-        }
-        // Origami: sister apps (installed version + open, else the nightly release)
-        item {
-            PreferenceGroupHeading(stringResource(R.string.origami_sister_apps))
-        }
-        item {
-            PreferenceGroupItem(cutTop = false, cutBottom = true) {
-                app.lawnchair.ui.preferences.destinations.EnhancedSisterApp(
-                    title = stringResource(R.string.origami_enhanced_glance_app),
-                    pkg = app.lawnchair.util.EnhancedAppLinks.GLANCE_PACKAGE,
-                    downloadUrl = app.lawnchair.util.EnhancedAppLinks.GLANCE_DOWNLOAD,
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(cutTop = true, cutBottom = false) {
-                app.lawnchair.ui.preferences.destinations.EnhancedSisterApp(
-                    title = stringResource(R.string.origami_enhanced_feed_app),
-                    pkg = app.lawnchair.util.EnhancedAppLinks.FEED_PACKAGE,
-                    downloadUrl = app.lawnchair.util.EnhancedAppLinks.FEED_DOWNLOAD,
-                )
-            }
-        }
-        // Origami: credit Lawnchair and AOSP Launcher3, which Origami is based on (Apache 2.0)
-        item {
-            PreferenceGroupHeading(stringResource(R.string.origami_credits))
-        }
-        item {
-            PreferenceGroupItem(cutTop = false, cutBottom = false) {
-                OrigamiCreditsPreference()
-            }
-        }
-        item {
-            PreferenceGroupHeading(
-                stringResource(R.string.legal),
+        OrigamiAnchor("acknowledgements", icon = Icons.AutoMirrored.Outlined.Article) {
+            NavigationActionPreference(
+                label = stringResource(id = R.string.acknowledgements),
+                destination = AboutLicenses,
             )
         }
-        item {
-            PreferenceGroupItem(
-                cutTop = false,
-                cutBottom = true,
-            ) {
-                NavigationActionPreference(
-                    label = stringResource(id = R.string.acknowledgements),
-                    destination = AboutLicenses,
-                )
-            }
+        OrigamiAnchor("privacy", icon = Icons.Outlined.PrivacyTip) {
+            ClickablePreference(
+                label = stringResource(id = R.string.origami_privacy_policy),
+                onClick = { context.openUrl(PRIVACY_POLICY) },
+            )
         }
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(
-                cutTop = true,
-                cutBottom = false,
-            ) {
-                ClickablePreference(
-                    label = stringResource(id = R.string.origami_privacy_policy),
-                    onClick = {
-                        val webpage = PRIVACY_POLICY.toUri()
-                        val intent = Intent(Intent.ACTION_VIEW, webpage)
-                        if (intent.resolveActivity(context.packageManager) != null) {
-                            context.startActivity(intent)
-                        }
-                    },
-                )
-            }
+        OrigamiAnchor("source_code", icon = Icons.Outlined.Code) {
+            ClickablePreference(
+                label = stringResource(id = R.string.origami_source_code),
+                onClick = { context.openUrl(OrigamiVersion.REPO_URL) },
+            )
         }
     }
 }
 
-private fun Context.findActivity(): Activity? {
-    var ctx: Context? = this
-    while (ctx is ContextWrapper) {
-        if (ctx is Activity) return ctx
-        ctx = ctx.baseContext
+/** A sister app: its installed version with Open, or where to get it with Get. */
+@Composable
+private fun SisterAppRow(anchor: String, title: String, icon: ImageVector, pkg: String, downloadUrl: String) {
+    val context = LocalContext.current
+    var version by remember { mutableStateOf(EnhancedAppLinks.installedVersion(context, pkg)) }
+    LifecycleResumeEffect(pkg) {
+        version = EnhancedAppLinks.installedVersion(context, pkg)
+        onPauseOrDispose { }
     }
-    return null
+    val installed = version
+    val open = { if (installed == null || !EnhancedAppLinks.open(context, pkg)) EnhancedAppLinks.download(context, downloadUrl) }
+    OrigamiAnchor(anchor, icon = icon) {
+        PreferenceTemplate(
+            title = { Text(title) },
+            description = {
+                Text(
+                    if (installed != null) {
+                        stringResource(R.string.origami_sister_installed_version, installed)
+                    } else {
+                        stringResource(R.string.origami_sister_not_installed)
+                    },
+                )
+            },
+            endWidget = {
+                FilledTonalButton(onClick = open) {
+                    Text(stringResource(if (installed != null) R.string.origami_sister_open else R.string.origami_sister_get_button))
+                }
+            },
+            onClick = open,
+        )
+    }
+}
+
+private fun android.content.Context.openUrl(url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+    if (intent.resolveActivity(packageManager) != null) {
+        startActivity(intent)
+    }
 }
 
 private const val PRIVACY_POLICY = "https://github.com/dawnofwar911/origami/blob/main/docs/PRIVACY.md"
+
 /** Origami: taps on the version that turn on Developer options. */
 private const val DEV_TAPS = 7

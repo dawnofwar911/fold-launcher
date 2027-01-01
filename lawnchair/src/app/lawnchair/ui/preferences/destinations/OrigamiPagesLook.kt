@@ -16,7 +16,6 @@
 
 package app.lawnchair.ui.preferences.destinations
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -51,7 +50,6 @@ import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.Tonality
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Vibration
@@ -60,10 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -71,11 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.LawnchairApp
 import app.lawnchair.animation.FolderAnimationSpeed
-import app.lawnchair.backup.layoutimport.LayoutImporter
 import app.lawnchair.backup.layoutimport.ui.importLayoutOpener
 import app.lawnchair.backup.ui.restoreBackupOpener
 import app.lawnchair.backup.ui.restoreNovaBackupOpener
@@ -121,7 +114,6 @@ import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.google.android.msdl.data.model.FeedbackLevel
 import com.patrykmichalik.opto.domain.Preference
-import kotlinx.coroutines.launch
 
 // ---- Look ----
 
@@ -213,6 +205,8 @@ internal fun OrigamiLookPage() {
                 label = stringResource(id = R.string.app_closing_animation),
             )
         }
+        // Moved from System › Advanced (Option C): it is an animation setting
+        OrigamiGestureNavContractRow()
     }
 }
 
@@ -479,131 +473,99 @@ internal fun OrigamiGesturesRecentsPage() {
             }
         }
     }
-    // Show taskbar moved to System › Advanced › Experimental (settings review P16)
 }
 
-// ---- System ----
+// ---- Backup & import ----
 
+/**
+ * Backup & import (Option C, 1 Jan 2027; was the Backup half of System): Backup (Create backup,
+ * Restore backup), From another launcher (Nova Launcher backup, Layout file) and Undo (Undo last
+ * import, Older safety backups, one line on when safety backups are saved). Plain titles; a row
+ * that comes and goes (a Glance resize copy) is last in its group, so the rest never move.
+ * Updates, Run setup again and Developer options are on About & troubleshooting.
+ */
 @Composable
-internal fun OrigamiSystemPage() {
-    val context = LocalContext.current
-    val prefs2 = preferenceManager2()
-    val scope = rememberCoroutineScope()
-    var canUndo by remember { mutableStateOf(LayoutImporter.hasUndo(context)) }
-    LifecycleResumeEffect(Unit) {
-        canUndo = LayoutImporter.hasUndo(context)
-        onPauseOrDispose { }
-    }
+internal fun OrigamiBackupPage() {
+    OrigamiBackupGroups(olderPage = OrigamiPageId.BACKUP_OLDER)
+}
+
+/** Backup, From another launcher and Undo: the backup-and-import part of Settings. */
+@Composable
+internal fun OrigamiBackupGroups(olderPage: OrigamiPageId) {
     PreferenceGroup(heading = stringResource(R.string.origami_section_backup)) {
-        OrigamiRouteRow(label = R.string.create_backup, destination = CreateBackup, anchor = "create_backup", subtitle = stringResource(R.string.create_backup_description), icon = Icons.Outlined.Backup, tone = OrigamiRowDecor.Tone.ACTION)
-        OrigamiAnchor("restore_backup", icon = Icons.Outlined.Restore, tone = OrigamiRowDecor.Tone.ACTION) {
+        OrigamiRouteRow(label = R.string.create_backup, destination = CreateBackup, anchor = "create_backup", subtitle = stringResource(R.string.origami_create_backup_summary), icon = Icons.Outlined.Backup)
+        OrigamiAnchor("restore_backup", icon = Icons.Outlined.Restore) {
             ClickablePreference(
                 label = stringResource(R.string.restore_backup),
-                subtitle = stringResource(R.string.restore_backup_description),
+                subtitle = stringResource(R.string.origami_restore_backup_summary),
                 onClick = restoreBackupOpener(),
             )
         }
-        OrigamiAnchor("import_layout", icon = Icons.Outlined.UploadFile, tone = OrigamiRowDecor.Tone.ACTION) {
-            Column {
-                ClickablePreference(
-                    label = stringResource(R.string.fold_import_layout),
-                    subtitle = stringResource(R.string.fold_import_layout_description),
-                    onClick = importLayoutOpener(),
-                )
-                if (canUndo) {
-                    ClickablePreference(
-                        label = stringResource(R.string.fold_undo_layout_import),
-                        subtitle = stringResource(R.string.fold_undo_layout_import_description),
-                        confirmationText = stringResource(R.string.fold_undo_layout_import_confirm),
-                        onClick = {
-                            scope.launch {
-                                val ok = runCatching { LayoutImporter.undo(context) }.getOrDefault(false)
-                                canUndo = LayoutImporter.hasUndo(context)
-                                Toast.makeText(
-                                    context,
-                                    if (ok) R.string.fold_undo_layout_import_done else R.string.fold_undo_layout_import_error,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        },
-                    )
-                }
-            }
-        }
-        OrigamiAnchor("restore_nova", icon = Icons.Outlined.RestorePage, tone = OrigamiRowDecor.Tone.ACTION) {
+    }
+    // One place for layouts from other launchers (was Import layout, Restore Nova backup, and
+    // Developer options' Re-run layout import)
+    PreferenceGroup(heading = stringResource(R.string.origami_section_from_launcher)) {
+        OrigamiAnchor("restore_nova", icon = Icons.Outlined.RestorePage) {
             ClickablePreference(
-                label = stringResource(R.string.restore_nova_backup),
-                subtitle = stringResource(R.string.restore_nova_backup_description),
+                label = stringResource(R.string.origami_nova_backup),
+                subtitle = stringResource(R.string.origami_nova_backup_summary),
                 onClick = restoreNovaBackupOpener(),
             )
         }
-    }
-    // Origami: undo a restore or an import from the safety backup taken just before it
-    // (anchored: Developer options › Safety backups opens it)
-    OrigamiAnchor("safety_backups") { app.lawnchair.backup.ui.SafetyBackupsGroup() }
-    val origamiUpdater = app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
-    if (origamiUpdater || BuildConfig.APPLICATION_ID.contains("nightly")) {
-        PreferenceGroup(heading = stringResource(R.string.updater)) {
-            OrigamiAnchor("auto_update", icon = Icons.Outlined.Update) {
-                SwitchPreference(
-                    adapter = prefs2.autoUpdaterNightly.getAdapter(),
-                    label = stringResource(id = if (origamiUpdater) R.string.origami_auto_update_label else R.string.auto_updater_label),
-                    description = stringResource(id = if (origamiUpdater) R.string.origami_auto_update_description else R.string.auto_updater_description),
-                )
-            }
-            if (origamiUpdater) {
-                // Stable (v* releases, the default) or Nightly (fold-nightly); its summary is the
-                // channel's status. Choosing one checks it straight away.
-                OrigamiAnchor("update_channel", icon = Icons.Outlined.NewReleases) {
-                    app.lawnchair.ui.preferences.about.UpdateChannelPreference()
-                }
-            }
-        }
-    }
-    PreferenceGroup(heading = stringResource(R.string.origami_section_origami)) {
-        OrigamiAnchor("setup_again", icon = Icons.Outlined.RocketLaunch) {
+        OrigamiAnchor("import_layout", icon = Icons.Outlined.UploadFile) {
             ClickablePreference(
-                label = stringResource(R.string.origami_setup_again),
-                subtitle = stringResource(R.string.origami_setup_again_summary),
-            ) {
-                OrigamiSetupGate.open(context)
-            }
+                label = stringResource(R.string.origami_layout_file),
+                subtitle = stringResource(R.string.origami_layout_file_summary),
+                onClick = importLayoutOpener(),
+            )
         }
     }
-    PreferenceGroup {
-        OrigamiNavRow(OrigamiPageId.SYSTEM_ADVANCED, subtitle = stringResource(R.string.origami_system_advanced_summary), icon = Icons.Outlined.Tune)
-    }
+    app.lawnchair.backup.ui.BackupUndoGroup(olderPage)
 }
 
+/**
+ * Run setup again, then Developer options once it is unlocked (7 taps on the version in About;
+ * its own switch turns it off again). Developer options is last, so nothing moves when it appears.
+ */
 @Composable
-internal fun OrigamiSystemAdvancedPage() {
-    val prefs = preferenceManager()
-    val gnc = prefs.enableGnc.getAdapter()
-    PreferenceGroup(heading = stringResource(R.string.origami_section_experimental)) {
-        OrigamiAnchor("gnc", icon = Icons.Outlined.Science) {
-            Column {
-                SwitchPreference(
-                    adapter = gnc,
-                    label = stringResource(id = R.string.gesturenavcontract_label),
-                    description = stringResource(id = R.string.gesturenavcontract_description),
-                    enabled = Utilities.ATLEAST_Q,
-                )
-                ExpandAndShrink(visible = gnc.state.value && !isGestureNavContractCompatible) {
-                    WarningPreference(stringResource(R.string.gesturenavcontract_warning_incompatibility))
-                }
-            }
+internal fun OrigamiTroubleshootingRows(developerPage: OrigamiPageId) {
+    val context = LocalContext.current
+    OrigamiAnchor("setup_again", icon = Icons.Outlined.RocketLaunch) {
+        ClickablePreference(
+            label = stringResource(R.string.origami_run_setup_again),
+            subtitle = stringResource(R.string.origami_run_setup_again_summary),
+        ) {
+            OrigamiSetupGate.open(context)
         }
-        // "Taskbar on the phone" was here: removed (stage 1, Alex 31 Dec), it fights Origami Dock.
-        // Kept off by TaskbarOffMigration (value backed up first; Developer options › Restore settings).
     }
-    // Developer options: its own page (main switch on it); also opened by tapping the version
-    // 7 times in About Origami
-    val developer = prefs.enableDebugMenu.getAdapter().state.value
-    PreferenceGroup(heading = stringResource(R.string.origami_section_developer)) {
+    val developer = preferenceManager().enableDebugMenu.getAdapter().state.value
+    if (developer) {
         OrigamiNavRow(
-            OrigamiPageId.SYSTEM_DEVELOPER,
-            subtitle = stringResource(if (developer) R.string.origami_dev_on else R.string.origami_dev_off),
+            developerPage,
+            subtitle = stringResource(R.string.origami_dev_on),
+            anchor = "developer",
             icon = Icons.Outlined.BugReport,
         )
     }
+}
+
+/** Look › Motion: GestureNavContract (was the only row of System › Advanced › Experimental). */
+@Composable
+internal fun OrigamiGestureNavContractRow() {
+    val gnc = preferenceManager().enableGnc.getAdapter()
+    OrigamiAnchor("gnc", icon = Icons.Outlined.Science) {
+        Column {
+            SwitchPreference(
+                adapter = gnc,
+                label = stringResource(id = R.string.gesturenavcontract_label),
+                description = stringResource(id = R.string.gesturenavcontract_description),
+                enabled = Utilities.ATLEAST_Q,
+            )
+            ExpandAndShrink(visible = gnc.state.value && !isGestureNavContractCompatible) {
+                WarningPreference(stringResource(R.string.gesturenavcontract_warning_incompatibility))
+            }
+        }
+    }
+    // "Taskbar on the phone" was on System › Advanced: removed (stage 1, Alex 31 Dec), it fights
+    // Origami Dock. Kept off by TaskbarOffMigration (value backed up first; Developer options › Restore settings).
 }

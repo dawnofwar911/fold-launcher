@@ -44,6 +44,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.rememberTransformAdapter
+import app.lawnchair.ui.preferences.components.layout.OrigamiScreenHintLine
 import app.lawnchair.ui.preferences.components.layout.OrigamiTitleDot
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.theme.LawnchairTheme
@@ -152,6 +153,7 @@ private fun SliderPreference(
     PreferenceTemplate(
         takesRowIcon = false,
         appendsRowDot = false,
+        placesScreenHint = true,
         title = {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -191,6 +193,8 @@ private fun SliderPreference(
         description = {
             Column {
                 if (description != null) Text(text = description)
+                // Origami: "Inner screen" on a screen-only slider on the other screen, above its track
+                OrigamiScreenHintLine()
                 Slider(
                     value = sliderValue,
                     onValueChange = { newValue ->

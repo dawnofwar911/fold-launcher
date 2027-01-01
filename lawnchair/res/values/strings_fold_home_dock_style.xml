@@ -2,14 +2,14 @@
 <!-- Origami: Dock style on the inner screen (Settings > Home screen > Dock > Icons). -->
 <resources>
     <string name="fold_home_dock_style">Dock style</string>
-    <string name="fold_home_dock_style_description">Uses your Dock icons, rows and pages. Dock items keep their order and are never removed</string>
+    <string name="fold_home_dock_style_description">Uses your dock\'s apps in order; nothing is removed</string>
     <string name="fold_home_dock_style_standard">Standard</string>
     <string name="fold_home_dock_style_standard_description">Exactly your Dock icons, rows and pages</string>
     <string name="fold_home_dock_style_extended">Extended row</string>
     <string name="fold_home_dock_style_extended_description">One row across the whole inner screen, at least 6 icons</string>
     <string name="fold_home_dock_style_two_rows">Two rows + pages</string>
     <string name="fold_home_dock_style_two_rows_description">Two rows of icons, swipe sideways in the dock for more pages</string>
-    <string name="fold_home_dock_style_changed">Dock style changed. Items that don\'t fit are kept, not removed</string>
+    <string name="fold_home_dock_style_changed">Dock style changed. Items that don\'t fit are kept</string>
     <string name="fold_home_dock_style_undo">Undo</string>
     <string name="fold_home_dock_style_min_icons">Extended row: at least %1$d on the inner screen</string>
     <string name="fold_home_dock_style_min_pages">Two rows + pages: at least %1$d on the inner screen</string>
@@ -27,7 +27,7 @@
 
     <!-- Origami: Dock styles B and C, and each style's options (docs/HOME_DOCK.md) -->
     <string name="fold_home_dock_style_tray">Swipe-up tray</string>
-    <string name="fold_home_dock_style_tray_description">Your dock as it is; swipe up on it for more apps, recents and folders</string>
+    <string name="fold_home_dock_style_tray_description">Your dock; swipe up on it for more apps, recents and folders</string>
     <string name="fold_home_dock_style_tray_short">swipe up for the tray</string>
     <string name="fold_home_dock_style_split">Split dock</string>
     <string name="fold_home_dock_style_split_description">Your apps, the search bar in the middle, then recent apps</string>

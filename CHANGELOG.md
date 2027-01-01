@@ -4,6 +4,75 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### System split into Backup & import and About & troubleshooting (1 Jan 2027)
+- Settings no longer has a System entry. In its place, **Backup & import** (Backup, restore, other
+  launchers): Backup, From another launcher and Undo, as in step 1.
+- **About Origami** is now **About & troubleshooting** (the same name and layout as Enhanced
+  Glance's): the app and its version, Updates (the same Updates page, now opened from here),
+  Troubleshooting (Share debug logs, Run setup again, and Developer options once unlocked by
+  tapping the version 7 times), Sister apps (Enhanced Glance and Feed with Open), and Credits and
+  legal (Credits, Acknowledgements, Privacy policy, Source code).
+- Updates and Share debug logs are each in one place now. Opening About no longer checks for
+  updates (the daily check and the Updates page do).
+- Links to the old pages (System, System › Updates, Developer options, Backup & restore, the
+  update notification, the launcher's settings search) open the new page and row. On the inner
+  screen the list lights the right entry, and Updates and Developer options open above About, so
+  Back goes to About. No stored setting changes.
+
+### System tidy-up, step 1 (1 Jan 2027)
+- System: Backup (Create backup, Restore backup), From another launcher (Nova Launcher backup,
+  Layout file) and Undo (one "Undo last import" row and Older safety backups, with one line on when
+  safety backups are saved). The two undo rows for the same import are now one, and the Undo group
+  is always there, so the page no longer changes shape after a restore or an import.
+- Plain row titles (no accent colour on action rows).
+- System › Advanced is gone: Use GestureNavContract API is in Look › Motion, and Developer options
+  is on System only once unlocked (tap the version 7 times in About).
+- Developer options no longer repeats Share debug logs (About has it) or Re-run layout import
+  (System › From another launcher has it). Old links to those rows open where they are now.
+- No stored setting changes.
+
+### App drawer preview (1 Jan 2027)
+- Settings › App drawer opens with a preview: a few rows of the drawer with your own apps and its
+  search bar, on your wallpaper, for the screen you're editing. It redraws as you change columns,
+  row height, icon size, labels and their size, two-line labels, compact rows on the cover and
+  Fold-aware layout (the inner screen's two panes either side of the hinge). Drawer style Folders
+  shows its folder tiles; Apps screen On Home shows the apps on a home page instead.
+- The drawer's own background shows through: its colour and opacity, or glass over the blurred
+  wallpaper.
+
+### Inner screen settings on the cover (1 Jan 2027)
+- Settings for one screen only are now shown and can be changed on both screens. On the cover,
+  Origami Dock shows all its settings under "Applies to the inner screen" (it used to be an empty
+  page), and rows like Dock style and its options, Fold-aware layout and Unfold animation say
+  "Inner screen" in grey. On the inner screen, Compact rows says "Cover screen". A change made
+  there is saved exactly as if you made it on that screen.
+- Settings search finds them on either screen.
+
+### Dock styles apply on home (1 Jan 2027)
+- Home screen › Dock › Dock style now changes the inner screen's dock the way its picture shows:
+  Extended row spreads the icons across the whole screen (it only added an icon), Split dock puts the
+  search bar between your apps and the recent apps (it did nothing), and Two rows + pages shows only
+  the page in view (the next page was drawn beside it, like one long row). Swipe-up tray unchanged.
+  Dock items never move. The debug log says what home did ("dock style: applied ...").
+
+### Updates in one place (1 Jan 2027)
+- Settings › System › Updates is the one page for updates, laid out like the Enhanced apps': Update
+  channel (Stable | Nightly as two buttons), Check for updates with what it found, then Download and
+  install (the changes first, then the download's progress, then Android's install prompt), and the
+  channel's latest build on GitHub. Automatic: Check for updates daily.
+- System and About each have one Updates row with the same status line; About's own "Check for
+  updates" text and Latest build link are gone. The update notification opens the Updates page.
+- Your update channel and daily check keep their values.
+
+### Dock style pictures and your wallpaper in previews (1 Jan 2027)
+- Home screen › Dock › Dock style: each choice shows a small picture of the inner screen's dock in
+  that style, with your own dock icons (and Split dock's recent apps) on your wallpaper.
+- Settings' previews (Dock, Home screen grid, Icons, Backup) show your wallpaper. A live wallpaper
+  used to show the wallpaper app's generic picture (a pink and orange gradient on One UI); now it
+  is the frame home last showed (kept while the Shizuku live wallpaper capture runs), else the
+  wallpaper's own colours, else the plain preview colour. The debug log says which
+  ("preview wallpaper: source=...").
+
 ### Separate home screens, groundwork (M0, 31 Dec 2026)
 - No change on screen. Each fold writes one "fold timing:" line to the debug log (how long the
   inner or cover home took to bind again and draw), the baseline for separate cover and inner

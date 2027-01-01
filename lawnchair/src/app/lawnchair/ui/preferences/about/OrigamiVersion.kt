@@ -29,8 +29,12 @@ object OrigamiVersion {
         val isStable: Boolean,
     )
 
+    /** Screenshot tests only: a fixed build, so pages that show the version read the same each run. */
+    @Volatile
+    var currentForTests: Build? = null
+
     val current: Build
-        get() = Build(
+        get() = currentForTests ?: Build(
             versionName = com.android.launcher3.BuildConfig.VERSION_NAME,
             buildNumber = com.android.launcher3.BuildConfig.BUILD_NUMBER,
             commit = com.android.launcher3.BuildConfig.COMMIT_HASH,
