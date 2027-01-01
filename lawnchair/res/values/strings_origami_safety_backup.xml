@@ -5,5 +5,5 @@
     <string name="origami_undo_last_restore">Undo last restore</string>
     <string name="origami_undo_last_import">Undo last import (full)</string>
     <string name="origami_safety_backup_description">Your home screen and settings from %1$s, saved automatically just before</string>
-    <string name="origami_older_safety_backups_description">Saved automatically before each restore or layout import (the last 3 are kept)</string>
+    <string name="origami_older_safety_backups_description">Saved before each restore or layout import (last 3 kept)</string>
 </resources>
