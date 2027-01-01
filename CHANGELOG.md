@@ -4,6 +4,19 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Separate home screens start fresh, like One UI (draft #117, 1 Jan 2027)
+- Turning off **Same home screen on both screens** no longer copies the cover to the inner screen
+  as linked items. The inner screen starts fresh: its own copy of the dock, an empty page and the
+  Glance. Backups first; Undo puts it back.
+- New under Home screen › Both screens while separate: **Copy cover home to inner screen** (every
+  page, folder, app and widget as its own copy; widgets get their own ids, one "allow widgets"
+  prompt at most, "Tap to set up" for widgets with their own set-up) and **Start inner screen
+  fresh**. Each shows both screens as they'd be after, takes a safety backup and has Undo.
+- Turning **Same home screen** back on has Undo too. Make separate only shows for widgets still
+  linked from earlier test builds. "Tap to finish setup" on widgets now reads "Tap to set up".
+- Debug logs: FoldLayout "copy cover home to inner screen: …", "start inner screen fresh: …",
+  "inner layout: Undo …", "copy cover home: bind prompt …".
+
 ### Backup and restore previews show both screens from the layout itself (1 Jan 2027)
 - The restore screen showed an empty dark box: safety backups (Undo, Older safety backups) only
   ever held a plain placeholder picture, and the preview only drew that picture. Every preview is

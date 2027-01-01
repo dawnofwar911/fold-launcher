@@ -330,7 +330,11 @@ object SeparateLayoutsMigration {
                 SeparateLayouts.createInnerTable(db, controller.getSerialNumberForUser(android.os.Process.myUserHandle()))
             }
             val maxBefore = maxOf(maxId(db, HomeLayouts.COVER_TABLE), maxId(db, HomeLayouts.INNER_TABLE))
-            keepForUndo(context, db, hadTable)
+            keepForUndo(db)
+            val p0 = SeparateLayouts.prefs(context)
+            val undoOrder = LauncherPrefs.get(context).get(LauncherPrefs.WORKSPACE_SCREEN_ORDER_INNER)
+            val undoColumns = p0.getInt(SeparateLayouts.KEY_INNER_COLUMNS, 0)
+            val undoRows = p0.getInt(SeparateLayouts.KEY_INNER_ROWS, 0)
             // Only now, with the backup taken and the rows kept for Undo: the old inner rows go
             if (tableExists(db, FoldItemStyles.TABLE)) {
                 db.execSQL(
@@ -412,6 +416,12 @@ object SeparateLayoutsMigration {
             // After the commit: the inner grid and page order (only read with the switch on)
             val p = SeparateLayouts.prefs(context)
             p.edit()
+                // what Undo puts back, written only now the rows are kept
+                .putBoolean(KEY_UNDO_READY, true)
+                .putBoolean(KEY_UNDO_HAD_TABLE, hadTable)
+                .putString(KEY_UNDO_ORDER, undoOrder)
+                .putInt(KEY_UNDO_COLUMNS, undoColumns)
+                .putInt(KEY_UNDO_ROWS, undoRows)
                 .putInt(SeparateLayouts.KEY_INNER_COLUMNS, innerColumns / m)
                 .putInt(SeparateLayouts.KEY_INNER_ROWS, innerRows / m)
                 .putString(KEY_UNDO_MADE_IDS, made.joinToString(","))
@@ -473,11 +483,8 @@ object SeparateLayoutsMigration {
         return IndependentWidgets.Outcome(r.id, id, providerName, bound, needsConfigure)
     }
 
-    /**
-     * Keeps the inner rows about to be replaced (and their styles, page order, grid) for Undo.
-     * In the caller's transaction.
-     */
-    private fun keepForUndo(context: Context, db: SQLiteDatabase, hadTable: Boolean) {
+    /** Keeps the inner rows about to be replaced, and their styles, for Undo. In the caller's transaction. */
+    private fun keepForUndo(db: SQLiteDatabase) {
         db.execSQL("DROP TABLE IF EXISTS $UNDO_TABLE")
         db.execSQL("DROP TABLE IF EXISTS $UNDO_STYLES")
         db.execSQL("CREATE TABLE $UNDO_TABLE AS SELECT * FROM ${HomeLayouts.INNER_TABLE}")
@@ -487,16 +494,6 @@ object SeparateLayoutsMigration {
                     "(SELECT ${BaseColumns._ID} FROM ${HomeLayouts.INNER_TABLE}) AND item_id NOT IN (SELECT ${BaseColumns._ID} FROM ${HomeLayouts.COVER_TABLE})",
             )
         }
-        val p = SeparateLayouts.prefs(context)
-        p.edit()
-            .putBoolean(KEY_UNDO_READY, true)
-            .putBoolean(KEY_UNDO_HAD_TABLE, hadTable)
-            .putString(KEY_UNDO_ORDER, LauncherPrefs.get(context).get(LauncherPrefs.WORKSPACE_SCREEN_ORDER_INNER))
-            .putInt(KEY_UNDO_COLUMNS, p.getInt(SeparateLayouts.KEY_INNER_COLUMNS, 0))
-            .putInt(KEY_UNDO_ROWS, p.getInt(SeparateLayouts.KEY_INNER_ROWS, 0))
-            .remove(KEY_UNDO_MADE_IDS)
-            .remove(KEY_PENDING_BIND)
-            .commit()
     }
 
     private fun forgetUndo(context: Context) {

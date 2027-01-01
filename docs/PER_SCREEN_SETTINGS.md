@@ -30,6 +30,39 @@ under the search ("Both screens share settings") is gone. Settings search finds 
 Stored inverted, as before: `pref_foldPerScreenSettings` true means the screens are separate. The
 cover's values live under each key, the inner screen's under `key__inner`.
 
+## Same home screen on both screens (separate home screens)
+
+The second switch of **Both screens** is about what is *on* home, not settings. Changed 1 Jan 2027
+(16:15, Alex, modelled on One UI with Cover screen mirroring off):
+
+- **Turning it off (separate):** the inner screen starts fresh, it no longer gets a copy of the
+  cover. Its default view is the cover's dock copied as the inner screen's own items (folders and
+  app pairs with their apps), an empty first page, and the Glance on it when the Glance is on. A
+  safety backup and a settings backup are taken first; the change is one checked, all-or-nothing
+  write; the Undo bar puts the inner screen back as it was and the switch back on. An inner home
+  kept from an earlier time asks **Use it again** / **Start fresh**.
+- **Turning it back on:** both screens show the cover's home again; the inner home is kept. Undo.
+- **While separate**, two rows under the switch (same quiet style, grey one-line subtitles):
+  - **Copy cover home to inner screen** ("Pages, folders, apps and widgets"): every page, folder,
+    app and widget of the cover as fully independent items. Cover pages pair onto the wide inner
+    page (0+1 → page 0, 2+3 → page 1). Every widget gets its own new widget id: bound silently
+    where Android allows; otherwise Android's bind prompt opens **once** for the whole copy and,
+    allowed, the rest are bound without asking. A widget with its own set-up screen, or one whose
+    bind was declined, shows a quiet **Tap to set up** placeholder on the inner screen (no chain of
+    set-up screens). Nothing stays linked to the cover.
+  - **Start inner screen fresh** ("Dock and an empty page"): back to the default inner view.
+  - Both open a sheet with the cover and the inner screen as they would be after (the backup
+    preview renderer), then **OK**. A safety backup first ("Before copying the cover home" /
+    "Before starting the inner screen fresh" under Backup & import › Undo); the cover's rows are
+    never written; inner rows are replaced only after the backup and are kept for the **Undo** bar
+    (8 s), which also gives back the widget ids the copy made. Logged under `FoldLayout`.
+- **Make separate** (widget long-press) is no longer needed: no new setup links a widget. It still
+  shows for a widget that is linked from an M3/M4 test build, so those can be split by hand; they
+  are not split automatically (a load never opens bind prompts or changes widgets on its own).
+- The changes run outside the Settings screen: folding, unfolding or rotating mid-change never
+  stops one halfway (it finishes, or its checked write rolls back), and the Undo bar and the bind
+  prompt come back with the screen.
+
 ## Rows
 
 How a row is drawn (`SplitRowRule`, `OrigamiAnchor` → `SplitScreenRow` in `OrigamiBPlus.kt`):
