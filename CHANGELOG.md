@@ -4,6 +4,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Fix: resizing a widget a second time crashed home (1 Jan 2027)
+- Resizing a widget, then touching it again to change its size more, crashed Origami (on either
+  screen), and One UI then asked which home app to use. The resize frame now closes once and
+  cleanly, so you can resize as often as you like. Nothing on the home screen was changed by the
+  crash; the size you set before it was kept.
+- The debug zip keeps the log from before a crash: a very long crash trace is shortened instead of
+  filling the log files.
+
 ### Separate home screens start fresh, like One UI (draft #117, 1 Jan 2027)
 - Turning off **Same home screen on both screens** no longer copies the cover to the inner screen
   as linked items. The inner screen starts fresh: its own copy of the dock, an empty page and the
