@@ -6,13 +6,13 @@
     <string name="glance_height_two_rows">2 rows</string>
     <string name="glance_height_two_rows_description">Bigger text, with the details on their own lines</string>
     <string name="glance_height_three_rows">3 rows</string>
-    <string name="glance_height_three_rows_description">Room for Enhanced Glance\'s Dashboard on the inner screen. The cover screen keeps 3 rows free too (the home layout is shared)</string>
+    <string name="glance_height_three_rows_description">Room for Enhanced Glance\'s Dashboard. Cover keeps 3 rows free too</string>
     <!-- Origami: the built-in Glance's width on the unfolded inner screen -->
     <string name="glance_width">Glance width on the inner screen</string>
     <string name="glance_width_normal">Normal</string>
     <string name="glance_width_normal_description">One half of the unfolded screen</string>
     <string name="glance_width_full">Full width</string>
-    <string name="glance_width_full_description">Across the whole unfolded screen, for Enhanced Glance\'s wide layouts. The second page keeps its top rows free (on the cover screen too)</string>
+    <string name="glance_width_full_description">The whole unfolded screen, for wide layouts. Page 2 keeps top rows free</string>
     <!-- Origami: moving the home screen out of the Glance's way -->
     <plurals name="glance_reflow_moved">
         <item quantity="one">Moved %1$d item to make room for the Glance</item>

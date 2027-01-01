@@ -6,11 +6,11 @@
     <string name="fold_folder_open_heading">Open folder</string>
 
     <string name="fold_folder_preset">Style</string>
-    <string name="fold_folder_preset_description">Sets everything below in one tap. You can still change each option after.</string>
+    <string name="fold_folder_preset_description">Sets every option below. You can still change each one</string>
     <string name="fold_folder_preset_pixel">Pixel</string>
-    <string name="fold_folder_preset_pixel_desc">Theme-coloured plate in your icon shape, panel opens from the folder, name at the bottom</string>
+    <string name="fold_folder_preset_pixel_desc">Theme-coloured plate, opens from the folder, name at the bottom</string>
     <string name="fold_folder_preset_oneui">One UI</string>
-    <string name="fold_folder_preset_oneui_desc">Dark see-through squircle with a 2×2 grid, solid dark panel with a light name at the top left, add and colour buttons</string>
+    <string name="fold_folder_preset_oneui_desc">Dark glass squircle, 2×2 grid, dark panel with add and colour buttons</string>
     <string name="fold_folder_preset_lawnchair">Classic</string>
     <string name="fold_folder_preset_lawnchair_desc">The standard launcher defaults</string>
     <string name="fold_folder_preset_custom">Custom</string>
@@ -18,7 +18,7 @@
     <string name="fold_folder_reapply_preset_desc">Sets every folder option back to %1$s</string>
     <string name="fold_folder_color_oneui_default">One UI dark (the style\'s own)</string>
     <string name="fold_folder_solid_plate">Solid panel</string>
-    <string name="fold_folder_solid_plate_desc">A dark plate at the set opacity over a light blur, like One UI, whatever Glass &amp; blur or Liquid glass is set to</string>
+    <string name="fold_folder_solid_plate_desc">One UI-style dark plate over a light blur, whatever glass is set to</string>
 
     <string name="fold_folder_shape">Shape</string>
     <string name="fold_folder_shape_follow">Follow icon shape</string>
@@ -41,7 +41,7 @@
     <string name="fold_folder_mini_icon_spacing">Mini-icon spacing</string>
     <string name="fold_folder_plate_blur">Blur the plate</string>
     <string name="fold_folder_panel_blur">Blur the panel</string>
-    <string name="fold_folder_blur_description">Uses Glass &amp; blur (and Liquid glass) when it\'s on for folders. Off: a plain fill.</string>
+    <string name="fold_folder_blur_description">Follows Glass &amp; blur for folders. Off: a plain fill</string>
     <string name="fold_folder_show_label">Show folder name</string>
 
     <string name="fold_folder_radius_theme">Theme corner radius</string>
@@ -58,7 +58,7 @@
     <string name="fold_folder_open_position">Opens</string>
     <string name="fold_folder_open_anchored">Next to the folder</string>
     <string name="fold_folder_open_centered">In the middle of the screen</string>
-    <string name="fold_folder_open_description">Either way it expands from the folder icon and closes back into it.</string>
+    <string name="fold_folder_open_description">Either way it opens from and closes into the icon</string>
 
     <string name="fold_folder_add_button">Add apps</string>
     <string name="fold_folder_color_button">Folder colour</string>
@@ -67,11 +67,11 @@
     <string name="fold_folder_color_title">Folder colour</string>
     <!-- Fold: open folder width and icon spacing -->
     <string name="fold_folder_panel_width_auto">Automatic panel width</string>
-    <string name="fold_folder_panel_width_auto_desc">Turn off to choose how wide open folders go; icons spread evenly across it</string>
+    <string name="fold_folder_panel_width_auto_desc">Off: choose the width; icons spread evenly across it</string>
     <string name="fold_folder_panel_width">Panel width</string>
     <string name="fold_folder_spacing_default">Default icon spacing</string>
     <string name="fold_folder_spacing_h">Spacing between icons</string>
     <string name="fold_folder_spacing_v">Spacing between rows</string>
     <string name="fold_folder_fit_contents">Fit folder to contents</string>
-    <string name="fold_folder_fit_contents_desc">Folders with few apps get fewer columns and a narrower panel. Off: every folder keeps the set columns and width, filling the first row first</string>
+    <string name="fold_folder_fit_contents_desc">Small folders get fewer columns and a narrower panel</string>
 </resources>

@@ -3,5 +3,5 @@
 <resources>
     <string name="origami_shizuku_open" translatable="false">Open Shizuku</string>
     <string name="origami_shizuku_no_permission" translatable="false">Origami doesn\'t have Shizuku\'s permission yet.</string>
-    <string name="origami_dock_shizuku_stopped" translatable="false">Shizuku isn\'t running, so dropping an app on one half may open it full screen until Shizuku is back.</string>
+    <string name="origami_dock_shizuku_stopped" translatable="false">Shizuku isn\'t running, so a half drop may open full screen until it\'s back.</string>
 </resources>

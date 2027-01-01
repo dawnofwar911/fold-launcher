@@ -15,12 +15,12 @@
     <string name="glance_size_height">Height</string>
     <string name="glance_size_width_normal">Normal</string>
     <string name="glance_size_width_full">Full width</string>
-    <string name="glance_size_height_shared">The same on both screens: the home layout is shared, so both keep these rows free.</string>
+    <string name="glance_size_height_shared">Same on both screens, as the home layout is shared.</string>
     <string name="glance_size_cover_width">The cover screen\'s Glance is always one screen wide.</string>
-    <string name="glance_size_free">Move anywhere: resize the Glance with its handles on the home screen.</string>
+    <string name="glance_size_free">Move anywhere: resize the Glance with its handles on home.</string>
     <string name="glance_size_look">Look</string>
     <string name="glance_size_plate_needs_rows">Needs a Glance 2 or 3 rows tall</string>
-    <string name="glance_size_footnote">Apps and widgets move out of the way when the Glance grows, and back when it shrinks. Undo is on the home screen.</string>
+    <string name="glance_size_footnote">Apps and widgets move aside as the Glance grows, and back as it shrinks. Undo is on home.</string>
 
     <!-- Screen tags (no differs dot on these rows) -->
     <string name="glance_tag_both">Both screens</string>
@@ -45,15 +45,15 @@
     <!-- The confirmation every bigger Glance goes through -->
     <string name="glance_bigger_title">Make the Glance bigger?</string>
     <string name="glance_bigger_needs">%1$s needs a bigger Glance.</string>
-    <string name="glance_bigger_rows">Height: %1$d rows, on both screens (the home layout is shared)</string>
+    <string name="glance_bigger_rows">Height: %1$d rows, on both screens</string>
     <string name="glance_bigger_width">Width: Full width across the inner screen</string>
-    <string name="glance_bigger_undo">Apps and widgets in the way move down. You can Undo on the home screen.</string>
+    <string name="glance_bigger_undo">Apps and widgets in the way move down. Undo is on home.</string>
     <string name="glance_bigger_confirm">Make bigger</string>
     <string name="glance_bigger_not_now">Not now</string>
 
     <!-- Origami installed but not the home app (Enhanced Glance uses its own settings then) -->
     <string name="glance_not_home_title">Origami isn\'t your home app</string>
-    <string name="glance_not_home_summary">These apply once Origami is your home app. Until then Enhanced Glance uses its own widget settings.</string>
+    <string name="glance_not_home_summary">These apply once Origami is your home app.</string>
 
     <!-- A Glance setting couldn't be saved or Enhanced Glance didn't answer (never silently do nothing) -->
     <string name="glance_settings_error_save">Couldn\'t save the Glance setting. Nothing changed.</string>
