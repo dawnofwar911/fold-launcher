@@ -14,6 +14,9 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   holds nothing. It never adds, removes, moves or resizes a widget.
 - A widget whose app sends nothing after its widget changed (Health showed only its loading
   picture until resized) is asked 3 s later: the system's content, else the app is asked to update.
+- A widget resized (DIY) below its app's minimum size is now laid out at that minimum and drawn
+  scaled down to fit its cells, and its app is told the minimum, never a smaller size: Health drew
+  only its loading picture at the smaller sizes.
 - The widget resize frame no longer stays on home after a resize: it goes 2.5 s after you let go
   of a handle, when you touch anywhere but a handle (also on the widget itself), when home is hidden,
   and when the widget's view is replaced.

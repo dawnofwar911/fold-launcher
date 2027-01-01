@@ -175,7 +175,26 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             cellW = lp.cellHSpan * mCellWidth + (lp.cellHSpan - 1) * mBorderSpace.x;
             cellH = lp.cellVSpan * mCellHeight + (lp.cellVSpan - 1) * mBorderSpace.y;
         }
-        return app.lawnchair.diy.FoldItemStyles.fitWidgetScale(info, base, cellW, cellH);
+        PointF fit = app.lawnchair.diy.FoldItemStyles.fitWidgetScale(info, base, cellW, cellH);
+        // Fold (1 Jan 2027, Health on the cover): cells below the provider's minimum size (a DIY
+        // resize past it) get the widget laid out at its minimum and drawn scaled to fit, as the
+        // provider is told (WidgetSizeHandler); below it, Health drew only its loading layout
+        if (child instanceof LauncherAppWidgetHostView hv && fit.x > 0f && fit.y > 0f
+                && hv.getAppWidgetInfo() != null
+                && !(hv.getAppWidgetInfo() instanceof com.android.launcher3.widget.LauncherAppWidgetProviderInfo li
+                        && li.isCustomWidget())) {
+            android.appwidget.AppWidgetProviderInfo pi = hv.getAppWidgetInfo();
+            int minW = app.lawnchair.foldmotion.WidgetContent.providerMinPx(pi.minWidth,
+                    pi.minResizeWidth,
+                    (pi.resizeMode & android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0);
+            int minH = app.lawnchair.foldmotion.WidgetContent.providerMinPx(pi.minHeight,
+                    pi.minResizeHeight,
+                    (pi.resizeMode & android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL) != 0);
+            float k = app.lawnchair.foldmotion.WidgetContent.minFitScale(
+                    cellW / fit.x, cellH / fit.y, minW, minH);
+            if (k < 1f) return new PointF(fit.x * k, fit.y * k);
+        }
+        return fit;
     }
 
     private void foldSetupLp(CellLayoutLayoutParams lp, float scaleX, float scaleY,
