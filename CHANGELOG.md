@@ -27,6 +27,27 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   on; previews of copies that only put back the cover's home (Glance resize, DIY, Import layout
   and its Undo) show the inner home as it stays.
 
+### Enhanced Feed matches Origami's glass texture (1 Jan 2027)
+- Enhanced Feed now gets Origami's glass texture with the other glass settings: whether
+  **Look › Glass › Texture** is on, its style (Film grain or Paper) and its intensity, so the
+  feed's glass can carry the same grain. Changing any of them updates an open feed straight away.
+- Shared core updated to origami-core v0.5.0 (glass keys version 2). The grain Origami draws is
+  unchanged. The debug zip's glass keys line now shows texture and texture intensity.
+
+### Updates sheet: readable notes instead of raw commits (1 Jan 2027)
+- **Settings › About & troubleshooting › Updates › Download and install** opens the Updates sheet as
+  before, but it no longer lists raw commits ("Merge pull request #N from …" and then every commit
+  of that branch again).
+- **Stable channel**: the release notes of each stable release between your build and the offered
+  one, newest first, under its version ("1.1.0"): headings, bullets and bold as written in the
+  changelog, links as plain text. The "Origami 1.1.0." line and the hidden build marker are left out.
+- **Nightly channel**: one line per pull request merged into main, titled with the PR's title, and
+  a grey "#116 · e39dea8 · 3h" under it (on a stable install without the commit). A commit made
+  straight on main shows its first line. A PR's own branch commits, merges of main into a branch
+  and release-version bumps are left out. Tap a line to open the PR (or the commit) on GitHub.
+- Quiet styling: grey secondary text, no coloured tags. Offline or when GitHub's limit is reached,
+  the sheet still says it couldn't load the updates and Download update still works.
+
 ### Developer options hidden by default (1 Jan 2027)
 - Developer options are hidden until you tap Version in Settings › About & troubleshooting seven
   times quickly (as Android's build number); the row then appears under Troubleshooting. Phones

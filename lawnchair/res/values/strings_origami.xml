@@ -56,6 +56,8 @@
     <!-- View changes on a stable build: "1.0.0 → 1.1.0", commit lines without the commit -->
     <string name="origami_changes_version_format" translatable="false">%1$s → %2$s</string>
     <string name="origami_changes_commit_info_no_sha" translatable="false">by %1$s • %2$s</string>
+    <!-- Updates sheet, Stable channel: a release published without notes -->
+    <string name="origami_changes_no_notes" translatable="false">No release notes</string>
     <string name="origami_update_ahead_of_stable" translatable="false">You\'re ahead of the latest stable release</string>
     <string name="origami_update_no_stable" translatable="false">No stable release yet</string>
     <!-- Settings › System › Updates: the one page for updates, worded as the Enhanced apps' Updates page -->
