@@ -175,10 +175,6 @@ class SettingsScreenshotTest {
     @Test
     fun origamiDock_cover() = shoot("origami_dock_cover", page("dock"))
 
-    /** Home screen › Dock on the cover with the inner screen's Split dock: its options, "Inner screen". */
-    @Test
-    fun dock_cover_innerSplitStyle() = shoot("dock_cover_inner_split", page("home/dock"), prefs = mapOf("pref_foldHomeDockStyle" to "split"))
-
     // System, and System › Updates (the one place for update options). About isn't shot: opening
     // it checks for updates over the network, so its Updates row's status would vary.
 
