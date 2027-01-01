@@ -102,6 +102,13 @@ public class LoaderCursor extends CursorWrapper {
     private final @Nullable LauncherRestoreEventLogger mRestoreEventLogger;
 
     private final IntArray mItemsToRemove = new IntArray();
+
+    // Origami: the home table this cursor reads (separate-layouts plan, M1). The inner layout's
+    // cursor never deletes: an item the checks would drop is skipped and kept in its table, until
+    // the checks are made per layout (M2).
+    private String mTable = Favorites.TABLE_NAME;
+    private int mLayout = app.lawnchair.layouts.HomeLayouts.COVER;
+    private int mKeptInsteadOfDeleted = 0;
     private final IntArray mRestoredRows = new IntArray();
     private final IntSparseArrayMap<GridOccupancy> mOccupied = new IntSparseArrayMap<>();
 
@@ -462,13 +469,37 @@ public class LoaderCursor extends CursorWrapper {
     public ContentWriter updater() {
        return new ContentWriter(mContext, new ContentWriter.CommitParams(
                mModel.getModelDbController(),
-               BaseColumns._ID + "= ?", new String[]{Integer.toString(id)}));
+               BaseColumns._ID + "= ?", new String[]{Integer.toString(id)}, mTable));
+    }
+
+    /**
+     * Origami: this cursor reads the home table of {@code layout} (separate-layouts plan, M1);
+     * every item it adds belongs to that layout.
+     */
+    public void setLayout(int layout) {
+        mLayout = layout;
+        mTable = app.lawnchair.layouts.HomeLayouts.tableOf(layout);
+    }
+
+    public int getLayout() {
+        return mLayout;
+    }
+
+    /** Origami: items of the inner layout the checks would have dropped, kept in their table. */
+    public int getKeptInsteadOfDeleted() {
+        return mKeptInsteadOfDeleted;
     }
 
     /**
      * Marks the current item for removal
      */
     public void markDeleted(String reason, @RestoreError String errorType) {
+        if (mLayout != app.lawnchair.layouts.HomeLayouts.COVER) {
+            // Origami: never deleted from the inner layout's table by the loader (M1)
+            mKeptInsteadOfDeleted++;
+            FileLog.e(TAG, reason + " (" + mTable + " item " + id + " skipped, kept in its table)");
+            return;
+        }
         FileLog.e(TAG, reason);
         mItemsToRemove.add(id);
         if (mRestoreEventLogger != null) {
@@ -483,7 +514,7 @@ public class LoaderCursor extends CursorWrapper {
     public boolean commitDeleted() {
         if (mItemsToRemove.size() > 0) {
             // Remove dead items
-            mModel.getModelDbController().delete(
+            mModel.getModelDbController().delete(mTable,
                     Utilities.createDbSelectionQuery(Favorites._ID, mItemsToRemove), null);
             return true;
         }
@@ -509,7 +540,7 @@ public class LoaderCursor extends CursorWrapper {
             // Update restored items that no longer require special handling
             ContentValues values = new ContentValues();
             values.put(Favorites.RESTORED, 0);
-            mModel.getModelDbController().update(values,
+            mModel.getModelDbController().update(mTable, values,
                     Utilities.createDbSelectionQuery(Favorites._ID, mRestoredRows), null);
         }
         if (mRestoreEventLogger != null) {
@@ -535,6 +566,7 @@ public class LoaderCursor extends CursorWrapper {
     public void applyCommonProperties(ItemInfo info) {
         info.id = id;
         info.container = container;
+        info.layout = mLayout; // Origami: separate layouts
         info.screenId = getInt(mScreenIndex);
         info.cellX = getInt(mCellXIndex);
         info.cellY = getInt(mCellYIndex);
@@ -569,6 +601,7 @@ public class LoaderCursor extends CursorWrapper {
      */
     public void checkAndAddItem(
             ItemInfo info, IntSparseArrayMap<ItemInfo> loadedItems, LoaderMemoryLogger logger) {
+        info.layout = mLayout; // Origami: separate layouts (folders and stacks made here too)
         if (info.itemType == Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
             // Ensure that it is a valid intent. An exception here will
             // cause the item loading to get skipped

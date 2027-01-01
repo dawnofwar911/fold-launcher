@@ -333,6 +333,15 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
             final IntSet validWidgets = IntSet.wrap(LauncherDbUtils.queryIntArray(false, db,
                     Favorites.TABLE_NAME, Favorites.APPWIDGET_ID,
                     "itemType=" + Favorites.ITEM_TYPE_APPWIDGET, null, null));
+            // Origami: the inner layout's widgets are not ghosts (separate-layouts plan: without
+            // this, every inner-only widget would be deleted on the next load). Read whenever
+            // the table exists, switch on or off, so a layout kept while off keeps its widgets.
+            if (app.lawnchair.layouts.SeparateLayouts.innerTableExists(db)) {
+                for (int id : app.lawnchair.layouts.SeparateLayouts.widgetIdsIn(db,
+                        app.lawnchair.layouts.HomeLayouts.INNER_TABLE)) {
+                    validWidgets.add(id);
+                }
+            }
             boolean isAnyWidgetRemoved = false;
             for (int widgetId : allWidgets) {
                 if (!validWidgets.contains(widgetId)) {
@@ -499,8 +508,15 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
     }
 
     private int initializeMaxItemId(SQLiteDatabase db) {
-        return getMaxId(db, "SELECT MAX(%1$s) FROM %2$s", Favorites._ID,
-                Favorites.TABLE_NAME);
+        // Origami: ids stay unique across both home tables once the inner layout's exists
+        // (separate-layouts plan, M1); without it, Launcher3's own query
+        java.util.List<String> tables = app.lawnchair.layouts.HomeLayouts.idTables(
+                app.lawnchair.layouts.SeparateLayouts.innerTableExists(db));
+        java.util.List<Integer> maxIds = new java.util.ArrayList<>();
+        for (String table : tables) {
+            maxIds.add(getMaxId(db, "SELECT MAX(%1$s) FROM %2$s", Favorites._ID, table));
+        }
+        return app.lawnchair.layouts.HomeLayouts.nextMaxId(maxIds);
     }
 
     /**
@@ -508,9 +524,14 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
      * existing screen IDs
      */
     public int getNewScreenId() {
+        return getNewScreenId(Favorites.TABLE_NAME);
+    }
+
+    /** Origami: {@link #getNewScreenId()} for one home table (each layout's own pages). */
+    public int getNewScreenId(String table) {
         return getMaxId(getWritableDatabase(),
                 "SELECT MAX(%1$s) FROM %2$s WHERE %3$s = %4$d AND %1$s >= 0",
-                Favorites.SCREEN, Favorites.TABLE_NAME, Favorites.CONTAINER,
+                Favorites.SCREEN, table, Favorites.CONTAINER,
                 Favorites.CONTAINER_DESKTOP) + 1;
     }
 

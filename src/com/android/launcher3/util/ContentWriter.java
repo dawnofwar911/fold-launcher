@@ -105,7 +105,7 @@ public class ContentWriter {
 
     public int commit() {
         if (mCommitParams != null) {
-            return mCommitParams.mDbController.update(
+            return mCommitParams.mDbController.update(mCommitParams.mTable,
                     getValues(mContext),
                     mCommitParams.mWhere, mCommitParams.mSelectionArgs);
         }
@@ -117,11 +117,20 @@ public class ContentWriter {
         final ModelDbController mDbController;
         final String mWhere;
         final String[] mSelectionArgs;
+        // Origami: the home table the row is in (favorites unless the inner layout's)
+        final String mTable;
 
         public CommitParams(ModelDbController controller, String where, String[] selectionArgs) {
+            this(controller, where, selectionArgs,
+                    com.android.launcher3.LauncherSettings.Favorites.TABLE_NAME);
+        }
+
+        public CommitParams(ModelDbController controller, String where, String[] selectionArgs,
+                String table) {
             mDbController = controller;
             mWhere = where;
             mSelectionArgs = selectionArgs;
+            mTable = table;
         }
     }
 }
