@@ -14,6 +14,10 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   holds nothing. It never adds, removes, moves or resizes a widget.
 - A widget whose app sends nothing after its widget changed (Health showed only its loading
   picture until resized) is asked 3 s later: the system's content, else the app is asked to update.
+- The Health widget's leftover loading layout behind its real content (seen when resizing): an
+  update half-applied off the main thread left the old content inside the widget. Now a widget
+  holds one content view: any extra is dropped and its content applied again from scratch, when an
+  update lands and at the home check ("widget content: … stale content view removed").
 - A widget can no longer have a stale second view (its loading layout) left behind the live one:
   adding a widget's view to a page first takes any other view of the same widget off that page,
   and the home check removes any left over (views only; the widget stays). Logged as

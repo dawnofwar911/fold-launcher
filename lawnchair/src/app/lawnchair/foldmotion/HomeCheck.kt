@@ -49,6 +49,9 @@ internal object HomeCheck {
                         val info = view.appWidgetInfo
                         if (info != null && !(info is LauncherAppWidgetProviderInfo && info.isCustomWidget)) {
                             widgets++
+                            if (!view.foldContentIsClean() && !view.foldIsDeferringUpdates()) {
+                                runCatching { view.foldRepairContent("home check: ${view.childCount} content views") }
+                            }
                             if (!view.foldHasContent()) {
                                 noContent++
                                 empty += view

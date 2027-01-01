@@ -175,6 +175,9 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         }
 
         super.updateAppWidget(remoteViews);
+        // Fold: an update half-applied off the main thread (11:19, Health) left the old content
+        // view inside this host behind the new one; one content view only
+        if (foldHostsOneContentView() && getChildCount() > 1) foldRepairContent("an update left " + getChildCount() + " content views");
 
         // The provider info or the views might have changed.
         checkIfAutoAdvance();
@@ -228,6 +231,37 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     public void onViewDataChanged(int viewId) {
         if (WidgetContent.postIfOffMain(() -> onViewDataChanged(viewId))) return;
         super.onViewDataChanged(viewId);
+    }
+
+    /**
+     * Fold: whether this host holds exactly one content view (AppWidgetHostView shows one: the
+     * provider's views, its loading layout or its error view).
+     */
+    public boolean foldContentIsClean() {
+        return !foldHostsOneContentView() || getChildCount() == 1;
+    }
+
+    /** Fold: false for host views that lay out children of their own (widget stack, placeholder). */
+    protected boolean foldHostsOneContentView() {
+        return true;
+    }
+
+    /**
+     * Fold: drops every content view and applies the last views from scratch (the loading layout
+     * first, so the provider's views are inflated anew rather than re-applied onto a view that is
+     * no longer shown). Main thread.
+     */
+    public void foldRepairContent(String why) {
+        AppWidgetProviderInfo pi = getAppWidgetInfo();
+        Log.w(WidgetContent.TAG, WidgetContent.line(
+                WidgetContent.name(getAppWidgetId(), pi != null ? pi.provider : null),
+                "stale content view removed (" + why + "); " + (mLastRemoteViews != null
+                        ? "its views applied again" : "loading layout until the provider sends")));
+        RemoteViews last = mLastRemoteViews;
+        removeAllViews();
+        super.updateAppWidget(null);
+        if (last != null) super.updateAppWidget(last);
+        mLastRemoteViews = last;
     }
 
     // Fold: run once the widget shows content from its provider (not its loading layout)
