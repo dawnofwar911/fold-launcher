@@ -1,0 +1,93 @@
+package app.lawnchair.origamitests
+
+import android.content.ComponentName
+import android.os.Looper
+import app.lawnchair.foldmotion.WidgetContent
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Widget content kept and asked for again ([WidgetContent]). 1 Jan 2027 11:19 (Alex, nightly 479):
+ * the Health widget went blank after "provider changed" was applied on the widget host's thread
+ * (CalledFromWrongThreadException) and the views update after it was lost.
+ */
+@RunWith(OrigamiRobolectricRunner::class)
+@Config(sdk = [36])
+class WidgetContentTest {
+
+    @Test fun onTheMainThreadNothingIsPostedAndTheCallerGoesOn() {
+        var ran = false
+        assertFalse(WidgetContent.postIfOffMain { ran = true })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(ran)
+    }
+
+    @Test fun updatesFromTheHostThreadRunOnTheMainThreadInTheOrderTheyCame() {
+        // startListening's batch: provider changed (clears the view) then the new views
+        val ran = Collections.synchronizedList(ArrayList<String>())
+        val posted = BooleanArray(2)
+        val done = CountDownLatch(1)
+        val main = Looper.getMainLooper().thread
+        Thread({
+            posted[0] = WidgetContent.postIfOffMain {
+                ran += "provider changed on " + (if (Thread.currentThread() == main) "main" else "other")
+            }
+            posted[1] = WidgetContent.postIfOffMain {
+                ran += "views on " + (if (Thread.currentThread() == main) "main" else "other")
+            }
+            done.countDown()
+        }, "UiThreadHelper").start()
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertTrue(posted[0] && posted[1])
+        assertTrue(ran.isEmpty())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("provider changed on main", "views on main"), ran.toList())
+    }
+
+    @Test fun aThrowWhileApplyingAnUpdateStillMeansTheHostListens() {
+        // The 11:19:45.966 case: the view's requestLayout refused the host thread
+        val wrongThread = object : RuntimeException("Only the original thread that created a view hierarchy can touch its views.") {}
+        wrongThread.stackTrace = arrayOf(
+            StackTraceElement("android.view.ViewRootImpl", "requestLayout", "ViewRootImpl.java", 3614),
+            StackTraceElement("android.appwidget.AppWidgetHostView", "applyContent", "AppWidgetHostView.java", 776),
+            StackTraceElement("android.appwidget.AppWidgetHost", "startListening", "AppWidgetHost.java", 296),
+        )
+        assertTrue(WidgetContent.failedWhileApplying(wrongThread))
+        assertTrue(WidgetContent.failedWhileApplying(RuntimeException(wrongThread)))
+    }
+
+    @Test fun aFailedSystemCallIsNotListening() {
+        val binder = RuntimeException("DeadObjectException")
+        binder.stackTrace = arrayOf(
+            StackTraceElement("android.os.BinderProxy", "transact", "BinderProxy.java", 1),
+            StackTraceElement("android.appwidget.AppWidgetHost", "startListening", "AppWidgetHost.java", 280),
+        )
+        assertFalse(WidgetContent.failedWhileApplying(binder))
+        assertFalse(WidgetContent.failedWhileApplying(null))
+    }
+
+    @Test fun eachWidgetIsAskedAgainAtMostEvery30Seconds() {
+        val l = WidgetContent.RefetchLimiter()
+        assertTrue(l.tryAsk(139, now = 1_000))
+        assertFalse(l.tryAsk(139, now = 20_000))
+        assertTrue(l.tryAsk(135, now = 20_000))
+        assertTrue(l.tryAsk(139, now = 31_000))
+    }
+
+    @Test fun theLogLineNamesTheWidgetAndItsState() {
+        val name = WidgetContent.name(139, ComponentName("com.fitbit.FitbitMobile", "com.fitbit.FitbitMobile.widget.Provider"))
+        assertEquals(
+            "widget content: id 139 com.fitbit.FitbitMobile/.widget.Provider: no content, on home; content applied again",
+            WidgetContent.line(name, "no content, on home; " + WidgetContent.Refetch.GOT_CONTENT.label),
+        )
+        assertEquals("id 7 (no provider)", WidgetContent.name(7, null))
+    }
+}

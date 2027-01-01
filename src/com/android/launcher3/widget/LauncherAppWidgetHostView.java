@@ -40,6 +40,8 @@ import android.widget.RemoteViews;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import app.lawnchair.foldmotion.WidgetContent;
+
 import com.android.launcher3.CheckLongPressHelper;
 import com.android.launcher3.Flags;
 import com.android.launcher3.R;
@@ -154,6 +156,10 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     @Override
     public void updateAppWidget(RemoteViews remoteViews) {
+        // Fold: AppWidgetHost.startListening hands pending updates over on the widget host's own
+        // thread; applying them there re-lays out home, which Android 17 refuses, and the throw
+        // dropped every update after it (a blank widget). Applied on the main thread, in order.
+        if (WidgetContent.postIfOffMain(() -> updateAppWidget(remoteViews))) return;
         if (mTrackingWidgetUpdate && remoteViews != null) {
             Log.i(TAG, "App widget with id: " + getAppWidgetId() + " loaded");
             if (ATLEAST_Q) {
@@ -179,6 +185,25 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
             mFoldOnFirstContent = null;
             post(r);
         }
+    }
+
+    @Override
+    public void onUpdateProviderInfo(AppWidgetProviderInfo info) {
+        // Fold: moved to the main thread like updateAppWidget (same queue, so a views update that
+        // came after it is applied after it)
+        if (WidgetContent.postIfOffMain(() -> onUpdateProviderInfo(info))) return;
+        boolean had = mLastRemoteViews != null;
+        super.onUpdateProviderInfo(info);
+        Log.i(WidgetContent.TAG, WidgetContent.line(
+                WidgetContent.name(getAppWidgetId(), info != null ? info.provider : null),
+                "provider info changed; content " + (had ? "cleared" : "still none")
+                        + " until the provider sends new views"));
+    }
+
+    @Override
+    public void onViewDataChanged(int viewId) {
+        if (WidgetContent.postIfOffMain(() -> onViewDataChanged(viewId))) return;
+        super.onViewDataChanged(viewId);
     }
 
     // Fold: run once the widget shows content from its provider (not its loading layout)
