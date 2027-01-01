@@ -12,8 +12,9 @@ import org.junit.Test
 
 /**
  * Settings used on one screen only (docs/PER_SCREEN_SETTINGS.md, "Settings for one screen only"):
- * one value, never a differs dot or a place in the per-screen sheet, live in Settings only while
- * it edits their screen, and per-screen copies from earlier builds folded into the one value.
+ * one value, never a differs dot or a place in the per-screen sheet, shown and editable on both
+ * screens with a grey hint on the other one (1 Jan 2027), and per-screen copies from earlier
+ * builds folded into the one value.
  */
 class ScreenOnlyTest {
 
@@ -57,37 +58,61 @@ class ScreenOnlyTest {
         assertEquals(setOf("drawer_cell_height_factor"), differing)
     }
 
-    @Test fun liveOnlyWhileEditingItsScreen() {
-        // B+: a screen-only row is shown only on its screen, whether or not the screens share
-        // their settings (One UI style: settings follow the screen you're holding)
-        assertFalse(ScreenOnly.applies(Screen.INNER, enabled = false, editing = Screen.COVER))
-        assertFalse(ScreenOnly.applies(Screen.COVER, enabled = false, editing = Screen.INNER))
-        assertTrue(ScreenOnly.applies(Screen.INNER, enabled = false, editing = Screen.INNER))
-        // Separate: the same
-        assertTrue(ScreenOnly.applies(Screen.INNER, enabled = true, editing = Screen.INNER))
-        assertFalse(ScreenOnly.applies(Screen.INNER, enabled = true, editing = Screen.COVER))
-        assertTrue(ScreenOnly.applies(Screen.COVER, enabled = true, editing = Screen.COVER))
-        assertFalse(ScreenOnly.applies(Screen.COVER, enabled = true, editing = Screen.INNER))
-        // A row for both screens always
-        assertTrue(ScreenOnly.applies(null, enabled = true, editing = Screen.COVER))
+    @Test fun shownAndEditableOnBothScreens() {
+        // Alex (1 Jan 2027): a screen-only row is seen and changed on either screen, whether or
+        // not the screens share their settings (it has one value, so the edit is the same)
+        for (enabled in listOf(false, true)) {
+            for (editing in Screen.values()) {
+                assertTrue(ScreenOnly.applies(Screen.INNER, enabled = enabled, editing = editing))
+                assertTrue(ScreenOnly.applies(Screen.COVER, enabled = enabled, editing = editing))
+                assertTrue(ScreenOnly.applies(null, enabled = enabled, editing = editing))
+            }
+        }
         // From Settings' state: peeking at the cover from the inner screen
-        assertFalse(ScreenOnly.applies(Screen.INNER, ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.INNER)))
-        assertTrue(ScreenOnly.applies(Screen.COVER, ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.INNER)))
+        assertTrue(ScreenOnly.applies(Screen.INNER, ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.INNER)))
+    }
+
+    @Test fun greyHintOnlyOnTheOtherScreen() {
+        // "Inner screen" on the cover, "Cover screen" on the inner one; nothing on its own screen
+        assertEquals(Screen.INNER, ScreenOnly.hintOn(Screen.INNER, Screen.COVER))
+        assertNull(ScreenOnly.hintOn(Screen.INNER, Screen.INNER))
+        assertEquals(Screen.COVER, ScreenOnly.hintOn(Screen.COVER, Screen.INNER))
+        assertNull(ScreenOnly.hintOn(Screen.COVER, Screen.COVER))
+        // A row for both screens never has one
+        assertNull(ScreenOnly.hintOn(null, Screen.COVER))
+        assertNull(ScreenOnly.hintOn(null, Screen.INNER))
+        // By key, with Settings' state (the screen being edited decides, not the switch)
+        val cover = ScreenScope.UiState(enabled = false, editing = Screen.COVER, physical = Screen.COVER)
+        val inner = ScreenScope.UiState(enabled = true, editing = Screen.INNER, physical = Screen.INNER)
+        assertEquals(Screen.INNER, ScreenOnly.hintFor("pref_origamiDockTrigger", cover))
+        assertNull(ScreenOnly.hintFor("pref_origamiDockTrigger", inner))
+        assertEquals(Screen.INNER, ScreenOnly.hintFor("pref_foldHomeDockStyle", cover))
+        assertEquals(Screen.COVER, ScreenOnly.hintFor("fold_drawer_compact_cover", inner))
+        assertNull(ScreenOnly.hintFor("fold_drawer_compact_cover", cover))
+        assertNull(ScreenOnly.hintFor("home_icon_size_factor", cover))
+        assertNull(ScreenOnly.hintFor("home_icon_size_factor", inner))
     }
 
     @Test fun shownByKey() {
         val coverEditing = ScreenScope.UiState(enabled = true, editing = Screen.COVER, physical = Screen.COVER)
         val innerEditing = ScreenScope.UiState(enabled = true, editing = Screen.INNER, physical = Screen.INNER)
         val off = ScreenScope.UiState(enabled = false, editing = Screen.COVER, physical = Screen.COVER)
-        assertFalse(ScreenOnly.shown("pref_origamiDockTrigger", coverEditing))
-        assertTrue(ScreenOnly.shown("pref_origamiDockTrigger", innerEditing))
-        assertFalse(ScreenOnly.shown("pref_origamiDockTrigger", off))
-        assertTrue(ScreenOnly.shown("fold_drawer_compact_cover", coverEditing))
-        assertFalse(ScreenOnly.shown("fold_drawer_compact_cover", innerEditing))
-        // Both screens: always
-        assertTrue(ScreenOnly.shown("home_icon_size_factor", coverEditing))
+        for (state in listOf(coverEditing, innerEditing, off)) {
+            for (key in listOf("pref_origamiDockTrigger", "pref_origamiDockEnabled", "fold_drawer_compact_cover", "fold_drawer_fold_aware", "pref_foldHomeDockStyle", "home_icon_size_factor")) {
+                assertTrue(key, ScreenOnly.shown(key, state))
+            }
+        }
         assertTrue(ScreenOnly.shownWhileEditing("home_icon_size_factor", Screen.INNER))
-        assertFalse(ScreenOnly.shownWhileEditing("fold_drawer_fold_aware", Screen.COVER))
+        assertTrue(ScreenOnly.shownWhileEditing("fold_drawer_fold_aware", Screen.COVER))
+        assertTrue(ScreenOnly.shownWhileEditing("fold_drawer_compact_cover", Screen.INNER))
+    }
+
+    @Test fun editingFromTheOtherScreenWritesTheOneValue() {
+        // One value: never split, so a change on the cover is the value the inner screen reads
+        for (key in listOf("pref_origamiDockTrigger", "pref_foldHomeDockStyle", "pref_foldHomeDockTrayApps", "fold_drawer_fold_aware", "fold_drawer_compact_cover", "pref_foldUnfoldAnimation")) {
+            assertTrue(key, ScreenOnly.isScreenOnly(key))
+            assertFalse(key, ScreenScope.isPerScreen(key))
+        }
     }
 
     @Test fun promoteFromTheInnerCopyOfAnInnerOnlySetting() {

@@ -21,19 +21,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.ScreenOnly
 import app.lawnchair.preferences.ScreenScope
-import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
+import app.lawnchair.ui.preferences.components.layout.LocalOrigamiRowDecor
+import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import com.android.launcher3.R
 
 /**
- * Whether a setting used only on [screen] (null: both) is shown in Settings now: only on that
- * screen, the one you're holding ([ScreenOnly.applies], B+).
+ * Whether a setting used only on [screen] (null: both) is shown in Settings now: always, on both
+ * screens, since 1 Jan 2027 ([ScreenOnly.applies]).
  */
 @Composable
 fun rememberScreenOnlyApplies(screen: ScreenScope.Screen?): Boolean {
@@ -43,41 +46,62 @@ fun rememberScreenOnlyApplies(screen: ScreenScope.Screen?): Boolean {
 }
 
 /**
+ * The screen a screen-only row's grey hint names on the screen you're holding ([ScreenOnly.hintOn]):
+ * [screen] while Settings is on the other screen, else null.
+ */
+@Composable
+fun rememberScreenOnlyHint(screen: ScreenScope.Screen?): ScreenScope.Screen? {
+    if (screen == null) return null
+    val ui by ScreenScope.uiState.collectAsState()
+    return ScreenOnly.hintOn(screen, ui)
+}
+
+/** "Inner screen" / "Cover screen": the grey hint on a row used on that screen only. */
+@Composable
+fun screenOnlyHintText(screen: ScreenScope.Screen): String = stringResource(
+    if (screen == ScreenScope.Screen.INNER) R.string.origami_inner_screen else R.string.origami_cover_screen,
+)
+
+/**
  * Origami: the one way Settings shows a setting (or a whole page, [page]) used only on [screen]
- * ([ScreenOnly], docs/PER_SCREEN_SETTINGS.md). On its screen [content] is drawn as it is. On the
- * other screen (B+, One UI style) a row is hidden (it folds away); a whole page shows one grey
- * line saying where its settings are, and nothing else: never dimmed rows or a switch that looks
- * off.
+ * ([ScreenOnly], docs/PER_SCREEN_SETTINGS.md). Alex (1 Jan 2027): screen-only settings are seen
+ * and changed on both screens. On its own screen [content] is drawn as it is. On the other screen
+ * it is drawn and editable too (a change writes the one value, exactly as on its screen), with a
+ * quiet grey hint: a row's summary gets an "Inner screen" line ([OrigamiRowDecor.screenHint],
+ * drawn by [app.lawnchair.ui.preferences.components.layout.PreferenceTemplate]); a whole page
+ * opens with one grey subtitle, "Applies to the inner screen". No coloured tag, no dot.
  */
 @Composable
 fun ScreenOnlyGate(
     screen: ScreenScope.Screen?,
     page: Boolean = false,
+    /** False for a row on a page that is itself for [screen] only: the page's subtitle says it once. */
+    showHint: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val applies = rememberScreenOnlyApplies(screen)
-    if (screen == null) {
+    val hint = rememberScreenOnlyHint(screen)
+    if (screen == null || hint == null || !showHint) {
         content()
         return
     }
-    if (!page) {
-        ExpandAndShrink(visible = applies) { content() }
-        return
-    }
-    if (applies) {
+    if (page) {
+        ScreenOnlyNote(
+            stringResource(
+                if (hint == ScreenScope.Screen.INNER) R.string.origami_screen_only_page_inner else R.string.origami_screen_only_page_cover,
+            ),
+        )
         content()
         return
     }
-    ScreenOnlyNote(
-        stringResource(
-            if (screen == ScreenScope.Screen.INNER) R.string.origami_screen_only_page_inner else R.string.origami_screen_only_page_cover,
-        ),
-    )
+    val text = screenOnlyHintText(hint)
+    val outer = LocalOrigamiRowDecor.current
+    val decor = remember(outer, text) { outer?.withScreenHint(text) ?: OrigamiRowDecor(null, false, false, screenHint = text) }
+    CompositionLocalProvider(LocalOrigamiRowDecor provides decor) { content() }
 }
 
 /**
- * One grey line, as One UI writes it: where the rest of a page's settings are ("More Dock settings
- * on the inner screen"), or where a whole page's are.
+ * One grey line, as One UI writes it: a page's note, or the subtitle of a page used on one
+ * screen only while Settings is on the other ("Applies to the inner screen").
  */
 @Composable
 fun ScreenOnlyNote(text: String, modifier: Modifier = Modifier) {

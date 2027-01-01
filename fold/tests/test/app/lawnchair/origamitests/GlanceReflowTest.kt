@@ -229,11 +229,12 @@ class GlanceReflowTest {
         listOf("glance_wide_inner", "glance_width").forEach { key ->
             assertEquals(ScreenScope.Screen.INNER, ScreenOnly.screenOf(key))
             assertTrue(ScreenOnly.shownWhileEditing(key, ScreenScope.Screen.INNER))
-            assertFalse(ScreenOnly.shownWhileEditing(key, ScreenScope.Screen.COVER))
-            // B+: hidden on the cover whether or not the screens share their settings
-            assertFalse(ScreenOnly.shown(key, ScreenScope.UiState(false, ScreenScope.Screen.COVER)))
+            assertTrue(ScreenOnly.shownWhileEditing(key, ScreenScope.Screen.COVER))
+            // 1 Jan 2027: shown on the cover too (grey "Inner screen"), whatever the switch
+            assertTrue(ScreenOnly.shown(key, ScreenScope.UiState(false, ScreenScope.Screen.COVER)))
             assertTrue(ScreenOnly.shown(key, ScreenScope.UiState(false, ScreenScope.Screen.INNER)))
-            assertFalse(ScreenOnly.shown(key, ScreenScope.UiState(true, ScreenScope.Screen.COVER)))
+            assertTrue(ScreenOnly.shown(key, ScreenScope.UiState(true, ScreenScope.Screen.COVER)))
+            assertEquals(ScreenScope.Screen.INNER, ScreenOnly.hintFor(key, ScreenScope.UiState(true, ScreenScope.Screen.COVER)))
             // The inner screen's old copy wins once
             assertEquals(key + ScreenScope.INNER_SUFFIX, ScreenOnly.promoteFrom(key, hasInnerCopy = true))
             assertEquals(null, ScreenOnly.promoteFrom(key, hasInnerCopy = false))

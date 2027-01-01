@@ -215,7 +215,7 @@ fun EnhancedGlanceAppOrderLink(
 fun GlanceWidePreference(
     modifier: Modifier = Modifier,
 ) {
-    // Inner screen only (ScreenOnly): one value, hidden while editing the cover screen
+    // Inner screen only (ScreenOnly): one value, shown and editable on both screens
     val screen by app.lawnchair.preferences.ScreenScope.uiState.collectAsState()
     val shown = app.lawnchair.preferences.ScreenOnly.shown("glance_wide_inner", screen)
     val on = preferenceManager2().glanceWideInner.getAdapter()
@@ -225,12 +225,15 @@ fun GlanceWidePreference(
     val hint = on.state.value && placement != app.lawnchair.smartspace.glance.GlancePlacement.FREE &&
         width != app.lawnchair.smartspace.glance.GlancePlacement.WIDTH_FULL
     app.lawnchair.ui.preferences.components.layout.ExpandAndShrink(visible = shown) {
-        SwitchPreference(
-            adapter = on,
-            label = stringResource(id = R.string.glance_wide_inner),
-            description = stringResource(id = R.string.glance_wide_inner_description) +
-                if (hint) "\n" + stringResource(id = R.string.glance_wide_inner_hint) else "",
-            modifier = modifier,
-        )
+        // Inner screen only: shown on the cover too, with a grey "Inner screen" hint
+        app.lawnchair.ui.preferences.components.ScreenOnlyGate(app.lawnchair.preferences.ScreenScope.Screen.INNER) {
+            SwitchPreference(
+                adapter = on,
+                label = stringResource(id = R.string.glance_wide_inner),
+                description = stringResource(id = R.string.glance_wide_inner_description) +
+                    if (hint) "\n" + stringResource(id = R.string.glance_wide_inner_hint) else "",
+                modifier = modifier,
+            )
+        }
     }
 }

@@ -198,7 +198,7 @@ private fun <T> Chips(options: List<Pair<T, String>>, selected: T, enabled: Bool
 
 /**
  * Glance & Feed › Glance size (B+ stage 3, mockup work/settings-redesign-v2/04): Height (both
- * screens) and, on the inner screen, Width are picked first and shown as Now / After; nothing is
+ * screens) and Width (inner screen; on the cover too, tagged) are picked first and shown as Now / After; nothing is
  * saved and nothing on home moves until Apply ([GlanceSizeDraft]). Cancel, back or leaving the page
  * changes nothing. The plate and frosted glass apply at once, per screen. Quiet: grey scope words, the one
  * accent for what is chosen.
@@ -231,8 +231,10 @@ internal fun OrigamiGlanceSizePage() {
         pickedWidth = pickedWidth,
     )
     val free = placement == GlancePlacement.FREE
-    // Width is an inner-screen setting: hidden on the cover (B+)
+    // Width is an inner-screen setting: shown on the cover too, tagged "Inner screen" (1 Jan 2027)
     val showWidth = app.lawnchair.preferences.ScreenOnly.shown("glance_width", ui)
+    // The Now / After drawing shows the inner screen when a width change is picked on the cover
+    // (width only shows there)
     // Enhanced Glance shows the plate read-only: tell it when it changes (rows / width are watched)
     var lastLook by remember { mutableStateOf(plate.state.value to frosted.state.value) }
     LaunchedEffect(plate.state.value, frosted.state.value) {
@@ -293,6 +295,7 @@ internal fun OrigamiGlanceSizePage() {
             )
         }
         if (draft.changed) {
+            val previewInner = inner || (isFoldableDevice && draft.width != draft.storedWidth)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -301,7 +304,7 @@ internal fun OrigamiGlanceSizePage() {
                     label = stringResource(R.string.bplus_glance_now),
                     glanceRows = draft.storedRows,
                     fullWidth = draft.storedWidth == GlancePlacement.WIDTH_FULL,
-                    inner = inner,
+                    inner = previewInner,
                     columns = columns,
                     rows = gridRows,
                     highlight = false,
@@ -311,7 +314,7 @@ internal fun OrigamiGlanceSizePage() {
                     label = stringResource(R.string.bplus_glance_after),
                     glanceRows = draft.rows,
                     fullWidth = draft.width == GlancePlacement.WIDTH_FULL,
-                    inner = inner,
+                    inner = previewInner,
                     columns = columns,
                     rows = gridRows,
                     highlight = true,
