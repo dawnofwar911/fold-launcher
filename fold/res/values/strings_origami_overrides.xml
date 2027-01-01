@@ -29,9 +29,9 @@
     <!-- A sponsored search provider's revenue share is with the Lawnchair project, so it keeps that name -->
     <string name="search_provider_sponsored_description">%1$s and Lawnchair, the open-source launcher Origami is based on, have a revenue share agreement.\n\nSearching with %1$s helps support Lawnchair.</string>
     <string name="quickswitch_ignored_warning">These settings will be ignored because Origami isn\'t set as the Recents screen provider</string>
-    <string name="glass_wallpaper_access_required_description">This device can\'t blur behind the launcher, so Origami blurs a copy of your wallpaper itself. Glass needs this access to blur. Live wallpapers can\'t be blurred</string>
-    <string name="glass_smoother_home_description">Allow wallpaper access so Origami blurs your wallpaper once itself, instead of the system blurring it on every frame. Live wallpapers keep the system blur</string>
-    <string name="glass_blur_system_note">The home screen surfaces blur the wallpaper through the system compositor. Where it can\'t blur, Origami blurs a copy of your wallpaper itself. Battery saver turns blur off; the surfaces then use a solid tint.</string>
+    <string name="glass_wallpaper_access_required_description">Glass needs wallpaper access to blur on this device. Live wallpapers can\'t be blurred</string>
+    <string name="glass_smoother_home_description">Origami blurs your wallpaper once, not every frame. Live wallpapers keep the system blur</string>
+    <string name="glass_blur_system_note">The system blurs behind home; where it can\'t, Origami blurs a copy of your wallpaper. Battery saver turns blur off.</string>
 
     <!-- At a Glance keeps its name; upstream's own provider is "Built-in" (no Lawnchair name in the UI).
          Enhanced Glance is the separate app, one more provider (smartspace_mode_enhanced_glance_app). -->

@@ -3,7 +3,7 @@
 <resources>
     <string name="fold_widget_stack_create">Create stack</string>
     <string name="fold_widget_stack_edit">Edit stack</string>
-    <string name="fold_widget_stack_edit_hint">Drag to reorder. Swipe across the stack on your Home screen to switch widgets.</string>
+    <string name="fold_widget_stack_edit_hint">Drag to reorder. Swipe across the stack on home to switch.</string>
     <string name="fold_widget_stack_add">Add widget</string>
     <string name="fold_widget_stack_remove_current">Remove from stack</string>
     <string name="fold_widget_stack_remove">Remove</string>
@@ -26,7 +26,7 @@
     <string name="fold_widget_settings">Widget settings</string>
     <string name="fold_widget_remove">Remove</string>
     <string name="fold_widget_stack_add_title">Add to stack</string>
-    <string name="fold_widget_stack_add_hint">Widgets that fit this stack. Tap one, or drag it up, to add it.</string>
+    <string name="fold_widget_stack_add_hint">Widgets that fit this stack. Tap or drag one up to add it.</string>
     <string name="fold_widget_stack_add_none">No other widgets fit this stack</string>
     <string name="fold_widget_stack_show">Show on Home screen</string>
     <string name="fold_widget_stack_remove_desc">Remove %1$s from the stack</string>

@@ -11,10 +11,10 @@
     <string name="origami_dock_main_switch" translatable="false">Use Origami Dock</string>
     <string name="origami_dock_inner_only" translatable="false">Inner screen only. The cover screen never shows the strip.</string>
     <string name="origami_dock_paused" translatable="false">Paused: the accessibility service is off</string>
-    <string name="origami_dock_paused_summary" translatable="false">Turn it on in Android\'s accessibility settings to show the strip again.</string>
+    <string name="origami_dock_paused_summary" translatable="false">Turn it back on in Android\'s accessibility settings</string>
     <string name="origami_dock_turn_on" translatable="false">Turn on</string>
     <string name="origami_dock_talkback" translatable="false">Off while TalkBack is on</string>
-    <string name="origami_dock_talkback_summary" translatable="false">Touch exploration would turn the swipe into exploring, so the strip steps aside until TalkBack is off.</string>
+    <string name="origami_dock_talkback_summary" translatable="false">The strip steps aside while TalkBack is on</string>
 
     <string name="origami_dock_section_show" translatable="false">Show the dock</string>
     <string name="origami_dock_trigger" translatable="false">Trigger</string>
@@ -27,7 +27,7 @@
     <string name="origami_dock_handle_hint" translatable="false">Handle hint</string>
     <string name="origami_dock_handle_hint_summary" translatable="false">Shows a faint pill for 1.2 s after you switch apps</string>
     <string name="origami_dock_hold_to_open" translatable="false">Hold to open</string>
-    <string name="origami_dock_hold_to_open_summary" translatable="false">Bottom strip: touch and hold 0.6 s to open the dock (off by default, since apps use long-press there; a shorter hold is passed to the app as a long-press). Edge handles always open on a hold</string>
+    <string name="origami_dock_hold_to_open_summary" translatable="false">Hold the bottom strip 0.6 s to open the dock. Shorter holds go to the app</string>
 
     <string name="origami_dock_section_apps" translatable="false">Apps</string>
     <string name="origami_dock_pinned" translatable="false">Pinned apps</string>
@@ -54,17 +54,17 @@
     <string name="origami_dock_keyboard_mode" translatable="false">With the keyboard up</string>
     <string name="origami_dock_keyboard_handle" translatable="false">Side handle</string>
     <string name="origami_dock_keyboard_hide" translatable="false">Hide</string>
-    <string name="origami_dock_keyboard_mode_summary" translatable="false">Side handle: the strip moves to a small handle on the edge above the keyboard (swipe in or hold), so the dock still opens in chat apps</string>
+    <string name="origami_dock_keyboard_mode_summary" translatable="false">Side handle: a small edge handle above the keyboard, so the dock opens in chat apps</string>
     <string name="origami_dock_hide_keyboard" translatable="false">Step aside for the keyboard</string>
-    <string name="origami_dock_hide_keyboard_summary" translatable="false">Reads Android\'s window list: only which kinds of windows are open (keyboard, picture-in-picture, the shade) and where, never what is in them. Off: the list isn\'t read and the strip stays over the keyboard.</string>
+    <string name="origami_dock_hide_keyboard_summary" translatable="false">Reads only the kind and position of open windows, never what\'s in them. Off: stays over the keyboard</string>
     <string name="origami_dock_shell_split" translatable="false">Split with Shizuku</string>
-    <string name="origami_dock_shell_split_summary" translatable="false">On One UI, dropping an app on the left or right half only splits through SystemUI\'s own split command, which needs Shizuku. Runs only from one full-screen app, never while a split is up, and turns itself off until Origami restarts if SystemUI ever restarts after a split</string>
+    <string name="origami_dock_shell_split_summary" translatable="false">Uses One UI\'s own split (needs Shizuku). Turns off until restart if SystemUI restarts</string>
     <string name="origami_dock_split_cover" translatable="false">Split preview</string>
-    <string name="origami_dock_split_cover_summary" translatable="false">When an app that isn\'t open yet goes into split view, the dock shows the split (both apps\' icons on their halves) until it is on screen, so the app never flashes full screen first. Icons and names only, nothing from the screen</string>
+    <string name="origami_dock_split_cover_summary" translatable="false">Shows both apps\' icons until a new split is ready, so nothing flashes full screen</string>
     <string name="origami_dock_hide_fullscreen" translatable="false">Hide in full-screen apps and games</string>
-    <string name="origami_dock_hide_fullscreen_summary" translatable="false">Games for now (apps that say they are one); full-screen video detection comes later</string>
+    <string name="origami_dock_hide_fullscreen_summary" translatable="false">Games for now; full-screen video comes later</string>
     <string name="origami_dock_haptics" translatable="false">Haptics</string>
-    <string name="origami_dock_haptics_summary" translatable="false">Ticks on reveal, long-press and when a drag reaches a half. Follows the system setting</string>
+    <string name="origami_dock_haptics_summary" translatable="false">Ticks on reveal, long-press and half drops. Follows system</string>
 
     <string name="origami_dock_section_permissions" translatable="false">Permissions</string>
     <string name="origami_dock_service" translatable="false">Accessibility service</string>
