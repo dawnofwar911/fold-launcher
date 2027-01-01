@@ -11,6 +11,7 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   instead of being slid there by Android, and the pill from the old place is cleared.
 - The open dock still moves up and down with the keyboard, never sideways.
 - Debug logs: new FoldDock lines for every dock and trigger position change, with the reason.
+
 ### Wide Glance tiles follow Frosted glass (1 Jan 2027)
 - On the inner screen, the small cards of the wide At a Glance (Dashboard, Card + tiles) no longer
   draw frosted glass when **Frosted glass** is off. They follow that screen's Glance backdrop:
