@@ -11,8 +11,6 @@ import com.android.launcher3.R
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -40,18 +38,9 @@ class AboutViewModel(
                 // Origami: always the real version (no Lawnchair pseudonym)
                 versionName = BuildConfig.VERSION_NAME,
                 commitHash = BuildConfig.COMMIT_HASH,
-                topLinks = topLinks(UpdateChannel.DEFAULT, null),
+                topLinks = topLinks,
                 bottomLinks = bottomLinks,
             )
-        }
-
-        // Origami: "Latest build" follows the update channel (Stable: newest stable release, Nightly: fold-nightly)
-        viewModelScope.launch {
-            combine(prefs2.updateChannel.get(), nightlyBuildsRepository.updateState) { channel, state ->
-                channel to knownStableTag(state)
-            }.distinctUntilChanged().collect { (channel, stableTag) ->
-                uiState.update { it.copy(topLinks = topLinks(channel, stableTag)) }
-            }
         }
 
         if (updatesSupported) {
@@ -96,26 +85,15 @@ class AboutViewModel(
     }
 
     companion object {
-        // Origami: its own links. Lawnchair is credited and linked under Credits (About.kt).
-        private fun topLinks(channel: UpdateChannel, stableTag: String?) = listOf(
+        // Origami: its own links. Lawnchair is credited and linked under Credits (About.kt). The
+        // channel's latest build is on System › Updates (Latest release / Latest nightly build).
+        private val topLinks = listOf(
             Link(
                 iconResId = R.drawable.ic_github,
                 labelResId = R.string.origami_source_code,
                 url = OrigamiVersion.REPO_URL,
             ),
-            Link(
-                iconResId = R.drawable.ic_new_releases,
-                labelResId = R.string.origami_latest_build,
-                url = OrigamiVersion.latestBuildUrl(channel, stableTag),
-            ),
         )
-
-        /** The newest stable release's tag when the last check found one. */
-        private fun knownStableTag(state: UpdateState): String? = when (state) {
-            is UpdateState.Available -> state.tag.takeIf { state.channel == UpdateChannel.STABLE }
-            is UpdateState.AheadOfStable -> state.stableTag
-            else -> null
-        }
 
         private val bottomLinks = emptyList<Link>()
     }

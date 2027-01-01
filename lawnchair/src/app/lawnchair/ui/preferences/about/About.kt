@@ -32,10 +32,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +66,6 @@ import app.lawnchair.ui.preferences.navigation.AboutLicenses
 import com.android.launcher3.R
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun About(
     modifier: Modifier = Modifier,
@@ -77,8 +74,6 @@ fun About(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val sheetState = rememberModalBottomSheetState(true)
-    var openBottomSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val prefs: PreferenceManager = PreferenceManager.getInstance(context)
@@ -125,26 +120,6 @@ fun About(
     LifecycleResumeEffect(Unit) {
         viewModel.onResumed()
         onPauseOrDispose { }
-    }
-
-    if (openBottomSheet) {
-        val updateState = uiState.updateState
-        if (updateState is UpdateState.Available) {
-            ChangesDialog(
-                changelogState = updateState.changelogState,
-                onDismiss = {
-                    scope.launch {
-                        sheetState.hide()
-                    }.invokeOnCompletion {
-                        openBottomSheet = false
-                    }
-                },
-                onDownload = {
-                    viewModel.downloadUpdate()
-                },
-                sheetState = sheetState,
-            )
-        }
     }
 
     PreferenceLayoutLazyColumn(
@@ -227,33 +202,17 @@ fun About(
         item {
             Spacer(modifier = Modifier.height(8.dp))
         }
-        item {
-            UpdateSection(
-                updateState = uiState.updateState,
-                onInstall = {
-                    viewModel.installUpdate(it)
-                },
-                onForceInstall = {
-                    viewModel.installUpdate(it, forceInstall = true)
-                },
-                onViewChanges = {
-                    openBottomSheet = true
-                    scope.launch {
-                        sheetState.show()
-                    }
-                },
-                onDismissMajorUpdate = {
-                    viewModel.resetToDownloaded(it)
-                },
-                onCheck = if (viewModel.updatesSupported) {
-                    { viewModel.checkForUpdate() }
-                } else {
-                    null
-                },
-            )
-        }
-        item {
-            Spacer(modifier = Modifier.requiredHeight(16.dp))
+        // Origami: one Updates row (the update state), opening System › Updates, where every
+        // update option is (as the Enhanced apps' About › Updates)
+        if (viewModel.updatesSupported) {
+            item {
+                PreferenceGroupItem(cutTop = false, cutBottom = false) {
+                    OrigamiUpdatesRow()
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.requiredHeight(16.dp))
+            }
         }
         // Fold: share logs without adb
         item {

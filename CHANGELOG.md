@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Updates in one place (1 Jan 2027)
+- Settings › System › Updates is the one page for updates, laid out like the Enhanced apps': Update
+  channel (Stable | Nightly as two buttons), Check for updates with what it found, then Download and
+  install (the changes first, then the download's progress, then Android's install prompt), and the
+  channel's latest build on GitHub. Automatic: Check for updates daily.
+- System and About each have one Updates row with the same status line; About's own "Check for
+  updates" text and Latest build link are gone. The update notification opens the Updates page.
+- Your update channel and daily check keep their values.
+
 ### Separate home screens, groundwork (M0, 31 Dec 2026)
 - No change on screen. Each fold writes one "fold timing:" line to the debug log (how long the
   inner or cover home took to bind again and draw), the baseline for separate cover and inner

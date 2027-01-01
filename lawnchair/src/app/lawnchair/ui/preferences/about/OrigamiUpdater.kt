@@ -13,7 +13,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.ui.preferences.PreferenceActivity
-import app.lawnchair.ui.preferences.navigation.About as AboutRoute
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import java.util.concurrent.atomic.AtomicBoolean
@@ -27,7 +26,7 @@ import kotlinx.coroutines.launch
  * Origami: the once-a-day update check on the chosen update channel ([UpdateChannel]: Stable by
  * default, or Nightly). The launcher calls [maybeAutoCheck] when it comes to the front; at most one check runs per day (one an hour after a failed one), only while
  * "Check for updates automatically" is on. A new build posts one notification; tapping it opens
- * Settings > About, which downloads the build and opens the installer.
+ * Settings › System › Updates, which downloads the build and opens the installer.
  * Log tag: FoldUpdate.
  */
 object OrigamiUpdater {
@@ -125,7 +124,8 @@ object OrigamiUpdater {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ),
             )
-            val intent = PreferenceActivity.createIntent(context, AboutRoute).apply {
+            // Opens System › Updates, which downloads and installs it (About still handles the extra)
+            val intent = PreferenceActivity.createIntent(context, app.lawnchair.ui.preferences.destinations.OrigamiPageId.SYSTEM_UPDATES.route).apply {
                 putExtra(EXTRA_INSTALL_UPDATE, true)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
