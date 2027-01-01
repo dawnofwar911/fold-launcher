@@ -714,11 +714,11 @@ class PreferenceManager2 @Inject constructor(
     )
 
     // Origami: page indicator dots drawn as folded paper (diamonds, and a pointed strip for the
-    // current page). On by default for fresh installs only (OrigamiLook).
+    // current page). On by default for fresh installs only (OrigamiLook). Applies live: every
+    // page indicator follows it (PaperPageDots), no launcher recreate.
     val foldPaperPageDots = preference(
         key = booleanPreferencesKey(name = "fold_paper_page_dots"),
         defaultValue = OrigamiLook.usesOrigamiDefaults(context),
-        onSet = { reloadHelper.recreate() },
     )
 
     val workspaceTextColor = preference(
