@@ -210,7 +210,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     private static final long FOLD_ASK_AFTER_PROVIDER_CHANGE_MS = 3000;
     private final Runnable mFoldAskAfterProviderChange = () -> {
         if (foldHasContent() || !isAttachedToWindow()
-                || !(mActivityContext instanceof com.android.launcher3.Launcher launcher)) {
+                || !(ActivityContext.lookupContext(getContext()) instanceof com.android.launcher3.Launcher launcher)) {
             return;
         }
         if (!WidgetContent.getLimiter().tryAsk(getAppWidgetId(), SystemClock.uptimeMillis())) return;
