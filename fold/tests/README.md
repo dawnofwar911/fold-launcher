@@ -156,6 +156,15 @@ JVM unit tests for Origami's own pure logic (JUnit 4; the `test` source set and
   layout; `favorites` recreated empty keeps the inner table; a linked widget id is deleted only once no
   row of either table uses it (removal on one screen, a stack member, an uninstall removing both rows
   and deleting the id once), and the ghost clean-up and system restore keep inner-only widgets.
+- `SeparateLayoutsBindTest`: separate home screens, the inner layout itself (`WideHome`,
+  `LayoutBindSet`, `HomeLayouts.layoutForAddedItem`; plan M2): with Same home screen on every answer is
+  today's (two paired panels, the cover's grid, today's Glance rows and width, every item bound, new items
+  on the cover); with it off the inner screen is one wide page (panel count 1, no pairing, grid = today's
+  rows x twice today's columns unless set, fine grid included), the loader checks inner rows against the
+  inner grid, the cover's page 1 keeps no Glance rows, a full-width Glance is a wide item rather than a
+  paired overlay, a bind shows only the shown layout (folder contents with their folder), a prepared set
+  is used only while the model is unchanged, the fold timing line says whether it was preloaded, and new
+  items land in the layout (or folder) they're added to.
 
 ```
 ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
