@@ -80,8 +80,10 @@ class OrigamiSearchEntry(
  * Origami Dock's rows, there only while Use Origami Dock is on. [EG_GLANCE] is Origami's Enhanced
  * Glance hosting rows (placement, height, plate, and the wide-Glance ones): there only while
  * Enhanced Glance is the Glance source ([EgGlanceState]); otherwise upstream's layout is used.
- * [INNER_SCREEN] / [COVER_SCREEN] is a row used on one screen only (ScreenOnly): hidden while
- * separate settings are on and Settings edits the other screen.
+ * [INNER_SCREEN] / [COVER_SCREEN] is a row used on one screen only (ScreenOnly): since 1 Jan 2027
+ * it is found on both screens (its row is shown there with a grey hint). [COVER_HELD] is a row
+ * that only does something on one panel (Dock width, search bar position: the inner screen's
+ * Dock style and two panels decide them), so its page shows it only while the cover is held.
  */
 enum class OrigamiRowCondition {
     ALWAYS,
@@ -95,6 +97,8 @@ enum class OrigamiRowCondition {
     EG_GLANCE_INNER,
     INNER_SCREEN,
     COVER_SCREEN,
+    /** Settings is on the cover (a row the inner screen's layout decides). */
+    COVER_HELD,
     /** Home screen › Dock › Show background is on (Margins). */
     DOCK_BACKGROUND,
     /** Dock rows / pages: hidden on the inner screen when its Dock style sets them. */
@@ -115,10 +119,12 @@ enum class OrigamiRowCondition {
         DOCK_ON -> runCatching { PreferenceManager.getInstance(context).origamiDockEnabled.get() }.getOrDefault(false)
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         EG_GLANCE -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false)
+        // Shown on both screens since 1 Jan 2027 (ScreenOnly.applies)
         EG_GLANCE_INNER -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false) &&
             ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         INNER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         COVER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.COVER, ScreenScope.uiState.value)
+        COVER_HELD -> ScreenScope.uiState.value.editing == ScreenScope.Screen.COVER
         FOLDABLE -> com.android.launcher3.InvariantDeviceProfile.deviceType == com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
         DOCK_BACKGROUND -> runCatching { PreferenceManager.getInstance(context).hotseatBG.get() }.getOrDefault(true)
         DOCK_ROWS_SHOWN, DOCK_PAGES_SHOWN -> runCatching {
@@ -195,9 +201,9 @@ object OrigamiSettingsIndex {
         e(R.string.dock_icons, OrigamiPageId.HOME_DOCK, "dock_icons", "dock icons, dock columns"),
         e(R.string.dock_rows, OrigamiPageId.HOME_DOCK, "dock_rows", "dock rows", shownWhen = OrigamiRowCondition.DOCK_ROWS_SHOWN),
         e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages", shownWhen = OrigamiRowCondition.DOCK_PAGES_SHOWN),
-        e(R.string.fold_dock_width, OrigamiPageId.HOME_DOCK, "dock_width", "dock width", shownWhen = OrigamiRowCondition.COVER_SCREEN),
+        e(R.string.fold_dock_width, OrigamiPageId.HOME_DOCK, "dock_width", "dock width", shownWhen = OrigamiRowCondition.COVER_HELD),
         e(R.string.hotseat_mode_label, OrigamiPageId.HOME_DOCK, "dock_search_mode", "search bar, dock search, google bar"),
-        e(R.string.dock_search_position, OrigamiPageId.HOME_DOCK, "dock_search_position", "search bar position, above, below", shownWhen = OrigamiRowCondition.COVER_SCREEN),
+        e(R.string.dock_search_position, OrigamiPageId.HOME_DOCK, "dock_search_position", "search bar position, above, below", shownWhen = OrigamiRowCondition.COVER_HELD),
         e(R.string.fold_dock_search_width, OrigamiPageId.HOME_DOCK, "dock_search_width", "search bar width"),
         e(R.string.hotseat_background, OrigamiPageId.HOME_DOCK, "dock_bg", "dock background, colour, opacity, corner radius"),
         e(R.string.origami_page_dock_spacing, OrigamiPageId.HOME_DOCK, "home/dock/spacing", "dock margins, insets", shownWhen = OrigamiRowCondition.DOCK_BACKGROUND),

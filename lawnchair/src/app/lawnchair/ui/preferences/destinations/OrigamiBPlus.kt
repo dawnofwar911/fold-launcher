@@ -49,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.folderstyle.FoldFolderStyle
 import app.lawnchair.preferences.LocalSettingsScreen
-import app.lawnchair.preferences.ScreenOnly
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.ScreenPairsStore
 import app.lawnchair.preferences.ScreenScope
@@ -280,28 +279,6 @@ private fun SplitValuesDialog(title: String, content: @Composable () -> Unit, on
         confirmButton = {
             TextButton(onClick = onDone) { Text(stringResource(R.string.bplus_done)) }
         },
-    )
-}
-
-/**
- * At the bottom of a page with settings used only on the other screen (hidden here): one grey
- * line, "More Dock settings on the inner screen".
- */
-@Composable
-internal fun ScreenOnlyMoreLine(page: OrigamiPageId) {
-    if (!isFoldableDevice || page.screenOnly != null) return
-    val ui by ScreenScope.uiState.collectAsState()
-    val other = if (ui.editing == ScreenScope.Screen.COVER) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER
-    val hidden = remember(page, other) {
-        OrigamiSettingsKeys.rows.any { it.page == page && ScreenOnly.screenOf(it.key) == other } ||
-            OrigamiPageId.entries.any { it.parent == page && it.screenOnly == other }
-    }
-    if (!hidden) return
-    ScreenOnlyNote(
-        stringResource(
-            if (other == ScreenScope.Screen.INNER) R.string.bplus_more_inner else R.string.bplus_more_cover,
-            stringResource(page.title),
-        ),
     )
 }
 

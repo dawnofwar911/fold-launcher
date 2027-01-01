@@ -30,6 +30,7 @@ import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -63,6 +64,9 @@ fun PreferenceTemplate(
     // its own layout places it itself with OrigamiTitleDot)
     takesRowIcon: Boolean = true,
     appendsRowDot: Boolean = true,
+    // Origami: whether [description] places the row's grey screen hint itself
+    // (OrigamiScreenHintLine; a slider puts it above its track) rather than under it
+    placesScreenHint: Boolean = false,
 ) {
     val claimed = claimOrigamiRowDecor(takesRowIcon && startWidget == null)
     val rowIcon = claimed.icon
@@ -91,14 +95,33 @@ fun PreferenceTemplate(
         }
     }
 
-    val descriptionContent = description?.let {
-        @Composable {
-            CompositionLocalProvider(LocalOrigamiRowDecor provides null) {
-                ProvideDescriptionTextStyle {
-                    description()
+    // Origami: a screen-only row on the other screen ("Inner screen", ScreenOnlyGate) says so in
+    // grey under its summary, or as its summary when it has none
+    val screenHint = claimed.screenHint
+    val descriptionContent: (@Composable () -> Unit)? = when {
+        description != null -> {
+            {
+                CompositionLocalProvider(
+                    LocalOrigamiRowDecor provides null,
+                    LocalOrigamiScreenHint provides (if (placesScreenHint) screenHint else null),
+                ) {
+                    ProvideDescriptionTextStyle {
+                        if (screenHint != null && !placesScreenHint) {
+                            Column {
+                                description()
+                                Text(text = screenHint)
+                            }
+                        } else {
+                            description()
+                        }
+                    }
                 }
             }
         }
+        screenHint != null -> {
+            { ProvideDescriptionTextStyle { Text(text = screenHint) } }
+        }
+        else -> null
     }
     val startContent: (@Composable () -> Unit)? = when {
         startWidget != null -> {

@@ -15,8 +15,6 @@
     <string name="bplus_keep_cover" translatable="false">Keep cover</string>
     <string name="bplus_keep_inner" translatable="false">Keep inner</string>
     <string name="bplus_join_failed" translatable="false">Couldn\'t combine the settings. Nothing changed</string>
-    <string name="bplus_more_inner" translatable="false">More %1$s settings on the inner screen</string>
-    <string name="bplus_more_cover" translatable="false">More %1$s settings on the cover screen</string>
     <string name="bplus_fold_to_change" translatable="false">Fold or unfold to change the other screen</string>
     <string name="bplus_restore_label" translatable="false">Restore settings from before B+</string>
     <string name="bplus_restore_summary" translatable="false">Puts every setting back as it was before the settings update (a copy made on its first start)</string>

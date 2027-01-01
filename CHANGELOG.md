@@ -4,6 +4,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Inner screen settings on the cover (1 Jan 2027)
+- Settings for one screen only are now shown and can be changed on both screens. On the cover,
+  Origami Dock shows all its settings under "Applies to the inner screen" (it used to be an empty
+  page), and rows like Dock style and its options, Fold-aware layout and Unfold animation say
+  "Inner screen" in grey. On the inner screen, Compact rows says "Cover screen". A change made
+  there is saved exactly as if you made it on that screen.
+- Settings search finds them on either screen.
+
 ### Dock styles apply on home (1 Jan 2027)
 - Home screen › Dock › Dock style now changes the inner screen's dock the way its picture shows:
   Extended row spreads the icons across the whole screen (it only added an icon), Split dock puts the
