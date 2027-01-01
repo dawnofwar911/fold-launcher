@@ -172,10 +172,20 @@ object OrigamiSettingsIndex {
     }
 
     /** The rows that are on their pages right now (for the launcher's own settings search too). */
-    fun shownEntries(context: Context): List<OrigamiSearchEntry> {
-        val holds = OrigamiRowCondition.entries.associateWith { it == OrigamiRowCondition.ALWAYS || it.holds(context) }
-        return entries.filter { holds.getValue(it.shownWhen) && (it.page == null || holds.getValue(pageCondition(it.page))) }
-    }
+    fun shownEntries(context: Context): List<OrigamiSearchEntry> = visible(entries, holds(context))
+
+    private fun holds(context: Context): Map<OrigamiRowCondition, Boolean> =
+        OrigamiRowCondition.entries.associateWith { it == OrigamiRowCondition.ALWAYS || it.holds(context) }
+
+    /**
+     * The entries of [all] that are on their pages with [holds]: the row's own condition and its
+     * page's, so Developer options' page and rows are left out while it is hidden (pure, tested).
+     */
+    fun visible(all: List<OrigamiSearchEntry>, holds: Map<OrigamiRowCondition, Boolean>): List<OrigamiSearchEntry> =
+        all.filter { holds.getValue(it.shownWhen) && (it.page == null || holds.getValue(pageCondition(it.page))) }
+
+    /** Every entry the Settings search can find: the pages and their rows. */
+    val all: List<OrigamiSearchEntry> get() = pages + entries
 
     val entries: List<OrigamiSearchEntry> = listOf(
         // Home screen
@@ -417,10 +427,8 @@ object OrigamiSettingsIndex {
     fun search(context: Context, query: String, max: Int = 30): List<OrigamiSearchEntry> {
         val q = query.trim().lowercase()
         if (q.length < 2) return emptyList()
-        val holds = OrigamiRowCondition.entries.associateWith { it == OrigamiRowCondition.ALWAYS || it.holds(context) }
-        return (pages + entries)
-            // Rows (and pages) that aren't shown right now, e.g. What to show while Enhanced Glance supplies the cards
-            .filter { holds.getValue(it.shownWhen) && (it.page == null || holds.getValue(pageCondition(it.page))) }
+        // Rows (and pages) that aren't shown right now, e.g. What to show while Enhanced Glance supplies the cards
+        return visible(pages + entries, holds(context))
             .mapNotNull { entry ->
                 val label = context.getString(entry.label).lowercase()
                 val words = entry.keywords.lowercase()

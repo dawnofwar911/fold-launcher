@@ -158,9 +158,10 @@ object FoldMotion {
     /** How much longer than the run the glass hold may last before it lets go by itself. */
     private const val HOLD_MARGIN_MS = 1250L
 
-    /** 5 with the debug option on, else 1. */
+    /** 5 with the debug option on (and Developer options shown), else 1. */
     private fun slowFactor(context: Context): Long = try {
-        if (PreferenceManager.getInstance(context).foldSlowUnfold.get()) SLOW_FACTOR else 1L
+        val prefs = PreferenceManager.getInstance(context)
+        if (prefs.foldSlowUnfold.get() && prefs.enableDebugMenu.get()) SLOW_FACTOR else 1L
     } catch (t: Throwable) {
         1L
     }

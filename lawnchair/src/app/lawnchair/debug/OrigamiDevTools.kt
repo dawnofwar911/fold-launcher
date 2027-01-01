@@ -81,8 +81,10 @@ object OrigamiDevTools {
 
     // ---- Toasts ----
 
+    // Only while Developer options are shown (DeveloperOptions): hidden, the toasts are off
     private fun enabled(context: Context, pick: (PreferenceManager) -> Boolean): Boolean = try {
-        pick(PreferenceManager.getInstance(context))
+        val prefs = PreferenceManager.getInstance(context)
+        prefs.enableDebugMenu.get() && pick(prefs)
     } catch (t: Throwable) {
         false
     }
