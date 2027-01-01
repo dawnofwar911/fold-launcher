@@ -64,7 +64,8 @@ import app.lawnchair.theme.color.tokens.ColorTokens;
  * TODO(b/402258632): Split PageIndicatorDots into 2 different classes: FolderPageIndicator &
  * WorkspacePageIndicator. A lot of the functionality in this class is only used by one UI purpose.
  */
-public class PageIndicatorDots extends View implements Insettable, PageIndicator {
+public class PageIndicatorDots extends View implements Insettable, PageIndicator,
+        app.lawnchair.pageindicators.PaperPageDots.Listener {
     private static final float SHIFT_PER_ANIMATION = 0.5f;
     private static final float SHIFT_THRESHOLD = (enableLauncherVisualRefresh() ? 0.5f : 0.2f);
     private static final long ANIMATION_DURATION = (enableLauncherVisualRefresh() ? 200 : 150);
@@ -125,8 +126,10 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
     private final Handler mDelayedPaginationFadeHandler = new Handler(Looper.getMainLooper());
     private final float mDotRadius;
-    // Origami: folded-paper dots (see drawDot)
-    private final boolean mPaperDots;
+    // Origami: folded-paper dots (see drawDot). Follows the setting live (PaperPageDots).
+    private boolean mPaperDots;
+    // The looper this indicator was made on: setting changes are applied there
+    private final Handler mOwnHandler;
     private final Path mPaperPath = new Path();
     private final float mGapWidth;
     private final float mCircleGap;
@@ -183,15 +186,35 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
                 : DOT_GAP_FACTOR * mDotRadius;
         setOutlineProvider(new MyOutlineProver());
         mIsRtl = Utilities.isRtl(getResources());
-        boolean paperDots = false;
-        try {
-            paperDots = app.lawnchair.preferences2.PreferenceCacheExtensionsKt.firstCached(
-                    app.lawnchair.preferences2.PreferenceManager2.getInstance(context)
-                            .getFoldPaperPageDots());
-        } catch (Exception ignored) {
-            // Preview or test contexts without the preferences: plain dots
+        Looper own = Looper.myLooper();
+        mOwnHandler = new Handler(own != null ? own : Looper.getMainLooper());
+        // Plain dots in preview or test contexts without the preferences (register says so)
+        mPaperDots = app.lawnchair.pageindicators.PaperPageDots.register(context, this);
+    }
+
+    /**
+     * Origami: the folded-paper setting changed. Redraws with the new look straight away, on the
+     * thread this indicator belongs to, without recreating the launcher.
+     */
+    @Override
+    public void onPaperDotsChanged(boolean paper) {
+        if (mOwnHandler.getLooper() == Looper.myLooper()) {
+            applyPaperDots(paper);
+        } else {
+            mOwnHandler.post(() -> applyPaperDots(paper));
         }
-        mPaperDots = paperDots;
+    }
+
+    private void applyPaperDots(boolean paper) {
+        if (mPaperDots == paper) return;
+        mPaperDots = paper;
+        invalidate();
+        invalidateOutline();
+    }
+
+    @VisibleForTesting
+    public boolean isPaperDots() {
+        return mPaperDots;
     }
 
     @Override
