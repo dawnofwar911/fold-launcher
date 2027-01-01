@@ -165,11 +165,19 @@ class SettingsScreenshotTest {
     @Config(qualifiers = COVER_NIGHT)
     fun glassBlur_cover_dark() = shoot("glass_blur_cover_dark", page("look/glass"))
 
-    // Origami Dock (inner screen only)
+    // Origami Dock (inner screen only; shown on the cover too, with a grey subtitle)
 
     @Test
     @Config(qualifiers = INNER)
     fun origamiDock_inner() = shoot("origami_dock_inner", page("dock"))
+
+    /** On the cover: its settings shown and editable, under "Applies to the inner screen" (1 Jan 2027). */
+    @Test
+    fun origamiDock_cover() = shoot("origami_dock_cover", page("dock"))
+
+    /** Home screen › Dock on the cover with the inner screen's Split dock: its options, "Inner screen". */
+    @Test
+    fun dock_cover_innerSplitStyle() = shoot("dock_cover_inner_split", page("home/dock"), prefs = mapOf("pref_foldHomeDockStyle" to "split"))
 
     // System, and System › Updates (the one place for update options). About isn't shot: opening
     // it checks for updates over the network, so its Updates row's status would vary.
