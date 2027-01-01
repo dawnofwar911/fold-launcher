@@ -389,12 +389,28 @@ class BcSmartspaceView @JvmOverloads constructor(
     private var swipeDown: MotionEvent? = null
     private var swipeWatching = false
     private var swipePaging = false
+    private var swipeFromCard = 0
+    private var swipeTarget = GlanceWideSwipe.Target.GAP
 
-    private fun downOnPager(ev: MotionEvent): Boolean {
+    /** What is under the finger, topmost first, as drawn (FrameLayout draws later children on top). */
+    private fun targetAt(ev: MotionEvent): GlanceWideSwipe.Target {
         val x = ev.x + scrollX
         val y = ev.y + scrollY
-        return x >= viewPager.left && x < viewPager.right && y >= viewPager.top && y < viewPager.bottom
+        fun box(v: View?, t: GlanceWideSwipe.Target): GlanceWideSwipe.Box? {
+            if (v == null || !v.isVisible || v.width <= 0 || v.height <= 0) return null
+            return GlanceWideSwipe.Box(t, v.left + v.translationX, v.top + v.translationY, v.right + v.translationX, v.bottom + v.translationY)
+        }
+        val boxes = listOfNotNull(
+            box(indicator.takeIf { it.isClickable }, GlanceWideSwipe.Target.DOTS),
+            box(tilesView, GlanceWideSwipe.Target.TILE),
+            box(panelView, GlanceWideSwipe.Target.PANEL),
+            box(viewPager, GlanceWideSwipe.Target.CARD),
+            box(plateView, GlanceWideSwipe.Target.PLATE),
+        )
+        return GlanceWideSwipe.targetAt(x, y, boxes)
     }
+
+    private fun swipeLog(line: String) = android.util.Log.i(WIDE_TAG, line)
 
     /** The event in the pager's own coordinates (it is a sibling of the panel and tiles). */
     private fun forwardToPager(ev: MotionEvent) {
@@ -414,56 +430,129 @@ class BcSmartspaceView @JvmOverloads constructor(
         swipePaging = false
     }
 
+    /** A watched touch went down: remember it and say what is under the finger. */
+    private fun startWideSwipe(ev: MotionEvent) {
+        endWideSwipe()
+        if (!wideActive || previewMode) return
+        swipeTarget = targetAt(ev)
+        val tracked = GlanceWideSwipe.shouldTrack(wideActive, previewMode, adapter.count, swipeTarget)
+        if (tracked) {
+            swipeDown = MotionEvent.obtain(ev)
+            swipeWatching = true
+            swipeFromCard = viewPager.currentItem
+        }
+        // The "taken by" part is filled in once the children have had the down (onTouchEvent)
+        if (!tracked) swipeLog(GlanceWideSwipe.downLine(swipeTarget, false, adapter.count, null))
+    }
+
+    /**
+     * One move of a watched touch: true when it just became a card swipe and was handed to the
+     * pager. [path] says which way the events reach us, for the log.
+     */
+    private fun trackWideSwipe(ev: MotionEvent, path: String): Boolean {
+        val down = swipeDown ?: run {
+            endWideSwipe()
+            return false
+        }
+        val dx = ev.x - down.x
+        val dy = ev.y - down.y
+        val d = resources.displayMetrics.density
+        return when (GlanceWideSwipe.decide(dx, dy, swipeSlop, adapter.count)) {
+            GlanceWideSwipe.Decision.PAGE -> {
+                swipeWatching = false
+                swipePaging = true
+                // The pager never saw this touch go down: replay it, then the move
+                forwardToPager(down)
+                forwardToPager(ev)
+                parent?.requestDisallowInterceptTouchEvent(true)
+                swipeLog(GlanceWideSwipe.decisionLine(GlanceWideSwipe.Decision.PAGE, dx / d, dy / d, path))
+                true
+            }
+            GlanceWideSwipe.Decision.RELEASE -> {
+                swipeLog(GlanceWideSwipe.decisionLine(GlanceWideSwipe.Decision.RELEASE, dx / d, dy / d, path))
+                endWideSwipe()
+                false
+            }
+            GlanceWideSwipe.Decision.PENDING -> false
+        }
+    }
+
+    private fun finishWideSwipe(ev: MotionEvent) {
+        if (swipeWatching || swipePaging) {
+            swipeLog(
+                GlanceWideSwipe.endLine(
+                    paged = swipePaging,
+                    cancelled = ev.actionMasked == MotionEvent.ACTION_CANCEL,
+                    fromCard = swipeFromCard,
+                    toCard = viewPager.currentItem,
+                ),
+            )
+        }
+        endWideSwipe()
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         try {
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    endWideSwipe()
-                    if (GlanceWideSwipe.shouldTrack(wideActive, previewMode, adapter.count, downOnPager(ev))) {
-                        swipeDown = MotionEvent.obtain(ev)
-                        swipeWatching = true
-                    }
+                MotionEvent.ACTION_DOWN -> startWideSwipe(ev)
+                // Reached only while a child (a tile, the dots) is the touch target
+                MotionEvent.ACTION_MOVE -> if (swipeWatching && trackWideSwipe(ev, "from a ${swipeTarget.label}")) {
+                    // This event is consumed by the intercept and not sent again; the rest come
+                    // to onTouchEvent
+                    return true
                 }
-                MotionEvent.ACTION_MOVE -> if (swipeWatching) {
-                    val down = swipeDown
-                    if (down == null) {
-                        endWideSwipe()
-                    } else {
-                        when (GlanceWideSwipe.decide(ev.x - down.x, ev.y - down.y, swipeSlop, adapter.count)) {
-                            GlanceWideSwipe.Decision.PAGE -> {
-                                swipeWatching = false
-                                swipePaging = true
-                                // The pager never saw this touch go down: replay it, then the move
-                                // (this event is consumed by the intercept and not sent again)
-                                forwardToPager(down)
-                                forwardToPager(ev)
-                                parent?.requestDisallowInterceptTouchEvent(true)
-                                return true
-                            }
-                            GlanceWideSwipe.Decision.RELEASE -> endWideSwipe()
-                            GlanceWideSwipe.Decision.PENDING -> Unit
-                        }
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endWideSwipe()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (!swipePaging) finishWideSwipe(ev)
             }
         } catch (e: Exception) {
             // Never let the hand-off break home's touch; the swipe just doesn't page
-            android.util.Log.w(WIDE_TAG, "wide: swipe hand-off failed", e)
+            android.util.Log.w(WIDE_TAG, "glance swipe: hand-off failed", e)
             endWideSwipe()
         }
         return super.onInterceptTouchEvent(ev)
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        // A watched down a child took (a tile, the dots): the intercept sees the rest of the swipe
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && swipeWatching && swipeDownVia == null) {
+            swipeDownVia = "child"
+            swipeLog(GlanceWideSwipe.downLine(swipeTarget, true, adapter.count, "child"))
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) swipeDownVia = null
+        return handled
+    }
+
+    // Who took the current watched down ("glance" when onTouchEvent claimed it), for the log only
+    private var swipeDownVia: String? = null
+
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (!swipePaging) return super.onTouchEvent(ev)
         try {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                // No child took it (the panel, the plate, a gap): claim it, or the container
+                // becomes the touch target and the swipe never comes back here (build 430)
+                val claim = GlanceWideSwipe.claimDown(swipeWatching, childTookDown = false)
+                if (claim) {
+                    swipeDownVia = "glance"
+                    swipeLog(GlanceWideSwipe.downLine(swipeTarget, true, adapter.count, "glance"))
+                    return true
+                }
+                return super.onTouchEvent(ev)
+            }
+            if (swipeWatching) {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> trackWideSwipe(ev, "on the ${swipeTarget.label}")
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishWideSwipe(ev)
+                }
+                return true
+            }
+            if (!swipePaging) return super.onTouchEvent(ev)
             forwardToPager(ev)
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) finishWideSwipe(ev)
         } catch (e: Exception) {
-            android.util.Log.w(WIDE_TAG, "wide: swipe hand-off failed", e)
+            android.util.Log.w(WIDE_TAG, "glance swipe: hand-off failed", e)
+            endWideSwipe()
         }
-        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) endWideSwipe()
         return true
     }
 
