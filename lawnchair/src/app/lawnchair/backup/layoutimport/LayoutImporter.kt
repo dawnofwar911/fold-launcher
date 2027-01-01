@@ -66,6 +66,12 @@ object LayoutImporter {
     private const val KEY_ITEMS = "items"
     private const val KEY_MULTIPLIER = "foldGridMultiplier" // Fold: DIY fine grid
 
+    // Origami: the Undo copy's keys, for the restore preview (HomePreviewSources)
+    const val UNDO_KEY_COLUMNS = KEY_COLUMNS
+    const val UNDO_KEY_ROWS = KEY_ROWS
+    const val UNDO_KEY_ITEMS = KEY_ITEMS
+    const val UNDO_KEY_MULTIPLIER = KEY_MULTIPLIER
+
     data class PlannedApp(val item: LayoutApp, val target: Target)
 
     sealed interface PlannedItem {
@@ -256,6 +262,10 @@ object LayoutImporter {
 
     /** When the snapshot [undo] puts back was saved, or null when there is none (Backup & import › Undo). */
     fun undoTakenAt(context: Context): Long? = undoFile(context).takeIf { it.exists() }?.lastModified()
+
+    /** Origami: the Undo copy as saved, or null (the restore preview reads it; nothing is changed). */
+    fun undoSnapshot(context: Context): JSONObject? =
+        undoFile(context).takeIf { it.exists() }?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
 
     private fun undoFile(context: Context) = File(File(context.filesDir, UNDO_DIR), UNDO_FILE)
 

@@ -4,6 +4,23 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Backup and restore previews show both screens from the layout itself (1 Jan 2027)
+- The restore screen showed an empty dark box: safety backups (Undo, Older safety backups) only
+  ever held a plain placeholder picture, and the preview only drew that picture. Every preview is
+  now drawn from the layout's own rows (icons, folders, widget boxes, dock): the cover and the inner
+  screen side by side, each at its own shape and grid, with a small grey "Cover screen" /
+  "Inner screen" under it, over the backup's wallpaper when it has one, else the theme background.
+- Where it shows: Create backup (the home being saved), Restore backup (the home inside the file,
+  also Undo last restore/import and each older safety backup), Undo import (layout file),
+  Import layout's own Undo, Restore home from before the Glance resize, Restore layout from before
+  DIY, Nova Launcher backup and Layout file imports (before you import). The Undo rows that had a
+  text-only "are you sure" now show the home they put back above it.
+- New backups keep a small preview-only still of the wallpaper when the wallpaper itself can't be
+  saved (a live wallpaper); it is never restored.
+- The Wallpaper switch says why when it can't be used: "Wallpaper can't be saved on this phone"
+  (Create backup, live wallpaper) or "This backup has no wallpaper" (Restore).
+- Debug logs: FoldBackupPreview "home preview: …" lines (grid, items, dock, pages per screen, icons).
+
 ### Widgets no longer go blank after their app updates (1 Jan 2027)
 - A widget whose app changed its widget (an app update, such as Health/Fitbit on 1 Jan) could go
   blank on home and stay blank until the app happened to send it again. The launcher was putting

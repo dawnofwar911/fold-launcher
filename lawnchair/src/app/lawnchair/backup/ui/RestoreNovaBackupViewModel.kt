@@ -37,6 +37,10 @@ internal class RestoreNovaBackupViewModel(
     private var initialized = false
     private lateinit var converter: NovaBackupConverter
 
+    /** Origami: the file, for the preview of the home it gives. */
+    var backupUri: Uri? = null
+        private set
+
     private val _state = MutableStateFlow<State>(State.Loading)
     val state: StateFlow<State> = _state.asStateFlow()
 
@@ -46,6 +50,7 @@ internal class RestoreNovaBackupViewModel(
     fun init(backupUri: Uri) {
         if (initialized) return
         initialized = true
+        this.backupUri = backupUri
         converter = NovaBackupConverter(getApplication(), backupUri)
 
         viewModelScope.launch {

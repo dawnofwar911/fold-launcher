@@ -5,6 +5,10 @@
     <string name="origami_create_backup_summary" translatable="false">Settings and layout to a file</string>
     <string name="origami_restore_backup_summary" translatable="false">From a file you saved</string>
 
+    <!-- Wallpaper row: why it can't be chosen (grey, under the row) -->
+    <string name="origami_backup_wallpaper_cant_save" translatable="false">Wallpaper can\'t be saved on this phone</string>
+    <string name="origami_restore_no_wallpaper" translatable="false">This backup has no wallpaper</string>
+
     <!-- From another launcher -->
     <string name="origami_section_from_launcher" translatable="false">From another launcher</string>
     <string name="origami_nova_backup" translatable="false">Nova Launcher backup</string>

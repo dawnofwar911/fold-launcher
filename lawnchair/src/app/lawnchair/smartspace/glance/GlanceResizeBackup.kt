@@ -66,6 +66,10 @@ object GlanceResizeBackup {
         return Info(at, p.getInt(KEY_ROWS, 1), p.getString(KEY_WIDTH, GlancePlacement.WIDTH_NORMAL) ?: GlancePlacement.WIDTH_NORMAL, p.getInt(KEY_MOVED, 0))
     }
 
+    /** Origami: the DIY fine grid multiplier the copy was written at (the restore preview). */
+    @JvmStatic
+    fun multiplier(context: Context): Int = prefs(context).getInt(KEY_MULTIPLIER, 1).coerceAtLeast(1)
+
     /**
      * Copies the favorites table of [db] (laid out for a [beforeRows]-row, [beforeWidth] Glance at
      * fine-grid [multiplier]) before a resize to [afterRows] / [afterWidth] moves [moved] items.

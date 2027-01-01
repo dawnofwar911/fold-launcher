@@ -65,6 +65,11 @@ object FoldLayoutBackup {
         tableExists(db, TABLE) && FineGridDb.readMeta(db, KEY_BACKUP_MULTIPLIER) != null
     }.getOrDefault(false)
 
+    /** Origami: the multiplier the copy in [db] was written at, or null (the restore preview). */
+    @JvmStatic
+    @WorkerThread
+    fun backupMultiplier(db: SQLiteDatabase): Int? = FineGridDb.readMeta(db, KEY_BACKUP_MULTIPLIER)?.toInt()?.coerceAtLeast(1)
+
     /**
      * Copies the favorites table (and item styles) of [db], written at [multiplier], into the
      * backup tables, unless the layout looks broken. Safe inside or outside a transaction.

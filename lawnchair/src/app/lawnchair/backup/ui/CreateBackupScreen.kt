@@ -9,40 +9,36 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.backup.LawnchairBackup
+import app.lawnchair.backup.preview.HomePreview
+import app.lawnchair.backup.preview.HomePreviewPair
+import app.lawnchair.backup.preview.HomePreviewSources
+import app.lawnchair.backup.preview.rememberCurrentPreviewWallpaper
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.LocalNavController
-import app.lawnchair.ui.preferences.components.DummyLauncherBox
 import app.lawnchair.ui.preferences.components.WallpaperAccessPermissionDialog
-import app.lawnchair.ui.preferences.components.WallpaperPreview
-import app.lawnchair.ui.preferences.components.WithWallpaper
 import app.lawnchair.ui.preferences.components.controls.FlagSwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
@@ -122,34 +118,21 @@ fun CreateBackupScreen(
             onDispose { }
         }
 
-        if (isPortrait) {
-            WithWallpaper(
-                displayWallpaperButton = false,
-            ) { wallpaper ->
-                DummyLauncherBox(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .weight(1f)
-                        .align(Alignment.CenterHorizontally)
-                        .clip(MaterialTheme.shapes.large),
-                ) {
-                    if (contents.hasFlag(LawnchairBackup.INCLUDE_WALLPAPER)) {
-                        WallpaperPreview(
-                            wallpaper = wallpaper,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    if (contents.hasFlag(LawnchairBackup.INCLUDE_LAYOUT_AND_SETTINGS)) {
-                        Image(
-                            bitmap = screenshot.asImageBitmap(),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.FillHeight,
-                        )
-                    }
-                }
-            }
-        }
+        // Origami: the home being saved, both screens, drawn from its layout rows
+        val preview by produceState<HomePreview?>(null) { value = HomePreviewSources.current(context) }
+        val wallpaper = rememberCurrentPreviewWallpaper()
+        HomePreviewPair(
+            preview = preview,
+            wallpaper = wallpaper,
+            modifier = if (isPortrait) {
+                Modifier
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                    .weight(1f)
+            } else {
+                Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp)
+            },
+            maxHeight = if (isPortrait) 420.dp else 280.dp,
+        )
 
         PreferenceGroup(heading = stringResource(id = R.string.what_to_backup)) {
             FlagSwitchPreference(
@@ -169,6 +152,8 @@ fun CreateBackupScreen(
                 },
                 mask = LawnchairBackup.INCLUDE_WALLPAPER,
                 label = stringResource(id = R.string.backup_content_wallpaper),
+                // Origami: a quiet grey reason when it can't be saved (a live wallpaper)
+                description = if (hasLiveWallpaper) stringResource(R.string.origami_backup_wallpaper_cant_save) else null,
                 enabled = !hasLiveWallpaper,
             )
         }

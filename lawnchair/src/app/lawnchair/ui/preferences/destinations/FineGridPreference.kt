@@ -1,5 +1,7 @@
 package app.lawnchair.ui.preferences.destinations
 
+import app.lawnchair.backup.preview.HomePreviewConfirmRow
+import app.lawnchair.backup.preview.HomePreviewSources
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,7 +18,6 @@ import app.lawnchair.diy.FineGrid
 import app.lawnchair.diy.FoldLayoutBackup
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
-import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
@@ -104,11 +105,13 @@ fun FineGridPreference(
     )
     // Fold: the copy of the layout taken before DIY mode or a precision change (FoldLayoutBackup)
     val context = LocalContext.current
-    ClickablePreference(
+    // Origami: asks with the home it puts back (cover and inner screen)
+    HomePreviewConfirmRow(
         label = stringResource(id = R.string.fold_diy_restore_layout),
         subtitle = stringResource(id = R.string.fold_diy_restore_layout_description),
         confirmationText = stringResource(id = R.string.fold_diy_restore_layout_confirm),
-        onClick = {
+        load = { HomePreviewSources.diyCopy(context) },
+        onConfirm = {
             FoldLayoutBackup.restoreAsync(context) { ok ->
                 Toast.makeText(
                     context,
