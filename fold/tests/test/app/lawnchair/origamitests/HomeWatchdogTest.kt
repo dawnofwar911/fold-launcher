@@ -70,8 +70,22 @@ class HomeWatchdogTest {
         assertTrue(notListening.heals.isEmpty())
     }
 
-    @Test fun aSlowProviderIsReportedNotHealed() {
-        val s = snap(noContent = 1)
+    @Test fun aWidgetWithoutContentIsAskedForItAgain() {
+        // 1 Jan 2027 11:19: the Health widget's content was lost on the way (not slow); the log
+        // said "nothing to heal" on every check after it
+        val s = snap(noContent = 2, widgets = 6)
+        val v = HomeWatchdog.evaluate(s)
+        assertFalse(v.ok)
+        assertEquals(setOf(Heal.REQUEST_CONTENT), v.heals)
+        assertEquals(
+            "home check (+2000 ms after home shown): 2 of 6 widgets without content from their provider yet; " +
+                "healed: widget content asked for again (2 widgets, 1 with content now)",
+            HomeWatchdog.logLine(s, v, listOf("widget content asked for again (2 widgets, 1 with content now)")),
+        )
+    }
+
+    @Test fun contentIsNotAskedForWhileTheHostIsNotListening() {
+        val s = snap(noContent = 1, listening = false)
         val v = HomeWatchdog.evaluate(s)
         assertFalse(v.ok)
         assertTrue(v.heals.isEmpty())
@@ -79,6 +93,11 @@ class HomeWatchdogTest {
             "home check (+2000 ms after home shown): 1 of 8 widgets without content from their provider yet; nothing to heal",
             HomeWatchdog.logLine(s, v, emptyList()),
         )
+    }
+
+    @Test fun heldUpdatesAreAppliedBeforeContentIsAskedFor() {
+        val v = HomeWatchdog.evaluate(snap(noContent = 1, unapplied = 1))
+        assertEquals(listOf(Heal.APPLY_HELD_UPDATES, Heal.REQUEST_CONTENT), v.heals.toList())
     }
 
     @Test fun dotsOffInSystemSettingsIsNotAProblem() {

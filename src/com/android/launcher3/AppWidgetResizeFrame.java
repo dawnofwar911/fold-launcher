@@ -437,6 +437,62 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
         setCornerRadiusFromWidget();
         mWidgetView.addOnLayoutChangeListener(mWidgetViewLayoutListener);
+        mWidgetView.addOnAttachStateChangeListener(mFoldWidgetAttach);
+    }
+
+    // Fold (1 Jan 2027, Alex: after resizing the Health widget the frame was left drawn on home):
+    // the frame never outlives its widget view (a rebind or a new view for the widget), home
+    // leaving the screen, or a resize by more than FOLD_IDLE_CLOSE_MS; and any touch down outside
+    // its handles closes it, even one the widget or a DIY gesture keeps from the drag layer.
+    private static final long FOLD_IDLE_CLOSE_MS = 2500;
+    private final View.OnAttachStateChangeListener mFoldWidgetAttach =
+            new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) { }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    foldClose("its widget view left home");
+                }
+            };
+    private final Runnable mFoldIdleClose = () -> foldClose("resize finished");
+
+    private void foldClose(String why) {
+        removeCallbacks(mFoldIdleClose);
+        if (!mIsOpen) return;
+        android.util.Log.i("FoldWidget", "resize frame: closed (" + why + ") for widget "
+                + (mWidgetView != null ? mWidgetView.getAppWidgetId() : -1));
+        close(false);
+    }
+
+    /** Fold: whether a touch (drag layer coordinates) is on a resize handle or the reconfigure button. */
+    private boolean foldIsOnControls(MotionEvent ev) {
+        int x = (int) ev.getX() - getLeft();
+        int y = (int) ev.getY() - getTop();
+        return app.lawnchair.foldmotion.WidgetContent.onResizeHandle(x, y, getWidth(), getHeight(),
+                mTouchTargetWidth, mTopTouchRegionAdjustment, mBottomTouchRegionAdjustment,
+                mHorizontalResizeActive, mVerticalResizeActive)
+                || isTouchOnReconfigureButton(ev);
+    }
+
+    /**
+     * Fold: called by the drag layer for every ACTION_DOWN before anything can take the touch;
+     * closes an open resize frame when the touch is not on its handles.
+     */
+    public static void foldOnDragLayerDown(
+            @Nullable com.android.launcher3.views.ActivityContext container, MotionEvent ev) {
+        if (container == null || ev.getActionMasked() != MotionEvent.ACTION_DOWN) return;
+        AppWidgetResizeFrame frame = AbstractFloatingView.getOpenView(container,
+                AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME);
+        if (frame == null) return;
+        frame.removeCallbacks(frame.mFoldIdleClose);
+        if (!frame.foldIsOnControls(ev)) frame.foldClose("touch outside its handles");
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != View.VISIBLE) foldClose("home hidden");
     }
 
     public boolean beginResizeIfPointInRegion(int x, int y) {
@@ -921,6 +977,9 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         mHorizontalEdgeReached = false; // LC-Note: Reset along with the deltas.
 
         post(() -> snapToWidget(true));
+        // Fold: the frame goes once the resize is done (a new touch on a handle keeps it)
+        removeCallbacks(mFoldIdleClose);
+        postDelayed(mFoldIdleClose, FOLD_IDLE_CLOSE_MS);
     }
 
     /**
@@ -1126,8 +1185,10 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             mWidgetView.clearCellChildViewPreLayoutListener();
             mWidgetView.setLayoutTransition(null);
         }
+        removeCallbacks(mFoldIdleClose);
         mDragLayer.removeView(this);
         mWidgetView.removeOnLayoutChangeListener(mWidgetViewLayoutListener);
+        mWidgetView.removeOnAttachStateChangeListener(mFoldWidgetAttach);
         if (mCellLayout != null) {
             mCellLayout.setFoldShowFineDots(false); // Fold
             mCellLayout.setFoldGuides(null); // Fold: DIY alignment guides

@@ -4,6 +4,30 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Widgets no longer go blank after their app updates (1 Jan 2027)
+- A widget whose app changed its widget (an app update, such as Health/Fitbit on 1 Jan) could go
+  blank on home and stay blank until the app happened to send it again. The launcher was putting
+  the change on screen from a background thread, Android 17 refused it, and the new content that
+  came next was dropped. Widget updates are now always applied on the main thread, in order.
+- The home check 2 s after home is shown now asks the system again for the content of any widget
+  that has none (at most every 30 s a widget), and asks the widget's app to update when the system
+  holds nothing. It never adds, removes, moves or resizes a widget.
+- A widget whose app sends nothing after its widget changed (Health showed only its loading
+  picture until resized) is asked 3 s later: the system's content, else the app is asked to update.
+- The Health widget's leftover loading layout behind its real content (seen when resizing): an
+  update half-applied off the main thread left the old content inside the widget. Now a widget
+  holds one content view: any extra is dropped and its content applied again from scratch, when an
+  update lands and at the home check ("widget content: … stale content view removed").
+- A widget can no longer have a stale second view (its loading layout) left behind the live one:
+  adding a widget's view to a page first takes any other view of the same widget off that page,
+  and the home check removes any left over (views only; the widget stays). Logged as
+  "widget content: … duplicate view removed".
+- The widget resize frame no longer stays on home after a resize: it goes 2.5 s after you let go
+  of a handle, when you touch anywhere but a handle (also on the widget itself), when home is hidden,
+  and when the widget's view is replaced.
+- Debug logs: FoldWidget "widget content:" lines name the widget (id and provider) and what
+  happened; "resize frame: closed (…)" says why the frame went.
+
 ### System split into Backup & import and About & troubleshooting (1 Jan 2027)
 - Settings no longer has a System entry. In its place, **Backup & import** (Backup, restore, other
   launchers): Backup, From another launcher and Undo, as in step 1.

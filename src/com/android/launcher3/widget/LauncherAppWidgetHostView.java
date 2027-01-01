@@ -40,6 +40,8 @@ import android.widget.RemoteViews;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import app.lawnchair.foldmotion.WidgetContent;
+
 import com.android.launcher3.CheckLongPressHelper;
 import com.android.launcher3.Flags;
 import com.android.launcher3.R;
@@ -154,6 +156,10 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     @Override
     public void updateAppWidget(RemoteViews remoteViews) {
+        // Fold: AppWidgetHost.startListening hands pending updates over on the widget host's own
+        // thread; applying them there re-lays out home, which Android 17 refuses, and the throw
+        // dropped every update after it (a blank widget). Applied on the main thread, in order.
+        if (WidgetContent.postIfOffMain(() -> updateAppWidget(remoteViews))) return;
         if (mTrackingWidgetUpdate && remoteViews != null) {
             Log.i(TAG, "App widget with id: " + getAppWidgetId() + " loaded");
             if (ATLEAST_Q) {
@@ -169,6 +175,9 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         }
 
         super.updateAppWidget(remoteViews);
+        // Fold: an update half-applied off the main thread (11:19, Health) left the old content
+        // view inside this host behind the new one; one content view only
+        if (foldHostsOneContentView() && getChildCount() > 1) foldRepairContent("an update left " + getChildCount() + " content views");
 
         // The provider info or the views might have changed.
         checkIfAutoAdvance();
@@ -179,6 +188,80 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
             mFoldOnFirstContent = null;
             post(r);
         }
+    }
+
+    @Override
+    public void onUpdateProviderInfo(AppWidgetProviderInfo info) {
+        // Fold: moved to the main thread like updateAppWidget (same queue, so a views update that
+        // came after it is applied after it)
+        if (WidgetContent.postIfOffMain(() -> onUpdateProviderInfo(info))) return;
+        boolean had = mLastRemoteViews != null;
+        super.onUpdateProviderInfo(info);
+        Log.i(WidgetContent.TAG, WidgetContent.line(
+                WidgetContent.name(getAppWidgetId(), info != null ? info.provider : null),
+                "provider info changed; content " + (had ? "cleared" : "still none")
+                        + " until the provider sends new views"));
+        // Fold: some providers (Health, 1 Jan 2027) send nothing until their options change (a
+        // resize); when no content came, ask for it (system's views, else an options nudge)
+        removeCallbacks(mFoldAskAfterProviderChange);
+        postDelayed(mFoldAskAfterProviderChange, FOLD_ASK_AFTER_PROVIDER_CHANGE_MS);
+    }
+
+    private static final long FOLD_ASK_AFTER_PROVIDER_CHANGE_MS = 3000;
+    private final Runnable mFoldAskAfterProviderChange = () -> {
+        if (foldHasContent() || !isAttachedToWindow()
+                || !(ActivityContext.lookupContext(getContext()) instanceof com.android.launcher3.Launcher launcher)) {
+            return;
+        }
+        if (!WidgetContent.getLimiter().tryAsk(getAppWidgetId(), SystemClock.uptimeMillis())) return;
+        WidgetContent.Refetch r;
+        try {
+            r = launcher.getAppWidgetHolder().foldRequestContent(this);
+        } catch (RuntimeException e) {
+            r = WidgetContent.Refetch.FAILED;
+        }
+        AppWidgetProviderInfo pi = getAppWidgetInfo();
+        Log.i(WidgetContent.TAG, WidgetContent.line(
+                WidgetContent.name(getAppWidgetId(), pi != null ? pi.provider : null),
+                "no content " + FOLD_ASK_AFTER_PROVIDER_CHANGE_MS + " ms after its provider changed; "
+                        + r.getLabel()));
+    };
+
+    @Override
+    public void onViewDataChanged(int viewId) {
+        if (WidgetContent.postIfOffMain(() -> onViewDataChanged(viewId))) return;
+        super.onViewDataChanged(viewId);
+    }
+
+    /**
+     * Fold: whether this host holds exactly one content view (AppWidgetHostView shows one: the
+     * provider's views, its loading layout or its error view).
+     */
+    public boolean foldContentIsClean() {
+        return !foldHostsOneContentView() || getChildCount() == 1;
+    }
+
+    /** Fold: false for host views that lay out children of their own (widget stack, placeholder). */
+    protected boolean foldHostsOneContentView() {
+        return true;
+    }
+
+    /**
+     * Fold: drops every content view and applies the last views from scratch (the loading layout
+     * first, so the provider's views are inflated anew rather than re-applied onto a view that is
+     * no longer shown). Main thread.
+     */
+    public void foldRepairContent(String why) {
+        AppWidgetProviderInfo pi = getAppWidgetInfo();
+        Log.w(WidgetContent.TAG, WidgetContent.line(
+                WidgetContent.name(getAppWidgetId(), pi != null ? pi.provider : null),
+                "stale content view removed (" + why + "); " + (mLastRemoteViews != null
+                        ? "its views applied again" : "loading layout until the provider sends")));
+        RemoteViews last = mLastRemoteViews;
+        removeAllViews();
+        super.updateAppWidget(null);
+        if (last != null) super.updateAppWidget(last);
+        mLastRemoteViews = last;
     }
 
     // Fold: run once the widget shows content from its provider (not its loading layout)
