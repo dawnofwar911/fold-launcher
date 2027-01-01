@@ -4,6 +4,13 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Enhanced Feed matches Origami's glass texture (1 Jan 2027)
+- Enhanced Feed now gets Origami's glass texture with the other glass settings: whether
+  **Look › Glass › Texture** is on, its style (Film grain or Paper) and its intensity, so the
+  feed's glass can carry the same grain. Changing any of them updates an open feed straight away.
+- Shared core updated to origami-core v0.5.0 (glass keys version 2). The grain Origami draws is
+  unchanged. The debug zip's glass keys line now shows texture and texture intensity.
+
 ### Updates sheet: readable notes instead of raw commits (1 Jan 2027)
 - **Settings › About & troubleshooting › Updates › Download and install** opens the Updates sheet as
   before, but it no longer lists raw commits ("Merge pull request #N from …" and then every commit

@@ -12,7 +12,7 @@ pins) is in [origami-core](https://github.com/dawnofwar911/origami-core), the `c
 
 Origami talks to an Enhanced app only when it is signed by one of that app's **release keys**: the
 current release-2 key (`SigningPins.ENHANCED_GLANCE_CERT_SHA256` / `ENHANCED_FEED_CERT_SHA256`) or the
-retired release-1 key (`*_RELEASE1_CERT_SHA256`), origami-core v0.2.1+ (Origami pins v0.3.0). Both apps rotated on 30 Dec 2026 to
+retired release-1 key (`*_RELEASE1_CERT_SHA256`), origami-core v0.2.1+ (Origami pins v0.5.0). Both apps rotated on 30 Dec 2026 to
 v3-only builds with lineage ci -> X-release -> X-release-2. The one helper for every check is
 `util/EnhancedAppPins.kt` (`Pin.accepted`, `firstMatch`) + `util/EnhancedAppIdentity.kt`; it backs the
 Glance provider trust (`EnhancedGlanceAppClient`), the feed picker and overlay bridge (`FeedBridge`
@@ -168,10 +168,20 @@ goes first, 2 = worth showing, 3 = the point of the card, 100 = never dropped). 
 - **Provider** (`FeedBridge.kt`, `ui/preferences/components/FeedPreference.kt`): upstream's picker
   of `com.android.launcher3.WINDOW_OVERLAY` services. Enhanced Feed is trusted by its release-key
   pin; the others by upstream's signature whitelist. Each listing is logged under `FoldFeed`.
-- **Glass keys** (`feed/FeedGlassExtras.kt`, `GlassKeys`): `dev.dawnofwar911.glass.*` (version 1,
-  enabled, style standard / liquid, radius, tint, wallpaper capture, dark) in the
-  `ILauncherOverlay.windowAttached2` bundle, re-sent when they change. No opacity: the feed's own
-  backdrop setting wins.
+- **Glass keys** (`feed/FeedGlassExtras.kt`, `GlassKeys`, origami-core v0.5.0): `dev.dawnofwar911.glass.*`
+  (version 2, enabled, style standard / liquid, radius, tint, wallpaper capture, dark, texture,
+  texture_intensity) in the `ILauncherOverlay.windowAttached2` bundle, re-sent when any of them
+  changes (glass switch, style, radius, theme, texture switch, texture style, texture intensity,
+  screen, night mode). No opacity: the feed's own backdrop setting wins.
+  - `glass.texture` (String, GlassKeys v2): `none` when Look › Glass › Texture is off, else the
+    texture style, `film` or `paper`. Always sent, so the feed can tell "off" from an older launcher
+    (key absent = the feed's own).
+  - `glass.texture_intensity` (Float 0..1, GlassKeys v2): Texture intensity / 100 (default 0.2).
+    Sent with `none` too; only meaningful when the texture is on.
+  - Origami's grain (`GlassNoise`, `OrigamiPaperGrain`: 128 px tile, seed 20260101) is unchanged;
+    the feed draws its own from the style and strength.
+  - The debug zip's `glass keys` line (`FeedGlassExtras.describe`) and the `FoldFeed` attach log
+    include `texture=` and `texture_intensity=`.
 
 ## Launcher colours (opt-in in the Enhanced apps)
 
