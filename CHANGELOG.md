@@ -4,6 +4,14 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Fix: resizing a widget a second time crashed home (1 Jan 2027)
+- Resizing a widget, then touching it again to change its size more, crashed Origami (on either
+  screen), and One UI then asked which home app to use. The resize frame now closes once and
+  cleanly, so you can resize as often as you like. Nothing on the home screen was changed by the
+  crash; the size you set before it was kept.
+- The debug zip keeps the log from before a crash: a very long crash trace is shortened instead of
+  filling the log files.
+
 ### Timer buttons on the Glance: Stop stands out (1 Jan 2027)
 - With Enhanced Glance's timer buttons (its glance-nightly 235 or later), a ringing timer's **Stop**
   is drawn as a filled pill in your wallpaper's accent colour, so it is the obvious one to press; the
