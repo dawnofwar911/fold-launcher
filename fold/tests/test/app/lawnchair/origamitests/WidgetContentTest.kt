@@ -105,4 +105,21 @@ class WidgetContentTest {
         assertFalse(on(10, 250, h = false)) // not resizable sideways
         assertFalse(on(150, 10, v = false))
     }
+
+    @Test fun twoViewsOfOneWidgetAreTheSameWidgetAndTheLiveOneIsKept() {
+        // 11:44 recording: the Health widget's stale loading view behind its live view, one cell
+        val stale = app.lawnchair.foldmotion.WidgetDuplicates.Key(itemId = 42, appWidgetId = 139)
+        val live = app.lawnchair.foldmotion.WidgetDuplicates.Key(itemId = 42, appWidgetId = 139)
+        val untaggedCopy = app.lawnchair.foldmotion.WidgetDuplicates.Key(itemId = -1, appWidgetId = 139)
+        val other = app.lawnchair.foldmotion.WidgetDuplicates.Key(itemId = 43, appWidgetId = 135)
+        assertTrue(app.lawnchair.foldmotion.WidgetDuplicates.sameWidget(stale, live))
+        assertTrue(app.lawnchair.foldmotion.WidgetDuplicates.sameWidget(untaggedCopy, live))
+        assertFalse(app.lawnchair.foldmotion.WidgetDuplicates.sameWidget(other, live))
+        // keep the one the host updates, else the one with content, else the newest
+        assertEquals(0, app.lawnchair.foldmotion.WidgetDuplicates.survivor(listOf(true, false), listOf(false, true)))
+        assertEquals(1, app.lawnchair.foldmotion.WidgetDuplicates.survivor(listOf(false, false), listOf(false, true)))
+        assertEquals(2, app.lawnchair.foldmotion.WidgetDuplicates.survivor(listOf(false, false, false), listOf(false, false, false)))
+        assertEquals(null, app.lawnchair.foldmotion.WidgetDuplicates.keyOf(null, 0))
+        assertEquals(untaggedCopy, app.lawnchair.foldmotion.WidgetDuplicates.keyOf(null, 139))
+    }
 }

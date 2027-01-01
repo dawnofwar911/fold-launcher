@@ -219,6 +219,11 @@ public class LauncherWidgetHolder {
         return WidgetContent.Refetch.SYSTEM_HAS_NONE;
     }
 
+    /** Fold: whether {@code view} is the view this host updates for its widget id. */
+    public boolean foldIsRegistered(@NonNull AppWidgetHostView view) {
+        return mViews.get(view.getAppWidgetId()) == view;
+    }
+
     /** Fold: {@link #foldRequestContent} for every widget view of this host without content. */
     protected void foldRequestMissingContent(String why) {
         for (int i = mViews.size() - 1; i >= 0; i--) {
