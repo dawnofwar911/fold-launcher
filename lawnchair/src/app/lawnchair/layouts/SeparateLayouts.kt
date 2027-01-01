@@ -156,7 +156,8 @@ object SeparateLayouts {
             everyPage = placement == GlancePlacement.EVERY_PAGE,
             pairedFullWidth = false,
         )
-        return if (reserves) GlancePlacement.rows(context) else 0
+        // Origami (1 Jan 2027): the layout's own screen's Glance height (GlanceHeightSplit)
+        return if (reserves) GlancePlacement.layoutRows(context, layout) else 0
     }
 
     /**
@@ -166,7 +167,7 @@ object SeparateLayouts {
      */
     @JvmStatic
     fun innerGlanceReservedRows(context: Context, screenId: Int): Int =
-        innerGlanceReservedRows(context, screenId, GlancePlacement.rows(context))
+        innerGlanceReservedRows(context, screenId, GlancePlacement.layoutRows(context, HomeLayouts.INNER))
 
     /** [innerGlanceReservedRows] for a Glance of [rows] rows (the size the layout was laid out for). */
     @JvmStatic

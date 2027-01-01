@@ -23,6 +23,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.annotation.WorkerThread
 import app.lawnchair.diy.FineGridDb
+import app.lawnchair.layouts.SeparateLayouts
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import app.lawnchair.preferences2.PreferenceManager2
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites
@@ -52,6 +54,9 @@ object GlanceResizeBackup {
     private const val KEY_WIDTH = "width"
     private const val KEY_MULTIPLIER = "multiplier"
     private const val KEY_MOVED = "moved"
+    // Origami (1 Jan 2027): each screen's Glance height the copy was laid out for (GlanceHeightSplit)
+    private const val KEY_COVER_ROWS = "cover_rows"
+    private const val KEY_INNER_ROWS = "inner_rows"
 
     data class Info(val at: Long, val rows: Int, val width: String, val moved: Int)
 
@@ -76,7 +81,18 @@ object GlanceResizeBackup {
      * Returns false (and logs) when it couldn't; the resize still checks every write.
      */
     @WorkerThread
-    fun save(context: Context, db: SQLiteDatabase, multiplier: Int, beforeRows: Int, beforeWidth: String, afterRows: Int, afterWidth: String, moved: Int): Boolean = try {
+    @JvmOverloads
+    fun save(
+        context: Context,
+        db: SQLiteDatabase,
+        multiplier: Int,
+        beforeRows: Int,
+        beforeWidth: String,
+        afterRows: Int,
+        afterWidth: String,
+        moved: Int,
+        before: GlanceHeightSplit.Heights = GlanceHeightSplit.Heights(beforeRows, beforeRows),
+    ): Boolean = try {
         db.beginTransaction()
         try {
             db.execSQL("DROP TABLE IF EXISTS $TABLE")
@@ -92,6 +108,8 @@ object GlanceResizeBackup {
             .putString(KEY_WIDTH, beforeWidth)
             .putInt(KEY_MULTIPLIER, multiplier.coerceAtLeast(1))
             .putInt(KEY_MOVED, moved)
+            .putInt(KEY_COVER_ROWS, before.cover)
+            .putInt(KEY_INNER_ROWS, before.inner)
             .commit()
         Log.i(TAG, "reflow: home copied before the resize ($count rows; Glance $beforeRows rows $beforeWidth -> $afterRows rows $afterWidth, $moved to move)")
         true
@@ -121,8 +139,14 @@ object GlanceResizeBackup {
                         if (restored) {
                             // The size the copy was laid out for, so nothing moves on the reload
                             val prefs2 = PreferenceManager2.getInstance(app)
-                            prefs2.glanceHeight.setBlocking(info.rows)
                             prefs2.glanceWidth.setBlocking(info.width)
+                            // Origami (1 Jan 2027): the copy is the cover's (or the one shared)
+                            // layout: the cover's height back, and the inner screen's too while both
+                            // screens share the layout (a copy from before the split: one height)
+                            val p = prefs(app)
+                            val cover = p.getInt(KEY_COVER_ROWS, info.rows)
+                            val inner = p.getInt(KEY_INNER_ROWS, info.rows)
+                            GlanceHeights.writeBlocking(app, cover, if (SeparateLayouts.isOn(app)) null else inner, "restore home from before the Glance resize")
                             GlanceReflowUndo.forget(app)
                             GlancePlacementMigration.layoutReplaced(app)
                         }

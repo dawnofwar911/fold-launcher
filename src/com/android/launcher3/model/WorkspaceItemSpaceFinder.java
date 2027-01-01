@@ -121,8 +121,10 @@ public class WorkspaceItemSpaceFinder {
         final boolean skipFirst = app.lawnchair.layouts.InstallPlacement.skipsFirstPage(
                 GlancePlacement.isPinned(context));
         final int multiplier = Math.max(1, mIDP.foldGridMultiplier);
+        // Origami (1 Jan 2027): the rows this layout keeps for the Glance (per screen, GlanceHeightSplit)
         int reserveTopRow = GlancePlacement.isOnEveryPage(context)
-                ? GlancePlacement.rows(context) * multiplier
+                ? GlancePlacement.layoutRows(context,
+                        separate ? layout : app.lawnchair.layouts.HomeLayouts.COVER) * multiplier
                 : 0; // Fold: Glance height in rows (DIY fine grid sub-cells)
         final int everyPageRows = reserveTopRow;
         final int[] foundXy = new int[2];

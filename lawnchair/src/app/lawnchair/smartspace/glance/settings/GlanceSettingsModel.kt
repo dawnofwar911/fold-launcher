@@ -168,9 +168,10 @@ object GlanceSettingsModel {
     data class HostSetting(val key: String, val pref: String, val owner: Owner, val screen: String)
 
     /**
-     * Origami's host settings (WHERE and HOW BIG), with the screen each applies to. Height is one
-     * value for both screens because the home layout is shared; width and wide layouts are used on
-     * the inner screen only; the plate is one value for both (it was per screen before this build).
+     * Origami's host settings (WHERE and HOW BIG), with the screen each applies to. Height and the
+     * plate apply on both screens, each screen its own value while Same settings on both screens
+     * is off (GlanceHeightSplit, GlancePlateSplit; the host reports the screen in use); width and
+     * wide layouts are used on the inner screen only.
      */
     val HOST_SETTINGS: List<HostSetting> = listOf(
         HostSetting(C.KEY_PLACEMENT, "glance_placement", Owner.ORIGAMI, C.SCREEN_BOTH),

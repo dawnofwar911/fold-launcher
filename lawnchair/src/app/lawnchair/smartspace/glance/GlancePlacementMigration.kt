@@ -11,6 +11,7 @@ import androidx.annotation.WorkerThread
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.layouts.HomeLayouts
 import app.lawnchair.layouts.SeparateLayouts
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.WorkspaceLayoutManager
@@ -57,6 +58,11 @@ object GlancePlacementMigration {
     // Origami: separate layouts (M5), what the inner layout was last laid out for
     private const val KEY_APPLIED_INNER = "applied_inner"
     private const val KEY_ROWS_INNER = "rows_inner"
+    // Origami (1 Jan 2027): Glance height per screen (GlanceHeightSplit): each screen's height
+    // setting last applied, and the inner layout's own last applied setting
+    private const val KEY_STORED_COVER = "stored_rows_cover"
+    private const val KEY_STORED_INNER = "stored_rows_inner_screen"
+    private const val KEY_STORED_ROWS_INNER = "stored_rows_inner_layout"
 
     internal class Item(
         val id: Int,
@@ -84,14 +90,24 @@ object GlancePlacementMigration {
         val samePlacement = replaced || applied == (placement?.toString() ?: OFF)
         // A size the layout couldn't take earlier is held back; try the asked-for size again
         GlancePlacement.held = null
-        var rows = GlancePlacement.rows(context)
+        // Origami (1 Jan 2027): the rows the cover's (or the one shared) layout keeps, from each
+        // screen's own height (GlanceHeightSplit.layoutRows)
+        var rows = GlancePlacement.layoutRows(context, HomeLayouts.COVER)
         var full = GlancePlacement.fullWidth(context)
         val appliedRows = if (replaced || !prefs.contains(KEY_ROWS)) rows else prefs.getInt(KEY_ROWS, rows)
         val appliedFull = if (replaced) full else prefs.getBoolean(KEY_FULL, false)
         // The stored settings (whatever the source), to tell the user's own size change apart
         val prefs2 = app.lawnchair.preferences2.PreferenceManager2.INSTANCE.get(context)
-        val storedRows = prefs2.glanceHeight.firstCached(prefs2)
+        // Origami (1 Jan 2027): this layout's stored height (the cover's, or the larger of the two
+        // screens' while they share one layout) and each screen's, for Undo
+        val storedRows = GlancePlacement.layoutStoredRows(context, HomeLayouts.COVER)
         val storedWidth = prefs2.glanceWidth.firstCached(prefs2)
+        val stored = GlanceHeightSplit.Heights(GlancePlacement.storedRowsOn(context, false), GlancePlacement.storedRowsOn(context, true))
+        val lastStored = if (replaced) stored else GlanceHeightSplit.Heights(
+            prefs.getInt(KEY_STORED_COVER, prefs.getInt(KEY_STORED_ROWS, stored.cover)),
+            prefs.getInt(KEY_STORED_INNER, prefs.getInt(KEY_STORED_ROWS, stored.inner)),
+        )
+        val resize = System.currentTimeMillis()
         val lastStoredRows = if (replaced) storedRows else prefs.getInt(KEY_STORED_ROWS, storedRows)
         val lastStoredWidth = if (replaced) storedWidth else prefs.getString(KEY_STORED_WIDTH, storedWidth) ?: storedWidth
         try {
@@ -146,8 +162,8 @@ object GlancePlacementMigration {
                         )
                     }
                     if (!plan.ok && sizeChanged) {
-                        plan = keepSize(context, items, idp, m, rows, full, appliedRows, appliedFull, lastStoredRows, lastStoredWidth, oldReserved, db, plan.reason)
-                        rows = GlancePlacement.rows(context)
+                        plan = keepSize(context, items, idp, m, rows, full, appliedRows, appliedFull, lastStoredRows, lastStoredWidth, keptHeights(context, stored, lastStored), oldReserved, db, plan.reason)
+                        rows = GlancePlacement.layoutRows(context, HomeLayouts.COVER)
                         full = GlancePlacement.fullWidth(context)
                     }
                     if (plan.ok) {
@@ -155,14 +171,21 @@ object GlancePlacementMigration {
                         val keepForUndo = sizeChanged && userChanged && !undone && plan.moved > 0 && GlancePlacement.held == null
                         // A copy of the whole home screen before a resize moves anything (Backup &
                         // restore > Restore home from before the Glance resize)
-                        if (keepForUndo) GlanceResizeBackup.save(context, db.db, m, lastStoredRows, lastStoredWidth, storedRows, storedWidth, plan.moved)
+                        if (keepForUndo) GlanceResizeBackup.save(context, db.db, m, lastStoredRows, lastStoredWidth, storedRows, storedWidth, plan.moved, lastStored)
                         val written = applyPlanChecked(db, items, plan, idp.numColumns, idp.numRows, newReserved, allowsOverlap(context, m))
                         if (written && keepForUndo) {
-                            GlanceReflowUndo.record(context, plan.moves, lastStoredRows, lastStoredWidth, storedRows, storedWidth)
+                            GlanceReflowUndo.record(
+                                context, plan.moves, lastStoredRows, lastStoredWidth, storedRows, storedWidth,
+                                before = lastStored, after = stored, resize = resize,
+                            )
+                        } else if (written && sizeChanged && userChanged && !undone && plan.moved == 0) {
+                            // Origami (1 Jan 2027): resized without moving anything; an older snapshot
+                            // of this layout isn't the last resize any more
+                            GlanceReflowUndo.forgetLayout(context, inner = false)
                         } else if (!written && sizeChanged && GlancePlacement.held == null) {
                             // Nothing was written: the layout is still the old size's, so keep it
-                            keepSize(context, items, idp, m, rows, full, appliedRows, appliedFull, lastStoredRows, lastStoredWidth, oldReserved, db, "the written layout failed its checks")
-                            rows = GlancePlacement.rows(context)
+                            keepSize(context, items, idp, m, rows, full, appliedRows, appliedFull, lastStoredRows, lastStoredWidth, keptHeights(context, stored, lastStored), oldReserved, db, "the written layout failed its checks")
+                            rows = GlancePlacement.layoutRows(context, HomeLayouts.COVER)
                             full = GlancePlacement.fullWidth(context)
                         }
                     } else if (!samePlacement) {
@@ -182,6 +205,8 @@ object GlancePlacementMigration {
                 .putInt(KEY_ROWS, rows)
                 .putBoolean(KEY_FULL, full)
                 .putInt(KEY_STORED_ROWS, if (GlancePlacement.held != null) lastStoredRows else storedRows)
+                .putInt(KEY_STORED_COVER, if (GlancePlacement.held != null) lastStored.cover else stored.cover)
+                .putInt(KEY_STORED_INNER, if (GlancePlacement.held != null) lastStored.inner else stored.inner)
                 .putString(KEY_STORED_WIDTH, if (GlancePlacement.held != null) lastStoredWidth else storedWidth)
                 .apply()
         } catch (e: RuntimeException) {
@@ -189,8 +214,33 @@ object GlancePlacementMigration {
         }
         applyInner(
             context, db, placement, idp, m,
-            InnerResize(replaced, rows, storedRows, storedWidth, lastStoredRows, lastStoredWidth),
+            innerResize(context, prefs, replaced, storedWidth, lastStoredWidth, stored, lastStored, resize),
         )
+    }
+
+    /**
+     * Origami (1 Jan 2027): the heights to put back when the cover's (or the shared) layout can't
+     * take the asked-for size: with separate home screens only the cover's (the inner layout is
+     * laid out on its own), else both screens' last applied heights.
+     */
+    private fun keptHeights(context: Context, stored: GlanceHeightSplit.Heights, lastStored: GlanceHeightSplit.Heights) =
+        if (SeparateLayouts.isOn(context)) GlanceHeightSplit.Heights(lastStored.cover, stored.inner) else lastStored
+
+    /** The inner layout's view of this load (M5): its own screen's height, its own last applied one. */
+    private fun innerResize(
+        context: Context,
+        prefs: android.content.SharedPreferences,
+        replaced: Boolean,
+        storedWidth: String,
+        lastStoredWidth: String,
+        stored: GlanceHeightSplit.Heights,
+        lastStored: GlanceHeightSplit.Heights,
+        resize: Long,
+    ): InnerResize {
+        val rows = GlancePlacement.layoutRows(context, HomeLayouts.INNER)
+        val storedRows = GlancePlacement.layoutStoredRows(context, HomeLayouts.INNER)
+        val lastStoredRows = if (replaced) storedRows else prefs.getInt(KEY_STORED_ROWS_INNER, storedRows)
+        return InnerResize(replaced, rows, storedRows, storedWidth, lastStoredRows, lastStoredWidth, stored, lastStored, resize)
     }
 
     /** Origami: the cover pass's view of this load, for the inner layout's own reflow (M5). */
@@ -201,6 +251,9 @@ object GlancePlacementMigration {
         val storedWidth: String,
         val lastStoredRows: Int,
         val lastStoredWidth: String,
+        val stored: GlanceHeightSplit.Heights,
+        val lastStored: GlanceHeightSplit.Heights,
+        val resize: Long,
     ) {
         val userChanged get() = storedRows != lastStoredRows || storedWidth != lastStoredWidth
     }
@@ -227,8 +280,8 @@ object GlancePlacementMigration {
             val cols = grid[0]
             val gridRows = grid[1]
             if (placement == GlancePlacement.FREE) {
-                addWidgetIfMissing(context, db, cols, gridRows, GlancePlacement.rows(context) * m, table, HomeLayouts.INNER)
-                prefs.edit().putString(KEY_APPLIED_INNER, placement.toString()).putInt(KEY_ROWS_INNER, r.rows).apply()
+                addWidgetIfMissing(context, db, cols, gridRows, r.rows * m, table, HomeLayouts.INNER)
+                prefs.edit().putString(KEY_APPLIED_INNER, placement.toString()).putInt(KEY_ROWS_INNER, r.rows).putInt(KEY_STORED_ROWS_INNER, r.storedRows).apply()
                 return
             }
             db.delete(
@@ -294,12 +347,17 @@ object GlancePlacementMigration {
             }
             if (reflowed && sizeChanged && !undone) {
                 if (r.userChanged && plan.moved > 0) {
-                    GlanceReflowUndo.record(context, plan.moves, r.lastStoredRows, r.lastStoredWidth, r.storedRows, r.storedWidth, table)
+                    GlanceReflowUndo.record(
+                        context, plan.moves, r.lastStoredRows, r.lastStoredWidth, r.storedRows, r.storedWidth, table,
+                        before = GlanceHeightSplit.Heights(r.lastStored.cover, r.lastStoredRows),
+                        after = GlanceHeightSplit.Heights(r.stored.cover, r.storedRows),
+                        resize = r.resize,
+                    )
                 } else if (r.userChanged) {
                     GlanceReflowUndo.forgetInner(context)
                 }
             }
-            prefs.edit().putString(KEY_APPLIED_INNER, placement.toString()).putInt(KEY_ROWS_INNER, r.rows).apply()
+            prefs.edit().putString(KEY_APPLIED_INNER, placement.toString()).putInt(KEY_ROWS_INNER, r.rows).putInt(KEY_STORED_ROWS_INNER, r.storedRows).apply()
         } catch (e: RuntimeException) {
             Log.e(TAG, "inner layout: failed to apply Glance placement $placement; nothing changed", e)
         }
@@ -352,15 +410,16 @@ object GlancePlacementMigration {
         appliedFull: Boolean,
         lastStoredRows: Int,
         lastStoredWidth: String,
+        kept: GlanceHeightSplit.Heights,
         oldReserved: (Int) -> Int,
         db: ModelDbController,
         reason: String,
     ): GlanceReflow.Plan {
         Log.w(TAG, "reflow: can't fit the home screen around a $rows-row${if (full) " full-width" else ""} Glance ($reason); keeping $appliedRows rows${if (appliedFull) " full width" else ""}")
         GlancePlacement.held = GlancePlacement.Companion.Held(
-            GlancePlacement.wantedRows(context), GlancePlacement.wantsFullWidth(context), appliedRows, appliedFull,
+            GlancePlacement.layoutWantedRows(context, HomeLayouts.COVER), GlancePlacement.wantsFullWidth(context), appliedRows, appliedFull,
         )
-        GlanceReflowUndo.refused(context, lastStoredRows, lastStoredWidth)
+        GlanceReflowUndo.refused(context, lastStoredRows, lastStoredWidth, kept)
         return GlanceReflow.recover(
             items, idp.numColumns, idp.numRows, oldReserved,
             allowOverlap = allowsOverlap(context, m), firstNewScreen = db.newScreenId, step = m,

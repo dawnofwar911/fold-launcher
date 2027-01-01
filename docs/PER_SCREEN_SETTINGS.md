@@ -201,6 +201,61 @@ FoldScreenScope):
    turned off in Settings by hand. Marker `fold_glance_plate_split_migrated` = 1.
 4. Developer options › Restore settings with that backup puts its one value back on both screens.
 
+## Glance height per screen (1 Jan 2027)
+
+Alex (1 Jan 2027 21:39): the built-in At a Glance height is set per screen, like the backdrop.
+Glance & Feed › Glance size › **Height** (`glance_height_rows`, DataStore) is in `PER_SCREEN`
+(42 keys), out of `SHARED`. Width (`glance_width`) stays inner-screen only.
+
+- **Same settings on both screens on:** one height for both screens, as before (the Height row
+  says "Both screens").
+- **Off:** the cover reads `glance_height_rows`, the inner screen `glance_height_rows__inner`. The
+  Height row shows **Cover x · Inner y**, a Cover screen / Inner screen choice (the screen you're
+  holding first), and the Now / After preview and Apply for the chosen screen. The Glance size
+  row's summary says "Cover 1 · Inner 2 rows" when they differ. The plate rows are enabled when
+  either screen's Glance is 2 rows or more.
+
+**Which height each home layout keeps free** (`GlanceHeightSplit.layoutRows`, used by the reflow,
+the loader's placement check, drops, resizes and new-app placement through
+`GlancePlacement.layoutRows` / `reservedRows` / `SeparateLayouts.glanceReservedRows`):
+
+- **Separate home screens** ("Same home screen on both screens" off): the cover layout reflows
+  for the cover's height, the inner layout for the inner screen's. Changing one screen's height
+  reflows only that screen's layout.
+- **One home screen for both** (on): the shared layout keeps the **larger** of the two heights
+  free, and each screen draws its Glance at its own height (`GlancePlacement.rows`, capped by the
+  layout's rows). On the screen with the smaller Glance the difference is empty rows under it.
+  Chosen because it is the only safe option with one layout: items have one position for both
+  screens, so "per-screen rows" would put items under the taller Glance on the other screen (the
+  loader's placement check would then drop them), and reflowing on every fold would move items
+  each time you fold. With the larger height nothing can be under the Glance on either screen and
+  folding never moves anything; a change that alters the larger height reflows the shared layout.
+
+**Undo:** each reflow snapshot also keeps each screen's height before and after, and the load it
+was recorded in. Undo (snackbar or Settings › Glance & Feed › **Undo last Glance resize**) puts
+back only the screen(s) that resize changed (`GlanceHeightSplit.undoHeights`); the other screen's
+height is left as it is, even if it changed since. A resize of one layout drops the other layout's
+snapshot from an earlier resize, so Undo is always the last resize only. The Undo row names the
+screen ("Inner screen: Glance back to 2 rows…") when one screen was resized. A size a layout
+can't take puts back only that screen (both while the layout is shared). Restore home from before
+the Glance resize puts back the cover's height (and the inner screen's too while the layout is
+shared). Nothing is ever deleted or shrunk; the usual copy, checked write and Undo apply.
+
+**Migration** (`GlanceHeightSplitMigration`, once, after the backdrop step; logged under
+FoldScreenScope):
+1. Backup of every store, "before Glance height per screen" (files/settings_backup/); if it fails
+   nothing changes and it is tried again next start.
+2. Until it is done the height still reads shared (`SettingScopes.heightSplitPending`).
+3. The inner screen's copy takes the one height both screens read until now
+   (`GlanceHeightSplit.plan`, the same seeding as the backdrop's); an unset height stays the default
+   on both (a stale inner copy is removed). Nothing moves on either screen: each layout's Glance
+   rows are what they were. Marker `fold_glance_height_split_migrated` = 1.
+4. Developer options › Restore settings with that backup puts its one height back on both screens.
+
+Enhanced Glance's host settings still tag Height "both" (like the backdrop: a value on both
+screens, each its own); it reads and "Make Glance bigger" writes the height of the screen in use.
+No contract change.
+
 ## Dock icons and drawer columns (settings redesign, 31 Dec 2026)
 
 These two keep a cover key and an inner key of their own (`ScreenPairs`: `pref_hotseatColumns` /

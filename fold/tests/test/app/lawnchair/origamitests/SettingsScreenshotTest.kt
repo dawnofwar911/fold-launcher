@@ -241,6 +241,7 @@ class SettingsScreenshotTest {
             putBoolean(OrigamiSetupGate.PREF_SETUP_DONE, true)
             putInt(PerScreenTrim.KEY_DONE, PerScreenTrim.DONE)
             putInt(GlancePlateSplit.KEY_DONE, GlancePlateSplit.DONE)
+            putInt(app.lawnchair.preferences.scope.GlanceHeightSplit.KEY_DONE, app.lawnchair.preferences.scope.GlanceHeightSplit.DONE)
             putBoolean(ScreenScope.KEY_ENABLED, !sameSettings)
             for ((key, value) in prefs) {
                 when (value) {

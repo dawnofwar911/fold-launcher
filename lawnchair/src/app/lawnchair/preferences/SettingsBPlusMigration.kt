@@ -183,6 +183,7 @@ object SettingsBPlusMigration {
         key != KEY_DONE && key != SettingsRedesignMigration.KEY_DONE && key != app.lawnchair.preferences.scope.ScreenPairs.KEY_UNDO &&
             key != app.lawnchair.preferences.scope.PerScreenTrim.KEY_DONE && key != app.lawnchair.preferences.scope.PerScreenTrim.KEY_UNDO &&
             key != app.lawnchair.preferences.scope.GlancePlateSplit.KEY_DONE &&
+            key != app.lawnchair.preferences.scope.GlanceHeightSplit.KEY_DONE &&
             (key == ScreenScope.KEY_ENABLED || SettingScopes.declarations(key).isNotEmpty())
 
     /**
@@ -214,6 +215,8 @@ object SettingsBPlusMigration {
             PerScreenTrimMigration.afterRestore(app, backup.note)
             // The backup from before the Glance backdrop split: both screens take its one value again
             GlancePlateSplitMigration.afterRestore(app, backup.note)
+            // The backup from before the Glance height split: both screens take its one height again
+            GlanceHeightSplitMigration.afterRestore(app, raw, backup.note)
             val line = "Restored ${n1 + n2 + n3} settings from ${file.name}"
             Log.d(TAG, "B+ restore: $line")
             line

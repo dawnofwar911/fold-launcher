@@ -66,6 +66,8 @@ import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.preferences2.preferenceManager2
+import app.lawnchair.preferences.scope.GlanceHeightSplit
+import app.lawnchair.smartspace.glance.GlanceHeights
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.settings.EgGlanceSettingsClient
 import app.lawnchair.smartspace.glance.settings.GlanceHostSettings
@@ -133,10 +135,13 @@ private fun TitleWithTag(title: String, screen: ScreenScope.Screen?, showTag: Bo
 
 /** Settings redesign stage E: "Every page · 2 rows · Full width" (placement first; Move anywhere alone). */
 @Composable
-private fun glanceSizeSummary(rows: Int, width: String, placement: GlancePlacement): String {
+private fun glanceSizeSummary(rows: Int, width: String, placement: GlancePlacement, heights: GlanceHeightSplit.Heights? = null): String {
     val where = stringResource(placement.labelResId)
     if (placement == GlancePlacement.FREE) return where
-    val rowsText = if (rows <= 1) stringResource(R.string.glance_size_one_row) else stringResource(R.string.glance_size_rows, rows)
+    // Origami (1 Jan 2027): "Cover 1 · Inner 2 rows" while the screens keep a height each and differ
+    val rowsText = if (heights != null && heights.cover != heights.inner) {
+        stringResource(R.string.glance_size_rows_per_screen, heights.cover, heights.inner)
+    } else if (rows <= 1) stringResource(R.string.glance_size_one_row) else stringResource(R.string.glance_size_rows, rows)
     val widthText = stringResource(if (width == GlancePlacement.WIDTH_FULL) R.string.glance_size_width_full else R.string.glance_size_width_normal)
     return listOf(where, rowsText, widthText).joinToString(" · ")
 }
@@ -148,6 +153,7 @@ internal fun OrigamiGlanceSizeRow() {
     val rows = prefs2.glanceHeight.getAdapter().state.value
     val width = prefs2.glanceWidth.getAdapter().state.value
     val placement = prefs2.glancePlacement.getAdapter().state.value
+    val heights = rememberGlanceHeights()
     // B+ stage 3: an ordinary page with a Now / After preview and Apply (no sheet)
     val navController = LocalNavController.current
     val open = { navController.navigate(OrigamiPageId.GLANCE_SIZE.route) }
@@ -155,7 +161,7 @@ internal fun OrigamiGlanceSizeRow() {
     // (GlanceSizeSheetRequest.pageIntent); Origami's own "Make Glance bigger" navigates to it
     PreferenceTemplate(
         title = { androidx.compose.material3.Text(text = stringResource(R.string.origami_glance_size_and_position)) },
-        description = { androidx.compose.material3.Text(text = glanceSizeSummary(rows, width, placement)) },
+        description = { androidx.compose.material3.Text(text = glanceSizeSummary(rows, width, placement, heights.takeIf { GlanceHeights.separate() })) },
         onClick = { open() },
     )
 }
@@ -218,6 +224,14 @@ internal fun OrigamiGlanceSizePage() {
     val ui by ScreenScope.uiState.collectAsState()
     val inner = ui.editing == ScreenScope.Screen.INNER
     val prefs2Now = remember(context) { PreferenceManager2.getInstance(context) }
+    // Origami (1 Jan 2027): the height is per screen while the screens keep their own settings
+    // (GlanceHeightSplit): "Cover x · Inner y", a Cover / Inner choice for the one being changed
+    // (the screen you're holding first), each applied to its own screen
+    val heights = rememberGlanceHeights()
+    val perScreen = ui.enabled && GlanceHeights.separate()
+    var heightScreen by remember { mutableStateOf(if (inner) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER) }
+    val heightInner = perScreen && heightScreen == ScreenScope.Screen.INNER
+    val storedHeight = if (!perScreen) height.state.value else if (heightInner) heights.inner else heights.cover
     // A resize asked for elsewhere ("Make Glance bigger"): its size is picked, never applied yet
     val asked = remember { GlanceSizeSheetRequest.take() }
     var pickedRows by remember { mutableStateOf(asked.rows) }
@@ -225,7 +239,7 @@ internal fun OrigamiGlanceSizePage() {
     var egChoice by remember { mutableStateOf(asked.egKey?.let { k -> asked.egValue?.let { v -> k to v } }) }
     val scope = rememberCoroutineScope()
     val draft = GlanceSizeDraft.of(
-        storedRows = height.state.value.coerceIn(1, GlanceSettingsModel.MAX_ROWS),
+        storedRows = storedHeight.coerceIn(1, GlanceSettingsModel.MAX_ROWS),
         storedWidth = width.state.value,
         pickedRows = pickedRows,
         pickedWidth = pickedWidth,
@@ -265,9 +279,31 @@ internal fun OrigamiGlanceSizePage() {
         }
     } else {
         PreferenceGroup(heading = stringResource(R.string.origami_glance_size_section)) {
-            SizeChoice(title = stringResource(R.string.glance_size_height), scope = ScreenTagText(null)) {
+            SizeChoice(
+                title = stringResource(R.string.glance_size_height),
+                scope = if (perScreen) {
+                    stringResource(R.string.bplus_cover_inner, heights.cover.toString(), heights.inner.toString())
+                } else {
+                    ScreenTagText(null)
+                },
+            ) {
+                if (perScreen) {
+                    Chips(
+                        listOf(
+                            ScreenScope.Screen.COVER to stringResource(R.string.bplus_cover_screen),
+                            ScreenScope.Screen.INNER to stringResource(R.string.bplus_inner_screen),
+                        ),
+                        heightScreen,
+                    ) { screen ->
+                        if (screen != heightScreen) {
+                            android.util.Log.i("FoldGlance", "settings: size page height for $screen")
+                            heightScreen = screen
+                            pickedRows = null
+                        }
+                    }
+                }
                 Chips(rowOptions, draft.rows) { v ->
-                    android.util.Log.i("FoldGlance", "settings: size page pick height $v (stored ${draft.storedRows})")
+                    android.util.Log.i("FoldGlance", "settings: size page pick height $v${if (perScreen) " on $heightScreen" else ""} (stored ${draft.storedRows})")
                     pickedRows = v
                 }
             }
@@ -295,7 +331,11 @@ internal fun OrigamiGlanceSizePage() {
             )
         }
         if (draft.changed) {
-            val previewInner = inner || (isFoldableDevice && draft.width != draft.storedWidth)
+            val previewInner = if (perScreen) {
+                heightInner || (isFoldableDevice && draft.width != draft.storedWidth)
+            } else {
+                inner || (isFoldableDevice && draft.width != draft.storedWidth)
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -356,7 +396,19 @@ internal fun OrigamiGlanceSizePage() {
                                 ?.let { prefs2Now.glanceWideInner.set(it) }
                             prefs2Now.glanceWidth.set(w)
                         }
-                        if (r != null) prefs2Now.glanceHeight.set(r)
+                        if (r != null) {
+                            if (perScreen) {
+                                // The chosen screen's own height (reloads home for its layout)
+                                GlanceHeights.write(
+                                    context,
+                                    cover = r.takeIf { !heightInner },
+                                    inner = r.takeIf { heightInner },
+                                    why = "settings",
+                                )
+                            } else {
+                                prefs2Now.glanceHeight.set(r)
+                            }
+                        }
                     }
                     // An Enhanced Glance layout that needed the bigger size: chosen now it fits
                     egChoice?.let { (key, value) ->
@@ -369,6 +421,8 @@ internal fun OrigamiGlanceSizePage() {
             }
         }
     }
+    // The backdrop needs a 2-row Glance: on either screen while each keeps its own height
+    val plateRows = if (perScreen) maxOf(heights.cover, heights.inner) else draft.storedRows
     PreferenceGroup(heading = stringResource(R.string.glance_size_look)) {
         // The backdrop is kept per screen (GlancePlateSplit): with separate screens each row shows
         // both values and sets each screen's (its adapters are made inside, for the screen drawn)
@@ -376,15 +430,15 @@ internal fun OrigamiGlanceSizePage() {
             SwitchPreference(
                 adapter = prefs.glanceBoldPlate.getAdapter(),
                 label = stringResource(id = R.string.glance_bold_plate),
-                description = if (draft.storedRows >= 2) {
+                description = if (plateRows >= 2) {
                     stringResource(id = R.string.glance_bold_plate_description)
                 } else {
                     stringResource(id = R.string.glance_size_plate_needs_rows)
                 },
-                enabled = draft.storedRows >= 2,
+                enabled = plateRows >= 2,
             )
         }
-        if (draft.storedRows >= 2 && (plate.state.value || ui.enabled)) {
+        if (plateRows >= 2 && (plate.state.value || ui.enabled)) {
             OrigamiAnchor("glance_plate_frosted", keys = listOf("pref_foldGlanceBoldPlateFrosted")) {
                 SwitchPreference(
                     adapter = prefs.glanceBoldPlateFrosted.getAdapter(),
@@ -515,6 +569,27 @@ internal fun OrigamiGlanceNotHomeNote() {
         PreferenceTemplate(
             title = { Text(text = stringResource(R.string.glance_not_home_title)) },
             description = { Text(text = stringResource(R.string.glance_not_home_summary)) },
+        )
+    }
+}
+
+/**
+ * Each screen's stored Glance height ([GlanceHeightSplit]), kept up to date with the DataStore:
+ * the one value twice while "Same settings on both screens" is on.
+ */
+@Composable
+internal fun rememberGlanceHeights(): GlanceHeightSplit.Heights {
+    val prefs2 = preferenceManager2()
+    val ui by ScreenScope.uiState.collectAsState()
+    val scopes by ScreenScope.scopesVersion.collectAsState()
+    val flow = remember(prefs2) { prefs2.rawPreferencesFlow() }
+    val raw by flow.collectAsState(initial = prefs2.getRawCachedPreferences())
+    return remember(raw, ui.enabled, scopes) {
+        val values = raw.asMap().entries.associate { it.key.name to it.value }
+        val separate = GlanceHeights.separate()
+        GlanceHeightSplit.Heights(
+            GlanceHeightSplit.storedRows(values, innerScreen = false, separateSettings = separate),
+            GlanceHeightSplit.storedRows(values, innerScreen = true, separateSettings = separate),
         )
     }
 }

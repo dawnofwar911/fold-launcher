@@ -61,6 +61,15 @@ object SettingScopes {
     @JvmStatic
     var plateSplitPending: Boolean = false
 
+    /**
+     * True until the Glance height step has seeded the inner screen's copy from the one value both
+     * screens read before ([GlanceHeightSplit]): the height still reads shared meanwhile. Set by
+     * ScreenScope from [GlanceHeightSplit.KEY_DONE]; false in unit tests.
+     */
+    @Volatile
+    @JvmStatic
+    var heightSplitPending: Boolean = false
+
     /** One value for both screens, by name. See docs/PER_SCREEN_SETTINGS.md for why each group is shared. */
     @JvmField
     val SHARED: Set<String> = setOf(
@@ -77,7 +86,8 @@ object SettingScopes {
         // (it reads drawer_columns_unfolded): it is now the cover's key, like pref_hotseatColumns.
         "drawer_columns", "pref_foldDockIconsSame", "pref_foldDrawerColumnsSame", "show_deck_layout", "lock_home_screen",
         "allow_widget_overlap", "force_widget_resize", "widget_unlimited_size",
-        "glance_placement", "glance_height_rows", "pref_add_icon_to_home",
+        // Glance height is per screen since 1 Jan 2027 (GlanceHeightSplit, in PER_SCREEN)
+        "glance_placement", "pref_add_icon_to_home",
         // The Glance on/off switch adds or removes the Glance on the first page (workspace DB)
         "enable_smartspace",
         // Icons, shapes and theme: the icon cache is shared, rebuilding it on every fold is slow
@@ -130,6 +140,8 @@ object SettingScopes {
         PerScreenTrim.KEY_DONE, PerScreenTrim.KEY_UNDO,
         // Glance backdrop per screen: marker of the step that seeded the inner copies (GlancePlateSplit)
         GlancePlateSplit.KEY_DONE,
+        // Glance height per screen: marker of the step that seeded the inner copy (GlanceHeightSplit)
+        GlanceHeightSplit.KEY_DONE,
     ) + PerScreenTrim.MOVED // Per-screen trim (31 Dec 2026): look, behaviour and colour are one value
 
     /**
@@ -156,6 +168,9 @@ object SettingScopes {
         // Glance & Feed › Glance size › Background plate and Frosted glass (Alex, 31 Dec 2026:
         // on for the inner screen, off for the cover; GlancePlateSplit)
         "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
+        // Glance & Feed › Glance size › Height (Alex, 1 Jan 2027: each screen its own; each home
+        // layout keeps its screen's height free, one shared layout the larger; GlanceHeightSplit)
+        "glance_height_rows",
     )
 
     /**
@@ -254,6 +269,7 @@ object SettingScopes {
         if (key.isNullOrEmpty() || key.endsWith(INNER_SUFFIX)) return Scope.SHARED
         if (trimPending && key in PerScreenTrim.MOVED) return Scope.PER_SCREEN
         if (plateSplitPending && key in GlancePlateSplit.KEYS) return Scope.SHARED
+        if (heightSplitPending && key in GlanceHeightSplit.KEYS) return Scope.SHARED
         if (key in SHARED) return Scope.SHARED
         when (screenOnlyOf(key)) {
             Only.INNER -> return Scope.INNER_ONLY

@@ -25,9 +25,9 @@ import android.provider.BaseColumns
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import app.lawnchair.preferences2.PreferenceManager2
 import com.android.launcher3.Launcher
-import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.R
 import com.android.launcher3.model.ModelDbController
@@ -83,6 +83,9 @@ object GlanceReflowUndo {
         val afterWidth: String,
         val moved: Int,
         val at: Long,
+        // Origami (1 Jan 2027): which screens' heights it changed (GlanceHeightSplit)
+        val screens: app.lawnchair.preferences.scope.GlanceHeightSplit.Changed =
+            app.lawnchair.preferences.scope.GlanceHeightSplit.Changed.BOTH,
     )
 
     /** Bumped whenever the snapshot or offer changes, for screens showing [hasSnapshot]. */
@@ -111,6 +114,9 @@ object GlanceReflowUndo {
         afterRows: Int,
         afterWidth: String,
         table: String = Favorites.TABLE_NAME,
+        before: GlanceHeightSplit.Heights = GlanceHeightSplit.Heights(beforeRows, beforeRows),
+        after: GlanceHeightSplit.Heights = GlanceHeightSplit.Heights(afterRows, afterRows),
+        resize: Long = 0L,
     ) {
         val inner = table == app.lawnchair.layouts.HomeLayouts.INNER_TABLE
         val list = JSONArray()
@@ -127,9 +133,24 @@ object GlanceReflowUndo {
             .put("beforeRows", beforeRows).put("beforeWidth", beforeWidth)
             .put("afterRows", afterRows).put("afterWidth", afterWidth)
             .put("at", now)
+            // Origami (1 Jan 2027): each screen's height before and after, and the load it was
+            // recorded in (both layouts' snapshots of one resize share it)
+            .put("beforeCover", before.cover).put("beforeInner", before.inner)
+            .put("afterCover", after.cover).put("afterInner", after.inner)
+            .put("resize", resize)
             .put("moves", list)
             .put("up", moves.isNotEmpty() && moves.all { it.why == GlanceReflow.WHY_UP })
+        // The other layout's snapshot from an earlier resize (the other screen's height) no longer
+        // belongs to the last resize: Undo reverts only this one
+        val other = if (inner) this.snapshot(context) else snapshotInner(context)
+        val dropOther = other != null && !GlanceHeightSplit.sameResize(other.optLong("resize", 0L), resize)
         prefs(context).edit()
+            .apply {
+                if (dropOther) {
+                    remove(if (inner) KEY_SNAPSHOT else KEY_SNAPSHOT_INNER)
+                    remove(if (inner) KEY_UNDO else KEY_UNDO_INNER)
+                }
+            }
             .putString(if (inner) KEY_SNAPSHOT_INNER else KEY_SNAPSHOT, snapshot.toString())
             .putString(KEY_OFFER, KIND_MOVED)
             .putLong(KEY_OFFER_AT, now)
@@ -137,7 +158,7 @@ object GlanceReflowUndo {
             .remove(if (inner) KEY_UNDO_INNER else KEY_UNDO)
             .commit()
         bump()
-        Log.i(if (inner) app.lawnchair.layouts.LayoutEditRules.TAG else TAG, "reflow${if (inner) " (inner layout)" else ""}: snapshot of ${moves.size} item(s) kept for Undo (Glance $beforeRows rows $beforeWidth -> $afterRows rows $afterWidth); Undo offer pending until home is in front")
+        Log.i(if (inner) app.lawnchair.layouts.LayoutEditRules.TAG else TAG, "reflow${if (inner) " (inner layout)" else ""}: snapshot of ${moves.size} item(s) kept for Undo (Glance $beforeRows rows $beforeWidth -> $afterRows rows $afterWidth; cover ${before.cover} -> ${after.cover}, inner ${before.inner} -> ${after.inner})${if (dropOther) "; the other layout's older snapshot dropped" else ""}; Undo offer pending until home is in front")
     }
 
     /**
@@ -145,23 +166,33 @@ object GlanceReflowUndo {
      * older inner snapshot no longer belongs to the last resize.
      */
     @WorkerThread
-    fun forgetInner(context: Context) {
+    fun forgetInner(context: Context) = forgetLayout(context, inner = true)
+
+    /**
+     * Origami (1 Jan 2027): a layout was resized without moving anything (its screen's Glance
+     * height changed on its own): its older snapshot no longer belongs to the last resize.
+     */
+    @WorkerThread
+    fun forgetLayout(context: Context, inner: Boolean) {
         val p = prefs(context)
-        if (!p.contains(KEY_SNAPSHOT_INNER) && !p.contains(KEY_UNDO_INNER)) return
-        p.edit().remove(KEY_SNAPSHOT_INNER).remove(KEY_UNDO_INNER).commit()
+        val snap = if (inner) KEY_SNAPSHOT_INNER else KEY_SNAPSHOT
+        val undo = if (inner) KEY_UNDO_INNER else KEY_UNDO
+        if (!p.contains(snap) && !p.contains(undo)) return
+        p.edit().remove(snap).remove(undo).commit()
         bump()
     }
 
     /** The asked-for size didn't fit: the settings go back to [keptRows] / [keptWidth]. */
     @WorkerThread
-    fun refused(context: Context, keptRows: Int, keptWidth: String) {
+    @JvmOverloads
+    fun refused(context: Context, keptRows: Int, keptWidth: String, kept: GlanceHeightSplit.Heights = GlanceHeightSplit.Heights(keptRows, keptRows)) {
         prefs(context).edit()
             .putString(KEY_OFFER, KIND_REFUSED)
             .putLong(KEY_OFFER_AT, System.currentTimeMillis())
             .putInt(KEY_SHOWS, 0)
             .commit()
         bump()
-        setSettings(context, keptRows, keptWidth)
+        setSettings(context, kept.cover, kept.inner, keptWidth, "size refused")
     }
 
     /** Drops the last reflow's Undo (the layout was replaced by a copy). */
@@ -185,15 +216,49 @@ object GlanceReflowUndo {
         val snapshot = snapshot(context) ?: snapshotInner(context) ?: return null
         val moved = movedCount(context)
         if (moved == 0) return null
+        val screens = lastChanged(context)
+        // Origami (1 Jan 2027): one screen resized: that screen's heights (a shared layout's
+        // snapshot holds the larger of the two)
+        val c = resizeOf(this.snapshot(context))
+        val n = resizeOf(snapshotInner(context))
+        val screenOf: (GlanceHeightSplit.Heights) -> Int? = { h ->
+            when (screens) {
+                GlanceHeightSplit.Changed.COVER -> h.cover
+                GlanceHeightSplit.Changed.INNER -> h.inner
+                else -> null
+            }
+        }
+        val changedSnap = when (screens) {
+            GlanceHeightSplit.Changed.COVER -> listOfNotNull(c, n).firstOrNull { it.before.cover != it.after.cover }
+            GlanceHeightSplit.Changed.INNER -> listOfNotNull(n, c).firstOrNull { it.before.inner != it.after.inner }
+            else -> null
+        }
+        val before = changedSnap?.let { screenOf(it.before) } ?: snapshot.optInt("beforeRows", 1)
+        val after = changedSnap?.let { screenOf(it.after) } ?: snapshot.optInt("afterRows", 1)
         return LastResize(
-            snapshot.optInt("beforeRows", 1),
+            before,
             snapshot.optString("beforeWidth", GlancePlacement.WIDTH_NORMAL),
-            snapshot.optInt("afterRows", 1),
+            after,
             snapshot.optString("afterWidth", GlancePlacement.WIDTH_NORMAL),
             moved,
             snapshot.optLong("at", 0L),
+            screens,
         )
     }
+
+    /** The heights a layout's snapshot kept (one for both screens in a snapshot from before the split). */
+    private fun heightsOf(s: JSONObject, key: String): GlanceHeightSplit.Heights {
+        val rows = s.optInt(key + "Rows", 1)
+        return GlanceHeightSplit.Heights(s.optInt(key + "Cover", rows), s.optInt(key + "Inner", rows))
+    }
+
+    private fun resizeOf(s: JSONObject?): GlanceHeightSplit.Resize? =
+        s?.let { GlanceHeightSplit.Resize(heightsOf(it, "before"), heightsOf(it, "after")) }
+
+    /** Which screens' heights the last resize changed (both when only the width did). */
+    private fun lastChanged(context: Context): GlanceHeightSplit.Changed =
+        GlanceHeightSplit.changedBy(resizeOf(snapshot(context)), resizeOf(snapshotInner(context)))
+            .takeIf { it != GlanceHeightSplit.Changed.NONE } ?: GlanceHeightSplit.Changed.BOTH
 
     private fun snapshot(context: Context): JSONObject? =
         prefs(context).getString(KEY_SNAPSHOT, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -304,8 +369,10 @@ object GlanceReflowUndo {
             .putBoolean(KEY_UNDO_INNER, inner != null)
             .remove(KEY_OFFER).commit()
         bump()
-        Log.i(TAG, "reflow: Undo pressed ($from)")
-        setSettings(context, snapshot.optInt("beforeRows", 1), snapshot.optString("beforeWidth", GlancePlacement.WIDTH_NORMAL), reload = true)
+        // Origami (1 Jan 2027): each screen's height from before (only the resized screen changes)
+        val (coverRows, innerRows) = GlanceHeightSplit.undoHeights(resizeOf(cover), resizeOf(inner))
+        Log.i(TAG, "reflow: Undo pressed ($from): Glance height cover $coverRows, inner $innerRows")
+        setSettings(context, coverRows, innerRows, snapshot.optString("beforeWidth", GlancePlacement.WIDTH_NORMAL), "undo")
     }
 
     /**
@@ -329,14 +396,22 @@ object GlanceReflowUndo {
         return true
     }
 
-    private fun setSettings(context: Context, rows: Int, width: String, reload: Boolean = false) {
+    /**
+     * Puts each screen's height ([GlanceHeights], null leaves a screen) and the width back, then
+     * reloads home (the load after puts the items back).
+     */
+    private fun setSettings(context: Context, coverRows: Int?, innerRows: Int?, width: String, why: String) {
         val app = context.applicationContext
         Thread({
             runCatching {
                 val prefs2 = PreferenceManager2.getInstance(app)
-                prefs2.glanceHeight.setBlocking(rows)
                 prefs2.glanceWidth.setBlocking(width)
-                if (reload) LauncherAppState.getInstance(app).model.forceReload()
+                if (coverRows == null && innerRows == null) {
+                    // Only the width changes back: reload for it
+                    prefs2.reloadWorkspace()
+                } else {
+                    GlanceHeights.writeBlocking(app, coverRows, innerRows, why)
+                }
             }.onFailure { Log.w(TAG, "reflow: putting the Glance size back failed", it) }
         }, "GlanceReflowUndo").start()
     }

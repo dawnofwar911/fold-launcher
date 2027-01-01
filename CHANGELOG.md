@@ -4,6 +4,19 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Glance height per screen (draft #117, 1 Jan 2027)
+- With **Same settings on both screens** off, the At a Glance height is now set for each screen:
+  Glance & Feed › Glance size › Height shows "Cover 1 · Inner 2", with a Cover screen / Inner
+  screen choice, the preview and Apply for the screen you pick. With Same settings on, one height
+  for both, as before. Width is still for the inner screen only.
+- Nothing changes when you update: both screens start at the height you have now (a settings
+  backup, "before Glance height per screen", is saved first).
+- With separate home screens, each screen's apps and widgets make room for that screen's own
+  Glance. With one home screen for both, the layout keeps room for the taller of the two Glances,
+  so nothing ever sits under the Glance on either screen and folding never moves anything; the
+  screen with the shorter Glance has a little empty space under it.
+- Undo (the snackbar, or Undo last Glance resize) puts back only the screen you resized.
+
 ### Home screen dialogs match Settings (1 Jan 2027)
 - The folder "Add to <folder>" list no longer shows neon pink buttons and plain grey checkboxes:
   it now has Settings' look, with a rounded surface, your accent colour on Cancel / Add and on

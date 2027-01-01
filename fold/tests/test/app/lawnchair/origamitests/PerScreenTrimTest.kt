@@ -47,6 +47,8 @@ class PerScreenTrimTest {
         "show_icon_labels_in_drawer",
         // Glance backdrop (Alex, 31 Dec 2026, after the trim: on for the inner screen, off for the cover)
         "pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted",
+        // Glance height (Alex, 1 Jan 2027: each screen its own; GlanceHeightSplit)
+        "glance_height_rows",
     )
 
     /**
@@ -155,8 +157,8 @@ class PerScreenTrimTest {
         assertEquals(89, PerScreenTrim.MOVED_MAIN.size)
         assertEquals(18, PerScreenTrim.MOVED_GLASS.size)
         assertEquals(107, PerScreenTrim.MOVED.size)
-        // 41 per-screen keys left: exactly the rows that stay split (39 + the Glance backdrop's 2)
-        assertEquals(41, SettingScopes.PER_SCREEN.size)
+        // 42 per-screen keys left: exactly the rows that stay split (39 + the Glance backdrop's 2 + its height)
+        assertEquals(42, SettingScopes.PER_SCREEN.size)
         assertEquals(kept, SettingScopes.PER_SCREEN)
     }
 
