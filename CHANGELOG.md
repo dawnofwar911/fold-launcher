@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Folders open straight into their final look (1 Jan 2027)
+- Opening a folder no longer finishes and then, a moment later, switches its background to a
+  more see-through look. The blur of the icons behind the panel used to be turned off while the
+  folder opened (to keep the animation smooth) and back on once it had settled; it is now worked
+  out once when the folder starts opening and moves with it, so the panel looks the same from its
+  first frame to rest. Closing no longer flicks back to the flatter look as it starts, either.
+- Fold log (Folder): each open and close says when the background was frozen and when it went
+  live again.
+
 ### Home screen dialogs match Settings (1 Jan 2027)
 - The folder "Add to <folder>" list no longer shows neon pink buttons and plain grey checkboxes:
   it now has Settings' look, with a rounded surface, your accent colour on Cancel / Add and on

@@ -724,22 +724,33 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         });
     }
 
-    // Fold: the panel's glass re-records and re-blurs the launcher views behind it on every frame
-    // while the folder grows and shrinks (its bounds change each frame), which made opening stutter.
-    // While the open/close animation runs only the compositor (wallpaper) blur and the tint are
-    // drawn; the content blur comes back when it settles.
+    // Fold: the panel's glass re-recorded and re-blurred the launcher views behind it on every frame
+    // while the folder moved (its translation changes each frame), which made opening stutter. It
+    // used to turn the content blur off for the animation and back on at the end, which showed as
+    // the panel switching to a more see-through look a moment after it had opened (Alex, 1 Jan
+    // 2027). Now the content blur is frozen instead: recorded once and moved with the folder, so
+    // the panel opens straight into its final look and stays cheap while it animates.
     private boolean mFoldContentBlurPaused;
+    private long mFoldContentBlurPausedAt;
 
     private void foldPauseContentBlur(boolean pause) {
         if (!(mBackground instanceof app.lawnchair.theme.blur.GlassDrawable glass)) return;
         if (pause) {
             if (!mFoldContentBlurPaused && glass.isBlurWindowContent()) {
                 mFoldContentBlurPaused = true;
-                glass.setBlurWindowContent(false);
+                mFoldContentBlurPausedAt = android.os.SystemClock.uptimeMillis();
+                glass.setContentBackdropFrozen(true);
+                Log.d("FoldFolder", "animate " + (mIsAnimatingClosed ? "close" : "open")
+                        + ": content blur frozen for the animation (final look from frame one)");
             }
         } else if (mFoldContentBlurPaused) {
             mFoldContentBlurPaused = false;
-            glass.setBlurWindowContent(true);
+            int records = glass.getFrozenBackdropRecords();
+            glass.setContentBackdropFrozen(false);
+            Log.d("FoldFolder", "animation done after "
+                    + (android.os.SystemClock.uptimeMillis() - mFoldContentBlurPausedAt)
+                    + " ms: content blur live again, no background swap (frozen records="
+                    + records + ")");
         }
     }
 
