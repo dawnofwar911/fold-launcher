@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lawnchair.backup.RestoreLogic
 import app.lawnchair.backup.SafetyBackups
+import app.lawnchair.backup.preview.HomePreviewConfirmRow
+import app.lawnchair.backup.preview.HomePreviewSources
 import app.lawnchair.backup.layoutimport.LayoutImporter
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.GlanceResizeBackup
@@ -112,11 +114,13 @@ fun BackupUndoGroup(olderPage: OrigamiPageId) {
                         onClick = { navController.navigate(RestoreBackup(encode(file))) },
                     )
                 }
-                UndoChoice.LAYOUT_SNAPSHOT -> ClickablePreference(
+                // Origami: asks with the home it puts back (cover and inner screen)
+                UndoChoice.LAYOUT_SNAPSHOT -> HomePreviewConfirmRow(
                     label = stringResource(R.string.origami_undo_import),
                     subtitle = stringResource(R.string.origami_undo_home_only),
                     confirmationText = stringResource(R.string.fold_undo_layout_import_confirm),
-                    onClick = {
+                    load = { HomePreviewSources.layoutImportUndo(context) },
+                    onConfirm = {
                         scope.launch {
                             val ok = runCatching { LayoutImporter.undo(context) }.getOrDefault(false)
                             reload()
@@ -239,11 +243,13 @@ private fun GlanceResizeRestoreRow(copy: GlanceResizeBackup.Info) {
     val width = stringResource(if (copy.width == GlancePlacement.WIDTH_FULL) R.string.glance_width_full else R.string.glance_width_normal)
     // Same undo icon (and so the same indent) as the Undo row and Older safety backups
     OrigamiAnchor("glance_resize_restore", icon = Icons.AutoMirrored.Outlined.Undo) {
-        ClickablePreference(
+        // Origami: asks with the home it puts back (cover and inner screen)
+        HomePreviewConfirmRow(
             label = stringResource(R.string.glance_resize_restore),
             subtitle = stringResource(R.string.glance_resize_restore_description, taken, stringResource(R.string.glance_resize_size, copy.rows, width)),
             confirmationText = stringResource(R.string.glance_resize_restore_confirm),
-            onClick = {
+            load = { HomePreviewSources.glanceResizeCopy(context) },
+            onConfirm = {
                 GlanceResizeBackup.restoreAsync(context) { ok ->
                     Toast.makeText(
                         context,
