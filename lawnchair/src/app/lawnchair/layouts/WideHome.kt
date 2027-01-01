@@ -46,6 +46,35 @@ object WideHome {
     fun panelCount(isTwoPanels: Boolean, wideHome: Boolean): Int =
         if (pairsPages(isTwoPanels, wideHome)) 2 else 1
 
+    /**
+     * Whether the paper unfold turns home as two panels (each page turns about the hinge as one
+     * sheet, pages currentPage and currentPage + 1) or as one page (each item turns about the
+     * shared hinge line, left items on the left half, right items on the right). Same question
+     * as [pairsPages]: on the wide inner page there is one page across the hinge.
+     *
+     * Bug (M3 test APK, Alex 1 Jan): the unfold asked `isTwoPanels` (the device), so the wide
+     * inner page was turned whole as the *right* panel about its own middle, and its neighbour
+     * page was posed too: every item swung one way (left to right) and only the middle ones,
+     * near the pivot, looked right. With the layouts shared this is exactly `isTwoPanels`.
+     */
+    @JvmStatic
+    fun unfoldTwoPanels(isTwoPanels: Boolean, wideHome: Boolean): Boolean = pairsPages(isTwoPanels, wideHome)
+
+    /** The workspace pages the paper unfold moves, from the page in front. */
+    @JvmStatic
+    fun unfoldPages(currentPage: Int, twoPanels: Boolean): List<Int> =
+        if (twoPanels) listOf(currentPage, currentPage + 1) else listOf(currentPage)
+
+    /**
+     * The "unfold anim:" log line: pieces posed, the layout home shows, whether that layout was
+     * bound for this screen on the fold (separate on: each screen binds its own layout), and how
+     * the run turns it.
+     */
+    @JvmStatic
+    fun unfoldAnimLine(views: Int, separateOn: Boolean, wideHome: Boolean, twoPanels: Boolean): String =
+        "unfold anim: views=$views layout=${if (wideHome) "inner" else if (separateOn) "cover" else "shared"} " +
+            "rebound=$separateOn mode=${if (twoPanels) "two panels" else "one page"}"
+
     /** The layout the screen in use shows: the inner one only on the inner screen with separate on. */
     @JvmStatic
     fun shownLayout(isTwoPanels: Boolean, separateOn: Boolean): Int =

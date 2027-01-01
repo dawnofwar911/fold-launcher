@@ -30,6 +30,29 @@ class SeparateLayoutsBindTest {
 
     private data class Item(val id: Int, val layout: Int, val container: Int = -100)
 
+    // ---- Unfold animation on the wide inner page (M3 test APK bug, 1 Jan) ----
+
+    @Test fun unfoldTurnsTheWideInnerPageAsOnePageAboutTheHinge() {
+        // Separate on, inner screen: one wide page, only the page in front moves
+        assertFalse(WideHome.unfoldTwoPanels(isTwoPanels = true, wideHome = true))
+        assertEquals(listOf(3), WideHome.unfoldPages(3, twoPanels = false))
+        assertEquals(
+            "unfold anim: views=12 layout=inner rebound=true mode=one page",
+            WideHome.unfoldAnimLine(12, separateOn = true, wideHome = true, twoPanels = false),
+        )
+    }
+
+    @Test fun unfoldWithSameHomeScreenIsUnchangedTwoPanels() {
+        // Same home screen: exactly isTwoPanels, the pair in front moves as before
+        assertTrue(WideHome.unfoldTwoPanels(isTwoPanels = true, wideHome = false))
+        assertFalse(WideHome.unfoldTwoPanels(isTwoPanels = false, wideHome = false))
+        assertEquals(listOf(2, 3), WideHome.unfoldPages(2, twoPanels = true))
+        assertEquals(
+            "unfold anim: views=20 layout=shared rebound=false mode=two panels",
+            WideHome.unfoldAnimLine(20, separateOn = false, wideHome = false, twoPanels = true),
+        )
+    }
+
     // ---- M3: the switch can be turned on (Settings), default same home screen ----
 
     @Test fun theSwitchCanBeTurnedOnFromM3() {
