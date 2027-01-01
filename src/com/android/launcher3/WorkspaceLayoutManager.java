@@ -165,6 +165,11 @@ public interface WorkspaceLayoutManager {
         }
         int childId = info.getViewId();
 
+        // Fold: one view per home widget; a stale view of the same widget on this page goes first
+        if (child instanceof android.appwidget.AppWidgetHostView) {
+            app.lawnchair.foldmotion.WidgetDuplicates.beforeAdd(layout, child);
+        }
+
         boolean markCellsAsOccupied = !(child instanceof Folder);
         if (!layout.addViewToCellLayout(child, -1, childId, lp, markCellsAsOccupied)) {
             // TODO: This branch occurs when the workspace is adding views

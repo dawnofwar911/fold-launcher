@@ -19,6 +19,7 @@ package com.android.launcher3.widget
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import app.lawnchair.foldmotion.WidgetContent
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
@@ -52,6 +53,10 @@ open class ListenableAppWidgetHost(private val ctx: Context, hostId: Int) :
     }
 
     override fun onProviderChanged(appWidgetId: Int, appWidget: AppWidgetProviderInfo) {
+        // Fold: startListening hands this over on the widget host's thread; the view it reaches
+        // clears and re-lays out, so it runs on the main thread, ahead of the views update that
+        // follows it (see WidgetContent)
+        if (WidgetContent.postIfOffMain { onProviderChanged(appWidgetId, appWidget) }) return
         val info = LauncherAppWidgetProviderInfo.fromProviderInfo(ctx, appWidget)
         super.onProviderChanged(appWidgetId, info)
         // The super method updates the dimensions of the providerInfo. Update the

@@ -68,6 +68,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import app.lawnchair.LawnchairAppWidgetHostView;
+import app.lawnchair.foldmotion.WidgetContent;
 
 /**
  * A wrapper for LauncherAppWidgetHost. This class is created so the AppWidgetHost could run in
@@ -143,8 +144,22 @@ public class LauncherWidgetHolder {
             try {
                 mWidgetHost.startListening();
             } catch (Exception e) {
+                if (WidgetContent.failedWhileApplying(e)) {
+                    // Fold: the system call worked (the host listens); applying one of the
+                    // updates it handed back threw, and the updates after it were lost. Each
+                    // widget without content asks the system again for what it holds.
+                    Log.w(WidgetContent.TAG, "widget content: applying the updates handed over"
+                            + " on listening failed; host listening, widgets without content"
+                            + " asked again", e);
+                    setListeningFlag(true);
+                    MAIN_EXECUTOR.execute(() -> {
+                        updateDeferredView();
+                        foldRequestMissingContent("host started listening");
+                    });
+                    return;
+                }
                 if (!Utilities.isBinderSizeError(e)) {
-                    Log.e(TAG, "RuntimeException 1");
+                    Log.e(TAG, "RuntimeException 1", e);
                     mListenRequest.compareAndSet(request, null);
                     return;
                 }
@@ -158,6 +173,70 @@ public class LauncherWidgetHolder {
 
             MAIN_EXECUTOR.execute(this::updateDeferredView);
         });
+    }
+
+    /**
+     * Fold: asks the system again for the content it holds for {@code view} (the same view is
+     * registered with the host again and gets the system's current RemoteViews); when the system
+     * holds none, asks the provider to update by re-sending the widget's options. Never creates,
+     * replaces, moves or deletes a widget. Main thread.
+     */
+    @NonNull
+    public WidgetContent.Refetch foldRequestContent(@NonNull LauncherAppWidgetHostView view) {
+        int id = view.getAppWidgetId();
+        AppWidgetProviderInfo info = view.getAppWidgetInfo();
+        if (!WIDGETS_ENABLED || info == null || !isListening()) return WidgetContent.Refetch.FAILED;
+        if (info instanceof LauncherAppWidgetProviderInfo lawpi && lawpi.isCustomWidget()) {
+            return WidgetContent.Refetch.NOT_REGISTERED;
+        }
+        if (mViews.get(id) != view || !(view instanceof ListenableHostView lhv)
+                || !(mWidgetHost instanceof LauncherAppWidgetHost host)) {
+            return WidgetContent.Refetch.NOT_REGISTERED;
+        }
+        try {
+            host.recycleViewForNextCreation(lhv);
+            AppWidgetHostView got = mWidgetHost.createView(mContext, id, info);
+            host.recycleViewForNextCreation(null);
+            if (got != view) {
+                // Never expected (onCreateView hands back the recycled view); keep the one on home
+                mViews.put(id, view);
+                return WidgetContent.Refetch.NOT_REGISTERED;
+            }
+        } catch (Exception e) {
+            host.recycleViewForNextCreation(null);
+            Log.w(WidgetContent.TAG, "widget content: asking again failed for "
+                    + WidgetContent.name(id, info.provider), e);
+            return WidgetContent.Refetch.FAILED;
+        }
+        if (view.foldHasContent()) return WidgetContent.Refetch.GOT_CONTENT;
+        try {
+            AppWidgetManager awm = AppWidgetManager.getInstance(mContext);
+            awm.updateAppWidgetOptions(id, awm.getAppWidgetOptions(id));
+        } catch (Exception e) {
+            Log.w(WidgetContent.TAG, "widget content: provider nudge failed for "
+                    + WidgetContent.name(id, info.provider), e);
+        }
+        return WidgetContent.Refetch.SYSTEM_HAS_NONE;
+    }
+
+    /** Fold: whether {@code view} is the view this host updates for its widget id. */
+    public boolean foldIsRegistered(@NonNull AppWidgetHostView view) {
+        return mViews.get(view.getAppWidgetId()) == view;
+    }
+
+    /** Fold: {@link #foldRequestContent} for every widget view of this host without content. */
+    protected void foldRequestMissingContent(String why) {
+        for (int i = mViews.size() - 1; i >= 0; i--) {
+            LauncherAppWidgetHostView v = mViews.valueAt(i);
+            if (v instanceof PendingAppWidgetHostView || v.foldHasContent()
+                    || v.getAppWidgetInfo() == null) {
+                continue;
+            }
+            WidgetContent.Refetch r = foldRequestContent(v);
+            Log.i(WidgetContent.TAG, WidgetContent.line(
+                    WidgetContent.name(v.getAppWidgetId(), v.getAppWidgetInfo().provider),
+                    "no content (" + why + "); " + r.getLabel()));
+        }
     }
 
     /** Update any views which have been deferred because the host was not listening */
