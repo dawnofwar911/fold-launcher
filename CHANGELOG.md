@@ -4,6 +4,24 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Wide At a Glance swipes follow your finger (1 Jan 2027)
+- On the unfolded inner screen, swiping the wide At a Glance now slides the cards with your finger
+  and settles them with a fling or snap, like a normal page. Before, cards faded in place, the
+  whole strip could go blank for a moment in the middle of a swipe and then the next card snapped
+  in, and half see-through cards were drawn on top of each other.
+- The detail panel and the small cards beside the card slide with it: the next card's panel and
+  tiles are ready before they come into view, so no frame is empty. When the next card has a
+  different shape (with or without a panel), its side changes halfway through the swipe instead,
+  still without fading.
+- Updates from Enhanced Glance that arrive mid-swipe wait until the swipe settles, so the strip is
+  never rebuilt under your finger. A card change that was still fading finishes when you start
+  swiping.
+- With more cards than pips, the pips keep their place and only the active pip moves; the row
+  only shifts when you reach its end. Before, every pip jumped on every card.
+- The 2-row Glance on the cover screen (not wide) keeps its fade between cards.
+- Debug logs (Glance): "glance pager:" lines when an update is held mid-swipe and applied, when a
+  rebind during a swipe was avoided, and where each swipe settled.
+
 ### Folders open straight into their final look (1 Jan 2027)
 - Opening a folder no longer finishes and then, a moment later, switches its background to a
   more see-through look. The blur of the icons behind the panel used to be turned off while the

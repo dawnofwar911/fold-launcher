@@ -30,6 +30,9 @@ class PageIndicator @JvmOverloads constructor(
     private var diameter = 0f
     private var gapWidth = 0f
 
+    // Origami: first pip of the condensed window last drawn (-1 = none yet), see GlancePagerMotion
+    private var dotWindow = -1
+
     /**
      * Fold: show at most this many dots (0 = all), like Pixel's condensed indicator: a window
      * that follows the current page, with the end dots smaller while more pages lie beyond.
@@ -129,8 +132,16 @@ class PageIndicator @JvmOverloads constructor(
         paint.color = primaryColor
         val baseAlpha = Color.alpha(primaryColor)
 
-        // Fold: the window of dots shown, centred on the current page where possible
-        val windowStart = if (dots < numPages) (activeIndex - dots / 2).coerceIn(0, numPages - dots) else 0
+        // Fold: the window of dots shown. Origami (video 18350): it keeps its place and only slides
+        // when the active pip nears its outer pip, so a swipe moves one pip, not all of them.
+        val movingTo = if (offset > 0f) nextActiveIndex.coerceIn(0, numPages - 1) else activeIndex
+        val windowStart = if (dots < numPages) {
+            val previous = if (dotWindow < 0) (activeIndex - dots / 2).coerceIn(0, numPages - dots) else dotWindow
+            app.lawnchair.smartspace.glance.wide.GlancePagerMotion.dotWindowStart(previous, activeIndex, movingTo, dots, numPages)
+        } else {
+            0
+        }
+        dotWindow = if (dots < numPages) windowStart else -1
         val windowEnd = windowStart + dots - 1
 
         var currentX = startX
