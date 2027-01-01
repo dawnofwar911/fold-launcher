@@ -410,6 +410,7 @@ private fun LiveWallpaperCaptureSettings(
                         LiveWallpaperCapture.disconnect()
                         // Origami: no kept frames of the wallpaper once the capture is off
                         LiveWallpaperStill.clear(context)
+                        app.lawnchair.wallpaper.PreviewWallpaper.clear(context)
                     }
 
                     LiveWallpaperCapture.hasPermission() -> capture.onChange(true)

@@ -67,6 +67,28 @@ right under it, only while that style is chosen, and are inner-only too.
 | Split dock (C) | one row: the pinned apps (Dock icons) from the grid's left edge, the search bar centred on the screen, a divider, the recent apps up to the grid's right edge, each with a small accent dot | rows: 1; pages: 1 | **Recent apps in the dock** (3, 0–5) |
 | Two rows + pages (D) | two rows; swipe sideways in the dock for more pages | rows: 2; pages: at least 2 | **Rest at one row** (off): the dock shows its first row; swipe up on it (or tap the handle) to see both rows and every page in the tray |
 
+**The picker's pictures** (`OrigamiDockStylePicker`): each choice in the Dock style sheet shows a
+band along the bottom of the inner screen with the dock in that style, drawn from the same layout
+the dock uses (`HomeDockPreviewSpec.of` → `HomeDockStyle.inner`, with the stored inner Dock icons,
+rows, pages and the style's options): the dock's own icons in their ranks (`HomeDockPreviewItems`,
+read once from the launcher model; folders as a plain tile, empty ranks as a faint ring), the
+search bar where it sits (above/below, in the row, or centred for Split dock), Split dock's real
+recent apps with their dot, the tray handle and page dots. One accent (the theme's peach) for the
+handle, the current page dot, recents' dots and the chosen picture's outline; the rest is grey.
+The wallpaper behind is Settings' preview wallpaper (`PreviewWallpaper`, below). Tests:
+`HomeDockPreviewSpecTest`.
+
+**Preview wallpaper** (`app.lawnchair.wallpaper.PreviewWallpaper`, every Settings preview through
+`WithWallpaper`): a live wallpaper gave Lawnchair's preview `WallpaperInfo.loadThumbnail()`, the
+wallpaper service's own generic picture (on One UI's live/video wallpaper a pink/orange gradient),
+never the wallpaper set. Sources now, best first: static = `getDrawable`/`getFastDrawable` with
+access, else `getWallpaperFile`; live = the frame home last showed (kept ≤720 px wide per wallpaper
+and screen while the Shizuku capture runs, from HomeBackdrop's still keeping; deleted with glass's
+stills when the capture is turned off), else a Shizuku capture now (a black capture is refused),
+else glass's blurred still (#85); then a gradient of the wallpaper's colours; else nothing (the box's
+theme colour). Never the service thumbnail. One log line per load: `preview wallpaper: source=...`
+(FoldGlass). Tests: `PreviewWallpaperTest`.
+
 The options' defaults are what each style did before it had them, so no stored dock changed when
 they were added (`HomeDockStylesBuildTest.defaultOptionsChangeNothingForTheExistingStyles`).
 

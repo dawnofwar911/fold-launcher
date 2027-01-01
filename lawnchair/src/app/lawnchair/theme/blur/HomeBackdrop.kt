@@ -342,6 +342,8 @@ private constructor(
         val radiusPx = blurRadiusPx
         THREAD_POOL_EXECUTOR.execute {
             try {
+                // Origami: and the frame itself, small, for Settings' previews (PreviewWallpaper)
+                app.lawnchair.wallpaper.PreviewWallpaper.keepFrame(context)
                 val shot = renderCapture(width, height, radiusPx)
                 if (shot != null) {
                     LiveWallpaperStill.save(context, shot.bitmap, width, height)
