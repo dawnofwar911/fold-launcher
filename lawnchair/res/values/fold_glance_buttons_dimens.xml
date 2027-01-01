@@ -9,4 +9,7 @@
     <dimen name="glance_button_row_gap">4dp</dimen>
     <dimen name="glance_button_text_size">13sp</dimen>
     <dimen name="glance_button_touch_target">48dp</dimen>
+    <!-- Origami: a timer button's role icon before its label -->
+    <dimen name="glance_button_icon_size">14dp</dimen>
+    <dimen name="glance_button_icon_gap">4dp</dimen>
 </resources>
