@@ -165,11 +165,15 @@ class SettingsScreenshotTest {
     @Config(qualifiers = COVER_NIGHT)
     fun glassBlur_cover_dark() = shoot("glass_blur_cover_dark", page("look/glass"))
 
-    // Origami Dock (inner screen only)
+    // Origami Dock (inner screen only; shown on the cover too, with a grey subtitle)
 
     @Test
     @Config(qualifiers = INNER)
     fun origamiDock_inner() = shoot("origami_dock_inner", page("dock"))
+
+    /** On the cover: its settings shown and editable, under "Applies to the inner screen" (1 Jan 2027). */
+    @Test
+    fun origamiDock_cover() = shoot("origami_dock_cover", page("dock"))
 
     // Backup & import, About & troubleshooting and its Updates page (Option C). About doesn't check
     // for updates when it opens, so its Updates row reads the installed build offline.

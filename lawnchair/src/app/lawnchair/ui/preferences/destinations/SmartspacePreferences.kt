@@ -289,8 +289,8 @@ fun GlanceHeightPreference(
 
 /**
  * Origami: the built-in Glance's width on the unfolded inner screen (top of the first page or every
- * page; "Move anywhere" is sized with its handles). Inner screen only (ScreenOnly): shown while
- * editing the inner screen. Full width moves the second page's top items out of the way (Undo).
+ * page; "Move anywhere" is sized with its handles). Inner screen only (ScreenOnly): one value,
+ * shown and editable on both screens (grey "Inner screen" hint on the cover). Full width moves the second page's top items out of the way (Undo).
  */
 @Composable
 fun GlanceWidthPreference(
@@ -315,12 +315,15 @@ fun GlanceWidthPreference(
         )
     }
     ExpandAndShrink(visible = shown) {
-        ListPreference(
-            adapter = preferenceManager2().glanceWidth.getAdapter(),
-            entries = entries,
-            label = stringResource(id = R.string.glance_width),
-            modifier = modifier,
-        )
+        // Inner screen only: shown on the cover too, with a grey "Inner screen" hint
+        app.lawnchair.ui.preferences.components.ScreenOnlyGate(app.lawnchair.preferences.ScreenScope.Screen.INNER) {
+            ListPreference(
+                adapter = preferenceManager2().glanceWidth.getAdapter(),
+                entries = entries,
+                label = stringResource(id = R.string.glance_width),
+                modifier = modifier,
+            )
+        }
     }
 }
 

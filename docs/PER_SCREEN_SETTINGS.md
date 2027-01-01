@@ -39,7 +39,7 @@ How a row is drawn (`SplitRowRule`, `OrigamiAnchor` → `SplitScreenRow` in `Ori
 | Also holds a shared setting | the control | the control for the screen you're holding, with "Cover x · Inner y · Fold or unfold to change the other screen" under it |
 | Dock icons, drawer columns (`ScreenPairRow`) | one value for both screens | "Cover x · Inner y"; tap → a slider per screen |
 | Shared setting | the control | the control |
-| Used on one screen only | shown on its screen, hidden on the other | the same |
+| Used on one screen only | shown and editable on both; on the other screen a grey "Inner screen" / "Cover screen" line under its summary | the same |
 | Opens another page | the row | the row |
 
 The dialog's two halves draw the row's own composable with `LocalSettingsScreen` set to that
@@ -249,8 +249,8 @@ this page too.
 
 Glance & Feed › **Glance size** is an ordinary page now (`OrigamiPageId.GLANCE_SIZE`,
 `OrigamiGlanceSizePage`), not a sheet; Enhanced Glance's "Change in Origami" opens it too.
-- **Height** (1-3 rows, "Both screens") and, on the inner screen only, **Width** (Normal / Full
-  width, "Inner screen"; hidden on the cover) are picked first. A **Now / After** drawing of home
+- **Height** (1-3 rows, "Both screens") and **Width** (Normal / Full width, "Inner screen"; on
+  the cover too since 1 Jan 2027, where Now / After then draw the inner screen) are picked first. A **Now / After** drawing of home
   on this screen and one grey line (apps move down a row / back up / only the width changes) show
   what Apply will do. **Apply** saves through `GlanceSettingsWrites` (deadline, fold.log, says so
   if it fails), then home reflows with Undo as before. **Cancel**, back or leaving the page saves
@@ -298,13 +298,30 @@ of them (`app.lawnchair.preferences.ScreenOnly`):
   false for it): no `__inner` copy, no differs dot on its row, the pill or the nav rows above it,
   not counted in "N settings differ", not in the per-screen sheet, and Match / Copy Cover → Inner
   never touch it. It doesn't matter which screen Settings edits when it's changed.
-- **Shown on its screen only.** B+ (One UI style): its row is shown only on the screen it is for,
-  whether or not the screens share their settings, and folds away on the other one; settings
-  search leaves it out there too (`OrigamiRowCondition.INNER_SCREEN` / `COVER_SCREEN`). The page
-  ends with one grey line, **More Dock settings on the inner screen** (`ScreenOnlyMoreLine`). A
-  whole page that is screen-only (Origami Dock, Look › Unfold animation) shows only one grey line
-  on the other screen ("These settings are on the inner screen. Unfold your phone to change
-  them."): never a dimmed page or a switch that looks off; the rows that open it are hidden.
+- **Seen and changed on both screens** (Alex, 1 Jan 2027, replacing "hidden on the other
+  screen": he saw an empty Origami Dock page on the cover and wants to see and edit inner-only
+  settings from there). Its row, or whole page, is shown and editable on either screen, whether
+  or not the screens share their settings, with one quiet grey hint on the other screen:
+  - a row: a grey **Inner screen** (or **Cover screen**) line under its summary, or as its
+    summary when it has none (`OrigamiRowDecor.screenHint`, drawn by `PreferenceTemplate`; a
+    slider puts it above its track, `OrigamiScreenHintLine`). The Settings home entry for a
+    screen-only page gets it as a suffix ("… · Inner screen").
+  - a whole page (Origami Dock and its Pinned apps, Look › Unfold animation): its settings as
+    usual under one grey subtitle, **Applies to the inner screen**. Its rows don't repeat the hint.
+  - No coloured tag, no dot, nothing dimmed or disabled.
+  - An edit writes the one value, exactly as on its own screen (a screen-only key is never split,
+    so there is nothing else to write); Same settings on both screens is untouched by it.
+  - Previews: where a page draws one, the cover draws the inner screen's version for an
+    inner-only choice (the Dock style picker's pictures are the inner screen's bands; Glance size
+    draws the inner screen in Now / After when Width is changed on the cover). Home screen ›
+    Dock's own preview keeps drawing the cover's dock (Dock style doesn't change it).
+  - Settings search finds them on either screen (`OrigamiRowCondition.INNER_SCREEN` /
+    `COVER_SCREEN` hold on both). Dock width and the search bar position aren't screen-only:
+    they do nothing on two panels, so they stay on the cover only (`COVER_HELD`).
+  - On Home screen › Dock, the inner screen's Dock style and that style's own options (Search bar
+    in the row, Rest at one row, tray apps / recents / folders, Recent apps in the dock) show on
+    the cover for the inner screen's style; the cover's rows below (Dock rows, pages, width) keep
+    the cover's own layout.
 - **Earlier per-screen copies** are folded into the one value on the next start
   (`ScreenOnly.migration`, run by `ScreenScope.init` for the launcher SharedPreferences and by
   `PreferenceManager2` for the DataStore before its first read): an inner-only setting takes the
@@ -340,8 +357,8 @@ were per-screen keys, **Folder animation speed** and **App closing animation**, 
 to `INNER_PREFIXES`), pass `screenOnly = ScreenScope.Screen.INNER` (or `COVER`) to its row's
 `OrigamiAnchor` and give its settings-search entry `shownWhen = OrigamiRowCondition.INNER_SCREEN`
 (or `COVER_SCREEN`); or set `screenOnly` on its `OrigamiPageId` for a whole page (rows that open
-the page take it too). `ScreenOnlyGate` (ui/preferences/components) draws the rule; a row that
-isn't an `OrigamiAnchor` uses `ScreenOnlyGate` or `ScreenOnly.shown(key, ScreenScope.uiState)`. `ScreenOnlyTest` covers the rule and the
+the page take it too). `ScreenOnlyGate` (ui/preferences/components) draws the rule (the grey hint
+from `ScreenOnly.hintOn`); a row that isn't an `OrigamiAnchor` wraps itself in `ScreenOnlyGate`. `ScreenOnlyTest` covers the rule and the
 migration; the settings coverage check fails a screen-only key that a per-screen list names or
 whose row isn't gated.
 

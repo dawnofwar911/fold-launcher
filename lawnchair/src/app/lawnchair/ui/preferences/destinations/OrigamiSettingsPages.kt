@@ -129,9 +129,9 @@ enum class OrigamiPageId(
     /** Whether it holds settings kept per screen (shows the Cover | Inner pill). */
     val perScreen: Boolean = true,
     /**
-     * The one screen the whole page is used on (ScreenOnly), or null: while Settings edits the
-     * other screen the page shows an "Inner screen only" banner with its rows dimmed, and the rows
-     * that open it are hidden ([ScreenOnlyGate]).
+     * The one screen the whole page is used on (ScreenOnly), or null: on the other screen the page
+     * is shown and editable as usual under one grey subtitle, "Applies to the inner screen", and
+     * the rows that open it say "Inner screen" in grey ([ScreenOnlyGate]).
      */
     val screenOnly: ScreenScope.Screen? = null,
 ) {
@@ -355,8 +355,8 @@ fun OrigamiAnchor(
     keys: List<String>? = null,
     tone: OrigamiRowDecor.Tone = OrigamiRowDecor.Tone.NORMAL,
     /**
-     * The one screen the row's setting is used on (ScreenOnly), or null for both: the row is
-     * hidden while Settings edits the other screen ([ScreenOnlyGate]).
+     * The one screen the row's setting is used on (ScreenOnly), or null for both: on the other
+     * screen the row is shown and editable with a grey "Inner screen" hint ([ScreenOnlyGate]).
      */
     screenOnly: ScreenScope.Screen? = null,
     /**
@@ -375,8 +375,9 @@ fun OrigamiAnchor(
     val decor = remember(icon, segmented, tone) { OrigamiRowDecor(icon, false, segmented, tone) }
     val splitKeys = if (splittable && ui.enabled && screenOnly == null && rowKeys.isNotEmpty()) splitKeysOf(rowKeys) else emptyList()
     CompositionLocalProvider(LocalOrigamiRowDecor provides decor) {
-        // Used on one screen only: hidden on the other screen
-        ScreenOnlyGate(screenOnly) {
+        // Used on one screen only: shown on both, with a grey hint on the other screen (not
+        // repeated on a page that is itself for that screen: its subtitle says it)
+        ScreenOnlyGate(screenOnly, showHint = page?.screenOnly != screenOnly) {
             if (splitKeys.isEmpty()) {
                 AnchorBox(key, content)
             } else {
@@ -511,12 +512,11 @@ fun OrigamiPageScreen(page: OrigamiPageId, anchor: String = "") {
             LocalOrigamiDiffering provides differing,
         ) {
             Column(modifier = Modifier.onGloballyPositioned { anchors.content = it }) {
-                // A page used on one screen only: one grey line on the other screen
+                // A page used on one screen only: shown and editable on both, with one grey
+                // subtitle on the other screen ("Applies to the inner screen")
                 ScreenOnlyGate(page.screenOnly, page = true) {
                     OrigamiPageContent(page)
                 }
-                // B+: "More Dock settings on the inner screen" when rows here are hidden
-                ScreenOnlyMoreLine(page)
             }
         }
     }

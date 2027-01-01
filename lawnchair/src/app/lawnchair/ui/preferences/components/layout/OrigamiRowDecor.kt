@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -62,6 +63,9 @@ import kotlinx.coroutines.launch
  *   [tooltip] (the other screen's value, Match, Compare all).
  * - [segmented]: a list of two or three short choices is drawn as connected buttons in the row
  *   instead of opening a sheet.
+ * - [screenHint]: "Inner screen" / "Cover screen", a grey line in the summary of a row used on
+ *   that screen only while Settings is on the other screen (ScreenOnlyGate). The first row in the
+ *   anchor gets it.
  *
  * Every [PreferenceTemplate] reads it, so Lawnchair's and Origami's controls take it without
  * new parameters; the rows nested inside a row's own slots never see it.
@@ -73,6 +77,8 @@ class OrigamiRowDecor(
     val segmented: Boolean,
     /** An action row (Create backup…) is primary-coloured, a destructive one error-coloured. */
     val tone: Tone = Tone.NORMAL,
+    /** The grey "Inner screen" hint of a screen-only row on the other screen, or null. */
+    val screenHint: String? = null,
 ) {
     enum class Tone { NORMAL, ACTION, DANGER }
 
@@ -84,6 +90,17 @@ class OrigamiRowDecor(
 
     private var iconOwner: Any? = null
     private var dotOwner: Any? = null
+    private var hintOwner: Any? = null
+
+    /** This decor with [hint] as its screen hint (the tooltip carried over). */
+    fun withScreenHint(hint: String): OrigamiRowDecor =
+        OrigamiRowDecor(icon, differs, segmented, tone, hint).also { it.tooltip = tooltip }
+
+    internal fun claimHint(token: Any): Boolean {
+        if (screenHint == null) return false
+        if (hintOwner == null) hintOwner = token
+        return hintOwner === token
+    }
 
     internal fun claimIcon(token: Any): Boolean {
         if (icon == null) return false
@@ -100,6 +117,7 @@ class OrigamiRowDecor(
     internal fun release(token: Any) {
         if (iconOwner === token) iconOwner = null
         if (dotOwner === token) dotOwner = null
+        if (hintOwner === token) hintOwner = null
     }
 }
 
@@ -113,6 +131,8 @@ internal class ClaimedDecor(
     val icon: ImageVector?,
     val dot: OrigamiRowDecor?,
     val tone: OrigamiRowDecor.Tone = OrigamiRowDecor.Tone.NORMAL,
+    /** The grey screen hint this row shows under its summary, or null. */
+    val screenHint: String? = null,
 )
 
 @Composable
@@ -122,7 +142,8 @@ internal fun claimOrigamiRowDecor(takesIcon: Boolean): ClaimedDecor {
     DisposableEffect(decor, token) { onDispose { decor.release(token) } }
     val icon = if (takesIcon && decor.claimIcon(token)) decor.icon else null
     val dot = if (decor.claimDot(token)) decor else null
-    return ClaimedDecor(icon, dot, if (icon != null) decor.tone else OrigamiRowDecor.Tone.NORMAL)
+    val hint = if (decor.claimHint(token)) decor.screenHint else null
+    return ClaimedDecor(icon, dot, if (icon != null) decor.tone else OrigamiRowDecor.Tone.NORMAL, hint)
 }
 
 private val NoDecor = ClaimedDecor(null, null)
@@ -179,6 +200,24 @@ fun OrigamiDifferDot(decor: OrigamiRowDecor?, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/**
+ * The grey screen hint ("Inner screen") of the row being drawn, for a row whose summary has its own
+ * layout (a slider places it above its track); null when there is none.
+ */
+val LocalOrigamiScreenHint = compositionLocalOf<String?> { null }
+
+/** The screen hint a summary with its own layout places itself (sliders), as one grey line. */
+@Composable
+fun OrigamiScreenHintLine(modifier: Modifier = Modifier) {
+    val hint = LocalOrigamiScreenHint.current ?: return
+    Text(
+        text = hint,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 /** The dot a title with its own layout places after its label (sliders, segmented rows). */

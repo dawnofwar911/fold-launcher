@@ -76,6 +76,8 @@ import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.ui.preferences.about.OrigamiVersion
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.rememberPerScreenSheet
+import app.lawnchair.ui.preferences.components.rememberScreenOnlyHint
+import app.lawnchair.ui.preferences.components.screenOnlyHintText
 import com.android.launcher3.R
 
 /**
@@ -460,9 +462,12 @@ fun OrigamiSettingsCards(
         OrigamiEntry.entries.groupBy { it.card }.toSortedMap().values.forEach { group ->
             EntryCard {
                 group.forEach { entry ->
+                    // A page for one screen only says so in grey on the other one ("… · Inner screen")
+                    val hint = rememberScreenOnlyHint(entry.page.screenOnly)
+                    val summary = stringResource(entry.summary)
                     OrigamiEntryRow(
                         title = stringResource(entry.page.title),
-                        summary = stringResource(entry.summary),
+                        summary = if (hint != null) summary + " · " + screenOnlyHintText(hint) else summary,
                         icon = entry.icon,
                         selected = entry == selected,
                         onClick = { onOpen(entry) },
