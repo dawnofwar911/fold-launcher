@@ -88,7 +88,7 @@ class SettingsScreenshotTest {
     @Config(qualifiers = COVER_NIGHT)
     fun home_cover_dark() = shoot("settings_home_cover_dark", route = null)
 
-    /** Same settings off: the switch at the top of Settings off and the Cover | Inner pill. */
+    /** Same settings off: the Settings home (the switch itself is on Home screen since 1 Jan). */
     @Test
     fun home_cover_sameSettingsOff() = shoot("settings_home_cover_same_off", route = null, sameSettings = false)
 
@@ -103,6 +103,18 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = INNER)
     fun home_inner_sameSettingsOff() = shoot("settings_home_inner_same_off", route = null, sameSettings = false)
+
+    // Home screen: "Both screens" group (Same settings / Same home screen) at the top (1 Jan)
+
+    @Test
+    fun homeScreen_cover() = shoot("home_screen_cover", page("home"))
+
+    @Test
+    fun homeScreen_cover_sameSettingsOff() = shoot("home_screen_cover_same_off", page("home"), sameSettings = false)
+
+    @Test
+    @Config(qualifiers = INNER)
+    fun homeScreen_inner() = shoot("home_screen_inner", page("home"))
 
     // Home screen › Dock
 

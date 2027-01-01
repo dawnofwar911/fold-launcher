@@ -5,11 +5,13 @@ Decided by Alex on 31 Dec 2026 (work/settings-redesign-v2/NOTES.md, "Decision").
 
 ## What it does
 
-The switch, **Same settings on both screens** ("One layout for the cover and inner screen"), is the
-first row of Settings itself (foldables only), above Home screen: it changes Home, Apps, Search,
-Gestures, Look and the dock, so it is not on one page (settings redesign, P1). The old caption
-under the search ("Both screens share settings") is gone. Settings search finds it ("mirroring",
-"same settings"); the result clears the search, showing the switch on top.
+The switch, **Same settings on both screens** ("One layout for the cover and inner screen"), is at
+the top of Settings › Home screen (foldables only), in a small **Both screens** group with **Same
+home screen on both screens**, where One UI keeps Cover screen mirroring (moved there 1 Jan 2027;
+it was the first row of Settings itself before). It still changes Home, Apps, Search, Gestures,
+Look and the dock. The old caption
+under the search ("Both screens share settings") is gone. Settings search finds both switches ("mirroring",
+"same settings", "same home screen"); the result opens Home screen at the switch.
 
 - **On:** both screens use one set of settings. Every row shows one value.
 - **Off:** each screen keeps its own value of every per-screen setting (the registry's

@@ -273,7 +273,14 @@ private fun OrigamiHomePage() {
     val dockShown = prefs2.isHotseatEnabled.getAdapter().state.value
     val searchAbove = prefs2.dockSearchAboveDock.getAdapter().state.value
     rememberFolderStyleVersion()
-    // "Same settings on both screens" is at the top of Settings itself (it changes every page)
+    // Origami: "Same settings on both screens" and "Same home screen on both screens", at the top
+    // of Home screen where One UI keeps Cover screen mirroring (moved off the Settings home, 1 Jan)
+    if (isFoldableDevice) {
+        PreferenceGroup(heading = stringResource(R.string.sl_both_screens_header)) {
+            OrigamiAnchor("same_on_both", splittable = false) { SameOnBothScreensSwitch() }
+            OrigamiAnchor("same_home", splittable = false) { SameHomeScreenSwitch() }
+        }
+    }
     PreferenceGroup(heading = stringResource(R.string.layout)) {
         OrigamiRouteRow(
             label = R.string.grid,
