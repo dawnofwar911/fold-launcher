@@ -6,4 +6,13 @@
     <string name="glance_button_failed">Couldn\'t send</string>
     <!-- Confirm dialog title, from the button's own label: "Disarm?" -->
     <string name="glance_button_confirm_title">%1$s?</string>
+    <!-- Origami: what TalkBack reads for a phone timer's buttons (Enhanced Glance button roles). -->
+    <string name="glance_button_role_stop">Stop timer</string>
+    <string name="glance_button_role_pause">Pause timer</string>
+    <string name="glance_button_role_resume">Resume timer</string>
+    <string name="glance_button_role_cancel">Cancel timer</string>
+    <string name="glance_button_role_reset">Reset timer</string>
+    <!-- %1$s is the clock app's own label, e.g. "+1:00" -->
+    <string name="glance_button_role_add_time">Add time to timer, %1$s</string>
+    <string name="glance_button_role_restart">Restart timer</string>
 </resources>
