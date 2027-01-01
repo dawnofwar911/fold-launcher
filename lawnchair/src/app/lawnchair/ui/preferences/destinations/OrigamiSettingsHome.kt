@@ -439,8 +439,8 @@ private fun OrigamiSettingsHeaderPreviewCoverLarge() = PreviewHeader()
 
 /**
  * The Settings home's entries in three cards (One UI style): [Home screen, App drawer, Search,
- * Glance & Feed] [Look, Gestures] [System], then About Origami on its own at the bottom with the
- * version. On the inner screen's list pane the open entry is lit.
+ * Glance & Feed] [Look, Gestures, Origami Dock] [Backup & import], then About & troubleshooting on
+ * its own at the bottom with the version. On the inner screen's list pane the open entry is lit.
  */
 @Composable
 fun OrigamiSettingsCards(
@@ -476,11 +476,11 @@ fun OrigamiSettingsCards(
                 }
             }
         }
-        // About Origami: its own card, last (below System), with the version as its summary
+        // About & troubleshooting: its own card, last (below Backup & import), with the version
         EntryCard {
             OrigamiEntryRow(
-                title = stringResource(R.string.origami_about_entry),
-                summary = origamiVersionSummary(),
+                title = stringResource(R.string.origami_about_title),
+                summary = stringResource(R.string.origami_about_entry_summary, OrigamiVersion.display(OrigamiVersion.current)),
                 icon = Icons.Outlined.Info,
                 selected = aboutSelected,
                 onClick = onOpenAbout,

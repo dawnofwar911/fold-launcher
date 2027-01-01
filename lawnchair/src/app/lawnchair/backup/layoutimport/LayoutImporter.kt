@@ -254,6 +254,9 @@ object LayoutImporter {
 
     fun hasUndo(context: Context) = undoFile(context).exists()
 
+    /** When the snapshot [undo] puts back was saved, or null when there is none (Backup & import › Undo). */
+    fun undoTakenAt(context: Context): Long? = undoFile(context).takeIf { it.exists() }?.lastModified()
+
     private fun undoFile(context: Context) = File(File(context.filesDir, UNDO_DIR), UNDO_FILE)
 
     /**

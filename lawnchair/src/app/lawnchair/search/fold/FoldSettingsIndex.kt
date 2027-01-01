@@ -105,7 +105,8 @@ object FoldSettingsIndex {
         LauncherPage("feed", "Feed provider", "enhanced feed, feed, discover, news, minus one, feed provider", OrigamiPage(OrigamiPageId.GLANCE.id, "feed")),
         LauncherPage("icons", "Icon pack", "icon pack, icons, themed icons", GeneralIconPack),
         LauncherPage("look", "Look", "look, theme, colours, colors, accent, font, fonts, origami sans, dark mode, icon shape, motion, fold animations, unfold animation", OrigamiPageId.LOOK.route),
-        LauncherPage("system", "System", "backup, restore, import layout, one ui layout, updates, update, update channel, stable, nightly, experimental, advanced, system", OrigamiPageId.SYSTEM.route),
+        LauncherPage("backup", "Backup & import", "backup, restore, import, import layout, layout file, one ui layout, nova, nova launcher, another launcher, undo import, safety backup", OrigamiPageId.BACKUP.route),
+        LauncherPage("about", "About & troubleshooting", "about, about origami, troubleshooting, version, updates, update, update channel, stable, nightly, debug logs, share logs, bug report, setup again, developer options", app.lawnchair.ui.preferences.navigation.About),
         LauncherPage("setup", "Origami setup", "setup, set up, welcome, onboarding, first run", OrigamiSetup),
     )
 

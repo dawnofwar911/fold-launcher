@@ -3,6 +3,7 @@ package app.lawnchair.ui.preferences.navigation
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
+import app.lawnchair.ui.preferences.destinations.OrigamiPageId
 import app.lawnchair.ui.preferences.destinations.origamiEntryOf
 import app.lawnchair.ui.preferences.destinations.origamiPageForOldRoute
 import app.lawnchair.ui.preferences.destinations.rootRoute
@@ -16,12 +17,16 @@ import app.lawnchair.ui.preferences.destinations.rootRoute
  */
 object SettingsDeepLink {
 
-    /** The list entry's page [route] belongs to (About for About's pages), or null if none. */
+    /** The list entry's page [route] belongs to (About for About & troubleshooting's pages), or null if none. */
     fun topRouteOf(route: PreferenceRoute?): PreferenceRootRoute? = when (route) {
         null, is Root, is Dummy -> null
         is About, is AboutLicenses -> About
-        else -> origamiEntryOf(route)?.rootRoute
+        // Option C: About & troubleshooting's pages (Updates, Developer options) keep About lit
+        else -> if (underAbout(route)) About else origamiEntryOf(route)?.rootRoute
     }
+
+    private fun underAbout(route: PreferenceRoute): Boolean =
+        origamiPageForOldRoute(route)?.let { OrigamiPageId.of(it.id).top == OrigamiPageId.ABOUT } ?: false
 
     /** The same for a page on the navigation back stack (null: keep the list as it is). */
     fun topRouteOf(entry: NavBackStackEntry): PreferenceRootRoute? {
@@ -67,8 +72,10 @@ object SettingsDeepLink {
      */
     fun opensAboveTop(route: PreferenceRoute, top: PreferenceRootRoute): Boolean {
         if (route == top) return false
-        val pageId = (route as? OrigamiPage)?.id ?: origamiPageForOldRoute(route)?.id
-        return opensAboveTop(pageId, (top as? OrigamiPage)?.id)
+        val pageId = origamiPageForOldRoute(route)?.id
+        // About (a route of its own) is the About & troubleshooting page
+        val topId = (top as? OrigamiPage)?.id ?: origamiPageForOldRoute(top)?.id
+        return opensAboveTop(pageId, topId)
     }
 
     /** Pure rule: a page opened by id [pageId] (null: a page of its own) under the entry page [topId]. */

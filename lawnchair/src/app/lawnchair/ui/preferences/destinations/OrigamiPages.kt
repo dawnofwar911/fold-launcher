@@ -159,11 +159,12 @@ fun OrigamiPageContent(page: OrigamiPageId) {
         OrigamiPageId.GESTURES_RECENTS -> OrigamiGesturesRecentsPage()
         OrigamiPageId.DOCK -> OrigamiDockPage()
         OrigamiPageId.DOCK_PINNED -> OrigamiDockPinnedPage()
-        OrigamiPageId.SYSTEM -> OrigamiSystemPage()
-        OrigamiPageId.SYSTEM_ADVANCED -> OrigamiSystemAdvancedPage()
-        OrigamiPageId.SYSTEM_UPDATES -> app.lawnchair.ui.preferences.about.OrigamiUpdatesPage()
-        OrigamiPageId.SYSTEM_DEVELOPER -> OrigamiDeveloperPage()
-        OrigamiPageId.SYSTEM_DEVELOPER_TOOLS -> OrigamiDeveloperToolsPage()
+        OrigamiPageId.BACKUP -> OrigamiBackupPage()
+        OrigamiPageId.BACKUP_OLDER -> app.lawnchair.backup.ui.OlderSafetyBackupsContent()
+        OrigamiPageId.ABOUT -> app.lawnchair.ui.preferences.about.OrigamiAboutPage()
+        OrigamiPageId.ABOUT_UPDATES -> app.lawnchair.ui.preferences.about.OrigamiUpdatesPage()
+        OrigamiPageId.ABOUT_DEVELOPER -> OrigamiDeveloperPage()
+        OrigamiPageId.ABOUT_DEVELOPER_TOOLS -> OrigamiDeveloperToolsPage()
     }
 }
 

@@ -158,8 +158,8 @@ fun RowScope.PreferencesOverflowMenu(
     onNavigate: (PreferenceRootRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Origami: no header wrench (Developer options is under System › Advanced, or tap the
-    // version 7 times in About Origami)
+    // Origami: no header wrench (Developer options is on About & troubleshooting once the version
+    // there is tapped 7 times)
     val highlightColor = MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
     val highlightShape = MaterialTheme.shapes.large
     val context = LocalContext.current

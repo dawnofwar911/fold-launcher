@@ -27,6 +27,7 @@ import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.ui.preferences.PreferenceActivity
+import app.lawnchair.ui.preferences.about.OrigamiVersion
 import app.lawnchair.ui.preferences.destinations.OrigamiSetupGate
 import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
@@ -184,18 +185,29 @@ class SettingsScreenshotTest {
     @Test
     fun origamiDock_cover() = shoot("origami_dock_cover", page("dock"))
 
-    // System, and System › Updates (the one place for update options). About isn't shot: opening
-    // it checks for updates over the network, so its Updates row's status would vary.
+    // Backup & import, About & troubleshooting and its Updates page (Option C). About doesn't check
+    // for updates when it opens, so its Updates row reads the installed build offline.
 
     @Test
-    fun system_cover() = shoot("system_cover", page("system"))
+    fun backupImport_cover() = shoot("backup_import_cover", page("backup"))
+
+    /** The version shows three times here, so a fixed build keeps the image the same each run. */
+    @Test
+    fun about_cover() {
+        OrigamiVersion.currentForTests = OrigamiVersion.Build("0.1.0-0000000", 100, "0000000", isStable = false)
+        try {
+            shoot("about_cover", page("about"))
+        } finally {
+            OrigamiVersion.currentForTests = null
+        }
+    }
 
     @Test
-    fun updates_cover() = shoot("updates_cover", page("system/updates"))
+    fun updates_cover() = shoot("updates_cover", page("about/updates"))
 
     @Test
     @Config(qualifiers = INNER)
-    fun updates_inner() = shoot("updates_inner", page("system/updates"))
+    fun updates_inner() = shoot("updates_inner", page("about/updates"))
 
     private fun page(id: String): PreferenceRoute = OrigamiPage(id)
 
