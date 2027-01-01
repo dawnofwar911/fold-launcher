@@ -12,6 +12,13 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   there is saved exactly as if you made it on that screen.
 - Settings search finds them on either screen.
 
+### Dock styles apply on home (1 Jan 2027)
+- Home screen › Dock › Dock style now changes the inner screen's dock the way its picture shows:
+  Extended row spreads the icons across the whole screen (it only added an icon), Split dock puts the
+  search bar between your apps and the recent apps (it did nothing), and Two rows + pages shows only
+  the page in view (the next page was drawn beside it, like one long row). Swipe-up tray unchanged.
+  Dock items never move. The debug log says what home did ("dock style: applied ...").
+
 ### Updates in one place (1 Jan 2027)
 - Settings › System › Updates is the one page for updates, laid out like the Enhanced apps': Update
   channel (Stable | Nightly as two buttons), Check for updates with what it found, then Download and
