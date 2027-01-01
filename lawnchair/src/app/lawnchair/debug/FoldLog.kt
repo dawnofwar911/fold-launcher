@@ -147,11 +147,14 @@ object FoldLog {
                     var writer = openWriter(context)
                     try {
                         var written = logFile(context).length()
+                        val runtimeLimiter = CrashTrim.RuntimeRunLimiter()
                         while (true) {
-                            val line = reader.readLine() ?: break
-                            writer.write(line)
-                            writer.write("\n")
-                            written += line.length + 1
+                            val read = reader.readLine() ?: break
+                            for (line in runtimeLimiter.accept(read)) {
+                                writer.write(line)
+                                writer.write("\n")
+                                written += line.length + 1
+                            }
                             // Flush when nothing else is waiting, so a crash loses little.
                             if (!reader.ready()) writer.flush()
                             if (written > MAX_FILE_BYTES) {
@@ -226,7 +229,7 @@ object FoldLog {
         if (file.length() > MAX_CRASH_BYTES) file.delete()
         file.appendText(
             "===== crash ${now()} thread=${thread.name} version=${OrigamiVersion.debugLine(OrigamiVersion.current)}\n" +
-                Log.getStackTraceString(throwable) + "\n",
+                CrashTrim.trimTrace(Log.getStackTraceString(throwable)) + "\n",
         )
     }
 
