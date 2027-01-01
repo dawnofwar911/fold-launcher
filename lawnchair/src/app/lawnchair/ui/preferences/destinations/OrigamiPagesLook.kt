@@ -51,7 +51,6 @@ import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.Tonality
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Vibration
@@ -542,21 +541,21 @@ internal fun OrigamiSystemPage() {
     // (anchored: Developer options › Safety backups opens it)
     OrigamiAnchor("safety_backups") { app.lawnchair.backup.ui.SafetyBackupsGroup() }
     val origamiUpdater = app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
-    if (origamiUpdater || BuildConfig.APPLICATION_ID.contains("nightly")) {
+    if (origamiUpdater) {
+        // Updates: one row with the update state; its page holds every update option (channel,
+        // check, download and install, the daily check). About opens the same page. No heading:
+        // the row is its own title.
+        PreferenceGroup {
+            app.lawnchair.ui.preferences.about.OrigamiUpdatesRow()
+        }
+    } else if (BuildConfig.APPLICATION_ID.contains("nightly")) {
         PreferenceGroup(heading = stringResource(R.string.updater)) {
             OrigamiAnchor("auto_update", icon = Icons.Outlined.Update) {
                 SwitchPreference(
                     adapter = prefs2.autoUpdaterNightly.getAdapter(),
-                    label = stringResource(id = if (origamiUpdater) R.string.origami_auto_update_label else R.string.auto_updater_label),
-                    description = stringResource(id = if (origamiUpdater) R.string.origami_auto_update_description else R.string.auto_updater_description),
+                    label = stringResource(id = R.string.auto_updater_label),
+                    description = stringResource(id = R.string.auto_updater_description),
                 )
-            }
-            if (origamiUpdater) {
-                // Stable (v* releases, the default) or Nightly (fold-nightly); its summary is the
-                // channel's status. Choosing one checks it straight away.
-                OrigamiAnchor("update_channel", icon = Icons.Outlined.NewReleases) {
-                    app.lawnchair.ui.preferences.about.UpdateChannelPreference()
-                }
             }
         }
     }

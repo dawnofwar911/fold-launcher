@@ -24,8 +24,8 @@
     <string name="origami_check_updates" translatable="false">Check for updates</string>
     <string name="origami_update_available" translatable="false">Update available: build %1$d</string>
     <string name="origami_update_downloading" translatable="false">Downloading… %1$d%%</string>
-    <string name="origami_auto_update_label" translatable="false">Check for updates automatically</string>
-    <string name="origami_auto_update_description" translatable="false">Once a day. You get a notification when a new Origami build is out; tap it to install</string>
+    <string name="origami_auto_update_label" translatable="false">Check for updates daily</string>
+    <string name="origami_auto_update_description" translatable="false">Notifies you when a new build is out</string>
     <string name="origami_update_channel" translatable="false">Origami updates</string>
     <string name="origami_update_notification_title" translatable="false">Origami build %1$d is out</string>
     <string name="origami_update_notification_text" translatable="false">Tap to download and install it</string>
@@ -58,4 +58,31 @@
     <string name="origami_changes_commit_info_no_sha" translatable="false">by %1$s • %2$s</string>
     <string name="origami_update_ahead_of_stable" translatable="false">You\'re ahead of the latest stable release</string>
     <string name="origami_update_no_stable" translatable="false">No stable release yet</string>
+    <!-- Settings › System › Updates: the one page for updates, worded as the Enhanced apps' Updates page -->
+    <string name="origami_updates_title" translatable="false">Updates</string>
+    <string name="origami_update_installed" translatable="false">Installed: %1$s</string>
+    <string name="origami_update_checking" translatable="false">Checking…</string>
+    <string name="origami_update_up_to_date" translatable="false">Up to date (%1$s)</string>
+    <string name="origami_update_available_build" translatable="false">Build %1$d is available</string>
+    <string name="origami_update_available_version" translatable="false">Version %1$s is available</string>
+    <string name="origami_update_ahead_of_stable_tag" translatable="false">You\'re ahead of the latest stable release (%1$s)</string>
+    <string name="origami_update_failed" translatable="false">Couldn\'t check or update</string>
+    <string name="origami_update_downloaded" translatable="false">Downloaded</string>
+    <string name="origami_update_download_install" translatable="false">Download and install</string>
+    <string name="origami_update_download_install_desc" translatable="false">Downloads %1$s. Android asks you to confirm the update.</string>
+    <string name="origami_update_name_build" translatable="false">build %1$d</string>
+    <string name="origami_update_name_version" translatable="false">version %1$s</string>
+    <string name="origami_update_install_build" translatable="false">Install build %1$d</string>
+    <string name="origami_update_install_version" translatable="false">Install version %1$s</string>
+    <string name="origami_update_ready_desc" translatable="false">Downloaded and verified. Tap again if Android\'s install prompt didn\'t appear.</string>
+    <string name="origami_update_channel_desc" translatable="false">Stable gets tested releases; Nightly gets every new build as soon as it\'s merged</string>
+    <string name="origami_update_latest_release" translatable="false">Latest release</string>
+    <string name="origami_update_latest_release_desc" translatable="false">The newest stable release on GitHub</string>
+    <string name="origami_update_latest_nightly" translatable="false">Latest nightly build</string>
+    <string name="origami_update_latest_nightly_desc" translatable="false">The rolling fold-nightly release on GitHub</string>
+    <string name="origami_update_automatic" translatable="false">Automatic</string>
+    <string name="origami_update_allow_notifications" translatable="false">Allow notifications</string>
+    <string name="origami_update_allow_notifications_desc" translatable="false">So the daily check can tell you about new builds</string>
+    <string name="origami_update_checks_daily" translatable="false">checks daily</string>
+    <string name="origami_update_no_daily_check" translatable="false">no daily check</string>
 </resources>

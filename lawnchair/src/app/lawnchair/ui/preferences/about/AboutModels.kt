@@ -128,7 +128,8 @@ sealed interface UpdateState {
      * An update has been successfully downloaded. Contains the downloaded file.
      * @param file The [File] object representing the downloaded update package (used in `Downloaded` state).
      */
-    data class Downloaded(val file: File) : UpdateState
+    // Origami: the offer it came from, for "Install build 431" (null after the major-update dialog)
+    data class Downloaded(val file: File, val offer: Available? = null) : UpdateState
 
     /**
      * Origami, Stable channel: the installed build is newer than the newest stable release, so

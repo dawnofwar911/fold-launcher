@@ -102,10 +102,14 @@ enum class OrigamiRowCondition {
     DOCK_PAGES_SHOWN,
     /** A foldable (the Same settings on both screens switch). */
     FOLDABLE,
+
+    /** Origami's in-app updater works (the Origami build): System › Updates. */
+    UPDATER,
     ;
 
     fun holds(context: Context): Boolean = when (this) {
         ALWAYS -> true
+        UPDATER -> app.lawnchair.ui.preferences.about.OrigamiUpdater.isSupported
         DEVELOPER -> runCatching { PreferenceManager.getInstance(context).enableDebugMenu.get() }.getOrDefault(false)
         DEBUG_BUILD -> BuildConfig.DEBUG
         DOCK_ON -> runCatching { PreferenceManager.getInstance(context).origamiDockEnabled.get() }.getOrDefault(false)
@@ -157,6 +161,7 @@ object OrigamiSettingsIndex {
         OrigamiPageId.GLANCE_CARDS, OrigamiPageId.GLANCE_DATE_TIME -> OrigamiRowCondition.GLANCE_BUILT_IN
         OrigamiPageId.SYSTEM_DEVELOPER, OrigamiPageId.SYSTEM_DEVELOPER_TOOLS -> OrigamiRowCondition.DEVELOPER
         OrigamiPageId.DOCK_PINNED -> OrigamiRowCondition.DOCK_ON
+        OrigamiPageId.SYSTEM_UPDATES -> OrigamiRowCondition.UPDATER
         else -> OrigamiRowCondition.ALWAYS
     }
 
@@ -355,8 +360,12 @@ object OrigamiSettingsIndex {
         e(R.string.restore_backup, OrigamiPageId.SYSTEM, "restore_backup", "restore"),
         e(R.string.fold_import_layout, OrigamiPageId.SYSTEM, "import_layout", "import layout, one ui, nova"),
         e(R.string.restore_nova_backup, OrigamiPageId.SYSTEM, "restore_nova", "nova"),
-        e(R.string.origami_auto_update_label, OrigamiPageId.SYSTEM, "auto_update", "updates, update, nightly"),
-        e(R.string.origami_update_channel_label, OrigamiPageId.SYSTEM, "update_channel", "update channel, updates, update, stable, nightly, beta, release, version"),
+        e(R.string.origami_updates_title, OrigamiPageId.SYSTEM, "system/updates", "updates, update, software update, new version, upgrade", shownWhen = OrigamiRowCondition.UPDATER),
+        // System › Updates
+        e(R.string.origami_update_channel_label, OrigamiPageId.SYSTEM_UPDATES, "update_channel", "update channel, updates, update, stable, nightly, beta, release, version"),
+        e(R.string.origami_check_updates, OrigamiPageId.SYSTEM_UPDATES, "check_updates", "check for updates, update, new build, up to date, download, install"),
+        e(R.string.origami_update_latest_release, OrigamiPageId.SYSTEM_UPDATES, "latest_build", "latest build, latest release, nightly, github, release notes, apk"),
+        e(R.string.origami_auto_update_label, OrigamiPageId.SYSTEM_UPDATES, "auto_update", "updates, update, automatic, daily, notification, nightly"),
         e(R.string.origami_setup_again, OrigamiPageId.SYSTEM, "setup_again", "setup, welcome"),
         // Settings home
         // The first row of Settings itself: the result clears the search, showing it on top

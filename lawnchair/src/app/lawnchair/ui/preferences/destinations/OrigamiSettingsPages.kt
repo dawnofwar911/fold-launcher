@@ -177,6 +177,9 @@ enum class OrigamiPageId(
     SYSTEM("system", R.string.origami_entry_system, perScreen = false),
     SYSTEM_ADVANCED("system/advanced", R.string.origami_section_advanced, SYSTEM, perScreen = false),
 
+    /** Everything about updates in one place (channel, check, download, install, daily check); About links here too. */
+    SYSTEM_UPDATES("system/updates", R.string.origami_updates_title, SYSTEM, perScreen = false),
+
     /** Developer options (work/settings-design/developer-audit.md, mockups v2/39). */
     SYSTEM_DEVELOPER("system/advanced/developer", R.string.origami_debug_menu, SYSTEM_ADVANCED, perScreen = false),
     SYSTEM_DEVELOPER_TOOLS("system/advanced/developer/tools", R.string.origami_dev_page_tools, SYSTEM_DEVELOPER, perScreen = false),
