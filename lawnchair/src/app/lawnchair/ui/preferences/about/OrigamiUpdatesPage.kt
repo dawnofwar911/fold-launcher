@@ -125,19 +125,43 @@ internal fun OrigamiUpdatesPage() {
         }
     }
 
-    // The Updates sheet: the changes since the installed build, then Download update
-    val sheetState = rememberModalBottomSheetState(true)
-    var changesOpen by remember { mutableStateOf(false) }
+    // The Updates sheet: the changes since the installed build, then Download update. Its notes
+    // are loaded first (progress on the tapped row, at most 3 s), so the sheet opens once at its
+    // full height and never grows while open; ModalBottomSheet shows itself when composed.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var sheetNotes by remember { mutableStateOf<UpdateNotesSheet.Outcome?>(null) }
+    var loadingNotes by remember { mutableStateOf(false) }
     val available = state as? UpdateState.Available
-    LaunchedEffect(available) { if (available == null) changesOpen = false }
-    if (changesOpen && available != null) {
+    LaunchedEffect(available == null) {
+        if (available == null) {
+            sheetNotes = null
+            loadingNotes = false
+        }
+    }
+    val openSheet: (UpdateState.Available) -> Unit = { offer ->
+        if (!loadingNotes && sheetNotes == null) {
+            loadingNotes = true
+            scope.launch {
+                val outcome = repository.notesForSheet(offer)
+                loadingNotes = false
+                // Still offered (not checking again, not switched channel): open
+                if (repository.updateState.value is UpdateState.Available) sheetNotes = outcome
+            }
+        }
+    }
+    val shown = sheetNotes
+    if (shown != null && available != null) {
         ChangesDialog(
-            changelogState = available.changelogState,
+            changelogState = shown.notes,
             sheetState = sheetState,
             onDismiss = {
-                scope.launch { sheetState.hide() }.invokeOnCompletion { changesOpen = false }
+                scope.launch { sheetState.hide() }.invokeOnCompletion { sheetNotes = null }
             },
             onDownload = { repository.downloadAndInstall() },
+            lastLoaded = shown is UpdateNotesSheet.Outcome.Fallback,
+            // The header names this offer, even over an older offer's notes or none
+            offerBuild = available.buildNumber,
+            offerVersion = OrigamiVersion.stableOfferVersion(available.channel, available.tag).orEmpty(),
         )
     }
     (state as? UpdateState.MajorUpdate)?.let { MajorUpdateDialog(it, repository) }
@@ -161,12 +185,19 @@ internal fun OrigamiUpdatesPage() {
         }
         when (val s = state) {
             is UpdateState.Available -> OrigamiAnchor("download_update", icon = Icons.Outlined.Download) {
-                ClickablePreference(
-                    label = stringResource(R.string.origami_update_download_install),
-                    subtitle = stringResource(R.string.origami_update_download_install_desc, offerName(s)),
+                val msdl = MSDLPlayerWrapper.INSTANCE.get(context)
+                // While the sheet's notes load: a small spinner on this row, then the sheet opens
+                PreferenceTemplate(
+                    title = { Text(stringResource(R.string.origami_update_download_install)) },
+                    description = { Text(stringResource(R.string.origami_update_download_install_desc, offerName(s))) },
+                    endWidget = if (loadingNotes) {
+                        { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+                    } else {
+                        null
+                    },
                     onClick = {
-                        changesOpen = true
-                        scope.launch { sheetState.show() }
+                        msdl.playToken(MSDLToken.TAP_LOW_EMPHASIS)
+                        openSheet(s)
                     },
                 )
             }
