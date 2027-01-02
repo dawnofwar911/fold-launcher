@@ -28,6 +28,8 @@
     <string name="origami_card_backup_about_summary" translatable="false">Backups, layout import, updates and credits</string>
     <string name="origami_card_app_open" translatable="false">Open its settings</string>
     <string name="origami_card_app_get" translatable="false">Not installed · get the nightly build</string>
+    <string name="origami_feed_needs_get" translatable="false">Needs Enhanced Feed · Get it</string>
+    <string name="origami_feed_needs_open" translatable="false">Needs Enhanced Feed · Open it</string>
     <string name="origami_setup_again" translatable="false">Run Origami setup again</string>
     <string name="origami_setup_again_summary" translatable="false">Layout import, Enhanced apps and permissions</string>
 

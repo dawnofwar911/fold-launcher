@@ -25,9 +25,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
@@ -42,9 +39,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -67,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
+import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
@@ -168,7 +162,7 @@ internal fun OrigamiUpdatesPage() {
 
     PreferenceGroup {
         // Stable (v* releases) or Nightly (fold-nightly); choosing one checks it straight away
-        OrigamiAnchor("update_channel") {
+        OrigamiAnchor("update_channel", segmented = true) {
             UpdateChannelButtons(
                 selected = channel,
                 onSelect = { channelAdapter.onChange(it) },
@@ -280,40 +274,21 @@ fun origamiUpdatesSummary(): String {
 }
 
 /**
- * Update channel as the Enhanced apps draw it: the label, one line on what each channel gets,
- * then Stable | Nightly as connected buttons (the chosen one ticked).
+ * Update channel: the label, Stable | Nightly as Origami's connected buttons ([OrigamiSegmentedRow],
+ * the one style in all three apps, DESIGN.md D1), then one line on what each channel gets.
  */
 @Composable
 private fun UpdateChannelButtons(selected: UpdateChannel, onSelect: (UpdateChannel) -> Unit) {
-    val msdl = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
-    val options = listOf(
-        UpdateChannel.STABLE to stringResource(R.string.origami_update_channel_stable),
-        UpdateChannel.NIGHTLY to stringResource(R.string.origami_update_channel_nightly),
-    )
-    PreferenceTemplate(
-        title = { Text(stringResource(R.string.origami_update_channel_label)) },
-        takesRowIcon = false,
-        // A Column, as the Enhanced apps': the supporting slot overlays its children otherwise
-        description = {
-            Column {
-                Text(stringResource(R.string.origami_update_channel_desc))
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
-                    options.forEachIndexed { index, (value, text) ->
-                        SegmentedButton(
-                            selected = value == selected,
-                            onClick = {
-                                if (value != selected) {
-                                    msdl.playToken(MSDLToken.TAP_LOW_EMPHASIS)
-                                    onSelect(value)
-                                }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                            label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
-            }
-        },
+    val channels = listOf(UpdateChannel.STABLE, UpdateChannel.NIGHTLY)
+    OrigamiSegmentedRow(
+        label = stringResource(R.string.origami_update_channel_label),
+        options = listOf(
+            stringResource(R.string.origami_update_channel_stable),
+            stringResource(R.string.origami_update_channel_nightly),
+        ),
+        selected = channels.indexOf(selected).coerceAtLeast(0),
+        onSelect = { onSelect(channels[it]) },
+        note = stringResource(R.string.origami_update_channel_desc),
     )
 }
 

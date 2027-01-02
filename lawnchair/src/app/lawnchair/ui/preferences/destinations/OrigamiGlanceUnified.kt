@@ -86,6 +86,7 @@ import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.OrigamiRadioRow
 import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
+import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.util.bottomSheetHandler
@@ -401,30 +402,29 @@ internal fun OrigamiGlanceSizePage() {
             }
         }
     }
-    // The backdrop needs a 2-row Glance: on either screen while each keeps its own height
+    // The backdrop only draws behind a Glance 2 or 3 rows tall (on either screen while each keeps
+    // its own height): the Look group is hidden (not greyed) otherwise, keeping both stored values
+    // (DESIGN.md 4.7)
     val plateRows = if (perScreen) maxOf(heights.cover, heights.inner) else draft.storedRows
-    PreferenceGroup(heading = stringResource(R.string.glance_size_look)) {
-        // The backdrop is kept per screen (GlancePlateSplit): with separate screens each row shows
-        // both values and sets each screen's (its adapters are made inside, for the screen drawn)
-        OrigamiAnchor("glance_plate", keys = listOf("pref_foldGlanceBoldPlate")) {
-            SwitchPreference(
-                adapter = prefs.glanceBoldPlate.getAdapter(),
-                label = stringResource(id = R.string.glance_bold_plate),
-                description = if (plateRows >= 2) {
-                    stringResource(id = R.string.glance_bold_plate_description)
-                } else {
-                    stringResource(id = R.string.glance_size_plate_needs_rows)
-                },
-                enabled = plateRows >= 2,
-            )
-        }
-        if (plateRows >= 2 && (plate.state.value || ui.enabled)) {
-            OrigamiAnchor("glance_plate_frosted", keys = listOf("pref_foldGlanceBoldPlateFrosted")) {
+    ExpandAndShrink(visible = plateRows >= 2) {
+        PreferenceGroup(heading = stringResource(R.string.glance_size_look)) {
+            // The backdrop is kept per screen (GlancePlateSplit): with separate screens each row shows
+            // both values and sets each screen's (its adapters are made inside, for the screen drawn)
+            OrigamiAnchor("glance_plate", keys = listOf("pref_foldGlanceBoldPlate")) {
                 SwitchPreference(
-                    adapter = prefs.glanceBoldPlateFrosted.getAdapter(),
-                    label = stringResource(id = R.string.glance_bold_plate_frosted),
-                    description = stringResource(id = R.string.glance_bold_plate_frosted_description),
+                    adapter = prefs.glanceBoldPlate.getAdapter(),
+                    label = stringResource(id = R.string.glance_bold_plate),
+                    description = stringResource(id = R.string.glance_bold_plate_description),
                 )
+            }
+            if (plate.state.value || ui.enabled) {
+                OrigamiAnchor("glance_plate_frosted", keys = listOf("pref_foldGlanceBoldPlateFrosted")) {
+                    SwitchPreference(
+                        adapter = prefs.glanceBoldPlateFrosted.getAdapter(),
+                        label = stringResource(id = R.string.glance_bold_plate_frosted),
+                        description = stringResource(id = R.string.glance_bold_plate_frosted_description),
+                    )
+                }
             }
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,8 +55,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,11 +86,69 @@ fun OrigamiSegmentedRow(
     enabledOptions: List<Boolean> = options.map { true },
     note: String? = null,
 ) {
+    // DESIGN.md 4.3a: a segment label never ellipsises. Measured at this width and font scale
+    // (cover screen, large text); when one wouldn't fit, the row is a list choice instead: the
+    // title, the chosen value as its grey line, and a tap that opens the radio choice sheet.
+    BoxWithConstraints(modifier = modifier) {
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelLarge
+        val density = LocalDensity.current
+        val fits = with(density) {
+            SegmentedFit.labelsFit(
+                labelWidthsPx = options.map { measurer.measure(it, style = style, maxLines = 1, softWrap = false).size.width.toFloat() },
+                rowWidthPx = (maxWidth - SegmentedFit.ROW_PADDING_DP.dp * 2).toPx(),
+                spacingPx = ButtonGroupDefaults.ConnectedSpaceBetween.toPx(),
+                buttonChromePx = SegmentedFit.BUTTON_CHROME_DP.dp.toPx(),
+            )
+        }
+        if (fits) {
+            OrigamiSegmentedButtons(label, options, selected, onSelect, enabled, enabledOptions, note)
+        } else {
+            ListPreference(
+                entries = options.mapIndexed { i, option ->
+                    ListPreferenceEntry(value = i, enabled = enabledOptions.getOrElse(i) { true }) { option }
+                },
+                value = selected,
+                onValueChange = { if (it != selected) onSelect(it) },
+                label = label,
+                enabled = enabled,
+                allowSegmented = false,
+            )
+        }
+    }
+}
+
+/** When [OrigamiSegmentedRow]'s labels fit as connected buttons (pure, for tests). */
+object SegmentedFit {
+    /** The row's start and end padding (ListItem). */
+    const val ROW_PADDING_DP = 16
+
+    /** Each button's own room around its label: 16 dp content padding each side + the 18 dp check and its 6 dp gap. */
+    const val BUTTON_CHROME_DP = 16 + 16 + 18 + 6
+
+    fun labelsFit(labelWidthsPx: List<Float>, rowWidthPx: Float, spacingPx: Float, buttonChromePx: Float): Boolean {
+        if (labelWidthsPx.isEmpty()) return true
+        val n = labelWidthsPx.size
+        val button = (rowWidthPx - spacingPx * (n - 1)) / n
+        // Room for the check on every button, so picking another choice never changes the answer
+        return labelWidthsPx.all { it + buttonChromePx <= button }
+    }
+}
+
+@Composable
+private fun OrigamiSegmentedButtons(
+    label: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    enabled: Boolean,
+    enabledOptions: List<Boolean>,
+    note: String?,
+) {
     val msdl = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
     val colors = MaterialTheme.colorScheme
     PreferenceTemplate(
         title = { Text(text = label) },
-        modifier = modifier,
         enabled = enabled,
         takesRowIcon = false,
         description = {

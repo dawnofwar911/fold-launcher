@@ -48,11 +48,11 @@
     <string name="origami_dev_frames_feed" translatable="false">Feed swipe</string>
 
     <string name="origami_dev_force_profile" translatable="false">Force screen profile</string>
-    <string name="origami_dev_force_auto" translatable="false">Automatic</string>
+    <string name="origami_dev_force_auto" translatable="false">Auto</string>
     <string name="origami_dev_force_cover" translatable="false">Cover</string>
     <string name="origami_dev_force_inner" translatable="false">Inner</string>
+    <string name="origami_dev_force_profile_needs_split" translatable="false">Needs separate settings for each screen · Turn off Inner screen uses cover grid and icons</string>
     <string name="origami_dev_force_profile_note" translatable="false">Settings and home use this screen\'s values (grid and sizes stay real). Back to Automatic on restart.</string>
-    <string name="origami_dev_force_profile_off" translatable="false">Off while Inner screen uses cover grid and icons is on</string>
 
     <string name="origami_dev_feed_status" translatable="false">Feed and overlay</string>
     <string name="origami_dev_feed_none" translatable="false">No feed app</string>

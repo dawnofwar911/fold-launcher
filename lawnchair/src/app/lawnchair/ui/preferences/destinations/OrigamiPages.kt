@@ -356,24 +356,21 @@ private fun OrigamiHomePage() {
     }
     val tilt = prefs.panToMoveEnabled.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.origami_section_behaviour)) {
-        if (!deck) {
-            OrigamiAnchor("add_to_home", icon = Icons.Outlined.AddCircleOutline) {
-                val addIconToHome = prefs.addIconToHome.getAdapter()
-                SwitchPreference(
-                    checked = !lock.state.value && addIconToHome.state.value,
-                    onCheckedChange = addIconToHome::onChange,
-                    label = stringResource(id = R.string.auto_add_shortcuts_label),
-                    description = if (lock.state.value) stringResource(id = R.string.home_screen_locked) else null,
-                    enabled = !lock.state.value,
-                )
-            }
-        }
         OrigamiAnchor("lock_layout", icon = Icons.Outlined.Lock) {
             SwitchPreference(
                 adapter = lock,
                 label = stringResource(id = R.string.origami_lock_layout),
                 description = stringResource(id = R.string.home_screen_lock_description),
             )
+        }
+        // Under Lock layout: hidden (not greyed) while the layout is locked, keeping its stored value (DESIGN.md 4.7)
+        ExpandAndShrink(visible = !deck && !lock.state.value) {
+            OrigamiAnchor("add_to_home", icon = Icons.Outlined.AddCircleOutline) {
+                SwitchPreference(
+                    adapter = prefs.addIconToHome.getAdapter(),
+                    label = stringResource(id = R.string.auto_add_shortcuts_label),
+                )
+            }
         }
         OrigamiAnchor("infinite_scrolling", icon = Icons.Outlined.AllInclusive) {
             SwitchPreference(

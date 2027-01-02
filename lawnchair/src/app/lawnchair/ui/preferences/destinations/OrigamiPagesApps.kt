@@ -556,16 +556,33 @@ internal fun OrigamiGlancePage() {
             }
         }
     }
-    val feedAvailable = OverlayCallbackImpl.minusOneAvailable(context)
+    // Checked again on resume, so the switch comes back after a feed app is installed
+    var feedAvailable by remember { mutableStateOf(OverlayCallbackImpl.minusOneAvailable(context)) }
+    LifecycleResumeEffect(Unit) {
+        feedAvailable = OverlayCallbackImpl.minusOneAvailable(context)
+        onPauseOrDispose { }
+    }
     val feed = prefs2.enableFeed.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.minus_one)) {
-        OrigamiAnchor("feed", icon = Icons.Outlined.Newspaper) {
-            SwitchPreference(
-                adapter = feed,
-                label = stringResource(id = R.string.minus_one_enable),
-                description = if (feedAvailable) null else stringResource(id = R.string.minus_one_unavailable),
-                enabled = feedAvailable,
-            )
+        // Show feed needs a feed app, which isn't a setting on this page: with none the row stays,
+        // with a grey reason and a tap that gets (or opens) Enhanced Feed (DESIGN.md 4.7)
+        if (feedAvailable) {
+            OrigamiAnchor("feed", icon = Icons.Outlined.Newspaper) {
+                SwitchPreference(
+                    adapter = feed,
+                    label = stringResource(id = R.string.minus_one_enable),
+                )
+            }
+        } else {
+            OrigamiAnchor("feed", icon = Icons.Outlined.Newspaper) {
+                val efInstalled = EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.FEED_PACKAGE) != null
+                ClickablePreference(
+                    label = stringResource(id = R.string.minus_one_enable),
+                    subtitle = stringResource(id = if (efInstalled) R.string.origami_feed_needs_open else R.string.origami_feed_needs_get),
+                ) {
+                    EnhancedAppLinks.openSettingsOrDownload(context, EnhancedAppLinks.FEED_PACKAGE, EnhancedAppLinks.FEED_DOWNLOAD)
+                }
+            }
         }
         if (feedAvailable && feed.state.value) {
             OrigamiAnchor("feed_provider", icon = Icons.Outlined.DynamicFeed) { FeedPreference() }

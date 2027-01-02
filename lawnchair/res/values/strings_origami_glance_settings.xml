@@ -21,7 +21,6 @@
     <string name="glance_size_cover_width">The cover screen\'s Glance is always one screen wide.</string>
     <string name="glance_size_free">Move anywhere: resize the Glance with its handles on home.</string>
     <string name="glance_size_look">Look</string>
-    <string name="glance_size_plate_needs_rows">Needs a Glance 2 or 3 rows tall</string>
     <string name="glance_size_footnote">Apps and widgets move aside as the Glance grows, and back as it shrinks. Undo is on home.</string>
 
     <!-- Screen tags (no differs dot on these rows) -->
