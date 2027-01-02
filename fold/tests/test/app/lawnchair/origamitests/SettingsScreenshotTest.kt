@@ -190,16 +190,9 @@ class SettingsScreenshotTest {
     @Test
     fun backupImport_cover() = shoot("backup_import_cover", page("backup"))
 
-    /** The version shows three times here, so a fixed build keeps the image the same each run. */
+    /** The version shows three times here (fixed by [shoot], like every page). */
     @Test
-    fun about_cover() {
-        OrigamiVersion.currentForTests = OrigamiVersion.Build("0.1.0-0000000", 100, "0000000", isStable = false)
-        try {
-            shoot("about_cover", page("about"))
-        } finally {
-            OrigamiVersion.currentForTests = null
-        }
-    }
+    fun about_cover() = shoot("about_cover", page("about"))
 
     @Test
     fun updates_cover() = shoot("updates_cover", page("about/updates"))
@@ -213,6 +206,12 @@ class SettingsScreenshotTest {
     /**
      * Opens Settings (at [route], or as from the launcher) on a fresh install and saves the whole
      * window as fold/tests/screenshots/[name].png (verify: compares it with the saved image).
+     *
+     * Every page is drawn as [FIXED_BUILD], whatever build runs the tests: the Settings home About
+     * row ("<version> · updates, debug logs", also in the inner screen's left pane), About and
+     * Updates show the installed version, and fold-release.yml runs these tests with
+     * ORIGAMI_RELEASE_VERSION / ORIGAMI_BUILD_NUMBER set (v1.0.0 run 53310055258: "1.0.0" instead of
+     * "0.1.0-<sha> (N)" failed 10 inner goldens).
      */
     private fun shoot(
         name: String,
@@ -220,6 +219,21 @@ class SettingsScreenshotTest {
         sameSettings: Boolean = true,
         prefs: Map<String, Any> = emptyMap(),
         foldable: Boolean = true,
+    ) {
+        OrigamiVersion.currentForTests = FIXED_BUILD
+        try {
+            shootFixedBuild(name, route, sameSettings, prefs, foldable)
+        } finally {
+            OrigamiVersion.currentForTests = null
+        }
+    }
+
+    private fun shootFixedBuild(
+        name: String,
+        route: PreferenceRoute?,
+        sameSettings: Boolean,
+        prefs: Map<String, Any>,
+        foldable: Boolean,
     ) {
         val app = context
         @Suppress("DEPRECATION")
@@ -268,6 +282,8 @@ class SettingsScreenshotTest {
                 Thread.sleep(SETTLE_WAIT_MS)
                 looper.idle()
             }
+            // The page read the fixed build, not this build's BuildConfig (see [shoot])
+            check(OrigamiVersion.current == FIXED_BUILD) { "screenshot $name not drawn with FIXED_BUILD" }
             captureScreenRoboImage(
                 file = File(screenshotsDir(), "$name.png"),
                 roborazziOptions = OPTIONS,
@@ -321,6 +337,9 @@ class SettingsScreenshotTest {
         const val COVER_NIGHT = "en-rGB-w411dp-h960dp-port-night-xhdpi"
         const val INNER = "en-rGB-w859dp-h954dp-port-xhdpi"
         const val INNER_NIGHT = "en-rGB-w859dp-h954dp-port-night-xhdpi"
+
+        /** The build every screenshot shows (a nightly-style version, so the goldens don't follow CI's build). */
+        val FIXED_BUILD = OrigamiVersion.Build("0.1.0-0000000", 100, "0000000", isStable = false)
 
         private const val SETTLE_STEPS = 12
         private const val SETTLE_STEP_MS = 250L
