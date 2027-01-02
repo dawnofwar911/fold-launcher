@@ -151,6 +151,23 @@ class GlanceSubtitleTest {
     }
 
     @Test
+    fun plainLineLosesWholePiecesNeverPartOfAWord() {
+        // EG PR #69: a line sent without parts but joined like them drops whole pieces, the later first
+        val line = "Premier League · Etihad · 4:30 pm"
+        val parts = GlanceSubtitle.partsOf(line)!!
+        assertEquals(listOf("Premier League", "Etihad", "4:30 pm"), parts.map { it.text })
+        assertEquals(HIGH, parts[0].priority)
+        assertEquals("Premier League · Etihad", GlanceSubtitle.fit(parts, 24f, measure))
+        assertNull(GlanceSubtitle.partsOf("Just one piece"))
+        assertNull(GlanceSubtitle.partsOf(null))
+        // One piece still too wide: cut after a whole word, never inside one
+        assertEquals("Team meeting with…", GlanceSubtitle.wholeWords("Team meeting with product", 20f, measure))
+        assertEquals("Team meeting with product", GlanceSubtitle.wholeWords("Team meeting with product", 30f, measure))
+        // Not even the first word fits: left to the view (its end "…")
+        assertEquals("Supercalifragilistic", GlanceSubtitle.wholeWords("Supercalifragilistic", 5f, measure))
+    }
+
+    @Test
     fun partHelper() {
         assertNull(GlanceSubtitle.part(" "))
         assertNull(GlanceSubtitle.part("abc", short = "abcd")!!.short)

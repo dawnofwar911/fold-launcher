@@ -69,6 +69,9 @@ internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly
     /** [v] dp grown with the panel's [scale] (icons and gaps that go with the text). */
     fun sdp(v: Float) = (v * scale * density).roundToInt()
 
+    /** A text size of [sp] at this panel's scale, in px (what [text] sets). */
+    fun px(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp * scale, context.resources.displayMetrics)
+
     fun tone(t: Tone): Int = when (t) {
         Tone.GOOD -> if (light) 0xFF96D8A0.toInt() else 0xFF2E7D32.toInt()
         Tone.MID -> if (light) 0xFFF7B986.toInt() else 0xFFD84315.toInt()
@@ -159,6 +162,41 @@ internal class FitColumn(context: Context) : ViewGroup(context) {
 }
 
 /** A small level bar (pollen, a row's fraction). */
+/**
+ * A row of equal columns whose [values] share one text size: when the widest would be cut in its
+ * column it shrinks from [basePx] towards [minPx] ([GlanceWideSpace.sharedTextSize]), all of them
+ * together so they stay in line. [chrome] is each column's own horizontal padding. Before this
+ * the values kept 22 sp and were cut ("Ma… 4:3… Sp…", video 18486).
+ */
+internal class SharedFitRow(context: Context, private val basePx: Float, private val minPx: Float, private val chrome: Int) : LinearLayout(context) {
+    val values = mutableListOf<TextView>()
+    private val stepPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 0.5f, context.resources.displayMetrics)
+    private val measurePaint = android.text.TextPaint()
+
+    init {
+        orientation = HORIZONTAL
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val n = childCount
+        if (n > 0 && values.isNotEmpty() && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            var margins = 0
+            for (i in 0 until n) {
+                (getChildAt(i).layoutParams as? MarginLayoutParams)?.let { margins += it.marginStart + it.marginEnd }
+            }
+            val room = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - margins).toFloat() / n - chrome
+            val widths = values.map { v ->
+                measurePaint.set(v.paint)
+                measurePaint.textSize = basePx
+                android.text.Layout.getDesiredWidth(v.text ?: "", measurePaint) + v.compoundPaddingLeft + v.compoundPaddingRight
+            }
+            val size = GlanceWideSpace.sharedTextSize(basePx, minPx, stepPx, widths, room)
+            for (v in values) if (v.textSize != size) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
+
 internal class FractionBar(context: Context, private val fraction: Float, private val fill: Int, private val track: Int) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -540,7 +578,7 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
     }
 
     private fun figures(stats: List<GlanceWideModel.Stat>, s: GlanceWideStyle, boxed: Boolean): LinearLayout {
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+        val row = SharedFitRow(context, s.px(22f), s.px(14f), if (boxed) s.dp(20f) else 0)
         for ((i, stat) in stats.withIndex()) {
             val col = LinearLayout(context).apply {
                 orientation = VERTICAL
@@ -551,7 +589,7 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
                 }
             }
             stat.label?.let { col.addView(s.text(12f, s.secondary).apply { text = it }) }
-            col.addView(s.text(22f, if (stat.accent) s.accent else s.text, bold = true, tabular = true).apply { text = stat.value })
+            col.addView(s.text(22f, if (stat.accent) s.accent else s.text, bold = true, tabular = true).apply { text = stat.value }.also { row.values += it })
             stat.sub?.let { col.addView(s.text(12f, s.secondary).apply { text = it }) }
             row.addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = s.sdp(8f) })
         }
@@ -579,13 +617,14 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
     }
 
     private fun addHourly(d: Detail.Hourly, s: GlanceWideStyle) {
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+        // The hours' labels share one size that fits their column ("8:00…", video 18485)
+        val row = SharedFitRow(context, s.px(12f), s.px(9f), 0)
         for (hour in d.hours) {
             val col = LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
             }
-            col.addView(s.text(12f, if (hour.now) s.accent else s.secondary, bold = hour.now).apply { text = hour.label; gravity = Gravity.CENTER })
+            col.addView(s.text(12f, if (hour.now) s.accent else s.secondary, bold = hour.now).apply { text = hour.label; gravity = Gravity.CENTER }.also { row.values += it })
             val icon = (hour.icon as? Icon)?.let { BcSmartSpaceUtil.getIconDrawable(it, context) }
             if (icon != null) {
                 col.addView(ImageView(context).apply { setImageDrawable(icon) }, LayoutParams(s.sdp(24f), s.sdp(24f)).apply { topMargin = s.sdp(4f); bottomMargin = s.sdp(4f) })
@@ -663,14 +702,101 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
     /** The cards the tiles show, in order (rebuilt only when they or the text colour change). */
     private var tintOnly = false
 
+    // One view per slot, in order; [incoming] holds the new tiles of a running crossfade by slot
+    private val slotViews = mutableListOf<View>()
+    private val incoming = LinkedHashMap<Int, View>()
+    private var fade: android.animation.ValueAnimator? = null
+
     fun setTiles(tiles: List<SmartspaceTarget>, textColor: Int, tintOnly: Boolean = false) {
-        if (tiles == this.tiles && textColor == color && tintOnly == this.tintOnly && childCount == tiles.size) return
+        endFade()
+        if (tiles == this.tiles && textColor == color && tintOnly == this.tintOnly && slotViews.size == tiles.size) return
         this.tiles = tiles
         color = textColor
         this.tintOnly = tintOnly
         val s = GlanceWideStyle(context, textColor, tintOnly)
         removeAllViews()
-        for (target in tiles) addView(tile(target, s))
+        slotViews.clear()
+        for (target in tiles) tile(target, s).also {
+            slotViews += it
+            addView(it)
+        }
+    }
+
+    /**
+     * Origami (EG PR #69, 2 Jan 2027): changes to [tiles] (the same number) in place: only the
+     * slots whose card changed (GlancePagerMotion.changedSlots) crossfade over [durationMs] (at
+     * once for 0); the others are left exactly as drawn, so nothing slides and no frame is blank.
+     * A slot with the same card but new content is rebuilt at once. False when it can't (another
+     * number of tiles, or another look): the caller lays them out again with [setTiles].
+     */
+    fun crossfade(tiles: List<SmartspaceTarget>, textColor: Int, tintOnly: Boolean, durationMs: Long): Boolean {
+        endFade()
+        if (tiles.size != this.tiles.size || slotViews.size != tiles.size || textColor != color || tintOnly != this.tintOnly) return false
+        val s = GlanceWideStyle(context, textColor, tintOnly)
+        val slots = GlancePagerMotion.changedSlots(this.tiles.map { it.id }, tiles.map { it.id })
+        for (i in tiles.indices) {
+            if (i in slots || tiles[i] == this.tiles[i]) continue
+            // Same card, new content: no motion
+            val fresh = tile(tiles[i], s)
+            removeView(slotViews[i])
+            slotViews[i] = fresh
+            addView(fresh)
+        }
+        this.tiles = tiles
+        if (slots.isEmpty()) return true
+        for (i in slots) {
+            val v = tile(tiles[i], s)
+            v.alpha = if (durationMs > 0) 0f else 1f
+            incoming[i] = v
+            addView(v)
+        }
+        if (durationMs <= 0) {
+            finishFade()
+            return true
+        }
+        fade = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                for ((slot, v) in incoming) {
+                    v.alpha = f
+                    slotViews.getOrNull(slot)?.alpha = 1f - f
+                }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    fade = null
+                    finishFade()
+                }
+            })
+            start()
+        }
+        return true
+    }
+
+    /** A running crossfade ends at once (a new swipe, a rebind). */
+    fun endFade() {
+        fade?.end()
+        fade = null
+        if (incoming.isNotEmpty()) finishFade()
+    }
+
+    private fun finishFade() {
+        for ((slot, v) in incoming) {
+            v.alpha = 1f
+            slotViews.getOrNull(slot)?.let { removeView(it) }
+            if (slot in slotViews.indices) slotViews[slot] = v
+        }
+        incoming.clear()
+    }
+
+    /** The box of [child]: its slot's, whether it is the slot's tile or the incoming one. */
+    private fun slotOf(child: View): Int {
+        val i = slotViews.indexOf(child)
+        if (i >= 0) return i
+        for ((slot, v) in incoming) if (v === child) return slot
+        return -1
     }
 
     /** Where each tile goes, in the parent's coordinates; this view's own origin is [x], [y]. */
@@ -735,22 +861,24 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         for (i in 0 until childCount) {
-            val b = boxes.getOrNull(i) ?: run {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
+            val child = getChildAt(i)
+            val b = boxes.getOrNull(slotOf(child)) ?: run {
+                child.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
                 null
             } ?: continue
-            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(b.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b.height, MeasureSpec.EXACTLY))
+            child.measure(MeasureSpec.makeMeasureSpec(b.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b.height, MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for (i in 0 until childCount) {
-            val box = boxes.getOrNull(i) ?: run {
-                getChildAt(i).layout(0, 0, 0, 0)
+            val child = getChildAt(i)
+            val box = boxes.getOrNull(slotOf(child)) ?: run {
+                child.layout(0, 0, 0, 0)
                 null
             } ?: continue
-            getChildAt(i).layout(box.left - originX, box.top - originY, box.right - originX, box.bottom - originY)
+            child.layout(box.left - originX, box.top - originY, box.right - originX, box.bottom - originY)
         }
     }
 }

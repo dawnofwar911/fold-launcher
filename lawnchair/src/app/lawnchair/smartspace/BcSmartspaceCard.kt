@@ -94,6 +94,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         extrasGroup = findViewById(R.id.smartspace_extras_group)
         topPadding = paddingTop
         bottomPadding = paddingBottom // Fold
+        endPadding = paddingRight // Origami
         glanceButtonsGroup = findViewById(R.id.glance_buttons) // Fold
         titleBasePx = titleTextView?.textSize ?: 0f // Origami: the size the title shrinks one step from
         extrasGroup?.let {
@@ -226,6 +227,23 @@ class BcSmartspaceCard @JvmOverloads constructor(
         if (mediaInPanel == on) return
         mediaInPanel = on
         if (rebind && ::target.isInitialized) setSmartspaceTarget(target, usePageIndicatorUi)
+    }
+
+    // Origami (2 Jan 2027, videos 18485/18486): on the wide Glance this card's page spans its detail
+    // panel too (one page, GlancePagerMotion.cardInset); its text keeps to the card box
+    private var endPadding = 0
+    private var panelInset = 0
+
+    /**
+     * Origami: room kept free at the card's end for its wide detail panel ([px], 0 for none). Beside
+     * a panel the inset (gap + panel) replaces the card's own end padding, so the card's text room
+     * is the card box less the block's 40 dp inset, the same number Enhanced Glance measures with
+     * (EG PR #69); without one the usual end padding stays.
+     */
+    fun setPanelInset(px: Int) {
+        if (panelInset == px) return
+        panelInset = px
+        setPadding(paddingLeft, paddingTop, if (px > 0) px else endPadding, paddingBottom)
     }
 
     /** Fold: reserve the buttons' row on this card (2-row Glance) because some card has buttons. */

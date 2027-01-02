@@ -83,6 +83,13 @@ class GlanceBoldView @JvmOverloads constructor(
     private var supportIconSource: Icon? = null
     private var supportIcon: Drawable? = null
     private var visualSources: List<Icon> = emptyList()
+
+    // Origami (2 Jan 2027, video 18486): the pictures are left out while the text wouldn't fit beside them
+    private var visualsGaveWay = false
+
+    // Origami (EG PR #69, 2 Jan 2027): a one-line headline too long at its smallest size wraps to
+    // two lines when the block has the height (GlanceWideSpace.headlineLines), never "…" first
+    private var headlineWrapped = false
     private var visualStyle: GlanceBold.VisualStyle? = null
     private var colorsApplied = false
 
@@ -152,7 +159,8 @@ class GlanceBoldView @JvmOverloads constructor(
         // 2. headline (or the live date)
         date.isVisible = content.headlineIsDate
         headline.isVisible = !content.headlineIsDate
-        if (headline.maxLines != content.headlineMaxLines) headline.maxLines = content.headlineMaxLines
+        val headlineLines = if (headlineWrapped && content.headlineMaxLines == 1) 2 else content.headlineMaxLines
+        if (headline.maxLines != headlineLines) headline.maxLines = headlineLines
         if (date.maxLines != 1) date.maxLines = 1
         val features = if (content.numeric) "tnum" else null
         if (headline.fontFeatureSettings != features) headline.fontFeatureSettings = features
@@ -337,7 +345,7 @@ class GlanceBoldView @JvmOverloads constructor(
             visualSources = emptyList()
             return true
         }
-        visual.isVisible = true
+        visual.isVisible = !visualsGaveWay
         if (icons.size == visualSources.size && icons.indices.all { GlanceBoldIcons.same(icons[it], visualSources[it]) } &&
             visual.childCount == icons.size
         ) {
@@ -630,17 +638,72 @@ class GlanceBoldView @JvmOverloads constructor(
         fitSlot(eyebrow, slots.eyebrow)
         fitSlot(support, slots.support)
         if (c != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-            val visualWidth = if (visual.isVisible && visual.childCount > 0) {
+            val total = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            val visualWidth = if (visual.childCount > 0) {
                 val size = if (visual.childCount > 1) visualPairSize else visualSize
                 visual.childCount * size + (visual.childCount - 1) * visualGap / 2 + visualGap
             } else {
                 0
             }
-            val textWidth = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - visualWidth
+            // Origami: text wins over the pictures (GlanceWideSpace.visualsGiveWay): a narrow card
+            // drops a match's crests rather than cutting "Man City v Spurs" to "Man C…"
+            visualsGaveWay = visual.childCount > 0 &&
+                app.lawnchair.smartspace.glance.wide.GlanceWideSpace.visualsGiveWay(total - visualWidth, textNeeds(c, total - visualWidth))
+            val shown = visual.childCount > 0 && !visualsGaveWay
+            if (visual.isVisible != shown) visual.isVisible = shown
+            val textWidth = total - (if (shown) visualWidth else 0)
             val slot = if (deficit > 0) slots.headline else max(headlineSlot - deficit, (headlineMin * LINE_FACTOR).roundToInt())
-            fitHeadline(if (c.headlineIsDate) date else headline, textWidth, if (c.headlineIsDate) 1 else c.headlineMaxLines, slot)
+            val head = if (c.headlineIsDate) date else headline
+            val ownLines = if (c.headlineIsDate) 1 else c.headlineMaxLines
+            // Origami: shrink to 24 sp first; still too long on one line: two lines of 24 sp when
+            // the block has the height for them (the slot grows by the difference), "…" last
+            val twoLines = 2 * (headlineMin * LINE_FACTOR).roundToInt()
+            val extra = (twoLines - slot).coerceAtLeast(0)
+            val spare = if (heightMode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else heightLimit - wanted
+            val minPaint = TextPaint(head.paint).apply { textSize = headlineMin }
+            val oneLineFits = Layout.getDesiredWidth(head.text ?: "", minPaint) <=
+                textWidth - head.compoundPaddingLeft - head.compoundPaddingRight
+            val lines = if (c.headlineIsDate) {
+                1
+            } else {
+                app.lawnchair.smartspace.glance.wide.GlanceWideSpace.headlineLines(ownLines, oneLineFits, extra, spare)
+            }
+            headlineWrapped = lines > ownLines
+            if (!c.headlineIsDate && headline.maxLines != lines) headline.maxLines = lines
+            if (headlineWrapped) wanted += extra
+            fitHeadline(head, textWidth, lines, if (headlineWrapped) twoLines else slot, smallest = headlineWrapped)
         }
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(wanted, MeasureSpec.EXACTLY))
+    }
+
+    /**
+     * The widths (px) the block's lines need to be shown whole: the eyebrow, the supporting line
+     * with all its parts and the headline at its smallest size (on its lines: fits [room] or not).
+     */
+    private fun textNeeds(c: GlanceBold.Content, room: Int): List<Float> {
+        val needs = ArrayList<Float>(3)
+        fun chrome(v: TextView) = (v.compoundPaddingLeft + v.compoundPaddingRight).toFloat()
+        if (eyebrow.isVisible && !eyebrow.text.isNullOrEmpty()) {
+            needs += Layout.getDesiredWidth(eyebrow.text, eyebrow.paint) + chrome(eyebrow)
+        }
+        if (support.isVisible) {
+            val full = (support as? GlanceFitTextView)?.fit?.textFor(Int.MAX_VALUE / 2) ?: support.text
+            if (!full.isNullOrEmpty()) needs += Layout.getDesiredWidth(full, support.paint) + chrome(support)
+        }
+        val head = if (c.headlineIsDate) date else headline
+        val text = head.text
+        if (!text.isNullOrEmpty()) {
+            val paint = TextPaint(head.paint).apply { textSize = headlineMin }
+            val lines = if (c.headlineIsDate) 1 else c.headlineMaxLines
+            needs += if (lines <= 1) {
+                Layout.getDesiredWidth(text, paint) + chrome(head)
+            } else if (fits(text, paint, (room - chrome(head).toInt()).coerceAtLeast(1), lines)) {
+                0f
+            } else {
+                Float.MAX_VALUE
+            }
+        }
+        return needs
     }
 
     /** A one-line slot ([eyebrow], [support]) [height] px tall, its line height with it. Set inside onMeasure. */
@@ -650,12 +713,15 @@ class GlanceBoldView @JvmOverloads constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && height > 0 && view.lineHeight != height) view.lineHeight = height
     }
 
-    /** Largest size from 40sp (30sp on two lines) down to 24sp that fits, then it ellipsizes. */
-    private fun fitHeadline(view: TextView, width: Int, lines: Int, slot: Int) {
+    /**
+     * Largest size from 40sp (30sp on two lines) down to 24sp that fits; [smallest]: a one-line
+     * headline wrapped to two lines, drawn at 24sp. Ellipsizes only when even that doesn't fit.
+     */
+    private fun fitHeadline(view: TextView, width: Int, lines: Int, slot: Int, smallest: Boolean = false) {
         if (width <= 0) return
         val available = width - view.compoundPaddingLeft - view.compoundPaddingRight
         if (available <= 0) return
-        val cap = min(if (lines > 1) headlineTwoLineMax else headlineMax, slot / LINE_FACTOR)
+        val cap = if (smallest) headlineMin else min(if (lines > 1) headlineTwoLineMax else headlineMax, slot / LINE_FACTOR)
         val text = view.text ?: ""
         val paint = TextPaint(view.paint)
         var size = max(cap, headlineMin)
