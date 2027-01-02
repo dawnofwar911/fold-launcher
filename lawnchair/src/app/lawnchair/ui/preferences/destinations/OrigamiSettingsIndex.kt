@@ -91,6 +91,9 @@ enum class OrigamiRowCondition {
     DEVELOPER,
     DEBUG_BUILD,
     DOCK_ON,
+
+    /** Origami Dock is on and opens from the bottom strip (Strip height / width; hidden for an edge handle). */
+    DOCK_BOTTOM,
     EG_GLANCE,
     /** Enhanced Glance is the source and the row's screen (the inner one) is being edited. */
     EG_GLANCE_INNER,
@@ -116,6 +119,10 @@ enum class OrigamiRowCondition {
         DEVELOPER -> runCatching { PreferenceManager.getInstance(context).enableDebugMenu.get() }.getOrDefault(false)
         DEBUG_BUILD -> BuildConfig.DEBUG
         DOCK_ON -> runCatching { PreferenceManager.getInstance(context).origamiDockEnabled.get() }.getOrDefault(false)
+        DOCK_BOTTOM -> runCatching {
+            val prefs = PreferenceManager.getInstance(context)
+            prefs.origamiDockEnabled.get() && app.lawnchair.dock.DockTrigger.of(prefs.origamiDockTrigger.get()) == app.lawnchair.dock.DockTrigger.BOTTOM
+        }.getOrDefault(false)
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         EG_GLANCE -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false)
         // Shown on both screens since 1 Jan 2027 (ScreenOnly.applies)
@@ -352,8 +359,8 @@ object OrigamiSettingsIndex {
         // Origami Dock
         e(R.string.origami_dock_main_switch, OrigamiPageId.DOCK, "", "dock, taskbar, origami dock, over apps, one ui taskbar, swipe up"),
         e(R.string.origami_dock_trigger, OrigamiPageId.DOCK, "dock_trigger", "dock trigger, strip, edge handle, bottom, left edge, right edge", shownWhen = OrigamiRowCondition.DOCK_ON),
-        e(R.string.origami_dock_strip_height, OrigamiPageId.DOCK, "dock_strip_height", "strip height, taskbar strip", shownWhen = OrigamiRowCondition.DOCK_ON),
-        e(R.string.origami_dock_strip_width, OrigamiPageId.DOCK, "dock_strip_width", "strip width, taskbar strip", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_strip_height, OrigamiPageId.DOCK, "dock_strip_height", "strip height, taskbar strip", shownWhen = OrigamiRowCondition.DOCK_BOTTOM),
+        e(R.string.origami_dock_strip_width, OrigamiPageId.DOCK, "dock_strip_width", "strip width, taskbar strip", shownWhen = OrigamiRowCondition.DOCK_BOTTOM),
         e(R.string.origami_dock_handle_hint, OrigamiPageId.DOCK, "dock_handle_hint", "handle hint, pill", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_hold_to_open, OrigamiPageId.DOCK, "dock_hold_to_open", "hold, long press, touch and hold, open dock", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_pinned, OrigamiPageId.DOCK, "dock_pinned", "pinned apps, taskbar apps, custom", shownWhen = OrigamiRowCondition.DOCK_ON),

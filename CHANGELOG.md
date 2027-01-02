@@ -13,6 +13,12 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - Only the names and order change: on still means the inner screen follows the cover, and nothing
   stored changes.
 
+### Dock strip size hides for an edge handle (2 Jan 2027)
+- Settings › Dock: when the dock opens from the left or right edge, Strip height and Strip width
+  now slide away instead of staying greyed out, like other rows that don't apply, and come back
+  when you switch to Bottom. Your strip size is kept. Settings search leaves them out too while an
+  edge handle is chosen.
+
 ### Glance size page: one live preview (2 Jan 2027)
 - Glance & Feed › Size and position now has one live preview at the top: the real At a Glance on
   your wallpaper, with a dimmed row of your apps under it. It stays at the top while you scroll
