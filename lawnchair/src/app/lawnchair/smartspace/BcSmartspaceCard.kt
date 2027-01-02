@@ -218,6 +218,16 @@ class BcSmartspaceCard @JvmOverloads constructor(
         false
     }
 
+    // Origami (2 Jan 2027): the wide Glance draws this player card's art and buttons in its panel
+    private var mediaInPanel = false
+
+    /** Origami: leave the art and buttons to the wide Glance's panel ([on]); [rebind] shows it now. */
+    fun setMediaInPanel(on: Boolean, rebind: Boolean = true) {
+        if (mediaInPanel == on) return
+        mediaInPanel = on
+        if (rebind && ::target.isInitialized) setSmartspaceTarget(target, usePageIndicatorUi)
+    }
+
     /** Fold: reserve the buttons' row on this card (2-row Glance) because some card has buttons. */
     fun setTallReserveButtons(reserve: Boolean) {
         if (reserveButtons == reserve) return
@@ -316,7 +326,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
             }
         }
 
-        setGlanceButtons(target.glanceButtons) // Fold
+        val buttons = if (mediaInPanel) emptyList() else target.glanceButtons
+        setGlanceButtons(buttons) // Fold
 
         dateView?.let {
             val calendarAction = SmartspaceAction(
@@ -336,7 +347,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
         if (tall && block != null) {
             val sameCard = boldTargetId == target.id
             boldTargetId = target.id
-            block.bind(GlanceBold.contentOf(context, target), target.glanceButtons, sameCard)
+            val content = GlanceBold.contentOf(context, target).let { if (mediaInPanel) it.copy(visuals = emptyList()) else it }
+            block.bind(content, buttons, sameCard)
         }
 
         when {
