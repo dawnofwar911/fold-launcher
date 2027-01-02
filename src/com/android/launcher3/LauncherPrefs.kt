@@ -283,6 +283,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val APP_WIDGET_IDS = backedUpItem(RestoreDbTask.APPWIDGET_IDS, "")
         @JvmField val OLD_APP_WIDGET_IDS = backedUpItem(RestoreDbTask.APPWIDGET_OLD_IDS, "")
         @JvmField val WORKSPACE_SCREEN_ORDER = backedUpItem("workspace_screen_order", "")
+        // Origami: the inner layout's page order (separate layouts, M2; read and written only
+        // with separate layouts on, see app.lawnchair.layouts.HomeLayouts.INNER_SCREEN_ORDER_KEY)
+        @JvmField
+        val WORKSPACE_SCREEN_ORDER_INNER =
+            backedUpItem(app.lawnchair.layouts.HomeLayouts.INNER_SCREEN_ORDER_KEY, "")
 
         @JvmField
         val GRID_NAME =

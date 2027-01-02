@@ -20,6 +20,23 @@ object RestoreLogic {
     /** The per-screen switch (ScreenScope.KEY_ENABLED). */
     const val PER_SCREEN_KEY = "pref_foldPerScreenSettings"
 
+    /** Separate layouts' settings file in shared_prefs (SeparateLayouts.PREFS + ".xml"). */
+    const val SEPARATE_LAYOUTS_FILE = "origami_separate_layouts.xml"
+
+    /** Its switch (SeparateLayouts.KEY_ON): true = separate home screens on. */
+    const val SEPARATE_LAYOUTS_KEY_ON = "separate_layouts_on"
+
+    /**
+     * Whether a restore writes the separate-layouts switch off: it restores a layout database
+     * ([stagedLauncherDb]) from a backup without the separate-layouts file (made before separate
+     * layouts existed). That home was the same on both screens, so it comes back that way rather
+     * than keeping this phone's switch over a database with no inner layout. A backup with the
+     * file restores its own switch and inner grid; one without a layout keeps this phone's.
+     */
+    @JvmStatic
+    fun separateLayoutsOffForRestore(stagedSeparateFile: Boolean, stagedLauncherDb: Boolean): Boolean =
+        stagedLauncherDb && !stagedSeparateFile
+
     private val DB_FILE = Regex("""launcher_(\d+)_(\d+)_(\d+)\.db""")
 
     /**

@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.lawnchair.layouts.SeparateLayouts
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.views.ComposeBottomSheet
 import com.android.launcher3.Launcher
@@ -114,9 +115,13 @@ object HomeDockTray {
         val withFolders = style == HomeDockStyle.Style.TRAY && PreferenceManager.getInstance(app).foldHomeDockTrayFolders.get()
         // B shows the ranks past the row; D the whole open dock
         val first = if (style == HomeDockStyle.Style.TRAY) layout.capacity else 0
+        // Origami: separate layouts (M2), the dock of the layout this screen shows
+        val homeLayout = launcher.deviceProfile.homeLayout
         launcher.model.enqueueModelUpdateTask { _, dataModel, _ ->
             val content = runCatching {
-                val items = synchronized(dataModel) { dataModel.itemsIdMap.copy() }
+                val items = SeparateLayouts.ofLayout(
+                    app, synchronized(dataModel) { dataModel.itemsIdMap.copy() }, homeLayout,
+                )
                 val pinned = items
                     .filter { it.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT && it.screenId in first until layout.reach }
                     .sortedBy { it.screenId }
@@ -473,9 +478,10 @@ object HomeDockTray {
         val dp = launcher.deviceProfile
         val layout = dp.foldDockStyleLayout ?: return
         if (!dp.isFoldDockTray) return
+        val homeLayout = dp.homeLayout // Origami: separate layouts (M2), this screen's dock
         launcher.model.enqueueModelUpdateTask { _, dataModel, _ ->
             val used = synchronized(dataModel) {
-                dataModel.itemsIdMap.copy()
+                SeparateLayouts.ofLayout(launcher, dataModel.itemsIdMap.copy(), homeLayout)
                     .filter { it.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT }
                     .map { it.screenId }
             }

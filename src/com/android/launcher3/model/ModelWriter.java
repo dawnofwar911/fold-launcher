@@ -84,6 +84,9 @@ public class ModelWriter {
     private final List<ModelTask> mDeleteRunnables = new ArrayList<>();
     private boolean mPreparingToUndo;
     private final CellPosMapper mCellPosMapper;
+    // Origami: the home layout of the screen this writer's launcher shows (separate layouts, M2):
+    // page moves and page order apply to it only. Always COVER while "Same home screen" is on.
+    private int mHomeLayout = app.lawnchair.layouts.HomeLayouts.COVER;
 
     public ModelWriter(Context context, LauncherModel model, BgDataModel dataModel,
             boolean verifyChanges, CellPosMapper cellPosMapper, @Nullable Callbacks owner) {
@@ -268,7 +271,7 @@ public class ModelWriter {
                     int tempScreenId = Integer.MIN_VALUE + i;
                     ContentValues tempValues = new ContentValues();
                     tempValues.put(Favorites.SCREEN, tempScreenId);
-                    mModel.getModelDbController().update(
+                    mModel.getModelDbController().update(homeTable(),
                             tempValues,
                             Favorites.CONTAINER + "=" + Favorites.CONTAINER_DESKTOP + " AND "
                                     + Favorites.SCREEN + "=" + fromScreenId,
@@ -280,7 +283,7 @@ public class ModelWriter {
                     int tempScreenId = Integer.MIN_VALUE + i;
                     ContentValues finalValues = new ContentValues();
                     finalValues.put(Favorites.SCREEN, toScreenId);
-                    mModel.getModelDbController().update(
+                    mModel.getModelDbController().update(homeTable(),
                             finalValues,
                             Favorites.CONTAINER + "=" + Favorites.CONTAINER_DESKTOP + " AND "
                                     + Favorites.SCREEN + "=" + tempScreenId,
@@ -298,7 +301,7 @@ public class ModelWriter {
             ArrayList<ItemInfo> updatedItems = new ArrayList<>();
             synchronized (mBgDataModel) {
                 for (ItemInfo item : mBgDataModel.itemsIdMap) {
-                    if (item.container != Favorites.CONTAINER_DESKTOP) {
+                    if (item.container != Favorites.CONTAINER_DESKTOP || !inHomeLayout(item)) {
                         continue;
                     }
                     int newScreenId = screenIdMap.get(item.screenId, item.screenId);
@@ -335,6 +338,13 @@ public class ModelWriter {
             return;
         }
         String serialized = screenOrder.toConcatString();
+        // Origami: the shown layout's own page order (the inner twin with separate layouts on)
+        if (app.lawnchair.layouts.SeparateLayouts.isOn(mContext)
+                && mHomeLayout == app.lawnchair.layouts.HomeLayouts.INNER) {
+            LauncherPrefs.get(mContext).putSync(
+                    LauncherPrefs.WORKSPACE_SCREEN_ORDER_INNER.to(serialized));
+            return;
+        }
         LauncherPrefs.get(mContext).putSync(LauncherPrefs.WORKSPACE_SCREEN_ORDER.to(serialized));
     }
 
@@ -391,6 +401,15 @@ public class ModelWriter {
      */
     public void addItemsToDatabase(final List<ItemInfo> items) {
         items.forEach(info -> info.id = mModel.getModelDbController().generateNewItemId());
+        // Origami: separate layouts (M2), a new item belongs to the layout it's added to
+        if (app.lawnchair.layouts.SeparateLayouts.isOn(mContext)) {
+            for (ItemInfo info : items) {
+                ItemInfo parent = info.container > 0
+                        ? mBgDataModel.itemsIdMap.get(info.container) : null;
+                info.layout = app.lawnchair.layouts.HomeLayouts.layoutForAddedItem(true,
+                        mHomeLayout, parent != null ? parent.layout : null);
+            }
+        }
         notifyOtherCallbacks(c -> c.bindItemsAdded(items));
 
         ModelVerifier verifier = new ModelVerifier();
@@ -505,6 +524,26 @@ public class ModelWriter {
      */
     private String tableOf(ItemInfo item) {
         return app.lawnchair.layouts.SeparateLayouts.tableForWrite(mContext, item.layout);
+    }
+
+    /** Origami: the home layout the owning launcher shows (separate layouts, M2). */
+    public void setHomeLayout(int layout) {
+        mHomeLayout = layout;
+    }
+
+    public int getHomeLayout() {
+        return mHomeLayout;
+    }
+
+    /** Origami: the table of the shown layout's pages (favorites while the layouts are shared). */
+    private String homeTable() {
+        return app.lawnchair.layouts.SeparateLayouts.tableForWrite(mContext, mHomeLayout);
+    }
+
+    /** Origami: whether a page move of the shown layout applies to [item]. */
+    private boolean inHomeLayout(ItemInfo item) {
+        return app.lawnchair.layouts.LayoutBindSet.shows(
+                app.lawnchair.layouts.SeparateLayouts.isOn(mContext), mHomeLayout, item.layout);
     }
 
     private void notifyDelete(Collection<? extends ItemInfo> items) {

@@ -84,6 +84,20 @@ object HomeLayouts {
     @JvmStatic
     fun nextMaxId(maxIds: List<Int>): Int = maxIds.maxOrNull()?.coerceAtLeast(0) ?: 0
 
+    /**
+     * The layout an item added to the database gets (separate layouts, M2): while off, the cover.
+     * On: an item going into a folder or stack takes that container's layout ([containerLayout],
+     * null when the container isn't a folder or stack in the model); anything else the layout of
+     * the screen its writer works for ([writerLayout]: the shown screen's for the launcher's
+     * writer, the cover for the model's own background writers until M4 stamps the install queue).
+     */
+    @JvmStatic
+    fun layoutForAddedItem(separateOn: Boolean, writerLayout: Int, containerLayout: Int?): Int = when {
+        !separateOn -> COVER
+        containerLayout != null -> containerLayout
+        else -> writerLayout
+    }
+
     /** The table a new page id is counted in (each layout numbers its pages 0, 1, 2...). */
     @JvmStatic
     fun screenIdTable(layout: Int, separateOn: Boolean): String = tableForWrite(layout, separateOn)

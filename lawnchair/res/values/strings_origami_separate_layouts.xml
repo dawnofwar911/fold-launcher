@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Origami: separate home screens for the cover and the inner screen (docs/plans/SEPARATE_LAYOUTS.md, M3). -->
+<resources>
+    <string name="sl_same_home_label" translatable="false">Inner screen uses cover home</string>
+    <string name="sl_same_home_on" translatable="false">The cover and inner screen show the same apps and widgets</string>
+    <string name="sl_same_home_off" translatable="false">Each screen has its own home screen</string>
+    <string name="sl_separate_title" translatable="false">Separate home screens?</string>
+    <string name="sl_separate_text" translatable="false">The inner screen starts fresh with its own dock. The cover stays as it is.</string>
+    <string name="sl_separate_confirm" translatable="false">Separate</string>
+    <string name="sl_kept_title" translatable="false">Inner home screen from before</string>
+    <string name="sl_kept_text" translatable="false">The inner screen still has its own home screen from last time.</string>
+    <string name="sl_kept_use" translatable="false">Use it again</string>
+    <string name="sl_kept_fresh" translatable="false">Start fresh</string>
+    <string name="sl_done_text" translatable="false">Each screen has its own home screen</string>
+    <string name="sl_done_undo" translatable="false">Undo</string>
+    <string name="sl_failed" translatable="false">Couldn\'t separate the home screens. Nothing changed.</string>
+    <string name="sl_undone" translatable="false">Both screens show the same home screen again</string>
+    <string name="sl_join_title" translatable="false">Same home screen on both screens?</string>
+    <string name="sl_join_text" translatable="false">Both screens show the cover\'s home screen again. The inner screen\'s own layout is kept, so you can go back to it later.</string>
+    <string name="sl_busy" translatable="false">Setting up the inner screen…</string>
+    <string name="origami_safety_backup_before_separate" translatable="false">Before separate home screens</string>
+    <string name="origami_undo_separate" translatable="false">Restore home from before separate layouts</string>
+    <string name="sl_both_screens_header" translatable="false">Foldable screens</string>
+    <!-- M4: widget long-press, a linked widget gets its own copy on this screen -->
+    <string name="sl_make_separate" translatable="false">Make separate</string>
+    <string name="sl_made_separate" translatable="false">This screen has its own copy of the widget</string>
+    <string name="sl_made_separate_setup" translatable="false">Finish setting up this screen\'s copy</string>
+    <string name="sl_make_separate_failed" translatable="false">Couldn\'t make a copy. The widget is unchanged.</string>
+    <string name="sl_make_separate_undone" translatable="false">The widget is shared by both screens again</string>
+    <!-- 1 Jan 16:15 (like One UI): the inner screen's own home, while separate is on -->
+    <string name="sl_copy_label" translatable="false">Copy cover home</string>
+    <string name="sl_copy_sub" translatable="false">Pages, folders, apps and widgets</string>
+    <string name="sl_copy_text" translatable="false">Replaces the inner screen\'s home. The cover stays as it is.</string>
+    <string name="sl_fresh_label" translatable="false">Start fresh</string>
+    <string name="sl_fresh_sub" translatable="false">Dock and an empty page</string>
+    <string name="sl_fresh_text" translatable="false">The inner screen goes back to its dock and an empty page. The cover stays as it is.</string>
+    <string name="sl_copy_busy" translatable="false">Copying…</string>
+    <string name="sl_copied" translatable="false">Cover home copied to the inner screen</string>
+    <string name="sl_copied_setup" translatable="false">Copied. Some widgets need a tap to set up</string>
+    <string name="sl_started_fresh" translatable="false">Inner screen started fresh</string>
+    <string name="sl_inner_undone" translatable="false">Inner screen is back as it was</string>
+    <string name="sl_inner_failed" translatable="false">Couldn\'t change the inner screen. Nothing changed.</string>
+    <string name="sl_joined" translatable="false">Both screens show the cover\'s home screen</string>
+    <string name="sl_undo_failed" translatable="false">Couldn\'t undo</string>
+    <string name="origami_undo_inner" translatable="false">Restore inner screen from before</string>
+    <string name="origami_safety_backup_before_inner_copy" translatable="false">Before copying the cover home</string>
+    <string name="origami_safety_backup_before_inner_fresh" translatable="false">Before starting the inner screen fresh</string>
+</resources>

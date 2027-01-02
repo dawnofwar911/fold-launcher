@@ -45,10 +45,18 @@ object GlancePlateSplit {
      * both screens) leaves no inner copy. Running it again changes nothing.
      */
     @JvmStatic
-    fun plan(values: Map<String, Any?>): PerScreenTrim.StoreEdit {
+    fun plan(values: Map<String, Any?>): PerScreenTrim.StoreEdit = seedInner(KEYS, values)
+
+    /**
+     * For each of [keys]: the inner screen's copy set to the key's own value in [values] (the one
+     * both screens read until now); an unset key leaves no inner copy (a stale one is removed).
+     * Shared by the Glance height split ([GlanceHeightSplit]).
+     */
+    @JvmStatic
+    fun seedInner(keys: Set<String>, values: Map<String, Any?>): PerScreenTrim.StoreEdit {
         val put = LinkedHashMap<String, Any>()
         val remove = LinkedHashSet<String>()
-        for (key in KEYS) {
+        for (key in keys) {
             val inner = key + SettingScopes.INNER_SUFFIX
             val shared = values[key]
             if (shared != null) {

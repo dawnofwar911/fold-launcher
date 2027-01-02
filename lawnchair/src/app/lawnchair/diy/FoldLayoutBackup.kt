@@ -38,6 +38,12 @@ object FoldLayoutBackup {
     const val LOG_TAG = "FoldDiy"
     const val TABLE = "favorites_fold_backup"
     const val STYLE_TABLE = "fold_item_style_fold_backup"
+
+    /**
+     * Origami: separate layouts (M5), the inner layout's copy, taken with the cover's whenever the
+     * database has an inner table and put back with it (the fine grid converts both).
+     */
+    const val INNER_TABLE = "favorites_inner_fold_backup"
     private const val KEY_BACKUP_MULTIPLIER = "backup_multiplier"
     private const val KEY_BACKUP_TIME = "backup_time"
     private const val KEY_RECOVERY = "diy_pile_recovery"
@@ -65,6 +71,11 @@ object FoldLayoutBackup {
         tableExists(db, TABLE) && FineGridDb.readMeta(db, KEY_BACKUP_MULTIPLIER) != null
     }.getOrDefault(false)
 
+    /** Origami: the multiplier the copy in [db] was written at, or null (the restore preview). */
+    @JvmStatic
+    @WorkerThread
+    fun backupMultiplier(db: SQLiteDatabase): Int? = FineGridDb.readMeta(db, KEY_BACKUP_MULTIPLIER)?.toInt()?.coerceAtLeast(1)
+
     /**
      * Copies the favorites table (and item styles) of [db], written at [multiplier], into the
      * backup tables, unless the layout looks broken. Safe inside or outside a transaction.
@@ -88,13 +99,20 @@ object FoldLayoutBackup {
                 if (tableExists(db, FoldItemStyles.TABLE)) {
                     db.execSQL("CREATE TABLE $STYLE_TABLE AS SELECT * FROM ${FoldItemStyles.TABLE}")
                 }
+                // Origami: separate layouts (M5), the inner layout with it (an older copy of
+                // another inner layout never stays beside this cover copy)
+                db.execSQL("DROP TABLE IF EXISTS $INNER_TABLE")
+                if (tableExists(db, app.lawnchair.layouts.HomeLayouts.INNER_TABLE)) {
+                    db.execSQL("CREATE TABLE $INNER_TABLE AS SELECT * FROM ${app.lawnchair.layouts.HomeLayouts.INNER_TABLE}")
+                }
                 FineGridDb.writeMeta(db, KEY_BACKUP_MULTIPLIER, multiplier.coerceAtLeast(1).toLong())
                 FineGridDb.writeMeta(db, KEY_BACKUP_TIME, System.currentTimeMillis())
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
             }
-            Log.i(LOG_TAG, "Layout backed up ($reason): ${desktop.size} desktop items at x$multiplier")
+            Log.i(LOG_TAG, "Layout backed up ($reason): ${desktop.size} desktop items at x$multiplier" +
+                if (tableExists(db, INNER_TABLE)) ", inner layout too" else "")
             true
         } catch (e: RuntimeException) {
             Log.e(LOG_TAG, "Couldn't back up the layout ($reason)", e)
@@ -136,14 +154,27 @@ object FoldLayoutBackup {
             if (tableExists(db, STYLE_TABLE) && tableExists(db, FoldItemStyles.TABLE)) {
                 copyTable(db, STYLE_TABLE, FoldItemStyles.TABLE)
             }
+            // Origami: separate layouts (M5), the inner layout's copy too, whole or not at all
+            val inner = app.lawnchair.layouts.HomeLayouts.INNER_TABLE
+            val innerCount = if (tableExists(db, INNER_TABLE) && tableExists(db, inner)) {
+                db.rawQuery("SELECT COUNT(*) FROM $INNER_TABLE", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+            } else {
+                -1
+            }
+            val innerGuardBefore = if (innerCount > 0) HomeItemGuardDb.count(db, inner) else null
+            if (innerGuardBefore != null) copyTable(db, INNER_TABLE, inner)
             FineGridDb.writeMultiplier(db, multiplier.coerceAtLeast(1))
             // Origami: the backup arrives whole or not at all
             HomeItemGuardDb.verify(db, "restore layout backup", guardBefore, HomeItemGuard.Expect.Exactly(count))
+            if (innerGuardBefore != null) {
+                HomeItemGuardDb.verify(db, "restore layout backup", innerGuardBefore, HomeItemGuard.Expect.Exactly(innerCount), inner)
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         Log.i(LOG_TAG, "Layout restored from the backup ($count rows, x$multiplier)")
+        if (tableExists(db, INNER_TABLE)) Log.i(app.lawnchair.layouts.LayoutEditRules.TAG, "fine grid undo: inner layout restored from its copy too")
         return true
     }
 

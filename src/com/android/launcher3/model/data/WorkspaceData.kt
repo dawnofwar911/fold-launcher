@@ -47,19 +47,40 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
 
     /** Creates an array of valid workspace screens based on current items in the model. */
     // LC-Note: Add context to replace QSB_ON_FIRST_SCREEN config
-    fun collectWorkspaceScreens(context: Context): IntArray {
+    fun collectWorkspaceScreens(context: Context): IntArray =
+        collectWorkspaceScreens(context, app.lawnchair.layouts.HomeLayouts.COVER)
+
+    /**
+     * Origami: [collectWorkspaceScreens] for the pages of [layout] (separate layouts, M2): its
+     * own page order. With "Same home screen" on, [layout] is always the cover and this is
+     * exactly Launcher3's (plus Origami's sticker pages).
+     */
+    fun collectWorkspaceScreens(context: Context, layout: Int): IntArray {
         // Fold: the first page must exist while the Glance is pinned to it
         val smartspaceEnabled = GlancePlacement.isPinned(context)
+        val inner = layout == app.lawnchair.layouts.HomeLayouts.INNER &&
+            app.lawnchair.layouts.SeparateLayouts.isOn(context)
 
+        val separate = app.lawnchair.layouts.SeparateLayouts.isOn(context)
         val screenSet = IntSet()
-        forEach { if (it.container == CONTAINER_DESKTOP) screenSet.add(it.screenId) }
+        // Origami: separate layouts (M4), only the pages of [layout] (both tables number their
+        // pages 0, 1, 2..., so the other layout's pages aren't this one's); every page while off
+        forEach {
+            if (it.container == CONTAINER_DESKTOP &&
+                app.lawnchair.layouts.LayoutBindSet.shows(separate, layout, it.layout)
+            ) {
+                screenSet.add(it.screenId)
+            }
+        }
         // Origami: a page holding only DIY stickers (their own table) is still a page, so they
-        // don't vanish on restart
-        app.lawnchair.diy.FoldStickers.stickerPages(context).forEach { screenSet.add(it) }
+        // don't vanish on restart. Stickers are the cover's until their inner twin (M4).
+        if (!inner) app.lawnchair.diy.FoldStickers.stickerPages(context).forEach { screenSet.add(it) }
         if (smartspaceEnabled || screenSet.isEmpty) {
             screenSet.add(Workspace.FIRST_SCREEN_ID)
         }
-        val persistedOrder = LauncherPrefs.get(context).get(LauncherPrefs.WORKSPACE_SCREEN_ORDER)
+        val persistedOrder = LauncherPrefs.get(context).get(
+            if (inner) LauncherPrefs.WORKSPACE_SCREEN_ORDER_INNER else LauncherPrefs.WORKSPACE_SCREEN_ORDER
+        )
         return mergeWorkspaceScreens(screenSet.array, persistedOrder)
     }
 

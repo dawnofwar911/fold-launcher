@@ -2,6 +2,10 @@ package app.lawnchair.smartspace.glance
 
 import android.content.Context
 import androidx.annotation.StringRes
+import app.lawnchair.layouts.HomeLayouts
+import app.lawnchair.layouts.SeparateLayouts
+import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.smartspace.glance.app.EgGlanceGating
@@ -100,7 +104,7 @@ enum class GlancePlacement(
         fun fullWidth(context: Context): Boolean {
             val wanted = wantsFullWidth(context)
             held?.let { h ->
-                if (h.wantedFull == wanted && h.wantedRows == wantedRows(context)) return h.fullWidth
+                if (h.wantedFull == wanted && h.wantedRows == layoutWantedRows(context, HomeLayouts.COVER)) return h.fullWidth
                 held = null
             }
             return wanted
@@ -130,13 +134,14 @@ enum class GlancePlacement(
         private const val MIN_ROWS_FOR_THREE = 5
 
         /**
-         * How many grid rows the Glance takes: the "Glance height" setting (1 or 2; 1 unless
-         * Enhanced Glance is the source), dropped to 1 on a grid too short to spare a second row.
-         * Independent of the placement.
+         * How many grid rows the Glance is drawn at on the screen in use: that screen's "Glance
+         * height" setting (1-3; 1 unless Enhanced Glance is the source; per screen since 1 Jan 2027,
+         * [GlanceHeightSplit]), dropped to 1 on a grid too short to spare a second row, and never
+         * more than the rows its home layout keeps free ([layoutRows]). Independent of the placement.
          */
         @JvmStatic
         fun rows(context: Context): Int {
-            if (wantedRows(context) == 1 && held == null) return 1
+            if (wantedRows(context) == 1) return 1
             // Fold: the visible grid's rows (the DIY fine grid counts sub-cells)
             return rows(context, InvariantDeviceProfile.INSTANCE.get(context).logicalRows)
         }
@@ -144,12 +149,38 @@ enum class GlancePlacement(
         /** [rows] for a grid of [numRows] rows. */
         @JvmStatic
         fun rows(context: Context, numRows: Int): Int {
-            val wanted = wantedRows(context)
-            held?.let { h ->
-                if (h.wantedRows == wanted && h.wantedFull == wantsFullWidth(context)) return rowsFor(h.rows, numRows)
-                held = null
+            val own = rowsFor(wantedRows(context), numRows)
+            if (own == 1) return 1
+            return minOf(own, layoutRows(context, shownLayout(context), numRows))
+        }
+
+        /**
+         * How many top rows home layout [layout] ([HomeLayouts.COVER] / [HomeLayouts.INNER]) keeps
+         * for the Glance where it reserves them: each screen's height with separate home screens,
+         * the larger of the two when both screens show one layout ([GlanceHeightSplit.layoutRows]),
+         * or the size the layout has while a bigger one is [held] back. Reflow, the loader's
+         * placement check, drops and installs all use this, so nothing sits under the Glance on
+         * either screen.
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun layoutRows(context: Context, layout: Int, numRows: Int = InvariantDeviceProfile.INSTANCE.get(context).logicalRows): Int {
+            val wanted = layoutWantedRows(context, layout)
+            if (layout != HomeLayouts.INNER) {
+                held?.let { h ->
+                    if (h.wantedRows == wanted && h.wantedFull == wantsFullWidth(context)) return rowsFor(h.rows, numRows)
+                    held = null
+                }
             }
             return rowsFor(wanted, numRows)
+        }
+
+        /** The home layout on the screen in use (the cover's while both screens share one). */
+        @JvmStatic
+        fun shownLayout(context: Context): Int {
+            if (!SeparateLayouts.isOn(context)) return HomeLayouts.COVER
+            val screen = if (ScreenScope.isSeparate() || ScreenScope.isBuilding()) ScreenScope.effective() else ScreenScope.displayScreen()
+            return if (screen == ScreenScope.Screen.INNER) HomeLayouts.INNER else HomeLayouts.COVER
         }
 
         /** The rows a Glance asking for [wanted] rows gets on a grid of [numRows] rows. */
@@ -160,16 +191,53 @@ enum class GlancePlacement(
             else -> 1
         }
 
-        /** The Glance height the settings ask for (1-3; 1 unless Enhanced Glance is the source). */
+        /**
+         * The Glance height the settings ask for on the screen in use (1-3; 1 unless Enhanced
+         * Glance is the source).
+         */
         @JvmStatic
         fun wantedRows(context: Context): Int {
             val prefs = PreferenceManager2.INSTANCE.get(context)
             return EgGlanceGating.rows(EgGlanceState.isActive(context), prefs.glanceHeight.firstCached(prefs))
         }
 
-        /** How many top rows of the desktop page [screenId] are kept free for the Glance (0-2). */
+        /**
+         * A screen's stored Glance height setting (1-3, not gated by the source), whichever screen
+         * is in use: the one value while "Same settings on both screens" is on.
+         */
+        @JvmStatic
+        fun storedRowsOn(context: Context, inner: Boolean): Int {
+            val prefs = PreferenceManager2.INSTANCE.get(context)
+            return ScreenScope.building(if (inner) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER) {
+                prefs.glanceHeight.firstCached(prefs)
+            }
+        }
+
+        /** [wantedRows] for one screen, whichever screen is in use. */
+        @JvmStatic
+        fun wantedRowsOn(context: Context, inner: Boolean): Int =
+            EgGlanceGating.rows(EgGlanceState.isActive(context), storedRowsOn(context, inner))
+
+        /** The height home layout [layout] asks for ([GlanceHeightSplit.layoutRows] of each screen's). */
+        @JvmStatic
+        fun layoutWantedRows(context: Context, layout: Int): Int = GlanceHeightSplit.layoutRows(
+            SeparateLayouts.isOn(context), layout == HomeLayouts.INNER,
+            wantedRowsOn(context, false), wantedRowsOn(context, true),
+        )
+
+        /** The stored setting behind [layoutWantedRows] (not gated by the source), for reflow's records. */
+        @JvmStatic
+        fun layoutStoredRows(context: Context, layout: Int): Int = GlanceHeightSplit.layoutRows(
+            SeparateLayouts.isOn(context), layout == HomeLayouts.INNER,
+            storedRowsOn(context, false), storedRowsOn(context, true),
+        )
+
+        /**
+         * How many top rows of the desktop page [screenId] of the cover's (or the one shared)
+         * layout are kept free for the Glance (0-3; [layoutRows]).
+         */
         @JvmStatic
         fun reservedRows(context: Context, screenId: Int): Int =
-            if (reservesTopRow(context, screenId)) rows(context) else 0
+            if (reservesTopRow(context, screenId)) layoutRows(context, HomeLayouts.COVER) else 0
     }
 }

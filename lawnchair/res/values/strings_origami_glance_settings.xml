@@ -9,6 +9,8 @@
     <string name="glance_size_summary_plate">Plate on</string>
     <string name="glance_size_rows">%1$d rows</string>
     <string name="glance_size_one_row">1 row</string>
+    <!-- Origami (1 Jan 2027): the Glance height per screen (GlanceHeightSplit) -->
+    <string name="glance_size_rows_per_screen">Cover %1$d · Inner %2$d rows</string>
     <string name="glance_size_inner">Inner screen</string>
     <string name="glance_size_cover">Cover screen</string>
     <string name="glance_size_width">Width</string>

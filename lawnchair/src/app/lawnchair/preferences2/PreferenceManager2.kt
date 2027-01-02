@@ -1020,6 +1020,8 @@ class PreferenceManager2 @Inject constructor(
     )
 
     // Fold: how many grid rows At a Glance takes (1, or 2 like One UI/Pixel's large Glance)
+    // Origami (1 Jan 2027): per screen with "Same settings on both screens" off (GlanceHeightSplit);
+    // read a given screen's with GlancePlacement.storedRowsOn, write it with GlanceHeights.write
     val glanceHeight = preference(
         key = intPreferencesKey("glance_height_rows"),
         defaultValue = 1,
@@ -1287,6 +1289,8 @@ class PreferenceManager2 @Inject constructor(
             app.lawnchair.preferences.PerScreenTrimMigration.run(context, rawDataStore, storedDefaultsByKeyName)
             // Glance backdrop per screen: both screens keep today's value (backup first; GlancePlateSplitMigration)
             app.lawnchair.preferences.GlancePlateSplitMigration.run(context)
+            // Glance height per screen: both screens keep today's height (backup first; GlanceHeightSplitMigration)
+            app.lawnchair.preferences.GlanceHeightSplitMigration.run(context, rawDataStore)
             // Origami Dock stage 1: "Taskbar on the phone" removed and kept off (backup first; TaskbarOffMigration)
             app.lawnchair.preferences.TaskbarOffMigration.run(context, rawDataStore)
         }

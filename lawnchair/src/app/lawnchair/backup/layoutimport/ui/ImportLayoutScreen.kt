@@ -1,5 +1,11 @@
 package app.lawnchair.backup.layoutimport.ui
 
+import app.lawnchair.backup.preview.HomePreview
+import app.lawnchair.backup.preview.HomePreviewConfirmation
+import app.lawnchair.backup.preview.HomePreviewPair
+import app.lawnchair.backup.preview.HomePreviewSources
+import app.lawnchair.backup.preview.rememberCurrentPreviewWallpaper
+import app.lawnchair.ui.util.bottomSheetHandler
 import android.app.Activity
 import android.content.Intent
 import android.util.Log
@@ -31,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -135,6 +142,15 @@ private fun ColumnScope.PreviewContent(
     val plan = state.plan
     val context = LocalContext.current
     val idp = remember { InvariantDeviceProfile.INSTANCE.get(context) }
+
+    // Origami: the home this file gives, both screens, before you import it
+    val preview by produceState<HomePreview?>(null, plan) { value = HomePreviewSources.forLayoutPlan(context, plan) }
+    HomePreviewPair(
+        preview = preview,
+        wallpaper = rememberCurrentPreviewWallpaper(),
+        modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp, bottom = 8.dp),
+        maxHeight = 300.dp,
+    )
 
     PlanSummary(plan)
 
@@ -396,8 +412,26 @@ private fun ColumnScope.DoneContent(state: State.Done, onUndo: () -> Unit, onSki
             Button(onClick = { backDispatcher?.onBackPressed() }, modifier = Modifier.fillMaxWidth()) {
                 Text(text = stringResource(R.string.fold_import_layout_close))
             }
-            OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(text = stringResource(R.string.fold_undo_layout_import))
+            // Origami: asks first, with the home the Undo puts back (cover and inner screen)
+            val sheet = bottomSheetHandler
+            val context = LocalContext.current
+            val undoTitle = stringResource(R.string.fold_undo_layout_import)
+            val undoText = stringResource(R.string.fold_undo_layout_import_confirm)
+            OutlinedButton(
+                onClick = {
+                    sheet.show {
+                        HomePreviewConfirmation(
+                            title = undoTitle,
+                            text = undoText,
+                            load = { HomePreviewSources.layoutImportUndo(context) },
+                            onConfirm = onUndo,
+                            onDismissRequest = { sheet.hide() },
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Text(text = undoTitle)
             }
         }
     }

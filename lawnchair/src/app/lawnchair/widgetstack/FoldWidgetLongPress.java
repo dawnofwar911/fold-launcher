@@ -42,8 +42,9 @@ import app.lawnchair.preferences2.PreferenceManager2;
  * does the popup close, the drag start and the workspace go spring-loaded. Let go without moving
  * and the popup stays for a tap:
  * <ul>
- *   <li>Widget: Resize, Widget settings (configurable widgets), Create stack, Remove (and Scale
- *       contents while the DIY fine grid is on).</li>
+ *   <li>Widget: Resize, Widget settings (configurable widgets), Make separate (a widget both
+ *       screens share, with separate home screens), Create stack, Remove (and Scale contents
+ *       while the DIY fine grid is on).</li>
  *   <li>Stack: Edit stack, Resize, Remove. Auto-rotate and Smart order live in Edit stack.</li>
  * </ul>
  * The resize frame shows only after Resize is tapped; a tap outside it closes it.
@@ -180,6 +181,15 @@ public final class FoldWidgetLongPress {
                         launcher.getAppWidgetHolder().startConfigActivity(launcher,
                                 widget.getAppWidgetId(),
                                 ActivityCodes.REQUEST_RECONFIGURE_APPWIDGET);
+                        return true;
+                    }));
+        }
+        // Origami: separate layouts (M4), a linked widget gets its own copy on this screen
+        if (app.lawnchair.layouts.MakeSeparate.offers(launcher, widget)) {
+            items.add(item(launcher, R.string.sl_make_separate, R.drawable.ic_fold_widget_separate,
+                    v -> {
+                        AbstractFloatingView.closeAllOpenViews(launcher);
+                        widget.post(() -> app.lawnchair.layouts.MakeSeparate.run(launcher, widget));
                         return true;
                     }));
         }

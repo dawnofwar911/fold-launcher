@@ -171,8 +171,10 @@ object GlanceWidget : CustomWidgetPlugin {
             spanY = GlancePlacement.rows(context, idp.logicalRows) * m
             minSpanX = minOf(2 * m, idp.numColumns)
             minSpanY = m
-            maxSpanX = idp.numColumns
-            maxSpanY = idp.numRows
+            // Origami: separate layouts (M2), up to the whole wide inner page (inv's grid while off)
+            val largest = app.lawnchair.layouts.SeparateLayouts.largestHomeGrid(context, idp)
+            maxSpanX = largest[0]
+            maxSpanY = largest[1]
             mIsMinSizeFulfilled = true
         }
     }

@@ -265,7 +265,7 @@
     <string name="gadget_setup_text">Widget settings</string>
 
     <!-- Instructional text to encourage a user to finish setting up the widget. -->
-    <string name="gadget_complete_setup_text">Tap to finish setup</string>
+    <string name="gadget_complete_setup_text">Tap to set up</string>
 
     <!-- Text to inform the user that they can't uninstall a system application -->
     <string name="uninstall_system_app_text">This is a system app and can\'t be uninstalled.</string>

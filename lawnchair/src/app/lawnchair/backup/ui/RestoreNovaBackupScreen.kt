@@ -1,5 +1,12 @@
 package app.lawnchair.backup.ui
 
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import app.lawnchair.backup.preview.HomePreview
+import app.lawnchair.backup.preview.HomePreviewPair
+import app.lawnchair.backup.preview.HomePreviewSources
+import app.lawnchair.backup.preview.rememberCurrentPreviewWallpaper
 import android.app.Activity
 import android.content.Intent
 import android.widget.Toast
@@ -77,6 +84,7 @@ internal fun RestoreNovaBackupScreen(
                 RestoreNovaBackupContent(
                     state = stateValue,
                     onRestore = viewModel::restore,
+                    backupUri = viewModel.backupUri,
                 )
             }
 
@@ -91,9 +99,25 @@ internal fun RestoreNovaBackupScreen(
 internal fun ColumnScope.RestoreNovaBackupContent(
     state: State.Success,
     onRestore: () -> Unit,
+    backupUri: Uri? = null,
 ) {
     if (state.isRestoring) {
         BackHandler {}
+    }
+
+    // Origami: the home this backup gives, both screens, before you restore it
+    if (backupUri != null) {
+        val context = LocalContext.current
+        val info = state.info
+        val preview by produceState<HomePreview?>(null, backupUri) {
+            value = HomePreviewSources.fromNova(context, backupUri, info.columns, info.rows, info.hotseatCount)
+        }
+        HomePreviewPair(
+            preview = preview,
+            wallpaper = rememberCurrentPreviewWallpaper(),
+            modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp, bottom = 8.dp),
+            maxHeight = 300.dp,
+        )
     }
 
     BackupInfoGroup(state.info)

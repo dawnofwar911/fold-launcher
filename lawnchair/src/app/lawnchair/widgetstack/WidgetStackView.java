@@ -229,10 +229,12 @@ public class WidgetStackView extends LauncherAppWidgetHostView
                 minY = Math.max(minY, p.minSpanY);
             }
         }
-        info.minSpanX = Math.min(minX, idp.numColumns);
-        info.minSpanY = Math.min(minY, idp.numRows);
-        info.maxSpanX = idp.numColumns;
-        info.maxSpanY = idp.numRows;
+        // Origami: separate layouts (M2), the larger screen's grid (inv's grid while off)
+        final int[] largest = app.lawnchair.layouts.SeparateLayouts.largestHomeGrid(getContext(), idp);
+        info.minSpanX = Math.min(minX, largest[0]);
+        info.minSpanY = Math.min(minY, largest[1]);
+        info.maxSpanX = largest[0];
+        info.maxSpanY = largest[1];
         info.spanX = mStack.spanX;
         info.spanY = mStack.spanY;
         mCachedInfo = info;

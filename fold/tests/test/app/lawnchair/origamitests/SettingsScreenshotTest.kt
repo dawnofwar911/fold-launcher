@@ -25,6 +25,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.lawnchair.preferences.FoldDevice
 import app.lawnchair.preferences.ScreenScope
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.ui.preferences.PreferenceActivity
@@ -109,6 +110,17 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = INNER)
     fun home_inner_sameSettingsOff() = shoot("settings_home_inner_same_off", route = null, sameSettings = false)
+
+    // Home screen: "Foldable screens" group (Same settings / Same home screen) at the top (1 Jan)
+
+    @Test
+    fun homeScreen_cover() = shoot("home_screen_cover", page("home"))
+
+    @Test
+    fun homeScreen_cover_sameSettingsOff() = shoot("home_screen_cover_same_off", page("home"), sameSettings = false)
+
+    // Home screen on the inner screen: the same image as settings_home_inner (Settings home opens
+    // at Home screen in the two panes), so that golden covers it
 
     // Home screen › Dock
 
@@ -217,6 +229,7 @@ class SettingsScreenshotTest {
             putBoolean(OrigamiSetupGate.PREF_SETUP_DONE, true)
             putInt(PerScreenTrim.KEY_DONE, PerScreenTrim.DONE)
             putInt(GlancePlateSplit.KEY_DONE, GlancePlateSplit.DONE)
+            putInt(GlanceHeightSplit.KEY_DONE, GlanceHeightSplit.DONE)
             putBoolean(ScreenScope.KEY_ENABLED, !sameSettings)
             for ((key, value) in prefs) {
                 when (value) {

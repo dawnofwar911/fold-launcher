@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import app.lawnchair.smartspace.glance.GlancePlacement
 import app.lawnchair.smartspace.glance.GlanceReflowUndo
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
@@ -41,7 +42,15 @@ internal fun GlanceResizeUndoRow() {
     val width = stringResource(if (last.beforeWidth == GlancePlacement.WIDTH_FULL) R.string.glance_width_full else R.string.glance_width_normal)
     ClickablePreference(
         label = stringResource(R.string.glance_resize_undo),
-        subtitle = stringResource(R.string.glance_resize_undo_description, stringResource(R.string.glance_resize_size, last.beforeRows, width)),
+        subtitle = when (last.screens) {
+            // Origami (1 Jan 2027): one screen's height was resized: say which, Undo puts only it back
+            GlanceHeightSplit.Changed.COVER, GlanceHeightSplit.Changed.INNER -> stringResource(
+                R.string.glance_resize_undo_description_screen,
+                stringResource(R.string.glance_resize_size, last.beforeRows, width),
+                stringResource(if (last.screens == GlanceHeightSplit.Changed.INNER) R.string.bplus_inner_screen else R.string.bplus_cover_screen),
+            )
+            else -> stringResource(R.string.glance_resize_undo_description, stringResource(R.string.glance_resize_size, last.beforeRows, width))
+        },
         onClick = {
             GlanceReflowUndo.undo(context.applicationContext, "settings")
             Toast.makeText(context, R.string.glance_resize_undo_done, Toast.LENGTH_SHORT).show()

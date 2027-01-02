@@ -454,11 +454,8 @@ fun OrigamiSettingsCards(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.padding(horizontal = 16.dp),
     ) {
-        // "Same settings on both screens": it changes Home, Apps, Search, Gestures, Look and the
-        // dock, so it is first in Settings, not on one page (settings review P1). Foldables only.
-        if (isFoldableDevice) {
-            EntryCard { SameOnBothScreensSwitch() }
-        }
+        // Origami (1 Jan): "Same settings on both screens" and "Same home screen on both screens"
+        // moved to the top of Home screen ("Foldable screens"), like One UI's Cover screen mirroring.
         // A page for the other size of screen (Origami Dock on a phone that doesn't fold) isn't
         // listed, and a card with nothing left isn't drawn (FoldDevice)
         val oneScreen = app.lawnchair.preferences.FoldDevice.oneScreen()

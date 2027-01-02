@@ -1,6 +1,7 @@
 package app.lawnchair.origamitests
 
 import app.lawnchair.layouts.InstallPlacement
+import app.lawnchair.layouts.WideHome
 import com.android.launcher3.util.GridOccupancy
 import java.util.function.IntPredicate
 import org.junit.Assert.assertArrayEquals
@@ -39,7 +40,7 @@ class InstallPlacementTest {
     }
 
     private val coverGrid = intArrayOf(4, 6)
-    private val innerGrid = intArrayOf(8, 6) // the unfolded inner screen's wide page
+    private val innerGrid = WideHome.homeGrid(true, 4, 6, 0, 0) // the wide inner page, 8 x 6
 
     private fun onlyGlanceOnPageZero(grid: IntArray, glanceRows: Int): Pair<Int?, IntArray> {
         val out = IntArray(2)
@@ -123,5 +124,35 @@ class InstallPlacementTest {
         // a taken sub-cell pushes it to the next cell boundary, not into half a cell
         assertTrue(fits(fine, listOf(Rect(0, 2, 1, 1)), 1 * m, out, m))
         assertArrayEquals(intArrayOf(2, 2), out)
+    }
+
+    @Test fun coverAndInnerShareOnePlacementPath() {
+        // separate layouts (#117): one rule for both layouts, no per-layout skip of page 0
+        assertArrayEquals(intArrayOf(8, 6), innerGrid)
+        val (coverPage, coverOut) = onlyGlanceOnPageZero(coverGrid, 1)
+        val (innerPage, innerOut) = onlyGlanceOnPageZero(innerGrid, 1)
+        assertEquals(coverPage, innerPage)
+        assertArrayEquals(coverOut, innerOut)
+    }
+
+    @Test fun innerPagesGoInTheInnerPageOrder() {
+        val full = (0 until 6).flatMap { y -> (0 until 8).map { x -> Rect(x, y, 1, 1) } }
+        val pages = mapOf(0 to full, 3 to listOf(Rect(0, 1, 8, 5)), 1 to listOf(Rect(0, 0, 2, 2)))
+        val out = IntArray(2)
+        // the inner screen's own page order: 0, 3, 1
+        val page = InstallPlacement.firstPageWithRoom(intArrayOf(0, 3, 1), false, 0,
+            IntPredicate { fits(innerGrid, pages[it].orEmpty(), 0, out) })
+        assertEquals(3, page)
+        assertArrayEquals(intArrayOf(0, 0), out)
+    }
+
+    @Test fun aFreeCellInTheWideRightHalfCounts() {
+        // copied cover pages 0+1 side by side: the left half full, the right half has room
+        val left = (0 until 6).flatMap { y -> (0 until 4).map { x -> Rect(x, y, 1, 1) } }
+        val out = IntArray(2)
+        assertTrue(fits(innerGrid, left, 1, out))
+        assertArrayEquals(intArrayOf(4, 1), out)
+        // on the cover's 4-column grid the same page has no room: why the layout's own grid is used
+        assertFalse(fits(coverGrid, left, 1, IntArray(2)))
     }
 }

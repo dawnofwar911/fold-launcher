@@ -121,7 +121,8 @@ object ItemResizeSheet {
                     )
                     if (m > 1) {
                         val max = (m * 2).coerceAtMost(
-                            minOf(launcher.deviceProfile.inv.numColumns, launcher.deviceProfile.inv.numRows),
+                            // Origami: this page's own grid (the wide inner page's with separate layouts on)
+                            minOf(launcher.deviceProfile.homeColumns, launcher.deviceProfile.homeRows),
                         )
                         var pending by remember { mutableFloatStateOf(footprint.toFloat()) }
                         LabeledSlider(

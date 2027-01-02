@@ -36,6 +36,9 @@ object SafetyBackups {
 
     const val REASON_RESTORE = "restore"
     const val REASON_IMPORT = "import"
+    const val REASON_SEPARATE = "separate layouts" // Origami: separate-layouts plan, M3
+    const val REASON_INNER_COPY = "inner copy" // Origami: Home screen › Copy cover home to inner screen
+    const val REASON_INNER_FRESH = "inner fresh" // Origami: Home screen › Start inner screen fresh
 
     fun dir(context: Context) = File(context.filesDir, DIR)
 
@@ -108,7 +111,13 @@ object SafetyBackups {
             null,
             null,
         ).use { c -> while (c.moveToNext()) ids += c.getInt(0) }
-        ids.filter { it > 0 }
+        // Origami: the inner screen's own widgets too (separate layouts), so a restore or Undo
+        // that replaces the inner layout can give them back set up
+        runCatching {
+            val db = LauncherAppState.getInstance(context).model.modelDbController.db
+            ids += app.lawnchair.layouts.SeparateLayouts.widgetIdsIn(db, app.lawnchair.layouts.HomeLayouts.INNER_TABLE)
+        }
+        ids.filter { it > 0 }.distinct()
     }.getOrElse {
         Log.w(TAG, "Couldn't read the current widget ids", it)
         emptyList()

@@ -62,12 +62,30 @@ public class WorkspaceItemSpaceFinder {
      */
     public int[] findSpaceForItem(IntArray workspaceScreens, IntArray addedWorkspaceScreensFinal,
             ArrayList<ItemInfo> addItemsFinal, int spanX, int spanY, Context context) {
+        return findSpaceForItem(workspaceScreens, addedWorkspaceScreensFinal, addItemsFinal,
+                spanX, spanY, context, app.lawnchair.layouts.HomeLayouts.COVER);
+    }
+
+    /**
+     * Origami: {@link #findSpaceForItem} on the pages of {@code layout} (separate layouts, M2):
+     * only that layout's items, grid, Glance rows and page ids count. With "Same home screen"
+     * on, {@code layout} is ignored and this is exactly the search above.
+     */
+    public int[] findSpaceForItem(IntArray workspaceScreens, IntArray addedWorkspaceScreensFinal,
+            ArrayList<ItemInfo> addItemsFinal, int spanX, int spanY, Context context,
+            int layout) {
+        final boolean separate = app.lawnchair.layouts.SeparateLayouts.isOn(context);
+        final int[] grid = separate
+                ? app.lawnchair.layouts.SeparateLayouts.gridForLayout(context, mIDP, layout)
+                : new int[]{mIDP.numColumns, mIDP.numRows};
         LongSparseArray<ArrayList<ItemInfo>> screenItems = new LongSparseArray<>();
 
         // Use sBgItemsIdMap as all the items are already loaded.
         synchronized (mDataModel) {
             for (ItemInfo info : mDataModel.itemsIdMap) {
-                if (info.container == LauncherSettings.Favorites.CONTAINER_DESKTOP) {
+                if (info.container == LauncherSettings.Favorites.CONTAINER_DESKTOP
+                        && app.lawnchair.layouts.LayoutBindSet.shows(separate, layout,
+                                info.layout)) {
                     ArrayList<ItemInfo> items = screenItems.get(info.screenId);
                     if (items == null) {
                         items = new ArrayList<>();
@@ -80,7 +98,8 @@ public class WorkspaceItemSpaceFinder {
 
         // Add items that are due to be added to the database from AddWorkspaceItemsTask#execute.
         for (ItemInfo info : addItemsFinal) {
-            if (info.container == LauncherSettings.Favorites.CONTAINER_DESKTOP) {
+            if (info.container == LauncherSettings.Favorites.CONTAINER_DESKTOP
+                    && app.lawnchair.layouts.LayoutBindSet.shows(separate, layout, info.layout)) {
                 ArrayList<ItemInfo> items = screenItems.get(info.screenId);
                 if (items == null) {
                     items = new ArrayList<>();
@@ -102,8 +121,10 @@ public class WorkspaceItemSpaceFinder {
         final boolean skipFirst = app.lawnchair.layouts.InstallPlacement.skipsFirstPage(
                 GlancePlacement.isPinned(context));
         final int multiplier = Math.max(1, mIDP.foldGridMultiplier);
+        // Origami (1 Jan 2027): the rows this layout keeps for the Glance (per screen, GlanceHeightSplit)
         int reserveTopRow = GlancePlacement.isOnEveryPage(context)
-                ? GlancePlacement.rows(context) * multiplier
+                ? GlancePlacement.layoutRows(context,
+                        separate ? layout : app.lawnchair.layouts.HomeLayouts.COVER) * multiplier
                 : 0; // Fold: Glance height in rows (DIY fine grid sub-cells)
         final int everyPageRows = reserveTopRow;
         final int[] foundXy = new int[2];
@@ -111,10 +132,13 @@ public class WorkspaceItemSpaceFinder {
                 workspaceScreens.toArray(), skipFirst, FIRST_SCREEN_ID, candidate -> {
                     // Origami: each page's own Glance rows (a full-width Glance keeps the second page's)
                     int reserveHere = app.lawnchair.layouts.InstallPlacement.reservedRows(
-                            everyPageRows, GlancePlacement.reservedRows(context, candidate)
+                            everyPageRows, (separate
+                                    ? app.lawnchair.layouts.SeparateLayouts.glanceReservedRows(
+                                            context, layout, candidate)
+                                    : GlancePlacement.reservedRows(context, candidate))
                                     * multiplier);
                     return findNextAvailableIconSpaceInScreen(screenItems.get(candidate),
-                            foundXy, spanX, spanY, reserveHere);
+                            foundXy, spanX, spanY, reserveHere, grid);
                 });
         if (page != null) {
             // We found a space for it
@@ -123,10 +147,19 @@ public class WorkspaceItemSpaceFinder {
             coordinates[0] = foundXy[0];
             coordinates[1] = foundXy[1];
         }
+        if (separate) {
+            android.util.Log.d(app.lawnchair.layouts.LayoutEditRules.TAG, "install queue: searched "
+                    + workspaceScreens.size() + " pages of the "
+                    + app.lawnchair.layouts.HomeLayouts.name(layout) + " layout (grid "
+                    + grid[0] + "x" + grid[1] + (skipFirst ? ", page 0 skipped" : "") + "): "
+                    + (found ? "room on page " + screenId : "no room, adding a page"));
+        }
 
         if (!found) {
             // Still no position found. Add a new screen to the end.
-            screenId = mModel.getModelDbController().getNewScreenId();
+            screenId = separate
+                    ? mModel.getModelDbController().getNewScreenId(layout)
+                    : mModel.getModelDbController().getNewScreenId();
 
             // Save the screen id for binding in the workspace
             workspaceScreens.add(screenId);
@@ -134,7 +167,7 @@ public class WorkspaceItemSpaceFinder {
 
             // If we still can't find an empty space, then God help us all!!!
             if (!findNextAvailableIconSpaceInScreen(
-                    screenItems.get(screenId), coordinates, spanX, spanY, reserveTopRow)) {
+                    screenItems.get(screenId), coordinates, spanX, spanY, reserveTopRow, grid)) {
                 throw new RuntimeException("Can't find space to add the item");
             }
         }
@@ -143,8 +176,9 @@ public class WorkspaceItemSpaceFinder {
 
     private boolean findNextAvailableIconSpaceInScreen(
             ArrayList<ItemInfo> occupiedPos, int[] xy, int spanX, int spanY,
-            int reserveTopRow) {
-        GridOccupancy occupied = new GridOccupancy(mIDP.numColumns, mIDP.numRows);
+            int reserveTopRow, int[] grid) {
+        // Origami: the layout's grid (inv's while the layouts are shared)
+        GridOccupancy occupied = new GridOccupancy(grid[0], grid[1]);
         if (occupiedPos != null) {
             for (ItemInfo r : occupiedPos) {
                 occupied.markCells(r, true); // the "Move anywhere" Glance widget's cells too

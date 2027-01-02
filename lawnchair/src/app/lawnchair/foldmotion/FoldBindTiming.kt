@@ -39,6 +39,13 @@ class FoldBindTiming(
     var cause: String = ""
     var decision: String? = null
 
+    /**
+     * How the bind picked its items: "items split N ms (...)" with the layouts shared, or the
+     * separate-layouts note ("inner layout preloaded (...)" / "... built N ms (...)"). Null: not
+     * reported (the line is as before).
+     */
+    var plan: String? = null
+
     /** Main-thread steps of the configuration change, in order: name to duration (ms). */
     val steps = mutableListOf<Pair<String, Long>>()
     private var lastMarkMs = startMs
@@ -128,6 +135,7 @@ class FoldBindTiming(
         if (firstFrameMs >= 0 && firstPageMs >= 0) {
             append(" (bind to frame ").append(firstFrameMs - (if (bindStartMs >= 0) bindStartMs else startMs)).append(" ms)")
         }
+        plan?.let { append("; bind items: ").append(it) }
         append("; frames: ").append(frames.summary())
         if (cause.isNotEmpty()) append("; cause: ").append(cause)
         if (outcome != null) append("; ").append(outcome)

@@ -104,7 +104,8 @@ fun SameOnBothScreensSwitch(modifier: Modifier = Modifier) {
             }
         },
         label = stringResource(R.string.bplus_same_label),
-        description = stringResource(if (ui.enabled) R.string.bplus_same_off else R.string.bplus_same_on),
+        // Settings audit v3 (2 Jan 2027): the title says grid and icons; the one grey line the rest
+        description = stringResource(R.string.bplus_same_line),
         enabled = !busy,
         modifier = modifier,
     )

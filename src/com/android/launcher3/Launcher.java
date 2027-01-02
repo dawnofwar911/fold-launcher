@@ -701,6 +701,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Origami: one "fold timing:" line per fold in the FoldHome log (measures only)
         FoldBindTimer.onConfigurationChange(this, mRebindCause);
         try {
+            // Origami: separate layouts (M4), a drag never drops onto the other screen's layout
+            foldCancelDragBeforeRebind();
             if (!initDeviceProfile(mDeviceProfile.inv)) {
                 FoldBindTimer.cancel();
                 return;
@@ -725,6 +727,47 @@ public class Launcher extends StatefulActivity<LauncherState>
             updateDisallowBack();
         } finally {
             Trace.endSection();
+        }
+    }
+
+    /**
+     * Origami: separate layouts (M4). A fold or unfold during a drag: with separate layouts on,
+     * the drag is cancelled here, before the profile and the writer's layout change, so the item
+     * goes back where it came from in its own layout and nothing is written for it. With "Same
+     * home screen on both screens" on, it is left to the rebind's cancel, exactly as before.
+     */
+    private void foldCancelDragBeforeRebind() {
+        if (mDragController == null || mDeviceProfile == null) return;
+        boolean dragging = mDragController.isDragging();
+        if (!dragging) return;
+        boolean separate = app.lawnchair.layouts.SeparateLayouts.isOn(this);
+        int before = mDeviceProfile.getHomeLayout();
+        int after = before;
+        try {
+            DeviceProfile next = mDeviceProfile.inv.getDeviceProfile(this);
+            if (next != null) after = next.getHomeLayout();
+        } catch (RuntimeException e) {
+            Log.w("FoldLayout", "fold mid-drag: couldn't read the next profile", e);
+        }
+        app.lawnchair.layouts.LayoutEditRules.FoldDrag what =
+                app.lawnchair.layouts.LayoutEditRules.foldDuringDrag(separate, true, before, after);
+        Object dragged = mDragController.mDragObject != null
+                ? mDragController.mDragObject.dragInfo : null;
+        String item = dragged instanceof ItemInfo di
+                ? "item " + di.id + " (type " + di.itemType + ", container " + di.container + ")"
+                : "an item from outside home";
+        switch (what) {
+            case CANCEL_BEFORE_REBIND:
+                mDragController.cancelDrag();
+                Log.i("FoldLayout", "fold mid-drag: " + item + " drag cancelled, back on the "
+                        + app.lawnchair.layouts.HomeLayouts.name(before) + " layout, nothing written");
+                break;
+            case LEFT_TO_REBIND:
+                Log.i("FoldLayout", "fold mid-drag (same home screen): " + item
+                        + " drag left to the rebind's cancel");
+                break;
+            default:
+                break;
         }
     }
 
@@ -779,6 +822,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                     mDeviceProfile.numHotseatPages);
         }
         mModelWriter = mModel.getWriter(true, mCellPosMapper, this);
+        // Origami: separate layouts (M2), page moves and page order go to the shown layout
+        mModelWriter.setHomeLayout(mDeviceProfile.getHomeLayout());
         updateFixedLandscape();
         // Fold: separate settings for the cover and the inner screen follow the screen in use
         app.lawnchair.preferences.ScreenScope.onDeviceProfile(

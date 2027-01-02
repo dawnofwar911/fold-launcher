@@ -2600,7 +2600,13 @@ object FoldMotion {
                 val dm = res.displayMetrics
                 val density = dm.density
                 val ws = launcher.workspace ?: return null
-                val twoPanel = launcher.deviceProfile?.deviceProperties?.isTwoPanels == true
+                // Origami separate layouts: the wide inner page is one page across the hinge
+                // (its items turn about the hinge each), not two panels (WideHome.unfoldTwoPanels)
+                val dpNow = launcher.deviceProfile
+                val wideHome = dpNow?.isWideHome == true
+                val twoPanel = app.lawnchair.layouts.WideHome.unfoldTwoPanels(
+                    dpNow?.deviceProperties?.isTwoPanels == true, wideHome,
+                )
                 val camera = UNFOLD_CAMERA_DP * density
                 val rootLoc = IntArray(2).also { root.getLocationInWindow(it) }
                 val hinge = root.width / 2f
@@ -2711,7 +2717,7 @@ object FoldMotion {
                 }
                 try {
                     clips += ClipLift(ws, "workspace", keepChildClip = false)
-                    val pageIndices = if (twoPanel) listOf(ws.currentPage, ws.currentPage + 1) else listOf(ws.currentPage)
+                    val pageIndices = app.lawnchair.layouts.WideHome.unfoldPages(ws.currentPage, twoPanel)
                     val pages = pageIndices.mapNotNull { i ->
                         val cl = ws.getPageAt(i) as? CellLayout ?: return@mapNotNull null
                         val container = cl.shortcutsAndWidgets ?: return@mapNotNull null
@@ -2929,6 +2935,11 @@ object FoldMotion {
                 try {
                     r.pose(listOf(ws, launcher.hotseat, launcher.dragLayer), fromT)
                     val dockLine = if (fromT == 0f) runCatching { r.clearDockStart() }.getOrNull() else null
+                    runCatching {
+                        Log.d(TAG, app.lawnchair.layouts.WideHome.unfoldAnimLine(
+                            pieces.size, app.lawnchair.layouts.SeparateLayouts.isOn(launcher), wideHome, twoPanel,
+                        ))
+                    }
                     Log.d(TAG, "unfold pose${if (fromT > 0f) " (continued at t=${"%.4f".format(java.util.Locale.US, fromT)})" else ""}: " +
                         "$label (setup ${SystemClock.uptimeMillis() - setupStart} ms); " +
                         "spread: ${spreadLines.joinToString("; ").ifEmpty { "no items pulled" }}; " +

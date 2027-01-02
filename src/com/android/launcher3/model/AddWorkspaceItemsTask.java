@@ -84,15 +84,25 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
         final IntArray addedWorkspaceScreensFinal = new IntArray();
         final Context context = taskController.getContext();
 
-        synchronized (dataModel) {
-            IntArray workspaceScreens = dataModel.itemsIdMap.collectWorkspaceScreens(context);
+        // Origami: separate layouts (M4), each item goes to the layout the install queue stamped
+        // (the cover, and exactly Launcher3's placement, while "Same home screen" is on)
+        final boolean separate = app.lawnchair.layouts.SeparateLayouts.isOn(context);
+        final java.util.Map<Integer, IntArray> screensByLayout = new java.util.HashMap<>();
+        final java.util.Map<Integer, IntArray> addedScreensByLayout = new java.util.HashMap<>();
+        final java.util.Map<Integer, ArrayList<ItemInfo>> addedByLayout =
+                new java.util.LinkedHashMap<>();
 
+        synchronized (dataModel) {
             List<ItemInfo> filteredItems = new ArrayList<>();
             for (Pair<ItemInfo, Object> entry : mItemList) {
                 ItemInfo item = entry.first;
+                final int targetLayout = separate ? item.layout
+                        : app.lawnchair.layouts.HomeLayouts.COVER;
                 if (item.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION) {
                     // Short-circuit this logic if the icon exists somewhere on the workspace
-                    if (shortcutExists(dataModel, item.getIntent(), item.user)) {
+                    // Origami: somewhere on the layout it goes to, with separate layouts on
+                    if (shortcutExists(dataModel, item.getIntent(), item.user, separate,
+                            targetLayout)) {
                         continue;
                     }
 
@@ -114,6 +124,7 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
                     }
                 }
                 if (item != null) {
+                    item.layout = targetLayout;
                     filteredItems.add(item);
                 }
             }
@@ -126,11 +137,32 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
             com.android.launcher3.InvariantDeviceProfile foldIdp =
                     com.android.launcher3.InvariantDeviceProfile.INSTANCE.get(context);
             for (ItemInfo item : filteredItems) {
+                final int itemLayout = item.layout;
+                IntArray workspaceScreens = screensByLayout.get(itemLayout);
+                if (workspaceScreens == null) {
+                    workspaceScreens = dataModel.itemsIdMap.collectWorkspaceScreens(context,
+                            itemLayout);
+                    screensByLayout.put(itemLayout, workspaceScreens);
+                }
+                IntArray addedScreens = addedScreensByLayout.get(itemLayout);
+                if (addedScreens == null) {
+                    addedScreens = separate ? new IntArray() : addedWorkspaceScreensFinal;
+                    addedScreensByLayout.put(itemLayout, addedScreens);
+                }
+                ArrayList<ItemInfo> addedInLayout = addedByLayout.get(itemLayout);
+                if (addedInLayout == null) {
+                    addedInLayout = separate ? new ArrayList<>() : addedItemsFinal;
+                    addedByLayout.put(itemLayout, addedInLayout);
+                }
                 // Fold: DIY fine grid, a new app or folder takes one cell (N x N sub-cells)
                 app.lawnchair.diy.FineGrid.normalizeNewIcon(item, foldIdp);
                 // Find appropriate space for the item.
-                int[] coords = mItemSpaceFinder.findSpaceForItem(workspaceScreens,
-                        addedWorkspaceScreensFinal, addedItemsFinal, item.spanX, item.spanY, context);
+                int[] coords = separate
+                        ? mItemSpaceFinder.findSpaceForItem(workspaceScreens, addedScreens,
+                                addedInLayout, item.spanX, item.spanY, context, itemLayout)
+                        : mItemSpaceFinder.findSpaceForItem(workspaceScreens,
+                                addedWorkspaceScreensFinal, addedItemsFinal, item.spanX,
+                                item.spanY, context);
                 int screenId = coords[0];
 
                 ItemInfo itemInfo;
@@ -182,7 +214,8 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
                         itemInfo = new AppInfo(context, activities.get(0), item.user)
                                 .makeWorkspaceItem(context);
 
-                        if (shortcutExists(dataModel, itemInfo.getIntent(), itemInfo.user)) {
+                        if (shortcutExists(dataModel, itemInfo.getIntent(), itemInfo.user,
+                                separate, itemLayout)) {
                             // We need this additional check here since we treat all auto added
                             // workspace items as promise icons. At this point we now have the
                             // correct intent to compare against existing workspace icons.
@@ -202,13 +235,33 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
                 writer.updateItemInfoProps(itemInfo,
                         LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
                         coords[1], coords[2]);
+                itemInfo.layout = itemLayout;
+                if (separate) {
+                    addedInLayout.add(itemInfo);
+                    android.util.Log.i(app.lawnchair.layouts.LayoutEditRules.TAG,
+                            "install queue: item placed on the "
+                            + app.lawnchair.layouts.HomeLayouts.name(itemLayout)
+                            + " layout, page " + screenId + " cell " + coords[1] + "," + coords[2]);
+                }
                 addedItemsFinal.add(itemInfo);
 
                 // log bitmap and label
                 FileLog.d(LOG, "Adding item info to workspace: " + itemInfo);
             }
             // Add the shortcut to the db
-            writer.addItemsToDatabase(addedItemsFinal);
+            if (!separate) {
+                writer.addItemsToDatabase(addedItemsFinal);
+            } else {
+                // Origami: one writer per layout, so each item is stamped and written to its
+                // own table (the model's writer works for the cover)
+                for (java.util.Map.Entry<Integer, ArrayList<ItemInfo>> e
+                        : addedByLayout.entrySet()) {
+                    if (e.getValue().isEmpty()) continue;
+                    ModelWriter layoutWriter = taskController.getModelWriter();
+                    layoutWriter.setHomeLayout(e.getKey());
+                    layoutWriter.addItemsToDatabase(new ArrayList<>(e.getValue()));
+                }
+            }
         }
 
         if (!addedItemsFinal.isEmpty()) {
@@ -222,6 +275,17 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
      */
     protected boolean shortcutExists(@NonNull final BgDataModel dataModel,
             @Nullable final Intent intent, @NonNull final UserHandle user) {
+        return shortcutExists(dataModel, intent, user, false,
+                app.lawnchair.layouts.HomeLayouts.COVER);
+    }
+
+    /**
+     * Origami: {@link #shortcutExists} on the layout an item goes to (separate layouts, M4).
+     * With "Same home screen" on every item counts, exactly as before.
+     */
+    protected boolean shortcutExists(@NonNull final BgDataModel dataModel,
+            @Nullable final Intent intent, @NonNull final UserHandle user,
+            boolean separate, int targetLayout) {
         final String compPkgName, intentWithPkg, intentWithoutPkg;
         if (intent == null) {
             // Skip items with null intents
@@ -247,6 +311,11 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
         boolean isLauncherAppTarget = PackageManagerHelper.isLauncherAppTarget(intent);
         synchronized (dataModel) {
             for (ItemInfo item : dataModel.itemsIdMap) {
+                // Origami: separate layouts (M4), only the target layout's items count
+                if (!app.lawnchair.layouts.LayoutEditRules.blocksInstall(separate, item.layout,
+                        targetLayout)) {
+                    continue;
+                }
                 if (item instanceof WorkspaceItemInfo) {
                     WorkspaceItemInfo info = (WorkspaceItemInfo) item;
                     if (item.getIntent() != null && info.user.equals(user)) {

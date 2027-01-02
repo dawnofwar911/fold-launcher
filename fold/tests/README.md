@@ -138,12 +138,18 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   Glance, page 0 included (1 Jan 2027, Alex: it went to a new page), top to bottom then left to
   right, so the first app under a Glance-only page 0 lands at the far left of the row under it on
   the cover and inner grids; the Glance's reserved rows and the "Move anywhere" Glance widget's
-  cells are never used; pages in order; DIY fine grid on cell boundaries.
+  cells are never used; pages in order; DIY fine grid on cell boundaries. Separate layouts (#117):
+  the cover and the inner screen share one path; inner pages in the inner page order, on the wide
+  inner grid (its right half counts).
 - `LauncherColorsSchemeTest`: the "Use launcher's colours" getScheme payload (origami-core
   `LauncherColors` v1): `version`, `updatedAt`, `source`, and an ARGB Int at `light.<role>` /
   `dark.<role>` for exactly the roles the settings scheme sets (dark leaves tertiaryContainer /
   onTertiaryContainer out), equal to the colours Origami's settings draw with; the change
   signature moves only when a colour or the source changes.
+- `LayoutCopyTest`: separate layouts M3, the copy that becomes the inner layout on the four sample
+  databases: every row once with a new id, pages 0+1 -> inner 0 (right page moved right by the cover's
+  columns, fine grid in sub-cells), dock unchanged, folder and widget-stack children follow their parent,
+  the page order, and the checks catch a missing row, an overlap and a copy not widened.
 - `LayoutFixturesTest`: the sample home databases in `fold/tests/fixtures/layouts` (anonymised
   `favorites` rows shaped like Alex's layout, made by `fold/tools/generate_layout_fixtures.py` from
   `fold/layouts/oneui-cover-example.json`: whole cells, DIY fine grid x24 with build 332's
@@ -209,6 +215,16 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   screen they apply to; compact cover rows stay as they were when they stop depending on
   fold-aware; on a device that doesn't fold there is one screen: only its own rows, no fold-only
   ones, no hint ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+- `SeparateLayoutsBindTest`: separate home screens, the inner layout itself (`WideHome`,
+  `LayoutBindSet`, `HomeLayouts.layoutForAddedItem`; plan M2): with Same home screen on every answer is
+  today's (two paired panels, the cover's grid, today's Glance rows and width, every item bound, new items
+  on the cover); with it off the inner screen is one wide page (panel count 1, no pairing, grid = today's
+  rows x twice today's columns unless set, fine grid included), the loader checks inner rows against the
+  inner grid, the cover's page 1 keeps no Glance rows, a full-width Glance is a wide item rather than a
+  paired overlay, a bind shows only the shown layout (folder contents with their folder), a prepared set
+  is used only while the model is unchanged, the fold timing line says whether it was preloaded, and new
+  items land in the layout (or folder) they're added to. Also widget span limits (grow to the larger
+  screen's grid, default to the smaller) and the every-page Glance on the wide page.
 - `SeparateLayoutsStorageTest`: separate home screens, storage (`HomeLayouts`, `WidgetIdRefs`;
   separate-layouts plan M1): with Same home screen on (the only state while `SeparateLayouts.AVAILABLE`
   is false) the loader reads only `favorites` even when `favorites_inner` exists and every write goes to
@@ -216,6 +232,10 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   layout; `favorites` recreated empty keeps the inner table; a linked widget id is deleted only once no
   row of either table uses it (removal on one screen, a stack member, an uninstall removing both rows
   and deleting the id once), and the ghost clean-up and system restore keep inner-only widgets.
+- `SeparateLayoutsWideBindTest` (Robolectric): a bind on the wide inner page on real launcher objects:
+  only the inner layout's items, all inside the wide grid with no overlap (the right half at x >= the
+  cover's columns), the cover binds only its own, the prepared set is used while the model is unchanged,
+  switch off binds the whole model as today; linked widget ids kept on a real SQLite database.
 - `SettingScopeRegistryTest`: the one scope registry (`SettingScopes`, docs/PER_SCREEN_SETTINGS.md
   "Scope registry"): every key in PreferenceManager, PreferenceManager2 and Folder style has exactly
   one scope (a new setting without one fails the build), every key keeps the scope it had before B+,
@@ -242,12 +262,14 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   About, build 380's Search bar above Search), and the one Undo row picks the newest undo.
 - `SettingsScreenshotTest`: screenshots of the real Settings pages (Robolectric + Roborazzi), compared
   with the images in [screenshots/](screenshots/README.md): Settings home on the cover (light, dark),
-  on a phone that doesn't fold, and the inner screen's two panes (light, Same settings off), Home screen › Dock (cover, inner,
-  inner dark, and the per-screen "Cover 5 · Inner 7" Dock icons row), App drawer, Search › Search
-  bar, Glance & Feed › Size and position, Look › Glass & blur (inner), Origami Dock (cover, with
-  "Applies to the inner screen"), Backup & import, About & troubleshooting and its Updates page
-  (cover and inner). A changed page fails with its new image and a diff in the unit test results.
-  Each golden shows something no other one does (TESTING.md rule 6).
+  on a phone that doesn't fold, and the inner screen's two panes (light, Same settings off; the light one is also the inner Home
+  screen page), Home screen on the cover (and with Same settings off: the "Foldable screens" switches
+  at the top since 1 Jan), Home screen › Dock (cover, inner, inner dark, and the per-screen
+  "Cover 5 · Inner 7" Dock icons row), App drawer, Search › Search bar, Glance & Feed › Size and
+  position, Look › Glass & blur (inner), Origami Dock (cover, with "Applies to the inner screen"),
+  Backup & import, About & troubleshooting and its Updates page (cover and inner). A changed page
+  fails with its new image and a diff in the unit test results. Each golden shows something no
+  other one does (TESTING.md rule 6).
 - `SystemColorSchemeTest`: accent System reads the system palettes with shade = 1000 - 10 x tone
   (the same mapping as Enhanced Glance / Enhanced Feed).
 - `UnfoldHingeTest`: Paper Unfold never slices an item at the hinge (`UnfoldHinge`): each item

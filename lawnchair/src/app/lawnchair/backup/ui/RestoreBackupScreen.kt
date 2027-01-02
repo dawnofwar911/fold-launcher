@@ -3,12 +3,12 @@ package app.lawnchair.backup.ui
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.drawable.BitmapDrawable
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,20 +18,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,9 +40,11 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import app.lawnchair.backup.LawnchairBackup
+import app.lawnchair.backup.preview.HomePreview
+import app.lawnchair.backup.preview.HomePreviewPair
+import app.lawnchair.backup.preview.HomePreviewSources
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.LocalNavController
-import app.lawnchair.ui.preferences.components.DummyLauncherBox
 import app.lawnchair.ui.preferences.components.controls.FlagSwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
@@ -144,34 +143,28 @@ fun ColumnScope.RestoreBackupOptions(
         }
     }
 
+    // Origami: the home inside the backup, both screens, drawn from its own layout rows over its
+    // wallpaper (or the still saved for the preview), else the theme's background
+    val preview by produceState<HomePreview?>(null, backup) { value = HomePreviewSources.fromBackup(context, backup) }
+    val previewWallpaper = remember(backup) {
+        (backup.wallpaper ?: backup.previewWallpaper)?.let { BitmapDrawable(context.resources, it) }
+    }
     if (isPortrait) {
-        DummyLauncherBox(
+        HomePreviewPair(
+            preview = preview,
+            wallpaper = previewWallpaper,
             modifier = Modifier
-                .padding(top = 8.dp)
-                .weight(1f)
-                .align(Alignment.CenterHorizontally)
-                .clip(MaterialTheme.shapes.large),
-            darkText = backup.info.previewDarkText,
-        ) {
-            val wallpaper = backup.wallpaper
-            if (contents.hasFlag(LawnchairBackup.INCLUDE_WALLPAPER) && wallpaper != null) {
-                Image(
-                    bitmap = wallpaper.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.FillHeight,
-                )
-            }
-            val screenshot = backup.screenshot
-            if (contents.hasFlag(LawnchairBackup.INCLUDE_LAYOUT_AND_SETTINGS) && screenshot != null) {
-                Image(
-                    bitmap = screenshot.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.FillHeight,
-                )
-            }
-        }
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                .weight(1f),
+            maxHeight = 420.dp,
+        )
+    } else {
+        HomePreviewPair(
+            preview = preview,
+            wallpaper = previewWallpaper,
+            modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp),
+            maxHeight = 280.dp,
+        )
     }
 
     PreferenceGroup(
@@ -190,6 +183,8 @@ fun ColumnScope.RestoreBackupOptions(
             setFlags = viewModel::setBackupContents,
             mask = LawnchairBackup.INCLUDE_WALLPAPER,
             label = stringResource(id = R.string.backup_content_wallpaper),
+            // Origami: a quiet grey reason when it can't be chosen
+            description = if (backupContents.hasFlag(LawnchairBackup.INCLUDE_WALLPAPER)) null else stringResource(R.string.origami_restore_no_wallpaper),
             enabled = backupContents.hasFlag(LawnchairBackup.INCLUDE_WALLPAPER),
         )
     }

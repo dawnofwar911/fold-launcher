@@ -282,6 +282,11 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 widgetView.getAppWidgetInfo();
         mDragLayer = dragLayer;
         InvariantDeviceProfile idp = LauncherAppState.getIDP(cellLayout.getContext());
+        // Origami: separate layouts (M2), the wide inner page's own grid bounds the resize
+        // (inv's grid everywhere else, exactly as before)
+        final DeviceProfile foldHomeDp = mLauncher.getDeviceProfile();
+        final int gridCols = foldHomeDp.isWideHome() ? foldHomeDp.getHomeColumns() : idp.numColumns;
+        final int gridRows = foldHomeDp.isWideHome() ? foldHomeDp.getHomeRows() : idp.numRows;
 
         int resizeMode;
         if (force) {
@@ -294,8 +299,8 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         if (unlimited) {
             mMinHSpan = 1;
             mMinVSpan = 1;
-            mMaxHSpan = idp.numColumns;
-            mMaxVSpan = idp.numRows;
+            mMaxHSpan = gridCols;
+            mMaxVSpan = gridRows;
             // If widget is resizable in any direction, make it resizable in both
             if (resizeMode != AppWidgetProviderInfo.RESIZE_NONE) {
                 resizeMode = AppWidgetProviderInfo.RESIZE_BOTH;
@@ -328,11 +333,11 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 mMinHSpan = quarter;
                 mMinVSpan = quarter;
             } else {
-                mMinHSpan = Math.max(quarter, Math.min(mFoldRawMinX, idp.numColumns));
-                mMinVSpan = Math.max(quarter, Math.min(mFoldRawMinY, idp.numRows));
+                mMinHSpan = Math.max(quarter, Math.min(mFoldRawMinX, gridCols));
+                mMinVSpan = Math.max(quarter, Math.min(mFoldRawMinY, gridRows));
             }
-            mMaxHSpan = idp.numColumns;
-            mMaxVSpan = idp.numRows;
+            mMaxHSpan = gridCols;
+            mMaxVSpan = gridRows;
             resizeMode = AppWidgetProviderInfo.RESIZE_BOTH;
             if (widgetView.getTag() instanceof ItemInfo foldInfo) {
                 mFoldUndo = app.lawnchair.diy.FoldDiyUndo.capture(foldInfo, widgetView);
@@ -349,7 +354,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         // Lawnchair: use the (possibly overridden) resizeMode so force/unlimited resize can
         // show handles even for widgets whose provider declares limited/no resizing.
         mVerticalResizeActive = (resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0 && (
-                (mMinVSpan < idp.numRows && mMaxVSpan > 1 && mMinVSpan < mMaxVSpan)
+                (mMinVSpan < gridRows && mMaxVSpan > 1 && mMinVSpan < mMaxVSpan)
                         || isWidgetVSpanInvalid);
         if (!mVerticalResizeActive) {
             mDragHandles[INDEX_TOP].setVisibility(GONE);
@@ -363,7 +368,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         // show handles even for widgets whose provider declares limited/no resizing.
         mHorizontalResizeActive =
                 (resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0 && (
-                        (mMinHSpan < idp.numColumns && mMaxHSpan > 1 && mMinHSpan < mMaxHSpan)
+                        (mMinHSpan < gridCols && mMaxHSpan > 1 && mMinHSpan < mMaxHSpan)
                                 || isWidgetHSpanInvalid);
         if (!mHorizontalResizeActive) {
             mDragHandles[INDEX_LEFT].setVisibility(GONE);

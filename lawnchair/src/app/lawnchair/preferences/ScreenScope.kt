@@ -25,6 +25,7 @@ import app.lawnchair.folderstyle.FoldFolderStyleValues
 import app.lawnchair.foldmotion.FoldBindTimer
 import app.lawnchair.foldmotion.FoldMotion
 import app.lawnchair.preferences.scope.FoldRecreate
+import app.lawnchair.preferences.scope.GlanceHeightSplit
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.preferences.scope.SettingScopes
@@ -202,6 +203,10 @@ object ScreenScope {
             // Glance backdrop per screen: one shared value until the inner copies are seeded
             SettingScopes.plateSplitPending = runCatching {
                 sp.getInt(GlancePlateSplit.KEY_DONE, 0) != GlancePlateSplit.DONE
+            }.getOrDefault(true)
+            // Glance height per screen: one shared value until the inner copy is seeded
+            SettingScopes.heightSplitPending = runCatching {
+                sp.getInt(GlanceHeightSplit.KEY_DONE, 0) != GlanceHeightSplit.DONE
             }.getOrDefault(true)
             checkCrashLoop(sp)
             migrateScreenOnly(sp)

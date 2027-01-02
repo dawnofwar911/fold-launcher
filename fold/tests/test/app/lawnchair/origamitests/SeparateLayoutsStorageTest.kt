@@ -34,10 +34,20 @@ class SeparateLayoutsStorageTest {
     private fun rows(list: List<LayoutFixtures.Row>) =
         list.filter { it.itemType == LayoutFixtures.APPWIDGET }.map { it.id to it.appWidgetId }
 
-    // ---- The switch stays off in M1 ----
+    // ---- The switch: available from M3, off unless turned on (SeparateLayoutsWideBindTest) ----
 
-    @Test fun theSwitchCantBeTurnedOnInM1() {
-        assertFalse("M1 ships storage only; M2's per-layout bind sets AVAILABLE", SeparateLayouts.AVAILABLE)
+    @Test fun theSwitchIsAvailableFromM3AndCountsOnlyOnAFoldable() {
+        assertTrue("M3 adds the migration and the Settings row", SeparateLayouts.AVAILABLE)
+        // A phone that doesn't fold (or a foldable acting as one, FoldDevice, 2 Jan 2027) is one
+        // screen with the cover's home, whatever a backup from a foldable stored
+        for ((stored, foldable, on) in listOf(
+            Triple(true, true, true),
+            Triple(true, false, false),
+            Triple(false, true, false),
+            Triple(false, false, false),
+        )) {
+            assertEquals("stored $stored, foldable $foldable", on, SeparateLayouts.effectiveOn(stored, foldable))
+        }
     }
 
     @Test fun loaderIgnoresTheInnerTableWhenOff() {

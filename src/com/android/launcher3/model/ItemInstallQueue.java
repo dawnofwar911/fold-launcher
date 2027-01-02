@@ -142,8 +142,26 @@ public class ItemInstallQueue {
             return;
         }
 
+        // Origami: separate layouts (M4), each entry goes to the layout it was queued for
+        final boolean separate = app.lawnchair.layouts.SeparateLayouts.isOn(mContext);
         List<Pair<ItemInfo, Object>> installQueue = mItems.stream()
-                .map(info -> info.getItemInfo(mContext))
+                .map(info -> {
+                    Pair<ItemInfo, Object> p = info.getItemInfo(mContext);
+                    if (p != null && p.first != null) {
+                        p.first.layout = app.lawnchair.layouts.LayoutEditRules.layoutAtFlush(
+                                info.queuedLayout, separate);
+                        if (separate) {
+                            Log.i(app.lawnchair.layouts.LayoutEditRules.TAG,
+                                    "install queue: " + getIntentPackage(info.intent) + " -> "
+                                    + app.lawnchair.layouts.HomeLayouts.name(p.first.layout)
+                                    + " layout (queued for "
+                                    + (info.queuedLayout == null ? "no screen, before M4"
+                                            : app.lawnchair.layouts.HomeLayouts.name(
+                                                    info.queuedLayout)) + ")");
+                        }
+                    }
+                    return p;
+                })
                 .collect(Collectors.toList());
         // Add the items and clear queue
         if (!installQueue.isEmpty()) {
@@ -217,6 +235,9 @@ public class ItemInstallQueue {
     }
 
     private void queuePendingShortcutInfo(PendingInstallShortcutInfo info) {
+        // Origami: separate layouts (M4), stamped with the screen in use now, so folding before
+        // the queue is flushed doesn't move it to the other screen
+        info.stampLayout(mContext);
 
         // Queue the item up for adding if launcher has not loaded properly yet
         MODEL_EXECUTOR.post(() -> {
@@ -261,6 +282,13 @@ public class ItemInstallQueue {
 
         final Intent intent;
 
+        /**
+         * Origami: the layout this entry was queued for (separate layouts, M4), also kept in the
+         * intent as {@link app.lawnchair.layouts.LayoutEditRules#EXTRA_QUEUE_LAYOUT} so the
+         * persisted queue keeps it; null when it has none (queued before M4, or separate off).
+         */
+        @Nullable Integer queuedLayout;
+
         @Nullable ShortcutInfo shortcutInfo;
         @Nullable AppWidgetProviderInfo providerInfo;
 
@@ -301,6 +329,39 @@ public class ItemInstallQueue {
         @Nullable
         public Intent getIntent() {
             return intent;
+        }
+
+        /** Origami: stamps the screen in use, once (separate layouts on only). */
+        void stampLayout(Context context) {
+            if (queuedLayout != null
+                    || !app.lawnchair.layouts.SeparateLayouts.isOn(context)) {
+                return;
+            }
+            boolean inner;
+            Launcher launcher = Launcher.ACTIVITY_TRACKER.getCreatedContext();
+            if (launcher != null && launcher.getDeviceProfile() != null) {
+                inner = launcher.getDeviceProfile().getHomeLayout()
+                        == app.lawnchair.layouts.HomeLayouts.INNER;
+            } else {
+                inner = app.lawnchair.preferences.ScreenScope.displayScreen()
+                        == app.lawnchair.preferences.ScreenScope.Screen.INNER;
+            }
+            setQueuedLayout(app.lawnchair.layouts.LayoutEditRules.stampAtQueue(true, inner));
+        }
+
+        void setQueuedLayout(int layout) {
+            queuedLayout = layout;
+            intent.putExtra(app.lawnchair.layouts.LayoutEditRules.EXTRA_QUEUE_LAYOUT, layout);
+        }
+
+        /** The intent as Launcher3 compares it: without Origami's stamp. */
+        private static String unstamped(Intent i) {
+            if (!i.hasExtra(app.lawnchair.layouts.LayoutEditRules.EXTRA_QUEUE_LAYOUT)) {
+                return i.toUri(0);
+            }
+            Intent copy = new Intent(i);
+            copy.removeExtra(app.lawnchair.layouts.LayoutEditRules.EXTRA_QUEUE_LAYOUT);
+            return copy.toUri(0);
         }
 
         @SuppressWarnings("NewApi")
@@ -370,7 +431,8 @@ public class ItemInstallQueue {
 
                 boolean userMatches = user.equals(other.user);
                 boolean itemTypeMatches = itemType == other.itemType;
-                boolean intentMatches = intent.toUri(0).equals(other.intent.toUri(0));
+                // Origami: the same app queued on both screens is one entry (the first stamp)
+                boolean intentMatches = unstamped(intent).equals(unstamped(other.intent));
                 boolean shortcutInfoMatches = shortcutInfo == null
                         ? other.shortcutInfo == null
                         : other.shortcutInfo != null
@@ -397,6 +459,18 @@ public class ItemInstallQueue {
     }
 
     private PendingInstallShortcutInfo decode(int itemType, UserHandle user, Intent intent) {
+        // Origami: separate layouts (M4), the stamp the entry was persisted with
+        PendingInstallShortcutInfo info = decodeEntry(itemType, user, intent);
+        if (info != null && intent != null
+                && intent.hasExtra(app.lawnchair.layouts.LayoutEditRules.EXTRA_QUEUE_LAYOUT)) {
+            info.setQueuedLayout(intent.getIntExtra(
+                    app.lawnchair.layouts.LayoutEditRules.EXTRA_QUEUE_LAYOUT,
+                    app.lawnchair.layouts.HomeLayouts.COVER));
+        }
+        return info;
+    }
+
+    private PendingInstallShortcutInfo decodeEntry(int itemType, UserHandle user, Intent intent) {
         switch (itemType) {
             case Favorites.ITEM_TYPE_APPLICATION:
                 return new PendingInstallShortcutInfo(intent.getPackage(), user);

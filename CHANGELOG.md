@@ -4,6 +4,25 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Glance size: no Cover / Inner chips (draft #117, 2 Jan 2027)
+- Glance & Feed › Size and position no longer has the Cover / Inner chips above Height. While the
+  screens keep their own Glance height, Height changes the screen you're editing (the one you're
+  holding, or the one the Cover/Inner pill shows), which is also the screen the preview shows.
+  The grey "Cover x · Inner y" line stays on Height; each screen's height and Undo work as before.
+
+### Home screen › Foldable screens, clearer switches (draft #117, 2 Jan 2027)
+- "Same home screen on both screens" is now **Inner screen uses cover home**, at the top of Both
+  screens, with no grey line under it. While it's off, **Copy cover home** (pages, folders, apps
+  and widgets) and **Start fresh** (dock and an empty page) sit right under it; Undo is as before.
+- "Same settings on both screens" is now **Inner screen uses cover grid and icons**, with the grey
+  line "Also labels and dock".
+- Only the names and order change: on still means the inner screen follows the cover, and nothing
+  stored changes.
+- The group is now called **Foldable screens**. On a phone that doesn't fold (or with Developer
+  options › Act as a phone that doesn't fold) the group and its search entries are hidden, home is
+  the cover's one layout and the Glance uses one height, even if a backup from a foldable had
+  separate home screens; the inner layout and its settings are kept.
+
 ### Use GestureNavContract API back in Developer options; foldables always found (2 Jan 2027)
 - Use GestureNavContract API (Android's enhanced animations with gesture navigation) is untested on
   Origami, so it has left Look › Motion for Developer options › Experimental, where it sat before
@@ -53,7 +72,7 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   fix it, instead of sitting greyed out: Glance & Feed › Show feed with no feed app says
   "Needs Enhanced Feed · Get it" and opens the download (or "Open it" when Enhanced Feed is
   installed but not connected); Developer options › Force screen profile says it needs separate
-  settings for each screen and takes you to Settings, where Same settings on both screens is.
+  settings for each screen and takes you to Settings, where Inner screen uses cover grid and icons is.
 - About › Updates › Update channel uses the same connected buttons as Origami's other choices,
   with the line on what each channel gets under them.
 - Connected choice buttons never cut a label short ("Autom…"): when a label wouldn't fit at the
@@ -81,6 +100,19 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - Unchanged: picking a new height still shows what moves and waits for Apply (apps move, Undo on
   home), Cancel keeps everything, and the grey "Both screens" / "Inner screen" hints, the Full
   width line and the Move anywhere note stay.
+
+### Glance height per screen (draft #117, 1 Jan 2027)
+- With **Same settings on both screens** off, the At a Glance height is now set for each screen:
+  Glance & Feed › Glance size › Height shows "Cover 1 · Inner 2", with a Cover screen / Inner
+  screen choice, the preview and Apply for the screen you pick. With Same settings on, one height
+  for both, as before. Width is still for the inner screen only.
+- Nothing changes when you update: both screens start at the height you have now (a settings
+  backup, "before Glance height per screen", is saved first).
+- With separate home screens, each screen's apps and widgets make room for that screen's own
+  Glance. With one home screen for both, the layout keeps room for the taller of the two Glances,
+  so nothing ever sits under the Glance on either screen and folding never moves anything; the
+  screen with the shorter Glance has a little empty space under it.
+- Undo (the snackbar, or Undo last Glance resize) puts back only the screen you resized.
 
 ### Wide At a Glance uses its space (2 Jan 2027)
 - On the unfolded inner screen, the wide Glance's detail panel now grows with the Glance: its text
@@ -178,6 +210,45 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   was changed by the crash; the size you set before it was kept.
 - The debug zip keeps the log from before a crash: a very long crash trace is shortened instead of
   filling the log files.
+
+### Separate home screens start fresh, like One UI (draft #117, 1 Jan 2027)
+- Turning off **Same home screen on both screens** no longer copies the cover to the inner screen
+  as linked items. The inner screen starts fresh: its own copy of the dock, an empty page and the
+  Glance. Backups first; Undo puts it back.
+- New under Home screen › Foldable screens while separate: **Copy cover home to inner screen** (every
+  page, folder, app and widget as its own copy; widgets get their own ids, one "allow widgets"
+  prompt at most, "Tap to set up" for widgets with their own set-up) and **Start inner screen
+  fresh**. Each shows both screens as they'd be after, takes a safety backup and has Undo.
+- Turning **Same home screen** back on has Undo too. Make separate only shows for widgets still
+  linked from earlier test builds. "Tap to finish setup" on widgets now reads "Tap to set up".
+- Debug logs: FoldLayout "copy cover home to inner screen: …", "start inner screen fresh: …",
+  "inner layout: Undo …", "copy cover home: bind prompt …".
+- New apps go in the first free space below the Glance on either screen's layout: the inner
+  screen's pages while unfolded, the cover's while folded (same rule on both), not on a new page
+  each time. Log FoldLayout "install queue: searched N pages of the cover/inner layout …".
+
+### Backup and restore previews show both screens from the layout itself (1 Jan 2027)
+- The restore screen showed an empty dark box: safety backups (Undo, Older safety backups) only
+  ever held a plain placeholder picture, and the preview only drew that picture. Every preview is
+  now drawn from the layout's own rows (icons, folders, widget boxes, dock): the cover and the inner
+  screen side by side, each at its own shape and grid, with a small grey "Cover screen" /
+  "Inner screen" under it, over the backup's wallpaper when it has one, else the theme background.
+- Where it shows: Create backup (the home being saved), Restore backup (the home inside the file,
+  also Undo last restore/import and each older safety backup), Undo import (layout file),
+  Import layout's own Undo, Restore home from before the Glance resize, Restore layout from before
+  DIY, Nova Launcher backup and Layout file imports (before you import). The Undo rows that had a
+  text-only "are you sure" now show the home they put back above it.
+- New backups keep a small preview-only still of the wallpaper when the wallpaper itself can't be
+  saved (a live wallpaper); it is never restored.
+- The Wallpaper switch says why when it can't be used: "Wallpaper can't be saved on this phone"
+  (Create backup, live wallpaper) or "This backup has no wallpaper" (Restore).
+- Debug logs: FoldBackupPreview "home preview: …" lines (grid, items, dock, pages per screen, icons).
+- Separate home screens (test build #112): backups now keep the "Same home screen on both screens"
+  switch and the inner grid, and restoring one brings them back. A backup from before separate
+  home screens restores to the same home screen on both screens. Previews draw the inner screen's
+  own home (one wide page) when the backup, or the home being saved, had separate home screens
+  on; previews of copies that only put back the cover's home (Glance resize, DIY, Import layout
+  and its Undo) show the inner home as it stays.
 
 ### Timer buttons on the Glance: Stop stands out (1 Jan 2027)
 - With Enhanced Glance's timer buttons (its glance-nightly 235 or later), a ringing timer's **Stop**

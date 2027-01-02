@@ -50,20 +50,32 @@ class LawnchairBackup(
     var screenshot: Bitmap? = null
     var wallpaper: Bitmap? = null
 
+    /**
+     * Origami: a small still of the wallpaper for the preview only, saved when the wallpaper itself
+     * couldn't be (a live wallpaper, no access). Never restored.
+     */
+    var previewWallpaper: Bitmap? = null
+
     suspend fun readInfoAndPreview() {
         var tmpScreenshot: Bitmap? = null
         var tmpWallpaper: Bitmap? = null
+        var tmpPreviewWallpaper: Bitmap? = null
         readZip(
             mapOf(
                 INFO_FILE_NAME to { info = BackupInfo.newBuilder().mergeFrom(it).build() },
                 SCREENSHOT_FILE_NAME to { tmpScreenshot = BitmapFactory.decodeStream(it) },
                 WALLPAPER_FILE_NAME to { tmpWallpaper = BitmapFactory.decodeStream(it) },
+                PREVIEW_WALLPAPER_FILE_NAME to { tmpPreviewWallpaper = BitmapFactory.decodeStream(it) },
             ),
         )
         val size = max(info.previewWidth, info.previewHeight).coerceAtMost(4000)
         screenshot = tmpScreenshot?.scaleDownTo(size)
         wallpaper = tmpWallpaper?.scaleDownToDisplaySize(context)
+        previewWallpaper = tmpPreviewWallpaper
     }
+
+    /** Origami: copies the entries named [names] into [dir]; returns the names it found. */
+    suspend fun extract(names: Set<String>, dir: File): Set<String> = extractZip(context, uri, names, dir)
 
     /**
      * Restores the selected contents; the caller then restarts the app.
@@ -141,9 +153,18 @@ class LawnchairBackup(
         private const val DIY_MODE_FILE_NAME = "fold_diy_mode.xml"
         private const val GLANCE_PLACEMENT_FILE_NAME = "fold_glance_placement.xml"
 
+        // Origami: separate layouts (M3): the "Same home screen on both screens" switch and the
+        // inner grid (SeparateLayouts.PREFS). A backup without it (from before separate layouts)
+        // restores to the same home screen on both screens, see separateLayoutsOff.
+        const val SEPARATE_LAYOUTS_FILE_NAME = RestoreLogic.SEPARATE_LAYOUTS_FILE
+
         const val INFO_FILE_NAME = "info.pb"
         const val WALLPAPER_FILE_NAME = "wallpaper.png"
         const val SCREENSHOT_FILE_NAME = "screenshot.png"
+
+        // Origami: preview-only wallpaper still (see previewWallpaper)
+        const val PREVIEW_WALLPAPER_FILE_NAME = "preview_wallpaper.jpg"
+        private const val PREVIEW_WALLPAPER_HEIGHT = 960
         const val LAUNCHER_DB_FILE_NAME = "launcher.db"
         const val RESTORED_DB_FILE_NAME = "restored.db"
 
@@ -170,6 +191,47 @@ class LawnchairBackup(
         const val INCLUDE_WALLPAPER = 1 shl 1
 
         const val MIME_TYPE = "application/zip"
+
+        /** Origami: copies the entries of the zip at [uri] named [names] into [dir]; returns those found. */
+        suspend fun extractZip(context: Context, uri: Uri, names: Set<String>, dir: File): Set<String> = withContext(Dispatchers.IO) {
+            val found = HashSet<String>()
+            dir.mkdirs()
+            context.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd ->
+                FileInputStream(pfd.fileDescriptor).use { inStream ->
+                    ZipInputStream(inStream).use { zipIs ->
+                        while (true) {
+                            val entry = zipIs.nextEntry ?: break
+                            val name = entry.name
+                            // Only plain names; never a path out of [dir]
+                            if (name !in names || name.contains('/') || name.contains("..")) continue
+                            File(dir, name).outputStream().use { out -> zipIs.copyTo(out) }
+                            found += name
+                        }
+                    }
+                }
+            }
+            found
+        }
+
+        /** Origami: the preview still of the wallpaper, as small JPEG bytes, or null. */
+        private fun previewWallpaperJpeg(context: Context): ByteArray? = runCatching {
+            val access = app.lawnchair.util.FileAccessManager.getInstance(context).wallpaperAccessState.value ==
+                app.lawnchair.util.FileAccessState.Full
+            val drawable = app.lawnchair.wallpaper.PreviewWallpaper.load(context, access).drawable ?: return@runCatching null
+            val w = drawable.intrinsicWidth
+            val h = drawable.intrinsicHeight
+            val outH = PREVIEW_WALLPAPER_HEIGHT
+            val outW = if (w > 0 && h > 0) (outH * w.toFloat() / h).toInt().coerceIn(1, outH * 2) else outH / 2
+            val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            drawable.setBounds(0, 0, outW, outH)
+            drawable.draw(canvas)
+            java.io.ByteArrayOutputStream().use { bytes ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
+                bitmap.recycle()
+                bytes.toByteArray()
+            }
+        }.onFailure { Log.w(TAG, "No preview wallpaper for the backup", it) }.getOrNull()
         val EXTRA_MIME_TYPES = arrayOf(MIME_TYPE, "application/x-zip", "application/octet-stream")
 
         val contentOptions = listOf(
@@ -193,7 +255,24 @@ class LawnchairBackup(
                 FOLDER_STYLE_FILE_NAME to folderStyleFile(context),
                 DIY_MODE_FILE_NAME to sharedPrefsFile(context, DIY_MODE_FILE_NAME),
                 GLANCE_PLACEMENT_FILE_NAME to sharedPrefsFile(context, GLANCE_PLACEMENT_FILE_NAME),
+                SEPARATE_LAYOUTS_FILE_NAME to sharedPrefsFile(context, SEPARATE_LAYOUTS_FILE_NAME),
             )
+        }
+
+        /**
+         * Origami: writes [destination] as the separate-layouts settings file with the switch off
+         * ("Same home screen on both screens"), keeping every other value of [current] (the inner
+         * grid) when there is one. Used when a restored layout comes from a backup without the
+         * file: that home was the same on both screens, and it has no inner layout to show.
+         */
+        @JvmStatic
+        fun separateLayoutsOff(current: File?, destination: File) {
+            rewritePreferences(current?.takeIf { it.exists() }, destination, { it == RestoreLogic.SEPARATE_LAYOUTS_KEY_ON }) {
+                startTag(null, "boolean")
+                attribute(null, "name", RestoreLogic.SEPARATE_LAYOUTS_KEY_ON)
+                attribute(null, "value", "false")
+                endTag(null, "boolean")
+            }
         }
 
         /**
@@ -237,14 +316,24 @@ class LawnchairBackup(
                 }
                 val infoFile = File(stagingDir, INFO_FILE_NAME)
                 val gridPrefs = gridPreferences(infoFile, File(stagingDir, PREFS_FILE_NAME))
+                // Origami: a layout from before separate layouts comes back as the same home
+                // screen on both screens (its database has no inner layout)
+                val separateOff = RestoreLogic.separateLayoutsOffForRestore(
+                    stagedSeparateFile = File(stagingDir, SEPARATE_LAYOUTS_FILE_NAME).exists(),
+                    stagedLauncherDb = stagedLauncherDb.exists(),
+                )
                 getFiles(context, forRestore = true).forEach { (name, destination) ->
                     val staged = File(stagingDir, name)
                     val updateGrid = name == PREFS_FILE_NAME && gridPrefs.isNotEmpty()
-                    if (!staged.exists() && !updateGrid) return@forEach
+                    val switchOff = name == SEPARATE_LAYOUTS_FILE_NAME && separateOff
+                    if (!staged.exists() && !updateGrid && !switchOff) return@forEach
                     destination.parentFile?.mkdirs()
                     val copy = File(destination.path + RESTORING_SUFFIX)
                     replacements += copy to destination
-                    if (updateGrid) {
+                    if (switchOff) {
+                        separateLayoutsOff(readablePrefsFile(destination), copy)
+                        Log.i(TAG, "separate layouts: the backup is from before separate layouts; same home screen on both screens")
+                    } else if (updateGrid) {
                         // With no preferences in the archive, retain the current settings.
                         val source = staged.takeIf { it.exists() } ?: readablePrefsFile(destination)
                         rewritePreferences(source, copy, { it in gridPrefs.keys }) {
@@ -740,6 +829,12 @@ class LawnchairBackup(
                 .setPreviewDarkText(wallpaperSupportsDarkText)
                 .build()
 
+            // Origami: without the wallpaper itself, a small still so the restore preview shows it
+            val previewStill = if (contents.hasFlag(INCLUDE_LAYOUT_AND_SETTINGS)) {
+                withContext(Dispatchers.IO) { previewWallpaperJpeg(context) }
+            } else {
+                null
+            }
             val pfd = context.contentResolver.openFileDescriptor(fileUri, "w")!!
             withContext(Dispatchers.IO) {
                 pfd.use {
@@ -747,13 +842,19 @@ class LawnchairBackup(
                         out.putNextEntry(ZipEntry(INFO_FILE_NAME))
                         info.writeTo(out)
 
+                        var wallpaperSaved = false
                         if (contents.hasFlag(INCLUDE_WALLPAPER)) {
                             val wallpaperManager = WallpaperManager.getInstance(context)
                             val wallpaperBitmap = wallpaperManager.drawable?.toBitmap()
                             if (wallpaperBitmap != null) {
                                 out.putNextEntry(ZipEntry(WALLPAPER_FILE_NAME))
                                 wallpaperBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                                wallpaperSaved = true
                             }
+                        }
+                        if (!wallpaperSaved && previewStill != null) {
+                            out.putNextEntry(ZipEntry(PREVIEW_WALLPAPER_FILE_NAME))
+                            out.write(previewStill)
                         }
                         if (contents.hasFlag(INCLUDE_LAYOUT_AND_SETTINGS)) {
                             out.putNextEntry(ZipEntry(SCREENSHOT_FILE_NAME))

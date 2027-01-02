@@ -5,11 +5,13 @@ Decided by Alex on 31 Dec 2026 (work/settings-redesign-v2/NOTES.md, "Decision").
 
 ## What it does
 
-The switch, **Same settings on both screens** ("One layout for the cover and inner screen"), is the
-first row of Settings itself (foldables only), above Home screen: it changes Home, Apps, Search,
-Gestures, Look and the dock, so it is not on one page (settings redesign, P1). The old caption
-under the search ("Both screens share settings") is gone. Settings search finds it ("mirroring",
-"same settings"); the result clears the search, showing the switch on top.
+The switch, **Same settings on both screens** ("One layout for the cover and inner screen"), is at
+the top of Settings › Home screen (foldables only), in a small **Both screens** group with **Same
+home screen on both screens**, where One UI keeps Cover screen mirroring (moved there 1 Jan 2027;
+it was the first row of Settings itself before). It still changes Home, Apps, Search, Gestures,
+Look and the dock. The old caption
+under the search ("Both screens share settings") is gone. Settings search finds both switches ("mirroring",
+"same settings", "same home screen"); the result opens Home screen at the switch.
 
 - **On:** both screens use one set of settings. Every row shows one value.
 - **Off:** each screen keeps its own value of every per-screen setting (the registry's
@@ -27,6 +29,39 @@ under the search ("Both screens share settings") is gone. Settings search finds 
 
 Stored inverted, as before: `pref_foldPerScreenSettings` true means the screens are separate. The
 cover's values live under each key, the inner screen's under `key__inner`.
+
+## Same home screen on both screens (separate home screens)
+
+The second switch of **Both screens** is about what is *on* home, not settings. Changed 1 Jan 2027
+(16:15, Alex, modelled on One UI with Cover screen mirroring off):
+
+- **Turning it off (separate):** the inner screen starts fresh, it no longer gets a copy of the
+  cover. Its default view is the cover's dock copied as the inner screen's own items (folders and
+  app pairs with their apps), an empty first page, and the Glance on it when the Glance is on. A
+  safety backup and a settings backup are taken first; the change is one checked, all-or-nothing
+  write; the Undo bar puts the inner screen back as it was and the switch back on. An inner home
+  kept from an earlier time asks **Use it again** / **Start fresh**.
+- **Turning it back on:** both screens show the cover's home again; the inner home is kept. Undo.
+- **While separate**, two rows under the switch (same quiet style, grey one-line subtitles):
+  - **Copy cover home to inner screen** ("Pages, folders, apps and widgets"): every page, folder,
+    app and widget of the cover as fully independent items. Cover pages pair onto the wide inner
+    page (0+1 → page 0, 2+3 → page 1). Every widget gets its own new widget id: bound silently
+    where Android allows; otherwise Android's bind prompt opens **once** for the whole copy and,
+    allowed, the rest are bound without asking. A widget with its own set-up screen, or one whose
+    bind was declined, shows a quiet **Tap to set up** placeholder on the inner screen (no chain of
+    set-up screens). Nothing stays linked to the cover.
+  - **Start inner screen fresh** ("Dock and an empty page"): back to the default inner view.
+  - Both open a sheet with the cover and the inner screen as they would be after (the backup
+    preview renderer), then **OK**. A safety backup first ("Before copying the cover home" /
+    "Before starting the inner screen fresh" under Backup & import › Undo); the cover's rows are
+    never written; inner rows are replaced only after the backup and are kept for the **Undo** bar
+    (8 s), which also gives back the widget ids the copy made. Logged under `FoldLayout`.
+- **Make separate** (widget long-press) is no longer needed: no new setup links a widget. It still
+  shows for a widget that is linked from an M3/M4 test build, so those can be split by hand; they
+  are not split automatically (a load never opens bind prompts or changes widgets on its own).
+- The changes run outside the Settings screen: folding, unfolding or rotating mid-change never
+  stops one halfway (it finishes, or its checked write rolls back), and the Undo bar and the bind
+  prompt come back with the screen.
 
 ## Rows
 
@@ -170,6 +205,61 @@ The wide Glance's small cards and boxed figures (Dashboard, Card + tiles) follow
 settings of the screen they are on (`GlanceWideTileLook`, 1 Jan 2027): frosted glass only with
 Background plate and Frosted glass on and no one plate drawn behind them; otherwise a light tint
 with no blur. Before, they drew the widgets' Glass & blur glass even with Frosted glass off.
+
+## Glance height per screen (1 Jan 2027)
+
+Alex (1 Jan 2027 21:39): the built-in At a Glance height is set per screen, like the backdrop.
+Glance & Feed › Glance size › **Height** (`glance_height_rows`, DataStore) is in `PER_SCREEN`
+(42 keys), out of `SHARED`. Width (`glance_width`) stays inner-screen only.
+
+- **Same settings on both screens on:** one height for both screens, as before (the Height row
+  says "Both screens").
+- **Off:** the cover reads `glance_height_rows`, the inner screen `glance_height_rows__inner`. The
+  Height row shows **Cover x · Inner y**, a Cover screen / Inner screen choice (the screen you're
+  holding first), and the Now / After preview and Apply for the chosen screen. The Glance size
+  row's summary says "Cover 1 · Inner 2 rows" when they differ. The plate rows are enabled when
+  either screen's Glance is 2 rows or more.
+
+**Which height each home layout keeps free** (`GlanceHeightSplit.layoutRows`, used by the reflow,
+the loader's placement check, drops, resizes and new-app placement through
+`GlancePlacement.layoutRows` / `reservedRows` / `SeparateLayouts.glanceReservedRows`):
+
+- **Separate home screens** ("Same home screen on both screens" off): the cover layout reflows
+  for the cover's height, the inner layout for the inner screen's. Changing one screen's height
+  reflows only that screen's layout.
+- **One home screen for both** (on): the shared layout keeps the **larger** of the two heights
+  free, and each screen draws its Glance at its own height (`GlancePlacement.rows`, capped by the
+  layout's rows). On the screen with the smaller Glance the difference is empty rows under it.
+  Chosen because it is the only safe option with one layout: items have one position for both
+  screens, so "per-screen rows" would put items under the taller Glance on the other screen (the
+  loader's placement check would then drop them), and reflowing on every fold would move items
+  each time you fold. With the larger height nothing can be under the Glance on either screen and
+  folding never moves anything; a change that alters the larger height reflows the shared layout.
+
+**Undo:** each reflow snapshot also keeps each screen's height before and after, and the load it
+was recorded in. Undo (snackbar or Settings › Glance & Feed › **Undo last Glance resize**) puts
+back only the screen(s) that resize changed (`GlanceHeightSplit.undoHeights`); the other screen's
+height is left as it is, even if it changed since. A resize of one layout drops the other layout's
+snapshot from an earlier resize, so Undo is always the last resize only. The Undo row names the
+screen ("Inner screen: Glance back to 2 rows…") when one screen was resized. A size a layout
+can't take puts back only that screen (both while the layout is shared). Restore home from before
+the Glance resize puts back the cover's height (and the inner screen's too while the layout is
+shared). Nothing is ever deleted or shrunk; the usual copy, checked write and Undo apply.
+
+**Migration** (`GlanceHeightSplitMigration`, once, after the backdrop step; logged under
+FoldScreenScope):
+1. Backup of every store, "before Glance height per screen" (files/settings_backup/); if it fails
+   nothing changes and it is tried again next start.
+2. Until it is done the height still reads shared (`SettingScopes.heightSplitPending`).
+3. The inner screen's copy takes the one height both screens read until now
+   (`GlanceHeightSplit.plan`, the same seeding as the backdrop's); an unset height stays the default
+   on both (a stale inner copy is removed). Nothing moves on either screen: each layout's Glance
+   rows are what they were. Marker `fold_glance_height_split_migrated` = 1.
+4. Developer options › Restore settings with that backup puts its one height back on both screens.
+
+Enhanced Glance's host settings still tag Height "both" (like the backdrop: a value on both
+screens, each its own); it reads and "Make Glance bigger" writes the height of the screen in use.
+No contract change.
 
 ## Dock icons and drawer columns (settings redesign, 31 Dec 2026)
 
