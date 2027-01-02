@@ -4,6 +4,11 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### One Glance preview (2 Jan 2027)
+- Settings › Glance & Feed no longer opens with a "Preview" card. The Glance's only preview is now
+  the live one on Glance & Feed › Size and position. Everything else on the page is unchanged. The
+  Glance's own settings, opened from the Glance on the home screen, still show their preview.
+
 ### No new build for changes that don't reach the app (2 Jan 2027)
 - A change that only touches docs (docs/, any .md, LICENSE, NOTICE, issue templates) or only tests (fold/tests: tests,
   fixtures, screenshot goldens) no longer makes a new APK or fold-nightly. Tests-only changes still
