@@ -1,21 +1,16 @@
 package app.lawnchair.origamitests
 
-import app.lawnchair.preferences.ScreenOnly
-import app.lawnchair.preferences.ScreenScope
-import app.lawnchair.preferences.ScreenScope.Screen
 import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences.scope.SplitRowRule
 import app.lawnchair.preferences.scope.SplitRowRule.Mode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Origami settings B+ rows (docs/PER_SCREEN_SETTINGS.md, "Rows"): with "Same settings on both
  * screens" on every row is the plain control; off, a per-screen row is split ("Cover x · Inner y"
- * and the two-value dialog) unless its control can't be drawn for the other screen; screen-only
- * rows are hidden on the other screen whatever the switch says.
+ * and the two-value dialog) unless its control can't be drawn for the other screen. Which
+ * screen-only rows are shown: ScreenOnlyTest.
  */
 class SettingsBPlusRowsTest {
 
@@ -83,22 +78,5 @@ class SettingsBPlusRowsTest {
 
     @Test fun splitKeysLeavePairsOut() {
         assertEquals(listOf("home_icon_size_factor"), SplitRowRule.splitKeys(listOf("pref_hotseatColumns", "home_icon_size_factor", "icon_shape"), SettingScopes::isPerScreen) { it in pairs })
-    }
-
-    @Test fun screenOnlyRowsAreShownOnBothScreensWhateverTheSwitch() {
-        // 1 Jan 2027: seen and edited on either screen, with a grey hint on the other one
-        for (separate in listOf(false, true)) {
-            val cover = ScreenScope.UiState(enabled = separate, editing = Screen.COVER, physical = Screen.COVER)
-            val inner = ScreenScope.UiState(enabled = separate, editing = Screen.INNER, physical = Screen.INNER)
-            assertTrue(ScreenOnly.shown("pref_origamiDockEnabled", cover))
-            assertTrue(ScreenOnly.shown("pref_origamiDockEnabled", inner))
-            assertTrue(ScreenOnly.shown("fold_drawer_compact_cover", cover))
-            assertTrue(ScreenOnly.shown("fold_drawer_compact_cover", inner))
-            assertTrue(ScreenOnly.shown("home_icon_size_factor", cover))
-            assertTrue(ScreenOnly.shown("home_icon_size_factor", inner))
-            assertEquals(Screen.INNER, ScreenOnly.hintFor("pref_origamiDockEnabled", cover))
-            assertEquals(null, ScreenOnly.hintFor("pref_origamiDockEnabled", inner))
-            assertEquals(Screen.COVER, ScreenOnly.hintFor("fold_drawer_compact_cover", inner))
-        }
     }
 }

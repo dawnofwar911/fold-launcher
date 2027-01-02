@@ -167,13 +167,7 @@ object ScreenScope {
     private val enabledListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
         if (key == FoldDevice.KEY_ACT_NOT_FOLDABLE || key == KEY_DEVELOPER_SHOWN) {
             val act = readActNotFoldable(sp)
-            if (act != FoldDevice.actNotFoldable) {
-                val was = effective()
-                FoldDevice.actNotFoldable = act
-                Log.d(TAG, "act as a phone that doesn't fold: $act")
-                publish()
-                if (enabled && !suspended && !editing && was != effective() && LawnchairLauncher.instance != null) scheduleReapply()
-            }
+            if (act != FoldDevice.actNotFoldable) onFoldDeviceChanged(act, "act as a phone that doesn't fold: $act")
         }
         if (key == KEY_ENABLED) {
             val on = sp.getBoolean(KEY_ENABLED, false)
@@ -197,6 +191,8 @@ object ScreenScope {
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
             FoldDevice.actNotFoldable = readActNotFoldable(sp)
+            FoldDevice.hingeGuess = runCatching { app.lawnchair.util.LawnchairWindowManagerProxy.isFoldable(app) }.getOrDefault(false)
+            FoldDevice.addListener { onFoldDeviceChanged(null, "device type") }
             // Per-screen trim: the moved keys read per screen until its migration has run
             SettingScopes.trimPending = runCatching {
                 sp.getInt(PerScreenTrim.KEY_DONE, 0) != PerScreenTrim.DONE
@@ -235,6 +231,18 @@ object ScreenScope {
 
     /** [enabled] on a device that folds ([isSeparate]). */
     private val separate: Boolean get() = enabled && FoldDevice.isFoldable
+
+    /**
+     * Whether this device folds changed (the developer option, [act] when it is that, or Launcher3's
+     * device type): every reader takes the new scope, and the launcher is rebuilt if its values changed.
+     */
+    private fun onFoldDeviceChanged(act: Boolean?, reason: String) {
+        val was = effective()
+        if (act != null) FoldDevice.actNotFoldable = act
+        Log.d(TAG, "foldable ${FoldDevice.isFoldable} ($reason)")
+        publish()
+        if (enabled && !suspended && !editing && was != effective() && LawnchairLauncher.instance != null) scheduleReapply()
+    }
 
     /** The developer option, counted only while Developer options is shown. */
     private fun readActNotFoldable(sp: SharedPreferences): Boolean = runCatching {
