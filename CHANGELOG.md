@@ -5,14 +5,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 ## Unreleased
 
 ### Glance
-- **Wide Glance swipes as one page** (inner screen): the card and its detail panel now move
-  together, one page wide, like a single widget, instead of card, panel and tiles sliding in
-  their own boxes. The small tiles for the other cards stay still during the swipe and crossfade
-  to the new card's set once it settles. Swipes that start on the panel or tiles still change
-  the card, held updates still wait for the swipe to settle.
-- Text on a narrow wide card is no longer cut beside its pictures: a match card drops the crests
-  rather than showing "Man C…", and a panel's figures (Home / Sunday / Away) and the hours'
-  labels shrink together to fit their columns instead of "Ma… 4:3… Sp…".
+- **Wide Glance swipes as one page** (inner screen): each card and its detail panel are now one
+  page that moves as a single widget, so the next card always comes in with its own panel beside
+  it. The small tiles for the other cards stay still during the swipe; once it settles only the
+  tile that changes (the card you left takes the new card's place) crossfades in place. Swipes
+  that start on the tiles still change the card, and a tap on a panel never opens the card.
+- Text on a wide card is no longer cut: a headline too long at its smallest size wraps onto a
+  second line when there is room, a supporting line drops whole pieces (never half a word), a
+  match card drops the crests rather than showing "Man C…", and a panel's figures (Home / Sunday
+  / Away) and the hours' labels shrink together to fit their columns instead of "Ma… 4:3… Sp…".
 
 ## 1.0.0 (2 January 2027)
 

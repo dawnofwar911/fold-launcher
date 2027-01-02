@@ -107,6 +107,18 @@ class GlanceWideSpaceTest {
         assertFalse(GlanceWideSpace.visualsGiveWay(roomWithVisuals = 200, needs = emptyList()))
     }
 
+    @Test fun headlineWrapsToTwoLinesBeforeItIsCut() {
+        // EG PR #69: "Sun 4:30 …" / a long calendar title. At 24 sp on one line it fits: one line
+        assertEquals(1, GlanceWideSpace.headlineLines(wanted = 1, oneLineFitsAtMin = true, extraHeight = 8, spareHeight = 0))
+        // Too long at 24 sp, and the block has the 8 px two lines need over the slot: two lines
+        assertEquals(2, GlanceWideSpace.headlineLines(wanted = 1, oneLineFitsAtMin = false, extraHeight = 8, spareHeight = 40))
+        assertEquals(2, GlanceWideSpace.headlineLines(1, false, extraHeight = 0, spareHeight = 0))
+        // No height for a second line: one line, cut at the end (the last resort)
+        assertEquals(1, GlanceWideSpace.headlineLines(1, false, extraHeight = 8, spareHeight = 7))
+        // A card that already allows two lines keeps them
+        assertEquals(2, GlanceWideSpace.headlineLines(wanted = 2, oneLineFitsAtMin = false, extraHeight = 8, spareHeight = 0))
+    }
+
     @Test fun rowValuesShrinkTogetherToFit() {
         // Video 18486: "Man City" / "4:30 pm" / "Spurs" in 100 px columns at 60 px text
         val widths = listOf(160f, 140f, 100f)

@@ -234,11 +234,16 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var endPadding = 0
     private var panelInset = 0
 
-    /** Origami: room kept free at the card's end for its wide detail panel ([px], 0 for none). */
+    /**
+     * Origami: room kept free at the card's end for its wide detail panel ([px], 0 for none). Beside
+     * a panel the inset (gap + panel) replaces the card's own end padding, so the card's text room
+     * is the card box less the block's 40 dp inset, the same number Enhanced Glance measures with
+     * (EG PR #69); without one the usual end padding stays.
+     */
     fun setPanelInset(px: Int) {
         if (panelInset == px) return
         panelInset = px
-        setPadding(paddingLeft, paddingTop, endPadding + px, paddingBottom)
+        setPadding(paddingLeft, paddingTop, if (px > 0) px else endPadding, paddingBottom)
     }
 
     /** Fold: reserve the buttons' row on this card (2-row Glance) because some card has buttons. */

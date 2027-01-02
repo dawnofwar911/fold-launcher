@@ -702,14 +702,101 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
     /** The cards the tiles show, in order (rebuilt only when they or the text colour change). */
     private var tintOnly = false
 
+    // One view per slot, in order; [incoming] holds the new tiles of a running crossfade by slot
+    private val slotViews = mutableListOf<View>()
+    private val incoming = LinkedHashMap<Int, View>()
+    private var fade: android.animation.ValueAnimator? = null
+
     fun setTiles(tiles: List<SmartspaceTarget>, textColor: Int, tintOnly: Boolean = false) {
-        if (tiles == this.tiles && textColor == color && tintOnly == this.tintOnly && childCount == tiles.size) return
+        endFade()
+        if (tiles == this.tiles && textColor == color && tintOnly == this.tintOnly && slotViews.size == tiles.size) return
         this.tiles = tiles
         color = textColor
         this.tintOnly = tintOnly
         val s = GlanceWideStyle(context, textColor, tintOnly)
         removeAllViews()
-        for (target in tiles) addView(tile(target, s))
+        slotViews.clear()
+        for (target in tiles) tile(target, s).also {
+            slotViews += it
+            addView(it)
+        }
+    }
+
+    /**
+     * Origami (EG PR #69, 2 Jan 2027): changes to [tiles] (the same number) in place: only the
+     * slots whose card changed (GlancePagerMotion.changedSlots) crossfade over [durationMs] (at
+     * once for 0); the others are left exactly as drawn, so nothing slides and no frame is blank.
+     * A slot with the same card but new content is rebuilt at once. False when it can't (another
+     * number of tiles, or another look): the caller lays them out again with [setTiles].
+     */
+    fun crossfade(tiles: List<SmartspaceTarget>, textColor: Int, tintOnly: Boolean, durationMs: Long): Boolean {
+        endFade()
+        if (tiles.size != this.tiles.size || slotViews.size != tiles.size || textColor != color || tintOnly != this.tintOnly) return false
+        val s = GlanceWideStyle(context, textColor, tintOnly)
+        val slots = GlancePagerMotion.changedSlots(this.tiles.map { it.id }, tiles.map { it.id })
+        for (i in tiles.indices) {
+            if (i in slots || tiles[i] == this.tiles[i]) continue
+            // Same card, new content: no motion
+            val fresh = tile(tiles[i], s)
+            removeView(slotViews[i])
+            slotViews[i] = fresh
+            addView(fresh)
+        }
+        this.tiles = tiles
+        if (slots.isEmpty()) return true
+        for (i in slots) {
+            val v = tile(tiles[i], s)
+            v.alpha = if (durationMs > 0) 0f else 1f
+            incoming[i] = v
+            addView(v)
+        }
+        if (durationMs <= 0) {
+            finishFade()
+            return true
+        }
+        fade = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                for ((slot, v) in incoming) {
+                    v.alpha = f
+                    slotViews.getOrNull(slot)?.alpha = 1f - f
+                }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    fade = null
+                    finishFade()
+                }
+            })
+            start()
+        }
+        return true
+    }
+
+    /** A running crossfade ends at once (a new swipe, a rebind). */
+    fun endFade() {
+        fade?.end()
+        fade = null
+        if (incoming.isNotEmpty()) finishFade()
+    }
+
+    private fun finishFade() {
+        for ((slot, v) in incoming) {
+            v.alpha = 1f
+            slotViews.getOrNull(slot)?.let { removeView(it) }
+            if (slot in slotViews.indices) slotViews[slot] = v
+        }
+        incoming.clear()
+    }
+
+    /** The box of [child]: its slot's, whether it is the slot's tile or the incoming one. */
+    private fun slotOf(child: View): Int {
+        val i = slotViews.indexOf(child)
+        if (i >= 0) return i
+        for ((slot, v) in incoming) if (v === child) return slot
+        return -1
     }
 
     /** Where each tile goes, in the parent's coordinates; this view's own origin is [x], [y]. */
@@ -774,22 +861,24 @@ class GlanceWideTilesView(context: Context) : ViewGroup(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         for (i in 0 until childCount) {
-            val b = boxes.getOrNull(i) ?: run {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
+            val child = getChildAt(i)
+            val b = boxes.getOrNull(slotOf(child)) ?: run {
+                child.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
                 null
             } ?: continue
-            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(b.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b.height, MeasureSpec.EXACTLY))
+            child.measure(MeasureSpec.makeMeasureSpec(b.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b.height, MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for (i in 0 until childCount) {
-            val box = boxes.getOrNull(i) ?: run {
-                getChildAt(i).layout(0, 0, 0, 0)
+            val child = getChildAt(i)
+            val box = boxes.getOrNull(slotOf(child)) ?: run {
+                child.layout(0, 0, 0, 0)
                 null
             } ?: continue
-            getChildAt(i).layout(box.left - originX, box.top - originY, box.right - originX, box.bottom - originY)
+            child.layout(box.left - originX, box.top - originY, box.right - originX, box.bottom - originY)
         }
     }
 }

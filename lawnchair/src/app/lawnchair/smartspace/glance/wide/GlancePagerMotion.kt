@@ -1,7 +1,5 @@
 package app.lawnchair.smartspace.glance.wide
 
-import kotlin.math.roundToInt
-
 /**
  * Origami: how the wide At a Glance moves between cards (Alex, 1 Jan 2027, video 18350, unfolded
  * Fold8 Ultra, cycling Enhanced Glance's sample cards).
@@ -18,38 +16,49 @@ import kotlin.math.roundToInt
  * headline came in at the card box's right edge while its panel came in at the panel box's right
  * edge, and the tiles slid to the next card's set too.
  *
- * Now the card and its detail panel are ONE page: the pager spans both boxes (the hero), each page
- * is the hero wide with the card's text kept to the card box ([cardInset]), and the panel slides
- * by the pager's own stride (hero width + page margin) in the same window (the hero, [clip]), so
- * card and panel move together with no seam. The panel is bound for the card next to the one in
- * front before it shows ([peerFor]); nothing fades, so no frame is blank. The tiles (the other
- * cards) don't move during a swipe; once it settles they change with a short crossfade
- * ([tilesChange]).
+ * Now the card and its detail panel are ONE page (Enhanced Glance's request, 2 Jan 2027, EG PR #69
+ * "wide Glance must page as one widget"): each ViewPager page is one container the hero wide (card
+ * box | gap | panel box, [pageBoxes]) holding that card and its own panel, so the pager moves both by
+ * its one stride (hero width + page margin, [shift]) inside its one clip (the pager's box, the hero).
+ * There is no separate panel window any more, and the neighbour's card and panel come in bound
+ * together because they are one page. Nothing fades, so no frame is blank.
+ *
+ * The tiles (the other cards) never move during a swipe ([tilesShift]). Enhanced Glance sends the
+ * same `tileIds` on every card, so once a swipe settles at most two slots change (the new front
+ * card leaves the list, the previous one takes its fixed slot): only those slots crossfade, in
+ * place ([tilesChange], [changedSlots]).
  *
  * Pure rules, unit tested in GlancePagerMotionTest (fold/tests).
  */
 object GlancePagerMotion {
 
     /**
-     * Sideways shift (px) of the panel bound to card [index] while the pager is at [position] +
-     * [offset] (ViewPager's onPageScrolled). [stride] is the pager's own (its width + page margin),
-     * so the panel moves exactly with its card's page: the card on the left goes out (-offset x
-     * stride), the one on the right comes in ((1 - offset) x stride).
+     * Where ViewPager draws page [index] (card + panel together) while it is at [position] +
+     * [offset] (onPageScrolled), relative to the pager's box. [stride] is the pager's own (its
+     * width + page margin): the page on the left goes out (-offset x stride), the one on the right
+     * comes in ((1 - offset) x stride). Both boxes of a page ([pageBoxes]) move by exactly this.
      */
     fun shift(index: Int, position: Int, offset: Float, stride: Float): Float {
         val o = if (offset.isNaN()) 0f else offset.coerceIn(0f, 1f)
         return (index - position - o) * stride
     }
 
+    /** A card's page as laid out: its card box and its panel box (null: no panel), in page px. */
+    data class PageBoxes(val cardLeft: Int, val cardRight: Int, val panelLeft: Int, val panelRight: Int) {
+        val hasPanel get() = panelRight > panelLeft
+    }
+
     /**
-     * The window a shifted panel is clipped to, in its own coordinates (left, right):
-     * View.setClipBounds moves with the translation, so this keeps the window still. The window is
-     * the pager's box (card + panel, the hero): [windowLeft] is where it starts relative to the
-     * panel's own left (negative: the card box is to its left), [windowWidth] its width.
+     * The boxes inside one page [heroWidth] wide: with a panel, the card box is [cardWidth] and the
+     * panel sits after the [gap] up to the page's end; without one the card takes the whole hero
+     * (contract 5.3 "No panel: the card takes the hero"). Both boxes are inside [0, heroWidth), the
+     * pager's one clip.
      */
-    fun clip(shift: Float, windowLeft: Int, windowWidth: Int): Pair<Int, Int> {
-        val left = windowLeft - shift.roundToInt()
-        return left to left + windowWidth
+    fun pageBoxes(hasPanel: Boolean, heroWidth: Int, cardWidth: Int, gap: Int): PageBoxes {
+        val hero = heroWidth.coerceAtLeast(0)
+        if (!hasPanel) return PageBoxes(0, hero, hero, hero)
+        val card = cardWidth.coerceIn(0, hero)
+        return PageBoxes(0, card, (card + gap).coerceAtMost(hero), hero)
     }
 
     /**
@@ -60,53 +69,35 @@ object GlancePagerMotion {
     fun cardInset(hasPanel: Boolean, heroWidth: Int, cardWidth: Int): Int =
         if (hasPanel) (heroWidth - cardWidth).coerceAtLeast(0) else 0
 
-    /**
-     * Whether the pager takes a touch that goes down at [x] (its own coordinates): not on the
-     * panel's part of the page ([cardRight] and right of it), so a swipe there still goes through
-     * GlanceWideSwipe and a tap on the panel never opens the card. [cardRight] < 0: everywhere.
-     */
-    fun pagerTakesDown(x: Float, cardRight: Int): Boolean = cardRight < 0 || x < cardRight
+    /** The tiles' sideways shift while the pager is at [position] + [offset]: always none. */
+    @Suppress("UNUSED_PARAMETER")
+    fun tilesShift(position: Int, offset: Float): Float = 0f
 
-    /** What the tiles do when a swipe settles on a card whose tiles are [next] (card ids), showing [shown]. */
+    /** What the tiles do when they could change from [shown] (card ids) to [next]. */
     enum class TilesChange {
-        /** The same cards: left alone. */
+        /** Nothing: mid-swipe, or the same cards. */
         KEEP,
 
-        /** Other cards in the same boxes: a short crossfade to them. */
-        CROSSFADE,
+        /** Other cards in some of the same slots ([changedSlots]): only those crossfade, in place. */
+        SLOTS,
 
-        /** A different number of tiles (other boxes): laid out again for them. */
+        /** A different number of tiles (other boxes): laid out again for them, no motion. */
         RELAYOUT,
     }
 
-    fun tilesChange(shown: List<String>, next: List<String>): TilesChange = when {
-        shown == next -> TilesChange.KEEP
-        shown.size != next.size || shown.isEmpty() -> TilesChange.RELAYOUT
-        else -> TilesChange.CROSSFADE
-    }
-
     /**
-     * The neighbour to draw beside the card whose panel and tiles are in front ([front]) while the
-     * pager is between [position] and [position] + 1, or -1 when there is none (at rest, or past
-     * either end). When [front] is neither of the two (a jump over several cards) there is no
-     * neighbour either: the caller binds the front again first.
+     * Whether the tiles change: never before the swipe has [settled] (they stay as they are under
+     * the finger), and then only when the id list differs.
      */
-    fun peerFor(front: Int, position: Int, offset: Float, count: Int): Int {
-        if (count <= 1 || offset.isNaN() || offset <= 0f) return -1
-        val right = position + 1
-        if (position !in 0 until count || right !in 0 until count) return -1
-        return when (front) {
-            position -> right
-            right -> position
-            else -> -1
-        }
+    fun tilesChange(settled: Boolean, shown: List<String>, next: List<String>): TilesChange = when {
+        !settled || shown == next -> TilesChange.KEEP
+        shown.size != next.size || shown.isEmpty() -> TilesChange.RELAYOUT
+        else -> TilesChange.SLOTS
     }
 
-    /** The front card while the pager is between [position] and [position] + 1, when the bound one is neither. */
-    fun nearest(position: Int, offset: Float, count: Int): Int {
-        val o = if (offset.isNaN()) 0f else offset
-        return (if (o >= 0.5f) position + 1 else position).coerceIn(0, (count - 1).coerceAtLeast(0))
-    }
+    /** The slots whose card changes from [shown] to [next] (same length), in order. */
+    fun changedSlots(shown: List<String>, next: List<String>): List<Int> =
+        if (shown.size != next.size) next.indices.toList() else next.indices.filter { shown[it] != next[it] }
 
     /**
      * First pip shown when only [dots] of [pages] fit. The window keeps where it was ([previous])
@@ -145,11 +136,11 @@ object GlancePagerMotion {
     fun appliedLine(what: String): String = "glance pager: applying the held $what after the swipe settled"
 
     fun rebindAvoidedLine(reason: String, front: Int): String =
-        "glance pager: rebind during scroll avoided ($reason), panel stays on card ${front + 1}, tiles still"
+        "glance pager: rebind during scroll avoided ($reason), tiles stay on card ${front + 1}'s set"
 
-    fun tilesLine(change: TilesChange, card: Int): String = when (change) {
+    fun tilesLine(change: TilesChange, card: Int, slots: Int = 0): String = when (change) {
         TilesChange.KEEP -> "glance pager: tiles unchanged for card ${card + 1}"
-        TilesChange.CROSSFADE -> "glance pager: tiles crossfade to card ${card + 1}'s set after the swipe settled"
+        TilesChange.SLOTS -> "glance pager: $slots tile slot(s) crossfade in place for card ${card + 1} after the swipe settled"
         TilesChange.RELAYOUT -> "glance pager: tiles laid out again for card ${card + 1} (different count)"
     }
 
