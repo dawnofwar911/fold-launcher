@@ -54,3 +54,4 @@ class DockPairsTest {
         assertEquals(DockPairOpen.Step.Split("com.l", DockSplitSide.LEFT, "com.r"), DockPairOpen.plan(p, "com.x", "com.x", "com.r"))
     }
 }
+// CI skip test (temporary, not merged)
