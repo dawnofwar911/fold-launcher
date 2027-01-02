@@ -12,7 +12,7 @@ pins) is in [origami-core](https://github.com/dawnofwar911/origami-core), the `c
 
 Origami talks to an Enhanced app only when it is signed by one of that app's **release keys**: the
 current release-2 key (`SigningPins.ENHANCED_GLANCE_CERT_SHA256` / `ENHANCED_FEED_CERT_SHA256`) or the
-retired release-1 key (`*_RELEASE1_CERT_SHA256`), origami-core v0.2.1+ (Origami pins v0.5.0). Both apps rotated on 30 Dec 2026 to
+retired release-1 key (`*_RELEASE1_CERT_SHA256`), origami-core v0.2.1+ (Origami pins v0.6.0). Both apps rotated on 30 Dec 2026 to
 v3-only builds with lineage ci -> X-release -> X-release-2. The one helper for every check is
 `util/EnhancedAppPins.kt` (`Pin.accepted`, `firstMatch`) + `util/EnhancedAppIdentity.kt`; it backs the
 Glance provider trust (`EnhancedGlanceAppClient`), the feed picker and overlay bridge (`FeedBridge`
@@ -113,7 +113,7 @@ not tagged). Same split as above: Enhanced Glance decides WHAT, Origami WHERE an
   so ("Needs 3 rows (both screens)", "Showing Card + tiles until then") with **Make Glance bigger**, which
   always asks first and then reflows with Undo. An EG without the provider: a "Layout and cards" link.
 - **For EG's settings**: `getHost` adds `settingsVersion` + `hostSettings` (rows, width, placement, plate,
-  screens), `getHostSettings`, `OPEN_GLANCE_SETTINGS` ("Change in Origami", opens the size sheet) and
+  screens), `getHostSettings`, `OPEN_GLANCE_SETTINGS` ("Change in Origami", opens the size sheet; section `glass` opens Look › Glass & blur, core v0.6.0) and
   `REQUEST_GLANCE_SIZE` (Origami confirms; never silent). `GLANCE_HOST_CHANGED` also on size/look changes.
 - The plate and frosted glass are now one value for both screens (`ScreenOnly.NOW_SHARED`, on if either
   screen had it on). Origami not the home app: a note on the page (EG uses its own settings then).
@@ -202,9 +202,9 @@ keys to the button Bundle (EG `docs/LAUNCHER_API.md` section 4):
 - **Provider** (`FeedBridge.kt`, `ui/preferences/components/FeedPreference.kt`): upstream's picker
   of `com.android.launcher3.WINDOW_OVERLAY` services. Enhanced Feed is trusted by its release-key
   pin; the others by upstream's signature whitelist. Each listing is logged under `FoldFeed`.
-- **Glass keys** (`feed/FeedGlassExtras.kt`, `GlassKeys`, origami-core v0.5.0): `dev.dawnofwar911.glass.*`
-  (version 2, enabled, style standard / liquid, radius, tint, wallpaper capture, dark, texture,
-  texture_intensity) in the `ILauncherOverlay.windowAttached2` bundle, re-sent when any of them
+- **Glass keys** (`feed/FeedGlassExtras.kt`, `GlassKeys`, origami-core v0.5.0; `settings_link` v0.6.0):
+  `dev.dawnofwar911.glass.*` (version 2, enabled, style standard / liquid, radius, tint, wallpaper capture,
+  dark, texture, texture_intensity, settings_link) in the `ILauncherOverlay.windowAttached2` bundle, re-sent when any of them
   changes (glass switch, style, radius, theme, texture switch, texture style, texture intensity,
   screen, night mode). No opacity: the feed's own backdrop setting wins.
   - `glass.texture` (String, GlassKeys v2): `none` when Look › Glass › Texture is off, else the
@@ -212,10 +212,16 @@ keys to the button Bundle (EG `docs/LAUNCHER_API.md` section 4):
     (key absent = the feed's own).
   - `glass.texture_intensity` (Float 0..1, GlassKeys v2): Texture intensity / 100 (default 0.2).
     Sent with `none` too; only meaningful when the texture is on.
+  - `glass.settings_link` (Boolean, always true, origami-core v0.6.0 `GlassKeys.KEY_SETTINGS_LINK`):
+    Origami's `dev.dawnofwar911.origami.action.OPEN_GLANCE_SETTINGS` handles extra `section` = `glass`
+    (`GlanceSettings.SECTION_GLASS`) and opens Look › Glass & blur, so the feed's "Glass and texture ·
+    Set in Origami" row links straight there (docs/contracts/glance-settings-v1.md 3.1). Absent (older
+    Origami): the feed opens Origami's settings home (`Intent.ACTION_APPLICATION_PREFERENCES`). Presence
+    is the signal; `glass.version` stays 2.
   - Origami's grain (`GlassNoise`, `OrigamiPaperGrain`: 128 px tile, seed 20260101) is unchanged;
     the feed draws its own from the style and strength.
   - The debug zip's `glass keys` line (`FeedGlassExtras.describe`) and the `FoldFeed` attach log
-    include `texture=` and `texture_intensity=`.
+    include `texture=`, `texture_intensity=` and `settings_link=`.
 
 ## Launcher colours (opt-in in the Enhanced apps)
 

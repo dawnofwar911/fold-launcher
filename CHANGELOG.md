@@ -2,6 +2,12 @@
 
 Newest first. Builds ship on the fold-nightly; a stable tag only after Alex tests on his device.
 
+## Unreleased
+
+- Enhanced Feed's "Glass and texture · Set in Origami" opens Look › Glass & blur directly:
+  `OPEN_GLANCE_SETTINGS` takes section `glass`, and the feed's glass extras say so with
+  `glass.settings_link` = true (origami-core v0.6.0; pin v0.5.0 -> v0.6.0).
+
 ## 1.0.0 (2 January 2027)
 
 The first stable release of Origami, a foldable-first launcher for the Galaxy Z Fold built on

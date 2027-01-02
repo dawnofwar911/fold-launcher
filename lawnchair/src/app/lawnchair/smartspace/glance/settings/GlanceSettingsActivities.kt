@@ -35,6 +35,7 @@ import app.lawnchair.smartspace.glance.app.EgGlanceState
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsContract as C
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.HostSize
 import app.lawnchair.ui.preferences.PreferenceActivity
+import app.lawnchair.ui.preferences.destinations.OrigamiPageId
 import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import app.lawnchair.ui.theme.LawnchairTheme
 import com.android.launcher3.R
@@ -88,34 +89,34 @@ object GlanceSizeSheetRequest {
 
 /**
  * Origami: glance-settings v1 [C.ACTION_OPEN_GLANCE_SETTINGS], Enhanced Glance's "Change in
- * Origami". Opens Settings › Glance & Feed at the row for [C.EXTRA_SECTION] (size and look open
- * the Glance size sheet). No UI of its own.
+ * Origami" and Enhanced Feed's "Glass and texture · Set in Origami". Opens the page for
+ * [C.EXTRA_SECTION] ([pageFor]). No UI of its own.
  */
 class GlanceSettingsLinkActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val section = intent?.getStringExtra(C.EXTRA_SECTION)
-        val anchor = anchorFor(section)
-        Log.i("FoldGlance", "settings: opened from Enhanced Glance (section ${section ?: "-"})")
+        val page = pageFor(section)
+        Log.i("FoldGlance", "settings: opened from Enhanced Glance/Feed (section ${section ?: "-"}) -> ${page.id}")
         runCatching {
-            if (section == C.SECTION_SIZE || section == C.SECTION_LOOK || section == C.SECTION_PLACEMENT || section == C.SECTION_LAYOUT) {
-                // Straight to Size and position (placement, height, width = wide layouts, look)
-                startActivity(GlanceSizeSheetRequest.pageIntent(this))
-            } else {
-                startActivity(
-                    PreferenceActivity.createIntent(this, OrigamiPage(id = "glance", anchor = anchor))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                )
-            }
+            startActivity(
+                PreferenceActivity.createIntent(this, page)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
         }
         finish()
     }
 
     companion object {
-        fun anchorFor(section: String?): String = when (section) {
-            C.SECTION_PLACEMENT -> "glance_placement"
-            C.SECTION_LAYOUT -> "glance_wide"
-            else -> "glance_size"
+        /**
+         * Where [C.EXTRA_SECTION] lands: size, look, placement and layout open Size and position
+         * (placement, height, width = wide layouts, look); glass opens Look › Glass & blur (core
+         * v0.6.0, Enhanced Feed); anything else Glance & Feed at the size row.
+         */
+        fun pageFor(section: String?): OrigamiPage = when (section) {
+            C.SECTION_SIZE, C.SECTION_LOOK, C.SECTION_PLACEMENT, C.SECTION_LAYOUT -> OrigamiPage(OrigamiPageId.GLANCE_SIZE.id)
+            C.SECTION_GLASS -> OrigamiPage(OrigamiPageId.LOOK_GLASS.id)
+            else -> OrigamiPage(OrigamiPageId.GLANCE.id, "glance_size")
         }
     }
 }
