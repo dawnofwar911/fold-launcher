@@ -269,7 +269,8 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   position, Look › Glass & blur (inner), Origami Dock (cover, with "Applies to the inner screen"),
   Backup & import, About & troubleshooting and its Updates page (cover and inner). A changed page
   fails with its new image and a diff in the unit test results. Each golden shows something no
-  other one does (TESTING.md rule 6).
+  other one does (TESTING.md rule 6). Every page is drawn as one fixed build ("0.1.0-0000000 (100)",
+  set in `shoot()`), so the images are the same on a nightly, a pull request and a stable release run.
 - `SystemColorSchemeTest`: accent System reads the system palettes with shade = 1000 - 10 x tone
   (the same mapping as Enhanced Glance / Enhanced Feed).
 - `UnfoldHingeTest`: Paper Unfold never slices an item at the hinge (`UnfoldHinge`): each item
