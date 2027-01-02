@@ -89,6 +89,15 @@ object GlancePagerMotion {
         return start.coerceIn(0, maxStart)
     }
 
+    /**
+     * Whether a cards update gets the card-change hand-off (old card fades out while the new one
+     * fades in). Only when the card in front is a different card: the same id (rebuilt in place,
+     * or its type changed) is swapped without a fade, which otherwise dipped the Glance to almost
+     * empty between two looks of one card (EG, 2 Jan 2027).
+     */
+    fun handOffWanted(oldFrontId: String?, newFrontId: String?): Boolean =
+        oldFrontId == null || newFrontId == null || oldFrontId != newFrontId
+
     // --- fold.log lines, tag FoldGlance ----------------------------------------------------------
 
     fun heldLine(what: String, cards: Int): String =

@@ -22,8 +22,6 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   like the card's buttons. The card itself then leaves out the art and buttons.
 - An hourly forecast that is too short for its caption drops the caption instead of cutting the
   hours.
-- A card replaced at the front now cross-fades straight away on every Glance (no 100 ms of empty
-  Glance between the old and the new card); the same card staying in front is never faded.
 
 ### Wide At a Glance swipes follow your finger (1 Jan 2027)
 - On the unfolded inner screen, swiping the wide At a Glance now slides the cards with your finger
@@ -40,6 +38,9 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - With more cards than pips, the pips keep their place and only the active pip moves; the row
   only shifts when you reach its end. Before, every pip jumped on every card.
 - The 2-row Glance on the cover screen (not wide) keeps its fade between cards.
+- When a new card takes the front, it now starts fading in at once under the old one (there was a
+  100 ms pause that left the Glance almost empty between cards), on both screens. When the card
+  in front is the same card (only rebuilt), it changes without any fade.
 - Debug logs (Glance): "glance pager:" lines when an update is held mid-swipe and applied, when a
   rebind during a swipe was avoided, and where each swipe settled.
 

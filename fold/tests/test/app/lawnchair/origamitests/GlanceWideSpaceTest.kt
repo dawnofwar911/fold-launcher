@@ -11,8 +11,7 @@ import org.junit.Test
 /**
  * Enhanced Glance PR #61 (2 Jan 2027): the wide Glance uses its room. Panel text scales with the
  * Glance's height, the card goes bold from ~80 dp, a lone timer row is a big countdown, an hourly
- * panel drops its caption before clipping hours, a player card gets a panel, and a card that stays
- * in front has no fade hand-off.
+ * panel drops its caption before clipping hours, and a player card gets a panel.
  */
 class GlanceWideSpaceTest {
 
@@ -89,12 +88,6 @@ class GlanceWideSpaceTest {
         assertFalse(GlanceWideSpace.hourlyKeepsCaption(panelHeight = 80, captionHeight = 16, gap = 6, hoursHeight = 70))
         assertTrue("exact fit keeps it", GlanceWideSpace.hourlyKeepsCaption(92, 16, 6, 70))
         assertTrue("not measured yet", GlanceWideSpace.hourlyKeepsCaption(0, 16, 6, 70))
-    }
-
-    @Test fun sameCardInFrontHasNoHandOff() {
-        assertFalse(GlanceWideSpace.handOffNeeded("timer", "timer"))
-        assertTrue(GlanceWideSpace.handOffNeeded("weather", "timer"))
-        assertTrue(GlanceWideSpace.handOffNeeded(null, "timer"))
     }
 
     @Test fun playerCardGetsAPanelOnlyWithoutTheAppsOwn() {

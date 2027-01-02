@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
  * Before, the panel's text was a fixed 11-22 sp whatever the Glance's height, so on a 2- or 3-row
  * Glance it sat small in the middle of a big empty box; the card beside it stayed the 1-row card
  * (one small line, a large gap above the pips) on a 1-row wide Glance; a single timer row was a
- * small trailing countdown; a player card drew no panel at all.
+ * small trailing countdown; a player card drew no panel at all. (The card hand-off, item 6, is
+ * GlancePagerMotion.handOffWanted, #131.)
  */
 object GlanceWideSpace {
 
@@ -131,13 +132,6 @@ object GlanceWideSpace {
     @JvmStatic
     fun hourlyKeepsCaption(panelHeight: Int, captionHeight: Int, gap: Int, hoursHeight: Int): Boolean =
         panelHeight <= 0 || captionHeight + gap + hoursHeight <= panelHeight
-
-    /**
-     * Whether a card replaced at the front needs the fade hand-off: not when the card in front
-     * is still the same card ([oldId] == [newId]), which is rebound in place instead.
-     */
-    @JvmStatic
-    fun handOffNeeded(oldId: String?, newId: String?): Boolean = oldId == null || newId == null || oldId != newId
 
     /**
      * Whether a card is drawn as a now-playing panel on the wide Glance: a player card

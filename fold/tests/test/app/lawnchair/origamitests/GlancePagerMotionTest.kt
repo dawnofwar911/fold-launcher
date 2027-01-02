@@ -77,4 +77,11 @@ class GlancePagerMotionTest {
             start = next
         }
     }
+
+    @Test fun sameFrontCardGetsNoHandOff() {
+        // EG 2 Jan: the same card rebuilt must not fade through an almost empty Glance
+        assertTrue(!GlancePagerMotion.handOffWanted("cal-1", "cal-1"))
+        assertTrue(GlancePagerMotion.handOffWanted("cal-1", "timer-1"))
+        assertTrue(GlancePagerMotion.handOffWanted(null, "timer-1"))
+    }
 }
