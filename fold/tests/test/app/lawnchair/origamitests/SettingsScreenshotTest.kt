@@ -40,6 +40,7 @@ import java.io.File
 import java.time.Duration
 import java.util.Locale
 import java.util.TimeZone
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +79,11 @@ class SettingsScreenshotTest {
         Locale.setDefault(Locale.UK)
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         RuntimeEnvironment.setFontScale(1.0f)
+    }
+
+    @After
+    fun forgetTestDevice() {
+        FoldDevice.testDevice = null
     }
 
     // Settings home
@@ -260,9 +266,10 @@ class SettingsScreenshotTest {
     private fun actAsFoldable(app: Context, foldable: Boolean) {
         InvariantDeviceProfile.INSTANCE.get(app)
         InvariantDeviceProfile.deviceType = if (foldable) InvariantDeviceProfile.TYPE_MULTI_DISPLAY else InvariantDeviceProfile.TYPE_PHONE
-        // As Launcher3 does after working it out: Settings' state follows (a profile rebuilt for
-        // Robolectric's own screen may have said otherwise in between)
-        FoldDevice.onDeviceType(InvariantDeviceProfile.deviceType)
+        // Robolectric's display isn't a foldable: a profile rebuilt while the page settles (a
+        // migration reloading profiles) sets Launcher3's device type back, so FoldDevice is told
+        // what to be for the whole test instead
+        FoldDevice.testDevice = FoldDevice.TestDevice(foldable = foldable, oneScreen = ScreenScope.Screen.COVER)
     }
 
     private fun resetScreenScope() {
