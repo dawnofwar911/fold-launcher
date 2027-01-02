@@ -427,6 +427,9 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
 
         val oldCard = adapter.getCardAtPosition(currentItem)
+        // Origami (EG, video 18350): the card in front before this update, to skip the hand-off
+        // when it is still the same card (same id) after it
+        val oldFrontId = shownTargets.getOrNull(currentItem)?.id
         val fresh = adapter.count == 0
         adapter.setTargets(sortedTargets)
         shownTargets = sortedTargets.toList()
@@ -436,7 +439,13 @@ class BcSmartspaceView @JvmOverloads constructor(
             viewPager.setCurrentItem((count - index).coerceIn(0 until count), false)
         }
         indicator.setNumPages(targets.size)
-        oldCard?.let { animateSmartspaceUpdate(it) }
+        val newFrontId = shownTargets.getOrNull(viewPager.currentItem)?.id
+        if (GlancePagerMotion.handOffWanted(oldFrontId, newFrontId)) {
+            oldCard?.let { animateSmartspaceUpdate(it) }
+        } else if (oldCard != null && oldCard.parent == null && !previewMode) {
+            // Same card rebuilt (e.g. its type changed): swapped in place, no fade through empty
+            android.util.Log.i(WIDE_TAG, "glance pager: card ${viewPager.currentItem + 1} rebuilt in place, same id, no hand-off")
+        }
         adapter.notifyDataSetChanged()
         // Origami: a new Glance view (the other screen after a fold) shows the card that was in front
         if (fresh && !isRtl) rememberedIndex(shownTargets)?.let { viewPager.setCurrentItem(it, false) }
@@ -1129,9 +1138,10 @@ class BcSmartspaceView @JvmOverloads constructor(
                 ObjectAnimator.ofFloat(viewPager, View.TRANSLATION_Y, shift, 0f),
                 ObjectAnimator.ofFloat(viewPager, View.ALPHA, 0f, 1f),
             )
-            // Origami: wide Glance: the new card starts coming in at once, under the old one fading
-            // out, so the card's box is never empty between them (video 18350)
-            startDelay = if (wideActive) 0L else TRANSITION_IN_DELAY_MS
+            // Origami: the new card starts coming in at once, under the old one fading out, so the
+            // card's box is never empty between them (video 18350; EG: near-empty Glance between
+            // cards came from the 100 ms delay)
+            startDelay = 0L
             duration = TRANSITION_IN_MS
             interpolator = Interpolators.EMPHASIZED_DECELERATE
         }
@@ -1239,9 +1249,8 @@ class BcSmartspaceView @JvmOverloads constructor(
         // Origami: how long the card you paged to stays in front across a fold
         const val FRONT_MEMORY_MS = 10 * 60_000L
 
-        // Fold: emphasized motion, ~350 ms end to end (out 150 ms, in 250 ms from 100 ms).
+        // Fold: emphasized motion (out 150 ms, in 250 ms starting at once; Origami dropped the 100 ms delay).
         const val TRANSITION_OUT_MS = 150L
-        const val TRANSITION_IN_DELAY_MS = 100L
         const val TRANSITION_IN_MS = 250L
 
         // Fold: the height (x the 1-row card's) from which a 2-row Glance uses the tall layout
