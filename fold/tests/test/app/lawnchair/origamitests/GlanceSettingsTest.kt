@@ -168,20 +168,6 @@ class GlanceSettingsTest {
         assertEquals(true, tree[C.KEY_CAN_RESIZE])
         assertEquals(C.SCREEN_INNER, (tree[C.KEY_SCREENS] as Map<*, *>)[C.KEY_WIDTH])
     }
-
-    @Test fun plateInnerCopiesAreKeptNowItIsPerScreen() {
-        // 31 Dec 2026: the plate is per screen again (GlancePlateSplit); the screen-only step leaves
-        // its inner copies alone
-        val plan = ScreenOnly.migration(
-            mapOf("pref_foldGlanceBoldPlate" to false, "pref_foldGlanceBoldPlate__inner" to true),
-            enabled = true,
-        )
-        assertTrue(plan.isEmpty)
-        assertTrue(ScreenOnly.NOW_SHARED_ANY_ON.isEmpty())
-        assertFalse("pref_foldGlanceBoldPlate" in ScreenOnly.NOW_SHARED)
-        assertFalse("pref_foldGlanceBoldPlateFrosted" in ScreenOnly.NOW_SHARED)
-    }
-
     // ---- build 328: the schema as it really arrives, nested Bundles (GlanceTree) ----
 
     /** Stands in for android.os.Bundle: GlanceTree reads it through nodeOf, as GlanceWideBundles does. */

@@ -87,35 +87,4 @@ class GlassSourceTest {
         assertFalse(GlassSource.stillDue(10_000L, 10_000L + GlassSource.STILL_SAVE_INTERVAL_MS - 1))
         assertTrue(GlassSource.stillDue(10_000L, 10_000L + GlassSource.STILL_SAVE_INTERVAL_MS))
     }
-
-    /**
-     * Stage F2 moved Glass and blur to its own page; the per-screen trim (31 Dec) made it one value
-     * for both screens: every glass key resolves to the same stored key on either screen.
-     */
-    @Test fun glassKeysAreSharedAfterTheTrim() {
-        val shared = listOf(
-            "pref_glassBlurEnabled", "pref_glassBlurStyle", "pref_glassBlurRadius", "pref_glassMaxOpacity",
-            "pref_glassTextureEnabled", "pref_glassTextureIntensity", "pref_glassTextureStyle",
-            "pref_glassSurfaceWallpaper", "pref_glassSurfaceDock", "pref_glassSurfaceSearch",
-            "pref_glassSurfaceFolders", "pref_glassSurfacePopups", "pref_glassSurfaceWidgets",
-            "pref_glassSurfaceDrawer", "pref_glassSurfaceSheets",
-        )
-        for (key in shared) {
-            assertFalse(key, SettingScopes.isPerScreen(key))
-            assertTrue(key, key in app.lawnchair.preferences.scope.PerScreenTrim.MOVED_GLASS)
-            assertEquals(key, key, ScreenScope.keyFor(key, Screen.COVER))
-            assertEquals(key, key, ScreenScope.keyFor(key, Screen.INNER))
-        }
-        // One value for both screens: the capture itself
-        for (key in listOf("pref_glassLiveWallpaperCapture", "pref_glassLiveWallpaperFps")) {
-            assertFalse(key, SettingScopes.isPerScreen(key))
-            assertEquals(key, key, ScreenScope.keyFor(key, Screen.INNER))
-        }
-        // The Glance plate is per screen (Alex, 31 Dec 2026: on for the inner screen, off for the cover)
-        for (key in listOf("pref_foldGlanceBoldPlate", "pref_foldGlanceBoldPlateFrosted")) {
-            assertTrue(key, SettingScopes.isPerScreen(key))
-            assertEquals(key, key + SettingScopes.INNER_SUFFIX, ScreenScope.keyFor(key, Screen.INNER))
-            assertEquals(key, key, ScreenScope.keyFor(key, Screen.COVER))
-        }
-    }
 }

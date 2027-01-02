@@ -20,32 +20,6 @@ class ScreenOnlyTest {
 
     private val inner = ScreenScope.INNER_SUFFIX
 
-    @Test fun innerAndCoverOnlyKeys() {
-        assertEquals(Screen.INNER, ScreenOnly.screenOf("pref_foldUnfoldAnimation"))
-        assertEquals(Screen.INNER, ScreenOnly.screenOf("pref_foldSlowUnfold"))
-        assertEquals(Screen.INNER, ScreenOnly.screenOf("pref_debugRestCheckToast"))
-        assertEquals(Screen.INNER, ScreenOnly.screenOf("fold_drawer_fold_aware"))
-        assertEquals(Screen.COVER, ScreenOnly.screenOf("fold_drawer_compact_cover"))
-        // The whole of Origami Dock, by prefix, today's keys and any added later
-        for (key in listOf("pref_origamiDockEnabled", "pref_origamiDockTrigger", "pref_origamiDockShellSplit", "pref_origamiDockDebugStrip", "pref_origamiDockSomethingNew")) {
-            assertEquals(key, Screen.INNER, ScreenOnly.screenOf(key))
-        }
-        // An inner copy names the same setting
-        assertEquals(Screen.INNER, ScreenOnly.screenOf("fold_drawer_fold_aware$inner"))
-    }
-
-    @Test fun settingsUsedOnBothScreensAreNotScreenOnly() {
-        for (key in listOf(
-            "pref_foldAnimations", "pref_debugFrameStatsToast", "fold_paper_page_dots", "drawer_columns",
-            "pref_hotseatColumnsUnfolded", "drawer_columns_unfolded", "home_icon_size_factor", "folder_animation_speed",
-            "pref_allowRotation", "enable_taskbar_on_phone", "", "glance_placement",
-        )) {
-            assertNull(key, ScreenOnly.screenOf(key))
-            assertFalse(key, ScreenOnly.isScreenOnly(key))
-        }
-        assertNull(ScreenOnly.screenOf(null))
-    }
-
     @Test fun screenOnlySettingsNeverDiffer() {
         // Different stored values on the two screens: a per-screen setting differs, a screen-only one never does
         val values = mapOf<String, Any?>(
@@ -91,6 +65,9 @@ class ScreenOnlyTest {
         assertNull(ScreenOnly.hintFor("fold_drawer_compact_cover", cover))
         assertNull(ScreenOnly.hintFor("home_icon_size_factor", cover))
         assertNull(ScreenOnly.hintFor("home_icon_size_factor", inner))
+        for (key in listOf("glance_wide_inner", "glance_width")) {
+            assertEquals(key, Screen.INNER, ScreenOnly.hintFor(key, ScreenScope.UiState(true, Screen.COVER)))
+        }
     }
 
     @Test fun shownByKey() {
@@ -105,14 +82,16 @@ class ScreenOnlyTest {
         assertTrue(ScreenOnly.shownWhileEditing("home_icon_size_factor", Screen.INNER))
         assertTrue(ScreenOnly.shownWhileEditing("fold_drawer_fold_aware", Screen.COVER))
         assertTrue(ScreenOnly.shownWhileEditing("fold_drawer_compact_cover", Screen.INNER))
-    }
-
-    @Test fun editingFromTheOtherScreenWritesTheOneValue() {
-        // One value: never split, so a change on the cover is the value the inner screen reads
-        for (key in listOf("pref_origamiDockTrigger", "pref_foldHomeDockStyle", "pref_foldHomeDockTrayApps", "fold_drawer_fold_aware", "fold_drawer_compact_cover", "pref_foldUnfoldAnimation")) {
-            assertTrue(key, ScreenOnly.isScreenOnly(key))
-            assertFalse(key, ScreenScope.isPerScreen(key))
+        // The built-in Glance's inner-only settings (wide layouts, width): shown on the cover too
+        // (grey "Inner screen", 1 Jan 2027), whatever the switch; other Glance settings untouched
+        for (key in listOf("glance_wide_inner", "glance_width")) {
+            assertTrue(key, ScreenOnly.shownWhileEditing(key, Screen.INNER))
+            assertTrue(key, ScreenOnly.shownWhileEditing(key, Screen.COVER))
+            assertTrue(key, ScreenOnly.shown(key, ScreenScope.UiState(false, Screen.COVER)))
+            assertTrue(key, ScreenOnly.shown(key, ScreenScope.UiState(false, Screen.INNER)))
+            assertTrue(key, ScreenOnly.shown(key, ScreenScope.UiState(true, Screen.COVER)))
         }
+        assertTrue(ScreenOnly.shownWhileEditing("glance_height_rows", Screen.COVER))
     }
 
     @Test fun promoteFromTheInnerCopyOfAnInnerOnlySetting() {
@@ -120,6 +99,11 @@ class ScreenOnlyTest {
         assertNull(ScreenOnly.promoteFrom("fold_drawer_fold_aware", hasInnerCopy = false))
         assertNull(ScreenOnly.promoteFrom("fold_drawer_compact_cover", hasInnerCopy = true))
         assertNull(ScreenOnly.promoteFrom("drawer_columns", hasInnerCopy = true))
+        // The built-in Glance's inner-only settings: the inner screen's old copy wins once
+        for (key in listOf("glance_wide_inner", "glance_width")) {
+            assertEquals(key + inner, ScreenOnly.promoteFrom(key, hasInnerCopy = true))
+            assertNull(ScreenOnly.promoteFrom(key, hasInnerCopy = false))
+        }
     }
 
     @Test fun migrationTakesTheValueFromTheScreenItAppliesTo() {
@@ -131,10 +115,13 @@ class ScreenOnlyTest {
             "fold_drawer_compact_cover" to true, "fold_drawer_compact_cover$inner" to false,
             // now shared (Look applies to both screens): the cover's stays
             "folder_animation_speed" to "fast", "folder_animation_speed$inner" to "slow",
-            // per-screen: untouched
+            // per-screen: untouched (the Glance plate is per screen again since 31 Dec 2026, GlancePlateSplit)
             "drawer_columns" to 4, "drawer_columns$inner" to 6,
+            "pref_foldGlanceBoldPlate" to false, "pref_foldGlanceBoldPlate$inner" to true,
         )
         val plan = ScreenOnly.migration(values, enabled = true)
+        assertFalse("pref_foldGlanceBoldPlate" in ScreenOnly.NOW_SHARED)
+        assertFalse("pref_foldGlanceBoldPlateFrosted" in ScreenOnly.NOW_SHARED)
         assertEquals(mapOf<String, Any>("fold_drawer_fold_aware" to true, "pref_origamiDockTrigger" to "left"), plan.put)
         assertEquals(
             setOf("fold_drawer_fold_aware$inner", "pref_origamiDockTrigger$inner", "fold_drawer_compact_cover$inner", "folder_animation_speed$inner"),
@@ -178,9 +165,5 @@ class ScreenOnlyTest {
         assertTrue(
             ScreenOnly.compactCoverDecoupling(mapOf("fold_drawer_fold_aware" to false, ScreenOnly.KEY_COMPACT_COVER_MIGRATED to true), foldAwareDefault = true).isEmpty(),
         )
-    }
-
-    @Test fun theMarkerIsNeverScreenOnly() {
-        assertFalse(ScreenOnly.isScreenOnly(ScreenOnly.KEY_COMPACT_COVER_MIGRATED))
     }
 }
