@@ -234,7 +234,7 @@ fun PreferenceNavigation(
 
         composable<ExperimentalFeatures>(
             deepLinks = getDeepLink(ExperimentalFeatures),
-        ) { OrigamiPageScreen(OrigamiPageId.LOOK, "gnc") } // Origami: its one switch is in Look › Motion
+        ) { OrigamiPageScreen(OrigamiPageId.ABOUT_DEVELOPER, "gnc") } // Origami: its one switch is in Developer options › Experimental
         composable<Predictions>(
             deepLinks = getDeepLink(Predictions),
         ) { PredictionsPreferences() }

@@ -56,9 +56,11 @@ class SettingsOptionCRoutesTest {
             Triple("system/advanced/developer", "share_logs", OrigamiPage("about", "share_logs")),
             Triple("system/advanced/developer/tools", "feed_status", OrigamiPage("about/developer/tools", "feed_status")),
             Triple("system/advanced/developer/tools", "reimport", OrigamiPage("backup", "import_layout")),
-            // Advanced is gone: its rows went to Look and About
-            Triple("system/advanced", "", OrigamiPage("look", "gnc")),
-            Triple("system/advanced", "gnc", OrigamiPage("look", "gnc")),
+            // Advanced is gone: its rows went to Developer options and About
+            Triple("system/advanced", "", OrigamiPage("about/developer", "gnc")),
+            Triple("system/advanced", "gnc", OrigamiPage("about/developer", "gnc")),
+            // Use GestureNavContract API left Look › Motion for Developer options (untested, 2 Jan 2027)
+            Triple("look", "gnc", OrigamiPage("about/developer", "gnc")),
             Triple("system/advanced", "system/advanced/developer", OrigamiPage("about", "developer")),
             // current pages are left alone
             Triple("backup", "undo_import", OrigamiPage("backup", "undo_import")),

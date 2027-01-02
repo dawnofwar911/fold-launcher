@@ -245,7 +245,7 @@ fun origamiPageForOldRoute(route: PreferenceRoute): OrigamiPage? = when (route) 
     is Gestures -> OrigamiPageId.GESTURES.route
     is Quickstep -> OrigamiPageId.GESTURES_RECENTS.route
     is BackupAndRestore -> OrigamiPageId.BACKUP.route
-    is ExperimentalFeatures -> OrigamiPage(OrigamiPageId.LOOK.id, "gnc")
+    is ExperimentalFeatures -> OrigamiPage(OrigamiPageId.ABOUT_DEVELOPER.id, "gnc")
     is DebugMenu -> OrigamiPageId.ABOUT_DEVELOPER.route
     is app.lawnchair.ui.preferences.navigation.About -> OrigamiPageId.ABOUT.route
     else -> null
@@ -272,10 +272,10 @@ object OrigamiLegacyPages {
                 else -> OrigamiPage(OrigamiPageId.BACKUP.id, "")
             }
             "system/safety-backups" -> OrigamiPage(OrigamiPageId.BACKUP_OLDER.id, anchor)
-            // System › Advanced (removed): its switch is in Look › Motion, Developer options in About
+            // System › Advanced (removed): its switch is in Developer options › Experimental, Developer options in About
             "system/advanced" -> when (anchor) {
                 "system/advanced/developer", "developer" -> OrigamiPage(OrigamiPageId.ABOUT.id, "developer")
-                else -> OrigamiPage(OrigamiPageId.LOOK.id, "gnc")
+                else -> OrigamiPage(OrigamiPageId.ABOUT_DEVELOPER.id, "gnc")
             }
             "system/updates" -> OrigamiPage(OrigamiPageId.ABOUT_UPDATES.id, anchor)
             "system/advanced/developer" -> resolve(OrigamiPage(OrigamiPageId.ABOUT_DEVELOPER.id, anchor))
@@ -290,6 +290,8 @@ object OrigamiLegacyPages {
         return when {
             // Rows that moved off a page that is still there
             route.id == OrigamiPageId.ABOUT_DEVELOPER.id && route.anchor == "share_logs" -> OrigamiPage(OrigamiPageId.ABOUT.id, "share_logs")
+            // Use GestureNavContract API: Look › Motion until 2 Jan 2027, now Developer options › Experimental
+            route.id == OrigamiPageId.LOOK.id && route.anchor == "gnc" -> OrigamiPage(OrigamiPageId.ABOUT_DEVELOPER.id, "gnc")
             route.id == OrigamiPageId.ABOUT_DEVELOPER_TOOLS.id && route.anchor == "reimport" -> OrigamiPage(OrigamiPageId.BACKUP.id, "import_layout")
             else -> route
         }

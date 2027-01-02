@@ -4,6 +4,17 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Use GestureNavContract API back in Developer options; foldables always found (2 Jan 2027)
+- Use GestureNavContract API (Android's enhanced animations with gesture navigation) is untested on
+  Origami, so it has left Look › Motion for Developer options › Experimental, where it sat before
+  (System › Advanced, upstream's Experimental features). Your setting is kept and still applies;
+  search finds it while Developer options is shown, and old links open it there.
+- Whether the phone folds no longer hangs on the hinge angle feature alone: a hinge sensor, a
+  foldable device state, a folding feature on the unfolded screen, or seeing both the cover and the
+  inner screen's sizes also count, and once a phone has been seen to fold it stays a foldable. A
+  foldable taken for a phone hid every fold setting (Look › Fold animations said "Folders open like
+  a sheet" on a Fold8). Each decision goes to the debug log under the new Foldable log tag.
+
 ### One Glance preview (2 Jan 2027)
 - Settings › Glance & Feed no longer opens with a "Preview" card. The Glance's only preview is now
   the live one on Glance & Feed › Size and position. Everything else on the page is unchanged. The

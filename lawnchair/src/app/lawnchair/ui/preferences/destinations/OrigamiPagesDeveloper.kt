@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Smartphone
@@ -78,13 +79,17 @@ import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
+import app.lawnchair.ui.preferences.components.controls.WarningPreference
+import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.navigation.Root
 import app.lawnchair.ui.util.bottomSheetHandler
+import app.lawnchair.util.isGestureNavContractCompatible
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import kotlinx.coroutines.launch
 
 // ---- About & troubleshooting › Developer options (work/settings-design/developer-audit.md, v2/39) ----
@@ -170,6 +175,10 @@ internal fun OrigamiDeveloperPage() {
                     )
                 }
             }
+        }
+        // Experimental: untested on Origami (Alex 2 Jan 2027), so it is here and not in Look › Motion
+        PreferenceGroup(heading = stringResource(R.string.origami_section_experimental)) {
+            OrigamiGestureNavContractRow()
         }
         PreferenceGroup {
             OrigamiNavRow(
@@ -489,4 +498,29 @@ private fun OrigamiDevTextSheet(title: String, text: String, onCopy: () -> Unit)
             Text(text = text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
     }
+}
+
+/**
+ * Developer options › Experimental: Use GestureNavContract API (upstream's Experimental features;
+ * then System › Advanced, then Look › Motion until 2 Jan 2027). Its stored value (pref_enableGnc)
+ * is kept wherever the row is, and still applies while Developer options is hidden.
+ */
+@Composable
+internal fun OrigamiGestureNavContractRow() {
+    val gnc = preferenceManager().enableGnc.getAdapter()
+    OrigamiAnchor("gnc", icon = Icons.Outlined.Science) {
+        Column {
+            SwitchPreference(
+                adapter = gnc,
+                label = stringResource(id = R.string.gesturenavcontract_label),
+                description = stringResource(id = R.string.gesturenavcontract_description),
+                enabled = Utilities.ATLEAST_Q,
+            )
+            ExpandAndShrink(visible = gnc.state.value && !isGestureNavContractCompatible) {
+                WarningPreference(stringResource(R.string.gesturenavcontract_warning_incompatibility))
+            }
+        }
+    }
+    // "Taskbar on the phone" was on System › Advanced: removed (stage 1, Alex 31 Dec), it fights
+    // Origami Dock. Kept off by TaskbarOffMigration (value backed up first; Developer options › Restore settings).
 }
