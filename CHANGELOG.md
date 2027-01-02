@@ -4,6 +4,12 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Glance size: no Cover / Inner chips (draft #117, 2 Jan 2027)
+- Glance & Feed › Size and position no longer has the Cover / Inner chips above Height. While the
+  screens keep their own Glance height, Height changes the screen you're editing (the one you're
+  holding, or the one the Cover/Inner pill shows), which is also the screen the preview shows.
+  The grey "Cover x · Inner y" line stays on Height; each screen's height and Undo work as before.
+
 ### Home screen › Both screens, clearer switches (draft #117, 2 Jan 2027)
 - "Same home screen on both screens" is now **Inner screen uses cover home**, at the top of Both
   screens, with no grey line under it. While it's off, **Copy cover home** (pages, folders, apps

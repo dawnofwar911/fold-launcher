@@ -190,20 +190,6 @@ private fun SizeCard(
     }
 }
 
-@Composable
-private fun <T> Chips(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, onSelect: (T) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, label) ->
-            androidx.compose.material3.FilterChip(
-                selected = value == selected,
-                onClick = { onSelect(value) },
-                label = { Text(label) },
-                enabled = enabled,
-            )
-        }
-    }
-}
-
 /**
  * Glance & Feed › Glance size (B+ stage 3, mockup work/settings-redesign-v2/04): Height (both
  * screens) and Width (inner screen; on the cover too, tagged) are picked first and shown in the live
@@ -226,11 +212,13 @@ internal fun OrigamiGlanceSizePage() {
     val inner = ui.editing == ScreenScope.Screen.INNER
     val prefs2Now = remember(context) { PreferenceManager2.getInstance(context) }
     // Origami (1 Jan 2027): the height is per screen while the screens keep their own settings
-    // (GlanceHeightSplit): "Cover x · Inner y", a Cover / Inner choice for the one being changed
-    // (the screen you're holding first), each applied to its own screen
+    // (GlanceHeightSplit): "Cover x · Inner y", changing the screen being edited, each applied to
+    // its own screen
     val heights = rememberGlanceHeights()
     val perScreen = ui.enabled && GlanceHeights.separate()
-    var heightScreen by remember { mutableStateOf(if (inner) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER) }
+    // Alex (2 Jan 2027 07:07): no Cover / Inner chips; the height changed is the screen being
+    // edited (the one you're holding, or the per-screen pill's), which the preview shows too
+    val heightScreen = if (inner) ScreenScope.Screen.INNER else ScreenScope.Screen.COVER
     val heightInner = perScreen && heightScreen == ScreenScope.Screen.INNER
     val storedHeight = if (!perScreen) height.state.value else if (heightInner) heights.inner else heights.cover
     // A resize asked for elsewhere ("Make Glance bigger"): its size is picked, never applied yet
@@ -239,6 +227,17 @@ internal fun OrigamiGlanceSizePage() {
     var pickedWidth by remember { mutableStateOf(asked.width) }
     var egChoice by remember { mutableStateOf(asked.egKey?.let { k -> asked.egValue?.let { v -> k to v } }) }
     val scope = rememberCoroutineScope()
+    // Switching the screen being edited drops a height picked for the other one (was the chips')
+    var lastHeightScreen by remember { mutableStateOf(heightScreen) }
+    LaunchedEffect(heightScreen) {
+        if (heightScreen != lastHeightScreen) {
+            lastHeightScreen = heightScreen
+            if (perScreen) {
+                android.util.Log.i("FoldGlance", "settings: size page height for $heightScreen")
+                pickedRows = null
+            }
+        }
+    }
     val draft = GlanceSizeDraft.of(
         storedRows = storedHeight.coerceIn(1, GlanceSettingsModel.MAX_ROWS),
         storedWidth = width.state.value,
@@ -306,26 +305,6 @@ internal fun OrigamiGlanceSizePage() {
         }
     } else {
         PreferenceGroup(heading = stringResource(R.string.origami_glance_size_section)) {
-            if (perScreen) {
-                // Which screen's height is being changed (kept from m4; the preview follows it)
-                PreferenceTemplate(
-                    title = {
-                        Chips(
-                            listOf(
-                                ScreenScope.Screen.COVER to stringResource(R.string.bplus_cover_screen),
-                                ScreenScope.Screen.INNER to stringResource(R.string.bplus_inner_screen),
-                            ),
-                            heightScreen,
-                        ) { screen ->
-                            if (screen != heightScreen) {
-                                android.util.Log.i("FoldGlance", "settings: size page height for $screen")
-                                heightScreen = screen
-                                pickedRows = null
-                            }
-                        }
-                    },
-                )
-            }
             SizeChoice(
                 title = stringResource(R.string.glance_size_height),
                 scope = if (perScreen) {
