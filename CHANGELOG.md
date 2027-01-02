@@ -15,6 +15,11 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   match card drops the crests rather than showing "Man C…", and a panel's figures (Home / Sunday
   / Away) and the hours' labels shrink together to fit their columns instead of "Ma… 4:3… Sp…".
 
+### Feed
+- Enhanced Feed's "Glass and texture · Set in Origami" opens Look › Glass & blur directly:
+  `OPEN_GLANCE_SETTINGS` takes section `glass`, and the feed's glass extras say so with
+  `glass.settings_link` = true (origami-core v0.6.0; pin v0.5.0 -> v0.6.0).
+
 ## 1.0.0 (2 January 2027)
 
 The first stable release of Origami, a foldable-first launcher for the Galaxy Z Fold built on

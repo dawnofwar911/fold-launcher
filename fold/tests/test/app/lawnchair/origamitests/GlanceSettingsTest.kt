@@ -2,11 +2,13 @@ package app.lawnchair.origamitests
 
 import app.lawnchair.preferences.ScreenOnly
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsContract as C
+import app.lawnchair.smartspace.glance.settings.GlanceSettingsLinkActivity
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.Fit
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.HostSize
 import app.lawnchair.smartspace.glance.settings.GlanceSettingsModel.Measured
 import app.lawnchair.smartspace.glance.wide.GlanceTree
+import app.lawnchair.ui.preferences.navigation.OrigamiPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -149,6 +151,22 @@ class GlanceSettingsTest {
         // can't fit, or Move anywhere: nothing offered
         assertNull(GlanceSettingsModel.requested(full2, measured2, 600f, 900f, null, null))
         assertNull(GlanceSettingsModel.requested(full2.copy(placement = "free"), measured2, 600f, 250f, null, null))
+    }
+
+    /** OPEN_GLANCE_SETTINGS: each section opens its page (glass: core v0.6.0, Enhanced Feed). */
+    @Test fun openSettingsSectionLandsOnItsPage() {
+        assertEquals("glass", C.SECTION_GLASS)
+        listOf(
+            C.SECTION_SIZE to OrigamiPage("glance/size"),
+            C.SECTION_LOOK to OrigamiPage("glance/size"),
+            C.SECTION_PLACEMENT to OrigamiPage("glance/size"),
+            C.SECTION_LAYOUT to OrigamiPage("glance/size"),
+            C.SECTION_GLASS to OrigamiPage("look/glass"),
+            null to OrigamiPage("glance", "glance_size"),
+            "unknown" to OrigamiPage("glance", "glance_size"),
+        ).forEach { (section, page) ->
+            assertEquals("$section", page, GlanceSettingsLinkActivity.pageFor(section))
+        }
     }
 
     @Test fun ownershipAndTags() {

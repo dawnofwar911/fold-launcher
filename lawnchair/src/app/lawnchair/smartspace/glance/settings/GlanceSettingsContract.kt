@@ -115,7 +115,10 @@ object GlanceSettingsContract {
     const val WIDTH_NORMAL = "normal"
     const val WIDTH_FULL = "full"
 
-    /** Opens Origami's At a Glance settings at [EXTRA_SECTION] ([SECTION_SIZE], [SECTION_LOOK], ...). */
+    /**
+     * Opens Origami's settings at [EXTRA_SECTION]: [SECTION_SIZE], [SECTION_LOOK], [SECTION_PLACEMENT],
+     * [SECTION_LAYOUT] (At a Glance) or [SECTION_GLASS] (Look › Glass & blur). Unknown: Glance & Feed.
+     */
     const val ACTION_OPEN_GLANCE_SETTINGS = "dev.dawnofwar911.origami.action.OPEN_GLANCE_SETTINGS"
 
     /**
@@ -133,4 +136,11 @@ object GlanceSettingsContract {
     const val SECTION_LOOK = "look"
     const val SECTION_PLACEMENT = "placement"
     const val SECTION_LAYOUT = "layout"
+
+    /**
+     * Look › Glass & blur (origami-core v0.6.0 `GlanceSettings.SECTION_GLASS`): Enhanced Feed's
+     * "Glass and texture · Set in Origami" row. Sent only when the overlay extras carry
+     * `GlassKeys.KEY_SETTINGS_LINK` (FeedGlassExtras).
+     */
+    const val SECTION_GLASS = dev.dawnofwar911.core.protocol.GlanceSettings.SECTION_GLASS
 }

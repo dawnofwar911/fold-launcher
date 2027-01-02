@@ -108,7 +108,13 @@ anywhere: sized with its handles), `isDefaultHome`, `screens` Bundle (`rows`→`
 
 ### 3.1 `dev.dawnofwar911.origami.action.OPEN_GLANCE_SETTINGS` ("Change in Origami")
 
-Extra `section`: `size` / `look` (Glance & Feed with the Glance size sheet open), `placement`, `layout`.
+Extra `section`: `size` / `look` / `placement` / `layout` (Glance › Size and position), or `glass`
+(Look › Glass & blur, `GlanceSettings.SECTION_GLASS`, origami-core v0.6.0; Enhanced Feed's "Glass and
+texture · Set in Origami"). Missing or unknown: Glance & Feed at the size row
+(`GlanceSettingsLinkActivity.pageFor`). A caller sends `glass` only when the overlay's glass extras carry
+`dev.dawnofwar911.glass.settings_link` = true (`GlassKeys.KEY_SETTINGS_LINK`, see docs/ENHANCED_APPS.md,
+Enhanced Feed); without it (an older Origami) it opens Origami's settings home
+(`Intent.ACTION_APPLICATION_PREFERENCES`).
 
 ### 3.2 `dev.dawnofwar911.origami.action.REQUEST_GLANCE_SIZE` ("Make Glance bigger")
 
@@ -153,3 +159,5 @@ A breaking change is `glance-settings` v2 (new `version`); hosts ignore unknown 
 ## Changelog
 
 - **v1 (31 Dec 2026)**: first version.
+- **v1, additive (2 Jan 2027)**: `OPEN_GLANCE_SETTINGS` section `glass` (origami-core v0.6.0), advertised by
+  the overlay glass key `settings_link`. No version change.

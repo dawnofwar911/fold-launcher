@@ -60,6 +60,13 @@ object FeedGlassExtras {
     /** Glass texture strength, Float 0..1 (Origami's "Texture intensity" / 100). */
     const val KEY_TEXTURE_INTENSITY = GlassKeys.KEY_TEXTURE_INTENSITY
 
+    /**
+     * Always true (origami-core v0.6.0): Origami's OPEN_GLANCE_SETTINGS handles section "glass"
+     * and opens Look › Glass & blur, so the feed's "Set in Origami" row can link straight there.
+     * Presence is the signal; [KEY_VERSION] stays 2.
+     */
+    const val KEY_SETTINGS_LINK = GlassKeys.KEY_SETTINGS_LINK
+
     const val VERSION = GlassKeys.VERSION
     const val STYLE_STANDARD = GlassKeys.STYLE_STANDARD
     const val STYLE_LIQUID = GlassKeys.STYLE_LIQUID
@@ -119,6 +126,7 @@ object FeedGlassExtras {
         putBoolean(KEY_DARK, values.dark)
         putString(KEY_TEXTURE, values.texture)
         putFloat(KEY_TEXTURE_INTENSITY, values.textureIntensity)
+        putBoolean(KEY_SETTINGS_LINK, true)
     }
 
     /** One line for the log: what was sent. */
@@ -127,7 +135,8 @@ object FeedGlassExtras {
             "radius=${b.getInt(KEY_RADIUS)} opacity=${if (b.containsKey(KEY_OPACITY)) b.getFloat(KEY_OPACITY) else "(feed's own)"} tint=${b.getInt(KEY_TINT)} " +
             "capture=${b.getBoolean(KEY_WALLPAPER_CAPTURE)} dark=${b.getBoolean(KEY_DARK)} " +
             "texture=${b.getString(KEY_TEXTURE) ?: "(feed's own)"} " +
-            "texture_intensity=${if (b.containsKey(KEY_TEXTURE_INTENSITY)) b.getFloat(KEY_TEXTURE_INTENSITY) else "(feed's own)"}"
+            "texture_intensity=${if (b.containsKey(KEY_TEXTURE_INTENSITY)) b.getFloat(KEY_TEXTURE_INTENSITY) else "(feed's own)"} " +
+            "settings_link=${b.getBoolean(KEY_SETTINGS_LINK)}"
 
     fun log(b: Bundle, reason: String) {
         Log.i("FoldFeed", "overlay attach ($reason): ${describe(b)}")
