@@ -2,7 +2,59 @@
 
 Newest first. Builds ship on the fold-nightly; a stable tag only after Alex tests on his device.
 
-## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
+## 1.0.0 (2 January 2027)
+
+The first stable release of Origami, a foldable-first launcher for the Galaxy Z Fold built on
+Lawnchair 16. It installs over any earlier Origami or Fold Launcher build and keeps your home
+screen and settings.
+
+### Home & layouts
+- **Separate home screens for the cover and inner screen**, like One UI: turn off Home screen ›
+  Foldable screens › Inner screen uses cover home, then Copy cover home (pages, folders, apps and
+  widgets) or Start fresh. Each screen keeps its own pages, fine grid, editing and Glance room.
+- Inner screen uses cover grid and icons: one switch for the same or separate grid, icons, labels
+  and dock on each screen.
+- New apps go in the first free space under the Glance instead of on a new page.
+- DIY Home free placement (fine grid, free sizes for apps, folders and widgets), widget stacks,
+  folder styles and opening animations, glass blur, and importing a layout from a file.
+- Backup & restore previews show both screens from the layout itself.
+
+### Glance
+- At a Glance and the -1 screen come from the Enhanced Glance and Enhanced Feed apps; Origami
+  draws their cards in its own Glance (1 or 2 rows, top of the first page, every page, or
+  move anywhere).
+- Glance height per screen, set on Glance & Feed › Size and position with one live preview on
+  your wallpaper before you Apply; overflowing apps move to the next page, with Undo.
+- The wide Glance on the inner screen uses its space: a larger detail panel, a big countdown for
+  a single timer, a player panel for now playing, and swipes that follow your finger.
+- Timer buttons: Stop stands out. Wide Glance tiles follow Frosted glass.
+
+### Dock
+- Origami Dock: open it from the bottom strip or a side handle; it follows the keyboard without
+  sliding across it.
+- Home dock styles, with previews on your own wallpaper.
+- Pixel-style search: swipe up and type straight away; results for apps, shortcuts, settings,
+  contacts, a calculator and Google.
+
+### Settings
+- Redesigned Settings with search, a live preview of the app drawer and Glance, and connected
+  choice buttons that never cut a label short.
+- Rows that don't apply now hide instead of greying out, and come back with your choice kept.
+- Phones that don't fold only see their own settings.
+- Updates in one place (About & troubleshooting › Updates): a Stable or Nightly channel, a daily
+  check, and readable notes in the Updates sheet, which opens once at full height.
+- Developer options are hidden until you turn them on; Home screen dialogs match Settings.
+
+### Fixes
+- Moving a widget straight after resizing it no longer crashes home.
+- Widgets no longer go blank after their app updates.
+- Home no longer goes blank after folding, and glass keeps blurring when Shizuku stops.
+- Folders open straight into their final look.
+- Foldables are always recognised as foldables, so fold settings never go missing on a Fold.
+
+## Detailed notes before 1.0.0 (test bundles, 27 Dec 2026 – 2 Jan 2027)
+
+Every change that went into 1.0.0, newest first, as written when it was made.
 
 ### Glance size: no Cover / Inner chips (draft #117, 2 Jan 2027)
 - Glance & Feed › Size and position no longer has the Cover / Inner chips above Height. While the
