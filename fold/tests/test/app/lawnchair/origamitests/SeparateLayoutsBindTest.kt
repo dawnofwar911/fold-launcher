@@ -53,11 +53,7 @@ class SeparateLayoutsBindTest {
         )
     }
 
-    // ---- M3: the switch can be turned on (Settings), default same home screen ----
-
-    @Test fun theSwitchCanBeTurnedOnFromM3() {
-        assertTrue("M3 adds the migration and the Settings row", SeparateLayouts.AVAILABLE)
-    }
+    // ---- M3: the switch can be turned on (Settings; `SeparateLayoutsStorageTest`), default same home screen ----
 
     @Test fun offTheInnerScreenStaysTwoPairedPanelsWithTheCoversGrid() {
         assertFalse(WideHome.isWideHome(isTwoPanels = true, separateOn = false))

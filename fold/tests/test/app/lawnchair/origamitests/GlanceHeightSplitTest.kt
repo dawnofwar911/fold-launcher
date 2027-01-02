@@ -197,14 +197,6 @@ class GlanceHeightSplitTest {
         // A snapshot from before the split (one height): both screens, as before
         assertEquals(1 to 1, GlanceHeightSplit.undoHeights(Resize(Heights(1, 1), Heights(2, 2)), null))
     }
-
-    @Test fun changedByNamesTheResizedScreens() {
-        assertEquals(Changed.INNER, GlanceHeightSplit.changedBy(null, Resize(Heights(1, 2), Heights(1, 3))))
-        assertEquals(Changed.COVER, GlanceHeightSplit.changedBy(Resize(Heights(1, 3), Heights(2, 3)), null))
-        assertEquals(Changed.BOTH, GlanceHeightSplit.changedBy(Resize(Heights(1, 1), Heights(2, 2)), null))
-        assertEquals(Changed.NONE, GlanceHeightSplit.changedBy(Resize(Heights(2, 2), Heights(2, 2)), null))
-    }
-
     @Test fun onlySnapshotsOfTheSameResizeAreUndoneTogether() {
         assertTrue(GlanceHeightSplit.sameResize(1234L, 1234L))
         assertFalse(GlanceHeightSplit.sameResize(1234L, 5678L))
@@ -213,10 +205,19 @@ class GlanceHeightSplitTest {
     }
 
     @Test fun changedNamesTheResizedScreens() {
-        assertEquals(Changed.COVER, GlanceHeightSplit.changed(1, 2, 2, 2))
-        assertEquals(Changed.INNER, GlanceHeightSplit.changed(1, 2, 1, 3))
-        assertEquals(Changed.BOTH, GlanceHeightSplit.changed(1, 1, 2, 2))
-        assertEquals(Changed.NONE, GlanceHeightSplit.changed(2, 2, 2, 2))
+        // (cover before, inner before, cover after, inner after) -> which screens were resized,
+        // read from the heights and from a resize snapshot (`changedBy`)
+        val cases = listOf(
+            listOf(1, 2, 2, 2) to Changed.COVER,
+            listOf(1, 2, 1, 3) to Changed.INNER,
+            listOf(1, 1, 2, 2) to Changed.BOTH,
+            listOf(2, 2, 2, 2) to Changed.NONE,
+        )
+        for ((h, expected) in cases) assertEquals("$h", expected, GlanceHeightSplit.changed(h[0], h[1], h[2], h[3]))
+        assertEquals(Changed.INNER, GlanceHeightSplit.changedBy(null, Resize(Heights(1, 2), Heights(1, 3))))
+        assertEquals(Changed.COVER, GlanceHeightSplit.changedBy(Resize(Heights(1, 3), Heights(2, 3)), null))
+        assertEquals(Changed.BOTH, GlanceHeightSplit.changedBy(Resize(Heights(1, 1), Heights(2, 2)), null))
+        assertEquals(Changed.NONE, GlanceHeightSplit.changedBy(Resize(Heights(2, 2), Heights(2, 2)), null))
         assertNull(GlanceHeightSplit.undoHeights(null, null).first)
     }
 }

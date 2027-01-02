@@ -105,9 +105,8 @@ class SettingsScreenshotTest {
     @Test
     fun homeScreen_cover_sameSettingsOff() = shoot("home_screen_cover_same_off", page("home"), sameSettings = false)
 
-    @Test
-    @Config(qualifiers = INNER)
-    fun homeScreen_inner() = shoot("home_screen_inner", page("home"))
+    // Home screen on the inner screen: the same image as settings_home_inner (Settings home opens
+    // at Home screen in the two panes), so that golden covers it
 
     // Home screen › Dock
 
