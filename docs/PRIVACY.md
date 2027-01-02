@@ -38,3 +38,5 @@ deletes everything it stored. Backups you create are files you keep; Origami doe
 ## Contact
 
 Questions: open an issue at https://github.com/dawnofwar911/origami/issues.
+
+<!-- CI skip test (temporary, not merged) -->
