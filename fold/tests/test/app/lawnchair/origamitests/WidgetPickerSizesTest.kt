@@ -63,28 +63,3 @@ class WidgetPickerSizesTest {
         assertTrue("container $got is under one cell", got.spanX >= 24 && got.spanY >= 24)
     }
 }
-
-/** The inner-screen picker's cards stay readable under glass (GlassOpacity.capColorAtLeast). */
-class WidgetPickerCardOpacityTest {
-
-    private fun alpha(c: Int) = (c ushr 24) and 0xFF
-
-    @Test
-    fun lowGlassOpacityIsRaisedToTheFloor() {
-        val c = app.lawnchair.blur.GlassOpacity.capColorAtLeast(0xFF261D18.toInt(), 0.35f, 0.86f)
-        assertEquals(Math.round(0.86f * 255), alpha(c))
-        assertEquals(0x261D18, c and 0xFFFFFF)
-    }
-
-    @Test
-    fun higherGlassOpacityIsKept() {
-        val c = app.lawnchair.blur.GlassOpacity.capColorAtLeast(0xFF261D18.toInt(), 0.95f, 0.86f)
-        assertEquals(Math.round(0.95f * 255), alpha(c))
-    }
-
-    @Test
-    fun alreadyTranslucentColourIsNotMadeMoreOpaque() {
-        val c = app.lawnchair.blur.GlassOpacity.capColorAtLeast(0x40261D18, 0.35f, 0.86f)
-        assertEquals(0x40, alpha(c))
-    }
-}

@@ -61,6 +61,11 @@ class HomeWatchdogTest {
     @Test fun heldWidgetsOrUpdatesNeverAppliedAreApplied() {
         assertEquals(setOf(Heal.APPLY_HELD_UPDATES), HomeWatchdog.evaluate(snap(held = 2)).heals)
         assertEquals(setOf(Heal.APPLY_HELD_UPDATES), HomeWatchdog.evaluate(snap(unapplied = 1)).heals)
+        // the "home check" log line says what was found and healed
+        val s = snap(held = 1, dotsRefreshed = false)
+        val v = HomeWatchdog.evaluate(s)
+        val line = HomeWatchdog.logLine(s, v, listOf("held widget updates applied (1 widgets)", "dots refreshed"))
+        assertTrue(line, line.startsWith("home check (+2000 ms after home shown): 1 widgets held, 0 with an update never applied; notification dots not refreshed since home was shown; healed: "))
     }
 
     @Test fun placeholdersAreInflatedOnlyWhenTheHostListens() {
@@ -105,12 +110,5 @@ class HomeWatchdogTest {
         val v = HomeWatchdog.evaluate(s)
         assertTrue(v.ok)
         assertTrue(HomeWatchdog.logLine(s, v, emptyList()).endsWith("dots off)"))
-    }
-
-    @Test fun theLogLineSaysWhatWasHealed() {
-        val s = snap(held = 1, dotsRefreshed = false)
-        val v = HomeWatchdog.evaluate(s)
-        val line = HomeWatchdog.logLine(s, v, listOf("held widget updates applied (1 widgets)", "dots refreshed"))
-        assertTrue(line, line.startsWith("home check (+2000 ms after home shown): 1 widgets held, 0 with an update never applied; notification dots not refreshed since home was shown; healed: "))
     }
 }

@@ -1,14 +1,10 @@
 package app.lawnchair.origamitests
 
-import app.lawnchair.dock.DockForegroundRules
-import app.lawnchair.dock.DockRect
-import app.lawnchair.dock.DockSplitCheck
 import app.lawnchair.dock.DockSplitMethod
 import app.lawnchair.dock.DockSplitOutcome
 import app.lawnchair.dock.DockSplitPlan
 import app.lawnchair.dock.DockSplitSequence
 import app.lawnchair.dock.DockSplitWatch
-import app.lawnchair.dock.DockWindowBox
 import app.lawnchair.dock.DockWindowsResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,66 +14,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Origami Dock build 293 (Alex on 292: "behaviour is not quite there yet" and a SystemUI restart):
- * the split detector on the window lists build 292 logged, the settle-before-deciding watch, and
- * the one-try-at-a-time sequence (no cascade, no WMShell or toggle while a split is up, cancel
- * when the user moves on).
+ * Origami Dock's split request (`DockSplitWatch`, `DockSplitSequence`): the settle-before-deciding
+ * watch and the one-try-at-a-time sequence (no cascade, no WMShell or toggle while a split is up,
+ * a drop on a split replaces the half in place, cancel when the user moves on). Readings from the
+ * build 292 and build 313 debug reports. The window-list check itself is `DockSplitCheckTest`.
  */
-class OrigamiDockSplitSequenceTest {
-
-    // Fold8 Ultra inner screen, build 292 report: 2256 × 2504 px
-    private val w = 2256
-    private val h = 2504
-
-    private fun app(l: Int, t: Int, r: Int, b: Int) = DockWindowBox(DockForegroundRules.WINDOW_APPLICATION, DockRect(l, t, r, b))
-    private fun divider(l: Int, t: Int, r: Int, b: Int) = DockWindowBox(DockForegroundRules.WINDOW_SPLIT_DIVIDER, DockRect(l, t, r, b))
-    private fun read(vararg boxes: DockWindowBox) = DockSplitCheck.result(boxes.toList(), w, h)
-
-    // ---- the detector, on build 292's own readings ----
-
-    @Test fun topBottomSplitIsASplit() {
-        // 23:07:09 "pop-up check: FULL_SCREEN, 2 app windows [0,0][2256,1244] [0,1260][2256,2504]": a real split
-        assertEquals(DockWindowsResult.SPLIT, read(app(0, 0, w, 1244), app(0, 1260, w, h)))
-        assertEquals("top | bottom", DockSplitCheck.orientation(listOf(app(0, 0, w, 1244), app(0, 1260, w, h)), w, h))
-        // either order
-        assertEquals(DockWindowsResult.SPLIT, read(app(0, 1260, w, h), app(0, 0, w, 1244)))
-    }
-
-    @Test fun leftRightSplitIsASplit() {
-        assertEquals(DockWindowsResult.SPLIT, read(app(0, 0, 1120, h), app(1136, 0, w, h)))
-        assertEquals("left | right", DockSplitCheck.orientation(listOf(app(0, 0, 1120, h), app(1136, 0, w, h)), w, h))
-        // Uneven divider position (One UI lets the user drag it)
-        assertEquals(DockWindowsResult.SPLIT, read(app(0, 0, 820, h), app(836, 0, w, h)))
-        // with the divider window listed
-        assertEquals(DockWindowsResult.SPLIT, read(app(0, 0, 1120, h), divider(1120, 0, 1136, h), app(1136, 0, w, h)))
-    }
-
-    @Test fun oneHalfWithTheDividerIsASplit() {
-        // 23:08:51 "1 app window [0,0][1120,2504], divider" (the other half not listed yet)
-        assertEquals(DockWindowsResult.SPLIT, read(app(0, 0, 1120, h), divider(1120, 0, 1136, h)))
-    }
-
-    @Test fun windowsMidAnimationAreSettlingNotFullScreen() {
-        // 23:07:08 "[0,1111][2256,2504] [24,13][2232,1231]": overlapping halves, sliding in
-        assertEquals(DockWindowsResult.SETTLING, read(app(0, 1111, w, h), app(24, 13, 2232, 1231)))
-        // 23:08:50 "1 app window [27,61][1093,2443]": half a split, its partner not there yet
-        assertEquals(DockWindowsResult.SETTLING, read(app(27, 61, 1093, 2443)))
-        // 23:09:02 "[0,0][1974,2504] [1182,102][2210,2402]": a window shrinking
-        assertEquals(DockWindowsResult.SETTLING, read(app(0, 0, 1974, h), app(1182, 102, 2210, 2402)))
-        // a divider over a still full-screen app
-        assertEquals(DockWindowsResult.SETTLING, read(app(0, 0, w, h), divider(1120, 0, 1136, h)))
-    }
-
-    @Test fun fullScreenAndPopups() {
-        assertEquals(DockWindowsResult.FULL_SCREEN, read(app(0, 0, w, h)))
-        // two stacked full-screen windows (a translucent activity over its app) are still full screen
-        assertEquals(DockWindowsResult.FULL_SCREEN, read(app(0, 0, w, h), app(0, 0, w, h)))
-        assertEquals(DockWindowsResult.POPUP, read(app(0, 0, w, h), app(300, 400, 1500, 1800)))
-        // a pop-up over a split
-        assertEquals(DockWindowsResult.POPUP, read(app(0, 0, 1120, h), app(1136, 0, w, h), app(500, 500, 1500, 1500)))
-        assertEquals(DockWindowsResult.UNKNOWN, read())
-        assertNull(DockSplitCheck.orientation(listOf(app(0, 0, w, h)), w, h))
-    }
+class DockSplitSequenceTest {
 
     // ---- the watch: decide only once the screen settled ----
 
@@ -135,6 +77,35 @@ class OrigamiDockSplitSequenceTest {
         assertTrue(v2 is DockSplitWatch.Verdict.Done && v2.result == DockWindowsResult.UNKNOWN)
     }
 
+    @Test fun fromASplitFullScreenWithTheAppIsAnAnswerAtOnce() {
+        // 03:52:24 FULL_SCREEN at +808 ms: no need to wait 1.8 s when the split was up before
+        val watch = DockSplitWatch(0, fromSplit = true, windowListOn = true)
+        assertEquals(DockSplitWatch.Verdict.Wait, watch.feed(DockWindowsResult.SPLIT, "s", 400, targetShown = false))
+        assertEquals(DockSplitWatch.Verdict.Wait, watch.feed(DockWindowsResult.FULL_SCREEN, "f", 800, targetShown = true))
+        assertEquals(DockSplitWatch.Verdict.Wait, watch.feed(DockWindowsResult.FULL_SCREEN, "f", 1000, targetShown = true))
+        val v = watch.feed(DockWindowsResult.FULL_SCREEN, "f", 1200, targetShown = true)
+        assertTrue(v is DockSplitWatch.Verdict.Done && v.result == DockWindowsResult.FULL_SCREEN && v.ms < DockSplitWatch.FULL_SCREEN_AFTER_MS)
+        // not before the app came up
+        val w2 = DockSplitWatch(0, fromSplit = true, windowListOn = true)
+        w2.feed(DockWindowsResult.FULL_SCREEN, "f", 400, targetShown = false)
+        assertEquals(DockSplitWatch.Verdict.Wait, w2.feed(DockWindowsResult.FULL_SCREEN, "f", 1000, targetShown = false))
+    }
+
+    @Test fun anEmptyWindowListMidChangeIsWaitedOut() {
+        // 03:53:11 "+602 ms: UNKNOWN, 0 app windows" then "unchecked" 220 ms later
+        val watch = DockSplitWatch(0, fromSplit = true, windowListOn = true)
+        assertEquals(DockSplitWatch.Verdict.Wait, watch.feed(DockWindowsResult.UNKNOWN, "", 600))
+        assertEquals(DockSplitWatch.Verdict.Wait, watch.feed(DockWindowsResult.UNKNOWN, "", 820))
+        assertEquals(DockSplitWatch.Verdict.Wait, watch.feed(DockWindowsResult.FULL_SCREEN, "f", 1020, targetShown = true))
+        assertEquals(DockSplitWatch.Verdict.Wait, watch.feed(DockWindowsResult.FULL_SCREEN, "f", 1220, targetShown = true))
+        assertTrue(watch.feed(DockWindowsResult.FULL_SCREEN, "f", 1420, targetShown = true) is DockSplitWatch.Verdict.Done)
+        // still empty after a second: unknown
+        val w2 = DockSplitWatch(0, windowListOn = true)
+        w2.feed(DockWindowsResult.UNKNOWN, "", 400)
+        assertEquals(DockSplitWatch.Verdict.Wait, w2.feed(DockWindowsResult.UNKNOWN, "", 1200))
+        assertTrue(w2.feed(DockWindowsResult.UNKNOWN, "", 1400) is DockSplitWatch.Verdict.Done)
+    }
+
     // ---- the sequence: one try at a time ----
 
     private val ladder = DockSplitPlan.forSplit(shellSplit = true, toggleListed = true) // SHELL_SPLIT, ADJACENT, A11Y_TOGGLE
@@ -180,6 +151,20 @@ class OrigamiDockSplitSequenceTest {
         assertNull(DockSplitSequence.beforeTry(DockSplitMethod.A11Y_TOGGLE, 1, DockWindowsResult.FULL_SCREEN).second)
     }
 
+    @Test fun aDropOnASplitNoLongerLaunchesAdjacentThenRejoins() {
+        // build 332: the rejoin (WMShell on the kept app after One UI closed the split) restarted
+        // SystemUI; a drop on a split now replaces the asked half in place, nothing else
+        val plan = DockSplitPlan.forSplit(shellSplit = true, toggleListed = false, splitUp = true)
+        assertEquals(listOf(DockSplitMethod.SHELL_REPLACE), plan)
+        assertEquals(DockSplitOutcome.NOTHING_WORKED, DockSplitSequence.replaceOutcome(DockWindowsResult.FULL_SCREEN, targetSeen = true, undecided = false))
+        assertEquals(DockSplitSequence.Next.Stop(DockSplitOutcome.NOTHING_WORKED), DockSplitSequence.afterCheck(plan, 0, DockWindowsResult.FULL_SCREEN, undecided = false))
+        // the replace runs only on a settled split
+        assertNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REPLACE, 0, DockWindowsResult.SPLIT, splitAtStart = true).second)
+        assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REPLACE, 0, DockWindowsResult.FULL_SCREEN, splitAtStart = true).second)
+        assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_REPLACE, 0, DockWindowsResult.SETTLING, splitAtStart = true).second)
+        assertNotNull(DockSplitSequence.beforeTry(DockSplitMethod.SHELL_SPLIT, 0, DockWindowsResult.UNKNOWN).second)
+    }
+
     @Test fun movingOnCancelsTheRemainingTries() {
         // the app being opened or the one beside it coming to the front is the request working
         assertFalse(DockSplitSequence.movedOn("com.readdle.spark", true, false, "com.readdle.spark", "com.hark.android"))
@@ -189,5 +174,8 @@ class OrigamiDockSplitSequenceTest {
         // another app or home: the user moved on
         assertTrue(DockSplitSequence.movedOn("com.android.chrome", true, false, "com.readdle.spark", "com.hark.android"))
         assertTrue(DockSplitSequence.movedOn("dev.dawnofwar911.foldlauncher", false, true, "com.readdle.spark", "com.hark.android"))
+        // build 313: the kept app coming back (the half that stays) is not moving on; another app is
+        assertFalse(DockSplitSequence.movedOn("dev.dawnofwar911.foldlauncher", true, false, target = "com.spotify.music", onScreen = "com.readdle.spark", keep = "dev.dawnofwar911.foldlauncher"))
+        assertTrue(DockSplitSequence.movedOn("com.whatsapp", true, false, target = "com.spotify.music", onScreen = "com.readdle.spark", keep = "dev.dawnofwar911.foldlauncher"))
     }
 }

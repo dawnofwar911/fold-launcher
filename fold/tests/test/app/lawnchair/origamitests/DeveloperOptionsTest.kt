@@ -30,7 +30,8 @@ import org.junit.Test
 /**
  * Developer options hidden by default (Alex, 1 Jan 2027): seven quick taps on the version in About
  * show it (one toast at a time, the count never behind), "enabled" once and "already enabled" once
- * per burst of taps, and while hidden Settings search finds neither the page nor its rows.
+ * per burst of taps. While hidden, Settings search finds neither the page nor its rows
+ * (`OrigamiSettingsIndexTest`).
  */
 class DeveloperOptionsTest {
 
@@ -94,26 +95,5 @@ class DeveloperOptionsTest {
         assertTrue(VersionTaps.hint(4))
         assertTrue(VersionTaps.hint(1))
         assertFalse(VersionTaps.hint(0))
-    }
-
-    private val developerPages = setOf(OrigamiPageId.ABOUT_DEVELOPER, OrigamiPageId.ABOUT_DEVELOPER_TOOLS)
-
-    private fun holds(developer: Boolean) = OrigamiRowCondition.entries.associateWith {
-        if (it == OrigamiRowCondition.DEVELOPER) developer else true
-    }
-
-    @Test fun hiddenDeveloperOptionsAreNotSearched() {
-        val shown = OrigamiSettingsIndex.visible(OrigamiSettingsIndex.all, holds(developer = false))
-        assertTrue(shown.none { it.page in developerPages })
-        assertTrue(shown.none { it.shownWhen == OrigamiRowCondition.DEVELOPER })
-        // The rest of About is still found (Share debug logs stays there)
-        assertTrue(shown.any { it.page == OrigamiPageId.ABOUT && it.anchor == "share_logs" })
-    }
-
-    @Test fun shownDeveloperOptionsAreSearched() {
-        val shown = OrigamiSettingsIndex.visible(OrigamiSettingsIndex.all, holds(developer = true))
-        assertTrue(shown.any { it.page == OrigamiPageId.ABOUT_DEVELOPER && it.anchor == "log_tags" })
-        assertTrue(shown.any { it.page == OrigamiPageId.ABOUT && it.anchor == "developer" })
-        assertTrue(shown.any { it.page == OrigamiPageId.ABOUT_DEVELOPER && it.anchor.isEmpty() })
     }
 }

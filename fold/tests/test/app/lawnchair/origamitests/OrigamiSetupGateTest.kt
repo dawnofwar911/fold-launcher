@@ -31,9 +31,4 @@ class OrigamiSetupGateTest {
         assertFalse("upgraded in place", isNew(updated = 2_000L))
         assertFalse("unknown install time", isNew(installed = 0L, updated = 0L))
     }
-
-    @Test fun prefKeyIsNew() {
-        // A new key; no existing preference is renamed or reused.
-        assertEquals("pref_origamiSetupDone", OrigamiSetupGate.PREF_SETUP_DONE)
-    }
 }

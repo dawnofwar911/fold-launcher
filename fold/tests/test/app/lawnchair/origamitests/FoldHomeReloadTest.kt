@@ -21,6 +21,7 @@ class FoldHomeReloadTest {
         assertEquals(Action.BIND_KEEP_LOADING, d.action)
         assertFalse(d.reloads)
         assertTrue(d.bindsFromMemory)
+        assertTrue(d.logLine("cover").startsWith("fold: relayout only ("))
     }
 
     @Test fun aFoldBeforeTheRunningLoadHasBoundHomeLeavesTheBindToTheLoad() {
@@ -38,26 +39,21 @@ class FoldHomeReloadTest {
         assertEquals(Action.BIND_LOADED, d.action)
         assertFalse(d.reloads)
         assertTrue(d.bindsFromMemory)
+        assertTrue(d.logLine("inner").startsWith("fold: relayout only ("))
     }
 
     @Test fun onlyAHomeThatIsNotLoadedAndNotLoadingIsReadFromTheDatabase() {
         val d = FoldHomeReload.decide(hasLoader = false, loaderBoundHome = false, modelLoaded = false)
         assertEquals(Action.LOAD, d.action)
         assertTrue(d.reloads)
+        val reload = d.logLine("inner")
+        assertTrue(reload, reload.startsWith("fold: reload (home not loaded yet; inner)"))
         // Every other combination never reloads
         for (has in listOf(true, false)) for (bound in listOf(true, false)) for (loaded in listOf(true, false)) {
             if (!has && !loaded) continue
             assertFalse("has=$has bound=$bound loaded=$loaded", FoldHomeReload.decide(has, bound, loaded).reloads)
         }
     }
-
-    @Test fun theLogSaysRelayoutOnlyOrReloadWithTheReason() {
-        assertTrue(FoldHomeReload.decide(true, true, false).logLine("cover").startsWith("fold: relayout only ("))
-        assertTrue(FoldHomeReload.decide(false, false, true).logLine("inner").startsWith("fold: relayout only ("))
-        val reload = FoldHomeReload.decide(false, false, false).logLine("inner")
-        assertTrue(reload, reload.startsWith("fold: reload (home not loaded yet; inner)"))
-    }
-
     @Test fun theModelStateChangeNamesEachFieldThatDiffers() {
         val names = arrayOf("numColumns", "numRows", "numDatabaseHotseatIcons", "iconBitmapSize", "dbFile")
         val cover = arrayOf<Any?>(5, 7, 6, 147, "launcher_7_5_5.db")
@@ -83,6 +79,12 @@ class FoldHomeReloadTest {
         )
         assertEquals(FoldHomeReload.CallbacksAction.KEEP_LOAD_BIND_FROM_MEMORY, d.action)
         assertTrue(d.bindsNow)
+        // the log line says the load was kept
+        assertEquals(
+            "launcher added while home loads: home bound from memory, the running load kept " +
+                "(the running load has bound home; apps, shortcuts and widgets follow from it)",
+            d.logLine("launcher added while home loads"),
+        )
     }
 
     @Test fun theOldLauncherGoingAwayKeepsTheLoad() {
@@ -114,15 +116,6 @@ class FoldHomeReloadTest {
         assertEquals(
             FoldHomeReload.CallbacksAction.RELOAD,
             FoldHomeReload.decideCallbacksChange(true, false, false, true, 1).action,
-        )
-    }
-
-    @Test fun theCallbacksLogLineSaysTheLoadWasKept() {
-        val d = FoldHomeReload.decideCallbacksChange(true, true, false, true, 1)
-        assertEquals(
-            "launcher added while home loads: home bound from memory, the running load kept " +
-                "(the running load has bound home; apps, shortcuts and widgets follow from it)",
-            d.logLine("launcher added while home loads"),
         )
     }
 }
