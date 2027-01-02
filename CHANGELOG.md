@@ -4,6 +4,26 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings that don't apply now hide instead of greying out (2 Jan 2027)
+- These rows now slide away while they don't apply, and come back with your choice kept when they
+  do: Dock › Over the keyboard (now under Hide over the keyboard, shown while that is on);
+  Home screen › Add new apps to Home (now under Lock layout, shown while the layout is unlocked);
+  Glance & Feed › Size and position › Background plate (shown on a Glance 2 or 3 rows tall).
+  Settings search leaves them out while they're hidden.
+- Rows that wait on something outside their page now stay, with a short grey reason and a tap to
+  fix it, instead of sitting greyed out: Glance & Feed › Show feed with no feed app says
+  "Needs Enhanced Feed · Get it" and opens the download (or "Open it" when Enhanced Feed is
+  installed but not connected); Developer options › Force screen profile says it needs separate
+  settings for each screen and takes you to Settings, where Same settings on both screens is.
+- About › Updates › Update channel uses the same connected buttons as Origami's other choices,
+  with the line on what each channel gets under them.
+- Connected choice buttons never cut a label short ("Autom…"): when a label wouldn't fit at the
+  screen's width and text size (the cover screen, large text), the row becomes a list choice
+  instead: its title, the chosen value in grey, and a tap that opens the choices. Shorter labels so
+  they fit on the cover: Dock › Trigger Left / Right, Auto-hide after Off, Search bar width Icons,
+  Glance time format System / 12-hour / 24-hour, Developer › Force screen profile Auto.
+- Dock › Over the keyboard: the grey line only shows for Side handle and no longer repeats it.
+
 ### Dock strip size hides for an edge handle (2 Jan 2027)
 - Settings › Dock: when the dock opens from the left or right edge, Strip height and Strip width
   now slide away instead of staying greyed out, like other rows that don't apply, and come back

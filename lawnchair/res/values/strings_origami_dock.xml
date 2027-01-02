@@ -19,8 +19,8 @@
     <string name="origami_dock_section_show" translatable="false">Show the dock</string>
     <string name="origami_dock_trigger" translatable="false">Trigger</string>
     <string name="origami_dock_trigger_bottom" translatable="false">Bottom</string>
-    <string name="origami_dock_trigger_left" translatable="false">Left edge</string>
-    <string name="origami_dock_trigger_right" translatable="false">Right edge</string>
+    <string name="origami_dock_trigger_left" translatable="false">Left</string>
+    <string name="origami_dock_trigger_right" translatable="false">Right</string>
     <string name="origami_dock_trigger_edge_note" translatable="false">Swipe in from the handle; the dock still opens at the bottom.</string>
     <string name="origami_dock_strip_height" translatable="false">Strip height</string>
     <string name="origami_dock_strip_width" translatable="false">Strip width</string>
@@ -49,12 +49,12 @@
 
     <string name="origami_dock_section_behaviour" translatable="false">Behaviour</string>
     <string name="origami_dock_auto_hide" translatable="false">Auto-hide after</string>
-    <string name="origami_dock_auto_hide_never" translatable="false">Never</string>
+    <string name="origami_dock_auto_hide_never" translatable="false">Off</string>
     <string name="origami_dock_seconds" translatable="false">%1$d s</string>
     <string name="origami_dock_keyboard_mode" translatable="false">With the keyboard up</string>
     <string name="origami_dock_keyboard_handle" translatable="false">Side handle</string>
     <string name="origami_dock_keyboard_hide" translatable="false">Hide</string>
-    <string name="origami_dock_keyboard_mode_summary" translatable="false">Side handle: a small edge handle above the keyboard, so the dock opens in chat apps</string>
+    <string name="origami_dock_keyboard_mode_summary" translatable="false">A small handle above the keyboard, so the dock opens in chat apps</string>
     <string name="origami_dock_hide_keyboard" translatable="false">Step aside for the keyboard</string>
     <string name="origami_dock_hide_keyboard_summary" translatable="false">Reads only the kind and position of open windows, never what\'s in them. Off: stays over the keyboard</string>
     <string name="origami_dock_shell_split" translatable="false">Split with Shizuku</string>

@@ -7,7 +7,7 @@
     <string name="fold_dock_search_width_match_description">Same edges as the outer home screen icons</string>
     <string name="fold_dock_search_width">Search bar width</string>
     <string name="fold_dock_search_width_dock">Dock</string>
-    <string name="fold_dock_search_width_grid">Home icons</string>
+    <string name="fold_dock_search_width_grid">Icons</string>
     <string name="fold_dock_search_width_custom">Custom</string>
     <string name="fold_dock_search_width_custom_label">Width</string>
     <string name="fold_dock_search_width_dock_description">As wide as the dock icons</string>
