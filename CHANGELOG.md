@@ -32,6 +32,9 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - With more cards than pips, the pips keep their place and only the active pip moves; the row
   only shifts when you reach its end. Before, every pip jumped on every card.
 - The 2-row Glance on the cover screen (not wide) keeps its fade between cards.
+- When a new card takes the front, it now starts fading in at once under the old one (there was a
+  100 ms pause that left the Glance almost empty between cards), on both screens. When the card
+  in front is the same card (only rebuilt), it changes without any fade.
 - Debug logs (Glance): "glance pager:" lines when an update is held mid-swipe and applied, when a
   rebind during a swipe was avoided, and where each swipe settled.
 
