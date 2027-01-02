@@ -1,7 +1,6 @@
 package app.lawnchair.util
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Insets
 import android.graphics.Point
@@ -326,10 +325,12 @@ class LawnchairWindowManagerProxy @Inject constructor() : WindowManagerProxy(Uti
     }
 
     companion object {
-        /** Whether this device folds: the single check, for DisplayController too. */
+        /**
+         * Whether this device folds: the single check, for DisplayController too. Origami: every
+         * signal, not only the hinge feature, and once true always true ([FoldHardware]).
+         */
         @JvmStatic
-        fun isFoldable(context: Context): Boolean = Utilities.ATLEAST_R &&
-            context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+        fun isFoldable(context: Context): Boolean = Utilities.ATLEAST_R && FoldHardware.isFoldable(context)
 
         private const val DISPLAY_STATES_PREFS = "lc_display_states"
         private const val KEY_INTERNAL_DISPLAY_STATES = "lc_internal_display_states"

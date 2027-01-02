@@ -42,12 +42,15 @@ object FoldLog {
         "OrigamiDock",
         // Origami Dock position changes: the trigger and the open dock, with why (IME, app switch)
         "FoldDock",
+        // Whether this device folds: every signal and each change (FoldDevice, FoldHardware)
+        "FoldDevice",
     )
 
     /** Short names for Developer options › Fold log tags ("FoldMotion" is "Motion"). */
     fun label(tag: String): String = when {
         tag == "FoldLog" -> "Log"
         tag == "FoldDock" -> "Dock position"
+        tag == "FoldDevice" -> "Foldable"
         tag.startsWith("Fold") -> tag.removePrefix("Fold")
         tag.startsWith("Origami") -> tag.removePrefix("Origami")
         else -> tag
