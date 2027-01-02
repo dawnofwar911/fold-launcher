@@ -114,7 +114,7 @@ val LocalSettingsScreen = staticCompositionLocalOf<ScreenScope.Screen?> { null }
 @ReadOnlyComposable
 internal fun pinnedScreen(key: String): ScreenScope.Screen? {
     val screen = LocalSettingsScreen.current ?: return null
-    if (!ScreenScope.isEnabled() || !ScreenScope.isPerScreen(key)) return null
+    if (!ScreenScope.isSeparate() || !ScreenScope.isPerScreen(key)) return null
     return if (screen == ScreenScope.effective()) null else screen
 }
 

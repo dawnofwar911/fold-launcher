@@ -517,6 +517,9 @@ public class InvariantDeviceProfile {
                 closestProfile.mNumAllAppsRowsForCellHeightCalculation;
         appListAlignedWithWorkspaceRow = closestProfile.mAllAppsAlignedWithWorkspaceRow;
         this.deviceType = displayInfo.getDeviceType();
+        // LC-Note (Origami): the device type is known from here; FoldDevice (whether it folds)
+        // guessed from the hinge sensor until now, and tells ScreenScope if that was wrong
+        app.lawnchair.preferences.FoldDevice.onDeviceType(deviceType);
         this.displayInfo = displayInfo;
 
         inlineNavButtonsEndSpacing = closestProfile.inlineNavButtonsEndSpacing;

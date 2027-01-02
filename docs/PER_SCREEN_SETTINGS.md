@@ -292,6 +292,29 @@ account or data source, or are internal state:
 Also shared: the feed backdrop opacity, DIY Home's editor toggles (Snap,
 Grid), and everything in the launcher database.
 
+## Phones that don't fold
+
+`FoldDevice` is the one check every fold option asks: a foldable is Launcher3's
+`TYPE_MULTI_DISPLAY` (the default display has a phone-sized and a tablet-sized state, or a
+tablet-sized one with a hinge sensor); until Launcher3 has the device type, a hinge sensor counts.
+On anything else (a phone, a tablet, a flip phone, a desktop) everything is one screen:
+
+- `ScreenScope` is never separate (`isSeparate()`): every per-screen setting reads the cover's
+  (shared) value, and Settings' state says "Same settings" with the cover being edited. The stored
+  switch and every `__inner` copy are left as they are (`isEnabled()` still reads the switch for
+  migrations), so a backup from a foldable loses nothing.
+- Settings hides every fold option (DESIGN.md 4.7): the Same settings switch and the screens
+  caption, fold-only rows (`FoldDevice.FOLD_ONLY_KEYS`: unfold animation and its developer rows,
+  Fold-aware layout, Compact rows on the cover screen, Glance width on the inner screen, the inner
+  screen's Dock style and its options; `OrigamiAnchor(foldOnly = true)`, `OrigamiPageId.foldOnly`),
+  Force screen profile, and screen-only rows for the other size of screen (`ScreenOnly.appliesOn`:
+  Origami Dock on a phone-sized screen). No row has an "Inner screen" / "Cover screen" hint. A
+  group or card whose rows all hide goes with them. Search: `foldOnly` entries and pages, and pages
+  for the other screen (with everything under them), are left out.
+- Developer options › Act as a phone that doesn't fold (`pref_debugActNotFoldable`, foldables
+  only, counted while Developer options is shown) makes a foldable take this path; Launcher3's
+  grids and the fold motion still follow the real hardware.
+
 ## Settings for one screen only
 
 Some settings only mean something on one screen: the inner screen's Origami Dock, the unfold

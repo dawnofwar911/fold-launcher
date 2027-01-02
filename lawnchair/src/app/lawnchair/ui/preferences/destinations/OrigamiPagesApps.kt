@@ -148,14 +148,14 @@ internal fun OrigamiAppsPage() {
             if (isFoldableDevice) {
                 // Each used on one screen only (ScreenOnly): two panes on the inner screen,
                 // compact rows on the cover
-                OrigamiAnchor("fold_aware", icon = Icons.Outlined.Splitscreen, screenOnly = ScreenScope.Screen.INNER) {
+                OrigamiAnchor("fold_aware", icon = Icons.Outlined.Splitscreen, screenOnly = ScreenScope.Screen.INNER, foldOnly = true) {
                     SwitchPreference(
                         adapter = prefs2.foldAwareDrawer.getAdapter(),
                         label = stringResource(id = R.string.fold_drawer_fold_aware_label),
                         description = stringResource(id = R.string.fold_drawer_fold_aware_description),
                     )
                 }
-                OrigamiAnchor("compact_cover", screenOnly = ScreenScope.Screen.COVER) {
+                OrigamiAnchor("compact_cover", screenOnly = ScreenScope.Screen.COVER, foldOnly = true) {
                     SwitchPreference(
                         adapter = prefs2.foldDrawerCompactCover.getAdapter(),
                         label = stringResource(id = R.string.fold_drawer_compact_cover_label),

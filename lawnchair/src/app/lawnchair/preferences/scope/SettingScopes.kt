@@ -116,7 +116,7 @@ object SettingScopes {
         "enable_smartspace_aag_widget", "enable_smartspace_battery_status",
         "enable_smartspace_now_playing", "enable_smartspace_onboarding", "enable_smartspace_torch",
         "pref_debugCrashNotification", "pref_debugFoldLogTagsOff", "pref_debugFoldLogVerbose",
-        "pref_debugFrameStatsToast", "pref_searchResultAllFiles", "pref_searchResultApps",
+        "pref_debugFrameStatsToast", "pref_debugActNotFoldable", "pref_searchResultAllFiles", "pref_searchResultApps",
         "pref_searchResultAudio", "pref_searchResultCalculator", "pref_searchResultFiles",
         "pref_searchResultPeople", "pref_searchResultPixelTips",
         "pref_searchResultRecentSuggestion", "pref_searchResultSettings",

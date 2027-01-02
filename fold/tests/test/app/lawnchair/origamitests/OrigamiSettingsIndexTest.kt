@@ -11,7 +11,7 @@ import org.junit.Test
  * Settings search (`OrigamiSettingsIndex.visible`): a row hidden while it doesn't apply (DESIGN.md
  * 4.7, drift D12) isn't offered either and comes back when it applies; a row blocked by something
  * off its own page stays visible with a grey reason, so it is always found; hidden Developer
- * options aren't searched at all.
+ * options aren't searched at all, nor fold options on a device that doesn't fold.
  */
 class OrigamiSettingsIndexTest {
 
@@ -30,7 +30,24 @@ class OrigamiSettingsIndexTest {
             Row(null, OrigamiPageId.HOME, "add_to_home", true),
             // blocked by something off their page: grey reason and a fix, so found
             Row(OrigamiRowCondition.FEED_ON, OrigamiPageId.GLANCE, "feed", true),
-            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", true),
+            // a device that doesn't fold (FoldDevice, Alex 2 Jan 2027): every fold option is left
+            // out, and Origami Dock's page and rows on a phone-sized screen; the rest is found
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.APPS, "fold_aware", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.APPS, "compact_cover", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.HOME_DOCK, "dock_style", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.GLANCE_SIZE, "glance_width", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.LOOK, "unfold_animation", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.LOOK_UNFOLD, "", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.ABOUT_DEVELOPER, "slow_unfold", false),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.ABOUT_DEVELOPER, "act_not_foldable", true),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.LOOK, "fold_animations", true),
+            Row(OrigamiRowCondition.FOLDABLE, OrigamiPageId.HOME, "home_icon_size", true),
+            Row(OrigamiRowCondition.HARDWARE_FOLDS, OrigamiPageId.ABOUT_DEVELOPER, "act_not_foldable", false),
+            Row(OrigamiRowCondition.INNER_SCREEN, OrigamiPageId.DOCK, "", false),
+            Row(OrigamiRowCondition.INNER_SCREEN, OrigamiPageId.DOCK, "dock_trigger", false),
+            Row(OrigamiRowCondition.INNER_SCREEN, OrigamiPageId.DOCK_PINNED, "", false),
+            Row(null, OrigamiPageId.DOCK, "dock_trigger", true),
             // Developer options hidden: the rest of About is still found (Share debug logs stays there)
             Row(OrigamiRowCondition.DEVELOPER, OrigamiPageId.ABOUT, "share_logs", true),
             // Developer options shown: its entry, its page and its rows are found
