@@ -1,8 +1,7 @@
 package app.lawnchair.origamitests
 
 import app.lawnchair.ui.preferences.components.layout.PreferenceScaffoldScroll
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
@@ -12,26 +11,15 @@ import org.junit.Test
 class PreferenceScaffoldScrollTest {
 
     @Test
-    fun pageWithItsOwnHeaderKeepsItsScroll() {
-        assertFalse(PreferenceScaffoldScroll.topBarTakesScroll(hasHeader = true))
-    }
-
-    @Test
-    fun standardTopBarStillCollapses() {
-        assertTrue(PreferenceScaffoldScroll.topBarTakesScroll(hasHeader = false))
-    }
-
-    // Build 372: the crane header was drawn over the list with no background, so the search bar
-    // and rows slid under the logo. It is now the list's first item, with an opaque status-bar strip
-    @Test
-    fun pageWithItsOwnHeaderScrollsItAwayWithTheList() {
-        assertTrue(PreferenceScaffoldScroll.headerScrollsWithContent(hasHeader = true))
-        assertTrue(PreferenceScaffoldScroll.statusBarStripOnly(hasHeader = true))
-    }
-
-    @Test
-    fun standardTopBarStaysTheTopBar() {
-        assertFalse(PreferenceScaffoldScroll.headerScrollsWithContent(hasHeader = false))
-        assertFalse(PreferenceScaffoldScroll.statusBarStripOnly(hasHeader = false))
+    fun aPageWithItsOwnHeaderScrollsItAwayWithTheList() {
+        for (hasHeader in listOf(true, false)) {
+            // build 370: the collapsing top bar takes the scroll only when there is one
+            assertEquals("top bar takes scroll, header $hasHeader", !hasHeader, PreferenceScaffoldScroll.topBarTakesScroll(hasHeader = hasHeader))
+            // build 372: the crane header was drawn over the list with no background, so the search
+            // bar and rows slid under the logo; it is now the list's first item, with an opaque
+            // status-bar strip
+            assertEquals("header scrolls, header $hasHeader", hasHeader, PreferenceScaffoldScroll.headerScrollsWithContent(hasHeader = hasHeader))
+            assertEquals("status bar strip only, header $hasHeader", hasHeader, PreferenceScaffoldScroll.statusBarStripOnly(hasHeader = hasHeader))
+        }
     }
 }

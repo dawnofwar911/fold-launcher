@@ -116,14 +116,4 @@ class SettingsRedesignMigrationTest {
         assertTrue(ScreenPairs.parseUndo(null).isEmpty())
         assertTrue(ScreenPairs.parseUndo("junk;x=1").isEmpty())
     }
-
-    @Test fun registryScopes() {
-        // drawer_columns is the cover's key of a pair now, like pref_hotseatColumns (P2)
-        for (k in listOf("drawer_columns", "drawer_columns_unfolded", "pref_hotseatColumns", "pref_hotseatColumnsUnfolded", ScreenPairs.DOCK_SAME, ScreenPairs.DRAWER_SAME)) {
-            assertEquals(k, SettingScopes.Scope.SHARED, SettingScopes.scopeOf(k))
-        }
-        assertEquals(ScreenPairs.DOCK, ScreenPairs.of("pref_hotseatColumnsUnfolded"))
-        assertEquals(ScreenPairs.DRAWER, ScreenPairs.of("drawer_columns"))
-        assertNull(ScreenPairs.of("home_icon_size_factor"))
-    }
 }

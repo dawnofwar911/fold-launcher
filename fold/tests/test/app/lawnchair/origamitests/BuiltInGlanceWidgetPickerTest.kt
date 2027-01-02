@@ -2,6 +2,7 @@ package app.lawnchair.origamitests
 
 import app.lawnchair.smartspace.glance.BuiltInGlanceWidgetPicker
 import app.lawnchair.smartspace.glance.app.GlanceSourceMigration
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,22 +19,16 @@ class BuiltInGlanceWidgetPickerTest {
         GlanceSourceMigration.MODE_ENHANCED_GLANCE, "google", "google_search", "smartspacer",
     )
 
-    @Test fun offeredWithTheBuiltInProvider() {
-        assertTrue(BuiltInGlanceWidgetPicker.offer(builtIn, moveAnywhere = false))
-    }
-
-    @Test fun hiddenWithEnhancedGlanceOrAnyOtherProvider() {
-        others.forEach { assertFalse(it, BuiltInGlanceWidgetPicker.offer(it, moveAnywhere = false)) }
-    }
-
-    @Test fun hiddenInMoveAnywhereWhateverTheProvider() {
-        // The built-in Glance widget stands in for it there
-        assertFalse(BuiltInGlanceWidgetPicker.offer(builtIn, moveAnywhere = true))
-        others.forEach { assertFalse(it, BuiltInGlanceWidgetPicker.offer(it, moveAnywhere = true)) }
-    }
-
-    @Test fun builtInModeIsLawnchairsStoredValue() {
-        // SmartspaceMode.fromString maps "lawnchair" (and unknown values) to the built-in provider
-        assertTrue(BuiltInGlanceWidgetPicker.offer("lawnchair", moveAnywhere = false))
+    @Test fun offeredOnlyWithTheBuiltInProviderOutsideMoveAnywhere() {
+        // (provider, Move anywhere) -> offered. In Move anywhere the built-in Glance widget stands in for it.
+        // SmartspaceMode.fromString maps "lawnchair" (MODE_BUILT_IN) and unknown values to the built-in provider.
+        val cases = mutableListOf(Triple(builtIn, false, true), Triple("lawnchair", false, true), Triple(builtIn, true, false))
+        for (other in others) {
+            cases += Triple(other, false, false)
+            cases += Triple(other, true, false)
+        }
+        for ((provider, moveAnywhere, offered) in cases) {
+            assertEquals("$provider, move anywhere $moveAnywhere", offered, BuiltInGlanceWidgetPicker.offer(provider, moveAnywhere = moveAnywhere))
+        }
     }
 }

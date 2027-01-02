@@ -30,62 +30,69 @@ import org.junit.Test
 /**
  * Settings Option C (Alex, 1 Jan 2027): System split into Backup & import and About &
  * troubleshooting. Links made before the move (old page ids and rows) open where the row is now,
- * About's pages open above About, and the one Undo row picks the right undo.
+ * sub-pages open above their entry's page (About's above About, build 380's Search bar above Search), and the one Undo row picks the right undo.
  */
 class SettingsOptionCRoutesTest {
 
     private fun resolve(id: String, anchor: String = "") = OrigamiLegacyPages.resolve(OrigamiPage(id, anchor))
 
-    @Test fun systemIsNoLongerAnEntry() {
-        assertTrue(OrigamiPageId.entries.none { it.id.startsWith("system") })
-        assertNull(OrigamiPageId.BACKUP.parent)
-        assertNull(OrigamiPageId.ABOUT.parent)
-    }
-
-    @Test fun backupRowsOpenBackupAndImport() {
-        assertEquals(OrigamiPage("backup", ""), resolve("system"))
-        assertEquals(OrigamiPage("backup", "create_backup"), resolve("system", "create_backup"))
-        assertEquals(OrigamiPage("backup", "import_layout"), resolve("system", "import_layout"))
-        assertEquals(OrigamiPage("backup", "restore_nova"), resolve("system", "restore_nova"))
-        assertEquals(OrigamiPage("backup", "undo_import"), resolve("system", "safety_backups"))
-        assertEquals(OrigamiPage("backup/older", ""), resolve("system/safety-backups"))
+    @Test fun oldLinksOpenWhereTheRowIsNow() {
+        // (page id, row) -> where it opens now
+        val routes = listOf(
+            // System's backup rows: Backup & import
+            Triple("system", "", OrigamiPage("backup", "")),
+            Triple("system", "create_backup", OrigamiPage("backup", "create_backup")),
+            Triple("system", "import_layout", OrigamiPage("backup", "import_layout")),
+            Triple("system", "restore_nova", OrigamiPage("backup", "restore_nova")),
+            Triple("system", "safety_backups", OrigamiPage("backup", "undo_import")),
+            Triple("system/safety-backups", "", OrigamiPage("backup/older", "")),
+            // System's support rows: About & troubleshooting
+            Triple("system", "system/updates", OrigamiPage("about", "updates")),
+            Triple("system", "setup_again", OrigamiPage("about", "setup_again")),
+            Triple("system/updates", "", OrigamiPage("about/updates", "")),
+            Triple("system/updates", "update_channel", OrigamiPage("about/updates", "update_channel")),
+            Triple("system/advanced/developer", "", OrigamiPage("about/developer", "")),
+            Triple("system/advanced/developer", "log_tags", OrigamiPage("about/developer", "log_tags")),
+            Triple("system/advanced/developer", "share_logs", OrigamiPage("about", "share_logs")),
+            Triple("system/advanced/developer/tools", "feed_status", OrigamiPage("about/developer/tools", "feed_status")),
+            Triple("system/advanced/developer/tools", "reimport", OrigamiPage("backup", "import_layout")),
+            // Advanced is gone: its rows went to Look and About
+            Triple("system/advanced", "", OrigamiPage("look", "gnc")),
+            Triple("system/advanced", "gnc", OrigamiPage("look", "gnc")),
+            Triple("system/advanced", "system/advanced/developer", OrigamiPage("about", "developer")),
+            // current pages are left alone
+            Triple("backup", "undo_import", OrigamiPage("backup", "undo_import")),
+            Triple("about/updates", "check_updates", OrigamiPage("about/updates", "check_updates")),
+            Triple("home/dock", "dock_icons", OrigamiPage("home/dock", "dock_icons")),
+        )
+        for ((id, anchor, page) in routes) assertEquals("$id#$anchor", page, resolve(id, anchor))
+        assertNull(OrigamiLegacyPages.redirect("glance", ""))
         assertEquals(OrigamiPageId.BACKUP, OrigamiPageId.of("system"))
-    }
-
-    @Test fun supportRowsOpenAbout() {
-        assertEquals(OrigamiPage("about", "updates"), resolve("system", "system/updates"))
-        assertEquals(OrigamiPage("about", "setup_again"), resolve("system", "setup_again"))
-        assertEquals(OrigamiPage("about/updates", ""), resolve("system/updates"))
-        assertEquals(OrigamiPage("about/updates", "update_channel"), resolve("system/updates", "update_channel"))
-        assertEquals(OrigamiPage("about/developer", ""), resolve("system/advanced/developer"))
-        assertEquals(OrigamiPage("about/developer", "log_tags"), resolve("system/advanced/developer", "log_tags"))
-        assertEquals(OrigamiPage("about", "share_logs"), resolve("system/advanced/developer", "share_logs"))
-        assertEquals(OrigamiPage("about/developer/tools", "feed_status"), resolve("system/advanced/developer/tools", "feed_status"))
-        assertEquals(OrigamiPage("backup", "import_layout"), resolve("system/advanced/developer/tools", "reimport"))
         assertEquals(OrigamiPageId.ABOUT_UPDATES, OrigamiPageId.of("system/updates"))
     }
 
-    @Test fun advancedIsGone() {
-        assertEquals(OrigamiPage("look", "gnc"), resolve("system/advanced"))
-        assertEquals(OrigamiPage("look", "gnc"), resolve("system/advanced", "gnc"))
-        assertEquals(OrigamiPage("about", "developer"), resolve("system/advanced", "system/advanced/developer"))
-    }
-
-    @Test fun currentPagesAreLeftAlone() {
-        assertEquals(OrigamiPage("backup", "undo_import"), resolve("backup", "undo_import"))
-        assertEquals(OrigamiPage("about/updates", "check_updates"), resolve("about/updates", "check_updates"))
-        assertEquals(OrigamiPage("home/dock", "dock_icons"), resolve("home/dock", "dock_icons"))
-        assertNull(OrigamiLegacyPages.redirect("glance", ""))
-    }
-
-    @Test fun aboutsPagesSitUnderAbout() {
+    @Test fun pagesSitUnderTheirEntry() {
+        // System is no longer an entry; Backup & import and About are top-level
+        assertTrue(OrigamiPageId.entries.none { it.id.startsWith("system") })
+        assertNull(OrigamiPageId.BACKUP.parent)
+        assertNull(OrigamiPageId.ABOUT.parent)
         assertEquals(OrigamiPageId.ABOUT, OrigamiPageId.ABOUT_UPDATES.top)
         assertEquals(OrigamiPageId.ABOUT, OrigamiPageId.ABOUT_DEVELOPER_TOOLS.top)
         assertEquals(OrigamiPageId.BACKUP, OrigamiPageId.BACKUP_OLDER.top)
-        // The update notification on the inner screen: Updates opens above About, so Back goes there
-        assertTrue(SettingsDeepLink.opensAboveTop("about/updates", "about"))
-        assertFalse(SettingsDeepLink.opensAboveTop("about", "about"))
-        assertTrue(SettingsDeepLink.opensAboveTop("backup/older", "backup"))
+        // Settings opened at a sub-page puts it above its entry's page, so Back goes there
+        // (page, entry) -> opens above the entry's page
+        val deepLinks = listOf(
+            Triple("about/updates", "about", true), // the update notification on the inner screen
+            Triple("backup/older", "backup", true),
+            Triple("search/dock-bar", "search", true), // build 380: the search bar's Customise
+            Triple("glance/size", "glance", true),
+            Triple(null, "apps", true), // a picker of its own goes above its entry's page
+            // an entry's own page (maybe at a row) is opened as it is
+            Triple("about", "about", false),
+            Triple("search", "search", false),
+            Triple("glance", "glance", false),
+        )
+        for ((page, entry, above) in deepLinks) assertEquals("$page under $entry", above, SettingsDeepLink.opensAboveTop(page, entry))
     }
 
     @Test fun oneUndoRowPicksTheNewest() {

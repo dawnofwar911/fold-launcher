@@ -40,6 +40,20 @@ class EnhancedAppPinsTest {
         )
         assertEquals(listOf(SigningPins.ENHANCED_GLANCE_RELEASE1_CERT_SHA256), EnhancedAppPins.ENHANCED_GLANCE.alsoAccepted)
         assertEquals(listOf(SigningPins.ENHANCED_FEED_RELEASE1_CERT_SHA256), EnhancedAppPins.ENHANCED_FEED.alsoAccepted)
+        assertEquals(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256, EnhancedAppPins.ENHANCED_FEED.sha256)
+        assertEquals(EnhancedAppPins.ENHANCED_GLANCE_CERT_SHA256, EnhancedAppPins.ENHANCED_GLANCE.sha256)
+        // the fingerprints parse to 32 bytes, differ, and case and separators don't matter
+        val feed = EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256)
+        val glance = EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_GLANCE_CERT_SHA256)
+        assertEquals(32, feed.size)
+        assertEquals(32, glance.size)
+        assertFalse("pins must differ", feed.contentEquals(glance))
+        assertEquals(0xE0.toByte(), feed[0])
+        assertEquals(0xC7.toByte(), feed[31])
+        assertEquals(0x1D.toByte(), glance[0])
+        assertEquals(0x40.toByte(), glance[31])
+        assertTrue(feed.contentEquals(EnhancedAppPins.sha256Bytes(EnhancedAppPins.ENHANCED_FEED_CERT_SHA256.lowercase().replace(":", ""))))
+        assertFalse(runCatching { EnhancedAppPins.sha256Bytes("E0:F1") }.isSuccess)
     }
 
     @Test fun newBuildWithFullLineageMatchesCurrentPinFirst() {
@@ -59,6 +73,12 @@ class EnhancedAppPinsTest {
         pins.forEach { (pin, _, ci) ->
             assertEquals(-1, EnhancedAppPins.firstMatch(pin, install(ci)))
         }
+        // the retired public CI key is never accepted; the retired release-1 key is
+        val trusted = EnhancedAppPins.ENHANCED_FEED.accepted + EnhancedAppPins.ENHANCED_GLANCE.accepted
+        assertTrue(SigningPins.ENHANCED_FEED_RELEASE1_CERT_SHA256 in trusted)
+        assertTrue(SigningPins.ENHANCED_GLANCE_RELEASE1_CERT_SHA256 in trusted)
+        assertFalse(SigningPins.ENHANCED_FEED_LEGACY_CERT_SHA256 in trusted)
+        assertFalse(SigningPins.ENHANCED_GLANCE_LEGACY_CERT_SHA256 in trusted)
     }
 
     @Test fun otherSignerRejected() {

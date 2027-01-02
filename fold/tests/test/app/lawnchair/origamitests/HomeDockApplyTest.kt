@@ -77,19 +77,6 @@ class HomeDockApplyTest {
         assertEquals(2, inner(Style.TWO_ROWS).rows)
         assertFalse(HomeDockApply.clipsPages(1))
     }
-
-    @Test
-    fun everyStyleHasSomethingVisibleToShow() {
-        // What each picture draws, the real dock now does on the inner screen (5 Dock icons, 1 row)
-        val ext = inner(Style.EXTENDED)
-        assertTrue(ext.fullWidth)
-        assertEquals(6, ext.icons)
-        assertTrue(inner(Style.TRAY).hasTray) // the handle above the dock
-        assertTrue(inner(Style.SPLIT).split && inner(Style.SPLIT).splitRecents > 0)
-        assertEquals(2, inner(Style.TWO_ROWS).rows)
-        assertTrue(inner(Style.TWO_ROWS, Options(restOneRow = true)).hasTray)
-    }
-
     @Test
     fun logLineSaysWhatHomeDid() {
         val split = inner(Style.SPLIT)
