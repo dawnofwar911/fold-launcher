@@ -4,18 +4,18 @@
 Reads changed paths (one per line, repo-relative, as `git diff --name-only` prints them) on stdin
 and prints one word, the class of the whole change:
 
-  app    something that can end up in the APK or changes how it is built or signed (sources,
-         resources, assets, manifests, Gradle files, submodules, proguard, signing, CI itself).
+  app    any path not on the allow-list below (sources, resources, Gradle, submodules, signing,
+         CI itself, and anything new).
          fold.yml runs the unit tests and builds, signs and uploads the APK (and, on main,
          publishes the fold-nightly).
   tests  only test code or test data (fold/tests/**: JVM/Robolectric tests, fixtures, screenshot
          goldens; any **/src/test/** or **/src/androidTest/**). fold.yml runs the unit and
          screenshot tests and makes no APK.
-  docs   only documentation (docs/**, any *.md, LICENSE/NOTICE, issue/PR templates, the example
-         layout in fold/layouts). fold.yml runs a quick pass with no Gradle and makes no APK.
+  docs   only documentation (docs/**, any *.md, LICENSE/NOTICE, .github/ISSUE_TEMPLATE/**).
+         fold.yml runs a quick pass with no Gradle and makes no APK.
 
-The most expensive class wins (app > tests > docs). A path no rule knows is app: when unsure,
-build. No paths at all (an empty diff) is docs: there is nothing new to build or test.
+Only the docs and tests paths are listed (an allow-list of what never reaches the APK); every
+other path is app and builds. The most expensive class wins (app > tests > docs). No paths at all (an empty diff) is docs: there is nothing new to build or test.
 
   python3 .github/scripts/classify_changes.py --explain < paths.txt   # class + each app/tests path
   python3 .github/scripts/classify_changes.py --self-test             # the rule table below
@@ -26,27 +26,21 @@ tag can take its build number from).
 import fnmatch
 import sys
 
-# Paths that are packaged even if another rule would call them docs (a README inside res/ or
-# assets/ would still be in the APK). Checked first.
-ALWAYS_APP = [
-    "*/res/*", "res/*",
-    "*/assets/*", "assets/*",
-]
-
+# ALLOW-LIST of paths that never reach the APK (Alex, 2 Jan 2027). Nothing else is listed: any
+# path not matched here is app-affecting and builds.
 DOCS = [
     "docs/*",
     "*.md",
-    "LICENSE", "LICENSE.*", "LICENSE-*", "NOTICE", "NOTICE.*",
+    "LICENSE", "LICENSE.*", "NOTICE", "NOTICE.*",
     ".github/ISSUE_TEMPLATE/*",
-    ".github/PULL_REQUEST_TEMPLATE*",
-    ".github/pull_request_template*",
-    # Example layout for Settings > Backup & restore > Import layout: not a Gradle source set and
-    # not packaged; fold/tools/generate_layout_fixtures.py reads it to write the test fixtures.
-    "fold/layouts/*",
 ]
 
+# A .md under a res/ or assets/ folder would be packaged, so the "*.md" rule leaves those out.
+DOCS_MD_NOT_UNDER = ["res/*", "*/res/*", "assets/*", "*/assets/*"]
+
 TESTS = [
-    "fold/tests/*",          # test source set (build.gradle: test.java.srcDirs), fixtures, goldens
+    "fold/tests/*",          # test-only: the test source set (build.gradle test.java.srcDirs),
+                             # its fixtures and the screenshot goldens; nothing here is packaged
     "*/src/test/*", "src/test/*",
     "*/src/androidTest/*", "src/androidTest/*",
 ]
@@ -63,15 +57,13 @@ def classify_path(path):
     path = path.strip()
     if path.startswith("./"):
         path = path[2:]
-    if path.startswith("docs/"):  # not a source set anywhere, whatever the file (docs/assets/*.png)
-        return "docs"
-    if _match(path, ALWAYS_APP):
+    if _match(path, ["*.md"]) and not path.startswith("docs/") and _match(path, DOCS_MD_NOT_UNDER):
         return "app"
     if _match(path, DOCS):
         return "docs"
     if _match(path, TESTS):
         return "tests"
-    return "app"
+    return "app"  # not on the allow-list: builds
 
 
 def classify(paths):
@@ -96,7 +88,8 @@ TABLE = [
     ("LICENSE.txt", "docs"),
     ("NOTICE", "docs"),
     (".github/ISSUE_TEMPLATE/bug.yml", "docs"),
-    ("fold/layouts/oneui-cover-example.json", "docs"),
+    ("fold/layouts/oneui-cover-example.json", "app"),   # not on the allow-list
+    (".github/PULL_REQUEST_TEMPLATE.txt", "app"),       # not on the allow-list
     ("fold/tests/test/app/lawnchair/origamitests/DockPairsTest.kt", "tests"),
     ("fold/tests/screenshots/dock_cover.png", "tests"),  # screenshot golden
     ("fold/tests/fixtures/layouts/cover.json", "tests"),
