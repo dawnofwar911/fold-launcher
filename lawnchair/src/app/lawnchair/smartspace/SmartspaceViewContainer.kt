@@ -50,6 +50,11 @@ class SmartspaceViewContainer @JvmOverloads constructor(
         addView(smartspaceView)
     }
 
+    /** Origami: the grid rows a preview Glance is drawn for (Settings › Size and position). */
+    fun setPreviewRows(rows: Int) {
+        (smartspaceView as? BcSmartspaceView)?.previewRows = rows
+    }
+
     private fun openOptions() {
         if (previewMode) return
 
