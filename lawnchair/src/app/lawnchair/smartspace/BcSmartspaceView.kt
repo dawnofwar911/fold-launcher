@@ -22,6 +22,7 @@ import app.lawnchair.smartspace.glance.wide.GlanceHostSpace
 import app.lawnchair.smartspace.glance.wide.GlancePagerMotion
 import app.lawnchair.smartspace.glance.wide.GlanceWideModel
 import app.lawnchair.smartspace.glance.wide.GlanceWidePanelView
+import app.lawnchair.smartspace.glance.wide.GlanceWideSpace
 import app.lawnchair.smartspace.glance.wide.GlanceWideSwipe
 import app.lawnchair.smartspace.glance.wide.GlanceWideTilesView
 import app.lawnchair.smartspace.model.SmartspaceTarget
@@ -318,13 +319,52 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
         indicator.setPadding(
             indicator.paddingLeft,
-            if (tall) resources.getDimensionPixelSize(R.dimen.glance_tall_indicator_gap) else indicatorPaddingTop,
+            if (tall) tallIndicatorGap() else indicatorPaddingTop,
             indicator.paddingRight,
             if (tall) 0 else indicatorPaddingBottom,
         )
         indicator.maxVisibleDots = if (tall) TALL_MAX_VISIBLE_DOTS else 0
         if (!tall) adapter.setTallBottomInset(0)
         updatePageMotion()
+    }
+
+    /** The gap above the pips under the bold block: 8 dp, 4 dp on the wide Glance (2 Jan 2027). */
+    private fun tallIndicatorGap(): Int = if (wideActive) {
+        (GlanceWideSpace.WIDE_PIP_GAP_DP * resources.displayMetrics.density).roundToInt()
+    } else {
+        resources.getDimensionPixelSize(R.dimen.glance_tall_indicator_gap)
+    }
+
+    private fun applyTallIndicatorGap() {
+        val gap = tallIndicatorGap()
+        if (indicator.paddingTop != gap) indicator.setPadding(indicator.paddingLeft, gap, indicator.paddingRight, 0)
+    }
+
+    /**
+     * Origami: the bold block's smallest height on the wide Glance: eyebrow and supporting line at
+     * their text size, the headline at its minimum, a progress track when a card shows one, the
+     * buttons' row when a card keeps buttons, the plate's padding, and the pips under it.
+     */
+    private fun smallestBoldBlock(): Int {
+        val res = resources
+        val line = 1.2f
+        var h = res.getDimension(R.dimen.glance_bold_eyebrow_size) * line +
+            res.getDimensionPixelSize(R.dimen.glance_bold_headline_gap) +
+            res.getDimension(R.dimen.glance_bold_headline_min_size) * line +
+            res.getDimension(R.dimen.glance_bold_support_size) * line
+        val moved = mediaInPanelIds()
+        if (shownTargets.any { it.bold?.progress != null || it.bold?.progressStartAt != null }) {
+            h += res.getDimensionPixelSize(R.dimen.glance_bold_progress_height)
+        }
+        if (shownTargets.any { it.id !in moved && it.glanceButtons.isNotEmpty() }) {
+            h += res.getDimensionPixelSize(R.dimen.glance_bold_buttons_margin_top) + res.getDimensionPixelSize(R.dimen.glance_bold_button_height)
+        }
+        val plate = runCatching { app.lawnchair.preferences.PreferenceManager.getInstance(context).glanceBoldPlate.get() }.getOrDefault(false)
+        if (plate) h += 2 * res.getDimensionPixelSize(R.dimen.glance_bold_plate_padding_vertical)
+        if (shownTargets.size > 1) {
+            h += res.getDimension(R.dimen.page_indicator_dot_size) + GlanceWideSpace.WIDE_PIP_GAP_DP * res.displayMetrics.density
+        }
+        return h.roundToInt()
     }
 
     // Whether the pager uses the 2-row card's shared-axis fade (page transformer) right now
@@ -875,7 +915,7 @@ class BcSmartspaceView @JvmOverloads constructor(
         if (d.kind == GlanceWideModel.Kind.NONE || shownTargets.isEmpty()) return null to emptyList()
         val front = index.coerceIn(0, shownTargets.size - 1)
         val target = shownTargets[front]
-        val detail = GlanceWideModel.capped(target.wide?.detail, d.room)
+        val detail = GlanceWideModel.capped(target.wide?.detail, d.room) ?: nowPlaying(target)
         val idx = GlanceWideModel.tiles(
             ids = shownTargets.map { it.id },
             pinned = shownTargets.map { it.wide?.pinned ?: false },
@@ -885,6 +925,30 @@ class BcSmartspaceView @JvmOverloads constructor(
             mode = d.tileMode,
         )
         return detail to idx.map { shownTargets[it] }
+    }
+
+    /**
+     * Origami (2 Jan 2027): a player card the app sent no panel for is drawn in the panel area
+     * (art, title, artist, its buttons) from its bold visuals and buttons; no contract change.
+     */
+    private fun nowPlaying(target: SmartspaceTarget): GlanceWideModel.Detail.NowPlaying? {
+        val isMedia = target.featureType == SmartspaceTarget.FeatureType.FEATURE_MEDIA ||
+            target.featureType == SmartspaceTarget.FeatureType.FEATURE_MEDIA_RESUME
+        val art = target.bold?.visuals.orEmpty()
+        if (!GlanceWideSpace.nowPlayingPanel(isMedia, target.wide?.detail != null, art.size, target.glanceButtons.size)) return null
+        val header = target.headerAction
+        return GlanceWideModel.Detail.NowPlaying(
+            art = art.firstOrNull(),
+            title = target.bold?.headline ?: header?.title,
+            artist = target.bold?.support ?: header?.subtitle,
+            buttons = target.glanceButtons,
+        )
+    }
+
+    /** The cards whose art and buttons the panel draws, so their own card leaves them out. */
+    private fun mediaInPanelIds(): Set<String> {
+        if (wideDecision.kind == GlanceWideModel.Kind.NONE) return emptySet()
+        return shownTargets.filter { nowPlaying(it) != null }.mapTo(HashSet()) { it.id }
     }
 
     /** What decides the boxes of card [index]: whether it has a panel, and how many tiles. */
@@ -917,6 +981,7 @@ class BcSmartspaceView @JvmOverloads constructor(
     private fun bindWide(frontIndex: Int = viewPager.currentItem) {
         try {
             val d = wideDecision
+            adapter.setMediaInPanel(mediaInPanelIds())
             if (d.kind == GlanceWideModel.Kind.NONE || shownTargets.isEmpty()) {
                 wideDetail = null
                 wideTiles = emptyList()
@@ -985,11 +1050,19 @@ class BcSmartspaceView @JvmOverloads constructor(
         val g = GlanceWideModel.geometry(decision.kind, contentW, contentH, gap, decision.heroShare, wideTiles.size, wideDetail != null)
         val card = g.card
 
-        val wantTall = card.height >= (smartspaceHeight * TALL_MIN_HEIGHT_FACTOR).roundToInt() && glanceRowSpan() >= 2
+        // Origami (2 Jan 2027): the wide card uses the bold 2-row layout once its box is ~80 dp tall
+        // and the block fits (a 1-row wide Glance too), not only on a Glance 2 rows tall
+        val wantTall = GlanceWideSpace.boldFits(
+            card.height,
+            (GlanceWideSpace.BOLD_MIN_HERO_DP * resources.displayMetrics.density).roundToInt(),
+            smallestBoldBlock(),
+        )
         if (wantTall != tall) {
             tall = wantTall
             adapter.setTall(wantTall)
             applyTallChrome(wantTall)
+        } else if (tall) {
+            applyTallIndicatorGap()
         }
         val pagerHeight = if (tall) card.height else min(smartspaceHeight, card.height)
         (viewPager.layoutParams as FrameLayout.LayoutParams).apply {
@@ -1006,6 +1079,10 @@ class BcSmartspaceView @JvmOverloads constructor(
             topMargin = (card.bottom - indicator.measuredHeight).coerceAtLeast(card.top)
         }
         adapter.setTallBottomInset(if (tall && indicator.isVisible) indicator.measuredHeight else 0)
+        g.detail?.let { box ->
+            panelView?.setPanelHeight(box.height)
+            peerPanel?.setPanelHeight(box.height)
+        }
         panelView?.let { p ->
             val box = g.detail
             p.isVisible = box != null && wideDetail != null
@@ -1079,6 +1156,7 @@ class BcSmartspaceView @JvmOverloads constructor(
         peerTiles?.isVisible = false
         plateView?.isVisible = false
         adapter.setHostPlate(false)
+        adapter.setMediaInPanel(emptySet())
         if (rightPaddingDefault >= 0 && paddingRight != rightPaddingDefault) setPadding(paddingLeft, paddingTop, rightPaddingDefault, paddingBottom)
         android.util.Log.i(WIDE_TAG, "wide: back to the usual card (${wideDecision.reason})")
     }
