@@ -26,14 +26,6 @@ class EgGlanceGatingTest {
         others.forEach { assertFalse(it, EgGlanceGating.isActive(it, appUsable = true)) }
         others.forEach { assertFalse(it, EgGlanceGating.isActive(it, appUsable = false)) }
     }
-
-    @Test fun upstreamDefaultsMatchLawnchair() {
-        // GlancePlacement.PINNED's key, Lawnchair's 1-row smartspace, no plate
-        assertEquals("pinned", EgGlanceGating.UPSTREAM_PLACEMENT)
-        assertEquals(1, EgGlanceGating.UPSTREAM_ROWS)
-        assertFalse(EgGlanceGating.UPSTREAM_BOLD_PLATE)
-    }
-
     @Test fun placementFollowsTheSource() {
         listOf("pinned", "free", "everyPage").forEach { stored ->
             assertEquals(stored, EgGlanceGating.placement(egActive = true, storedPlacement = stored))

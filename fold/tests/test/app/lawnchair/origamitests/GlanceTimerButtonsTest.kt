@@ -64,12 +64,6 @@ class GlanceTimerButtonsTest {
         assertEquals(1, parsed.targets.size)
         return parsed.targets.single().glanceButtons
     }
-
-    @Test fun keysAreTheEnhancedGlanceWireKeys() {
-        assertEquals("primary", EnhancedGlanceAppCards.KEY_PRIMARY)
-        assertEquals("role", EnhancedGlanceAppCards.KEY_ROLE)
-    }
-
     @Test fun ringingTimerStopIsPrimaryWithItsRole() {
         val buttons = feed(
             button("button.timer.stop", "Stop") {
@@ -95,6 +89,9 @@ class GlanceTimerButtonsTest {
     }
 
     @Test fun everyRoleParses() {
+        // the Enhanced Glance wire keys (launcher API: a button's "primary" and "role")
+        assertEquals("primary", EnhancedGlanceAppCards.KEY_PRIMARY)
+        assertEquals("role", EnhancedGlanceAppCards.KEY_ROLE)
         val roles = listOf("stop", "pause", "resume", "cancel", "reset", "add_time", "restart", "other")
         for (role in roles) {
             val (b) = feed(button("button.timer.$role", role) { putString("role", role) })

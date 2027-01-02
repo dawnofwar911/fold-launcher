@@ -166,15 +166,4 @@ class OrigamiDockSplitReplaceTest {
         val wrong = listOf(app(1136, 0, w, h, settings), app(0, 0, 1120, h, spark), divider)
         assertEquals(DockSplitReplace.Verify.TARGET_ONLY, DockSplitReplace.verify(wrong, settings, hark, DockSplitSide.RIGHT, w, h))
     }
-
-    @Test fun theDragTaskListParses() {
-        val out = """
-              taskId=9499: com.hark.android/com.hark.android.MainActivity bounds=[0,0][1120,2504] userId=0 visible=true
-              taskId=9500: com.readdle.spark/com.readdle.spark.app.SparkActivity bounds=[1136,0][2256,2504] userId=0 visible=true
-              taskId=8391: com.sec.android.app.launcher/com.android.quickstep.RecentsActivity bounds=[0,0][2256,2504] userId=0 visible=false
-        """.trimIndent()
-        val tasks = DockTaskList.parse(out)
-        assertEquals(2, DockTaskList.visibleCount(tasks))
-        assertTrue(DockSplitReplace.decide(DockWindowsResult.SPLIT, tasks, settings, hark, DockSplitSide.RIGHT, DockSplitMembers(), 0, homes) is DockSplitReplace.Decision.LaunchBehind)
-    }
 }

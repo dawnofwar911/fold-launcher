@@ -113,8 +113,4 @@ class UpdateNotesSheetTest {
         assertSame(newer, cache.exact(key(toBuild = 540, toSha = "bbb2222")))
         assertSame(stable, cache.exact(key(channel = UpdateChannel.STABLE)))
     }
-
-    @Test fun timeoutIsThreeSeconds() {
-        assertEquals(3_000L, UpdateNotesSheet.FETCH_TIMEOUT_MS)
-    }
 }

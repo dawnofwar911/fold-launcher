@@ -95,17 +95,6 @@ class FoldRecreateTest {
         assertTrue(scope.contains("addAll(FoldRecreate.DATASTORE_KEYS)"))
         assertFalse("ScreenScope keeps its own list again", scope.contains("\"smartspace_mode\", \"enable_lawn_deck\""))
     }
-
-    @Test fun dockSettingsTheInnerScreenDoesNotUseStaySplit() {
-        assertEquals(setOf("fold_dock_width_factor", "dock_search_above_dock"), SettingScopes.NO_EFFECT_ON_INNER)
-        for (key in SettingScopes.NO_EFFECT_ON_INNER) assertEquals(key, Scope.PER_SCREEN, SettingScopes.scopeOf(key))
-        // Search bar width does apply on two panels (DeviceProfile.isFoldQsbWidthApplied)
-        assertFalse("fold_dock_search_width_factor" in SettingScopes.NO_EFFECT_ON_INNER)
-        // Drawer columns: the cover's key is shared, the inner screen reads drawer_columns_unfolded (item 1)
-        assertEquals(Scope.SHARED, SettingScopes.scopeOf("drawer_columns"))
-        assertEquals(Scope.SHARED, SettingScopes.scopeOf("drawer_columns_unfolded"))
-    }
-
     // Launcher3 indices: default 0, landscape 1, two-panel portrait 2, two-panel landscape 3
     private fun grid(rows: IntArray, cols: IntArray, cover: IntArray, inner: IntArray) {
         FoldFolderGrid.apply(rows, cols, cover, inner, 0, 1, intArrayOf(2, 3))

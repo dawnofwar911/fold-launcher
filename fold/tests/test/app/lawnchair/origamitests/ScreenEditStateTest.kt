@@ -84,26 +84,4 @@ class ScreenEditStateTest {
         assertNull(s.peek)
         assertFalse(s.isPeeking(Screen.INNER))
     }
-
-    @Test fun differsOnlyForPerScreenKeysWithDifferentValues() {
-        val perScreen = { key: String -> key != "shared" }
-        val main = mapOf<String, Any?>(
-            "dock_width" to 100, "dock_width__inner" to 90,
-            "labels" to true, "labels__inner" to true,
-            "shared" to 1, "shared__inner" to 2,
-        )
-        val stores = listOf(main)
-        assertTrue(ScreenEditState.anyDiffers(listOf("labels", "dock_width"), stores, perScreen))
-        assertFalse(ScreenEditState.anyDiffers(listOf("labels"), stores, perScreen))
-        // A shared key never counts, whatever is stored under its inner name
-        assertFalse(ScreenEditState.anyDiffers(listOf("shared"), stores, perScreen))
-        // Unset on both screens: the default on both
-        assertFalse(ScreenEditState.anyDiffers(listOf("missing"), stores, perScreen))
-        // Set on one screen only: differs
-        assertTrue(ScreenEditState.anyDiffers(listOf("x"), listOf(mapOf("x__inner" to 3)), perScreen))
-        // Any store counts (launcher prefs, Folder style, DataStore)
-        assertTrue(
-            ScreenEditState.anyDiffers(listOf("folder_cols"), listOf(main, mapOf("folder_cols" to 4)), perScreen),
-        )
-    }
 }

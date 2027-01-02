@@ -27,25 +27,23 @@ class GlanceWideFollowsWidthTest {
         return if (t == null) before else before + ("glance_wide_inner" to t)
     }
 
-    @Test fun alexsSettingsDontChange() {
-        assertNull(GlanceWideFollowsWidth.target("full", "everyPage", true))
+    @Test fun wideLayoutsFollowTheWidth() {
+        // (width, placement, wide layouts stored) -> what the switch becomes (null: left alone)
+        val cases = listOf(
+            Triple("full", "everyPage", true) to null, // Alex's settings don't change
+            Triple("full", "pinned", false) to true, // full width turns wide layouts on
+            Triple("full", "pinned", null) to null, // default is on
+            Triple("normal", "pinned", true) to false, // normal width turns them off
+            Triple(null, null, null) to false, // both defaults
+            Triple("normal", "everyPage", false) to null,
+            Triple("normal", "free", true) to null, // Move anywhere keeps the stored switch
+            Triple("full", "free", false) to null,
+        )
+        for ((input, expected) in cases) {
+            val (width, placement, wide) = input
+            assertEquals("$width/$placement/$wide", expected, GlanceWideFollowsWidth.target(width, placement, wide))
+        }
         assertEquals(alex, migrate(alex))
-    }
-
-    @Test fun fullWidthTurnsWideLayoutsOn() {
-        assertEquals(true, GlanceWideFollowsWidth.target("full", "pinned", false))
-        assertNull(GlanceWideFollowsWidth.target("full", "pinned", null)) // default is on
-    }
-
-    @Test fun normalWidthTurnsWideLayoutsOff() {
-        assertEquals(false, GlanceWideFollowsWidth.target("normal", "pinned", true))
-        assertEquals(false, GlanceWideFollowsWidth.target(null, null, null)) // both defaults
-        assertNull(GlanceWideFollowsWidth.target("normal", "everyPage", false))
-    }
-
-    @Test fun moveAnywhereKeepsTheStoredSwitch() {
-        assertNull(GlanceWideFollowsWidth.target("normal", "free", true))
-        assertNull(GlanceWideFollowsWidth.target("full", "free", false))
     }
 
     @Test fun noOtherValueIsLost() {
