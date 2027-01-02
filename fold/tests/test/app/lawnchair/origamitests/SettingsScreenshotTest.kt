@@ -349,7 +349,7 @@ class SettingsScreenshotTest {
 
         /** Up to 0.5 % of pixels may differ (anti-aliasing), so a moved or clipped line still fails. */
         private val OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.005f),
+            compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
         )
     }
 }
