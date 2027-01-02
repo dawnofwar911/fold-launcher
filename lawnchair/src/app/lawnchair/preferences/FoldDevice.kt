@@ -68,19 +68,24 @@ object FoldDevice {
     var hingeGuess: Boolean = false
 
     @Volatile private var typeKnown = false
+    @Volatile private var lastFoldable: Boolean? = null
     private val listeners = CopyOnWriteArrayList<Runnable>()
 
     private fun deviceType(): Int =
         if (typeKnown || !hingeGuess) InvariantDeviceProfile.deviceType else InvariantDeviceProfile.TYPE_MULTI_DISPLAY
 
-    /** Launcher3 has the device type ([InvariantDeviceProfile.deviceType]); [addListener]s run when the answer changed. */
+    /**
+     * Launcher3 has (re)worked out the device type ([InvariantDeviceProfile.deviceType], each
+     * device profile): [addListener]s run when whether it folds changed since they last heard.
+     */
     @JvmStatic
     fun onDeviceType(type: Int) {
-        if (typeKnown) return
-        val was = isFoldable
+        val was = lastFoldable ?: isFoldable
         typeKnown = true
-        if (was != isFoldable) {
-            Log.d("FoldScreenScope", "device type $type: foldable ${!was} -> ${isFoldable}")
+        val now = isFoldable
+        lastFoldable = now
+        if (was != now) {
+            Log.d("FoldScreenScope", "device type $type: foldable $was -> $now")
             listeners.forEach { runCatching { it.run() } }
         }
     }

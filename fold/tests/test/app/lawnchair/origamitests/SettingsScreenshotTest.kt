@@ -23,6 +23,7 @@ import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.lawnchair.preferences.FoldDevice
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
@@ -259,6 +260,9 @@ class SettingsScreenshotTest {
     private fun actAsFoldable(app: Context, foldable: Boolean) {
         InvariantDeviceProfile.INSTANCE.get(app)
         InvariantDeviceProfile.deviceType = if (foldable) InvariantDeviceProfile.TYPE_MULTI_DISPLAY else InvariantDeviceProfile.TYPE_PHONE
+        // As Launcher3 does after working it out: Settings' state follows (a profile rebuilt for
+        // Robolectric's own screen may have said otherwise in between)
+        FoldDevice.onDeviceType(InvariantDeviceProfile.deviceType)
     }
 
     private fun resetScreenScope() {
