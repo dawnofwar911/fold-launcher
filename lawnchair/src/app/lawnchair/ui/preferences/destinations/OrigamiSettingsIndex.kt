@@ -95,6 +95,15 @@ enum class OrigamiRowCondition {
 
     /** Origami Dock is on and opens from the bottom strip (Strip height / width; hidden for an edge handle). */
     DOCK_BOTTOM,
+
+    /** Origami Dock is on with Hide over the keyboard on (Over the keyboard mode; hidden while it's off). */
+    DOCK_HIDE_KEYBOARD,
+
+    /** The home layout isn't locked (Add new apps to Home; hidden while Lock layout is on). */
+    HOME_UNLOCKED,
+
+    /** The screens have separate settings (Developer › Force screen profile; hidden while Same settings is on). */
+    SCREENS_SEPARATE,
     EG_GLANCE,
     /** Enhanced Glance is the source and the row's screen (the inner one) is being edited. */
     EG_GLANCE_INNER,
@@ -124,6 +133,15 @@ enum class OrigamiRowCondition {
             val prefs = PreferenceManager.getInstance(context)
             prefs.origamiDockEnabled.get() && app.lawnchair.dock.DockTrigger.of(prefs.origamiDockTrigger.get()) == app.lawnchair.dock.DockTrigger.BOTTOM
         }.getOrDefault(false)
+        DOCK_HIDE_KEYBOARD -> runCatching {
+            val prefs = PreferenceManager.getInstance(context)
+            prefs.origamiDockEnabled.get() && prefs.origamiDockHideKeyboard.get()
+        }.getOrDefault(false)
+        HOME_UNLOCKED -> runCatching {
+            val prefs2 = PreferenceManager2.getInstance(context)
+            !prefs2.lockHomeScreen.firstBlocking() && !prefs2.deckLayout.firstBlocking()
+        }.getOrDefault(true)
+        SCREENS_SEPARATE -> ScreenScope.uiState.value.enabled
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         EG_GLANCE -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false)
         // Shown on both screens since 1 Jan 2027 (ScreenOnly.applies)
@@ -203,7 +221,7 @@ object OrigamiSettingsIndex {
         e(R.string.icon_sizes, OrigamiPageId.HOME, "home_icon_size", "icon size, home icons"),
         e(R.string.show_labels, OrigamiPageId.HOME, "home_labels", "labels, label size, app names"),
         e(R.string.notification_dots, OrigamiPageId.HOME, "home/dots", "notification dots, badges, count"),
-        e(R.string.auto_add_shortcuts_label, OrigamiPageId.HOME, "add_to_home", "new apps, add icons"),
+        e(R.string.auto_add_shortcuts_label, OrigamiPageId.HOME, "add_to_home", "new apps, add icons", shownWhen = OrigamiRowCondition.HOME_UNLOCKED),
         e(R.string.origami_lock_layout, OrigamiPageId.HOME, "lock_layout", "lock home screen, lock layout"),
         e(R.string.infinite_scrolling_label, OrigamiPageId.HOME, "infinite_scrolling", "infinite scroll, loop pages"),
         e(R.string.pan_to_move_icon_label, OrigamiPageId.HOME, "tilt", "tilt, gyroscope, pan, sensitivity"),
@@ -369,7 +387,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dock_recents, OrigamiPageId.DOCK, "dock_recents", "recent apps, recents, taskbar recents", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_drawer_button_pref, OrigamiPageId.DOCK, "dock_drawer_button", "app drawer button, all apps", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_auto_hide, OrigamiPageId.DOCK, "dock_auto_hide", "auto-hide, auto hide, timeout", shownWhen = OrigamiRowCondition.DOCK_ON),
-        e(R.string.origami_dock_keyboard_mode, OrigamiPageId.DOCK, "dock_keyboard_mode", "keyboard, side handle, chat, typing", shownWhen = OrigamiRowCondition.DOCK_ON),
+        e(R.string.origami_dock_keyboard_mode, OrigamiPageId.DOCK, "dock_keyboard_mode", "keyboard, side handle, chat, typing", shownWhen = OrigamiRowCondition.DOCK_HIDE_KEYBOARD),
         e(R.string.origami_dock_hide_keyboard, OrigamiPageId.DOCK, "dock_hide_keyboard", "keyboard, window list, picture-in-picture, pip", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_hide_fullscreen, OrigamiPageId.DOCK, "dock_hide_fullscreen", "full screen, fullscreen, games, video", shownWhen = OrigamiRowCondition.DOCK_ON),
         e(R.string.origami_dock_haptics, OrigamiPageId.DOCK, "dock_haptics", "haptics, vibration, dock", shownWhen = OrigamiRowCondition.DOCK_ON),
@@ -413,7 +431,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_slow_unfold, OrigamiPageId.ABOUT_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_rest_toast, OrigamiPageId.ABOUT_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_frames_toast, OrigamiPageId.ABOUT_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
-        e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
+        e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen", shownWhen = OrigamiRowCondition.SCREENS_SEPARATE),
         e(R.string.origami_dev_dock_strip, OrigamiPageId.ABOUT_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_feed_status, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
         e(R.string.fold_debug_copy_feed, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),

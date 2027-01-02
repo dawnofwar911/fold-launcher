@@ -76,6 +76,7 @@ import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
+import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
@@ -135,8 +136,13 @@ internal fun OrigamiDeveloperPage() {
                 )
             }
         }
-        PreferenceGroup(heading = stringResource(R.string.origami_dev_section_screens)) {
-            OrigamiAnchor("force_profile") { OrigamiDevForceProfileRow() }
+        // Force screen profile only works while the screens have separate settings: the Screens
+        // group is hidden (not greyed) while Same settings on both screens is on (DESIGN.md 4.7)
+        val screens by ScreenScope.uiState.collectAsState()
+        ExpandAndShrink(visible = screens.enabled) {
+            PreferenceGroup(heading = stringResource(R.string.origami_dev_section_screens)) {
+                OrigamiAnchor("force_profile") { OrigamiDevForceProfileRow() }
+            }
         }
         PreferenceGroup(heading = stringResource(R.string.origami_dev_section_dock)) {
             OrigamiAnchor("dock_debug_strip", icon = Icons.Outlined.Visibility, screenOnly = ScreenScope.Screen.INNER) {
@@ -259,7 +265,6 @@ private fun OrigamiDevCheckRow(label: String, checked: Boolean, onChange: (Boole
  */
 @Composable
 private fun OrigamiDevForceProfileRow() {
-    val ui by ScreenScope.uiState.collectAsState()
     var forced by remember { mutableStateOf(ScreenScope.forcedProfile()) }
     val options = listOf(null, ScreenScope.Screen.COVER, ScreenScope.Screen.INNER)
     OrigamiSegmentedRow(
@@ -274,8 +279,7 @@ private fun OrigamiDevForceProfileRow() {
             ScreenScope.setForcedProfile(options[i])
             forced = ScreenScope.forcedProfile()
         },
-        enabled = ui.enabled,
-        note = stringResource(if (ui.enabled) R.string.origami_dev_force_profile_note else R.string.origami_dev_force_profile_off),
+        note = stringResource(R.string.origami_dev_force_profile_note),
     )
 }
 

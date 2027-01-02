@@ -4,6 +4,19 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Settings that don't apply now hide instead of greying out (2 Jan 2027)
+- These rows now slide away while they don't apply, and come back with your choice kept when they
+  do: Dock › Over the keyboard (now under Hide over the keyboard, shown while that is on);
+  Home screen › Add new apps to Home (now under Lock layout, shown while the layout is unlocked);
+  Glance & Feed › Size and position › Background plate (shown on a Glance 2 or 3 rows tall);
+  Developer options › Force screen profile (shown while the screens have separate settings).
+  Settings search leaves them out while they're hidden.
+- Glance & Feed › Feed: with no feed app installed, the greyed Show feed switch is replaced by one
+  row, "No feed app installed · get Enhanced Feed", that opens the download. The switch comes back
+  once a feed app is installed.
+- About › Updates › Update channel uses the same connected buttons as Origami's other choices,
+  with the line on what each channel gets under them.
+
 ### Dock strip size hides for an edge handle (2 Jan 2027)
 - Settings › Dock: when the dock opens from the left or right edge, Strip height and Strip width
   now slide away instead of staying greyed out, like other rows that don't apply, and come back
