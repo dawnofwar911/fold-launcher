@@ -293,7 +293,8 @@ private fun OrigamiDockBehaviourGroup(serviceOn: Boolean) {
                     options = listOf(stringResource(R.string.origami_dock_keyboard_handle), stringResource(R.string.origami_dock_keyboard_hide)),
                     selected = modes.indexOf(DockKeyboardMode.of(mode.state.value)).coerceAtLeast(0),
                     onSelect = { mode.onChange(modes[it].id) },
-                    note = stringResource(R.string.origami_dock_keyboard_mode_summary),
+                    // Only for the side handle: the grey line never repeats the choice (DESIGN.md 4.3a)
+                    note = if (DockKeyboardMode.of(mode.state.value) == DockKeyboardMode.HANDLE) stringResource(R.string.origami_dock_keyboard_mode_summary) else null,
                 )
             }
         }

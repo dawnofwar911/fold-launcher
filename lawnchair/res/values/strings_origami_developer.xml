@@ -48,7 +48,7 @@
     <string name="origami_dev_frames_feed" translatable="false">Feed swipe</string>
 
     <string name="origami_dev_force_profile" translatable="false">Force screen profile</string>
-    <string name="origami_dev_force_auto" translatable="false">Automatic</string>
+    <string name="origami_dev_force_auto" translatable="false">Auto</string>
     <string name="origami_dev_force_cover" translatable="false">Cover</string>
     <string name="origami_dev_force_inner" translatable="false">Inner</string>
     <string name="origami_dev_force_profile_needs_split" translatable="false">Needs separate settings for each screen · Turn off Same settings on both screens</string>
