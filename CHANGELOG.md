@@ -4,6 +4,12 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Dock strip size hides for an edge handle (2 Jan 2027)
+- Settings › Dock: when the dock opens from the left or right edge, Strip height and Strip width
+  now slide away instead of staying greyed out, like other rows that don't apply, and come back
+  when you switch to Bottom. Your strip size is kept. Settings search leaves them out too while an
+  edge handle is chosen.
+
 ### Wide At a Glance uses its space (2 Jan 2027)
 - On the unfolded inner screen, the wide Glance's detail panel now grows with the Glance: its text
   is the usual size on a 1-row Glance and grows evenly up to 1.4x on a 2-row Glance (236 dp and
