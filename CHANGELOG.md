@@ -15,6 +15,11 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   match card drops the crests rather than showing "Man C…", and a panel's figures (Home / Sunday
   / Away) and the hours' labels shrink together to fit their columns instead of "Ma… 4:3… Sp…".
 
+### Settings
+- The header at the top of a settings page no longer changes colour when the page scrolls. It
+  keeps the page's background, status bar included, on the cover and in both panes of the
+  unfolded inner screen, so the open page's top always matches the list beside it.
+
 ### Feed
 - Enhanced Feed's "Glass and texture · Set in Origami" opens Look › Glass & blur directly:
   `OPEN_GLANCE_SETTINGS` takes section `glass`, and the feed's glass extras say so with

@@ -37,6 +37,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,8 @@ fun TopBar(
     isExpandedScreen: Boolean,
     modifier: Modifier = Modifier,
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    // Origami: the page's own background; the header wears it at rest and when scrolled
+    pageBackground: Color = MaterialTheme.colorScheme.background,
     subtitle: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -94,8 +97,14 @@ fun TopBar(
             }
         },
         scrollBehavior = scrollBehavior,
-        colors = TopAppBarDefaults.topAppBarColors().copy(
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
+        // Origami (DESIGN.md 4.1): the header never changes colour on scroll. It keeps the page's
+        // background, status bar area included, so on the unfolded inner screen the open page's
+        // top matches the list pane beside it (was surfaceContainerHighest once scrolled)
+        colors = PreferenceScaffoldScroll.headerColours(pageBackground).let { (rest, scrolled) ->
+            TopAppBarDefaults.topAppBarColors().copy(
+                containerColor = rest,
+                scrolledContainerColor = scrolled,
+            )
+        },
     )
 }
