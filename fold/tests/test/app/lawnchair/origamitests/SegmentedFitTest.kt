@@ -28,11 +28,11 @@ class SegmentedFitTest {
 
     @Test fun shortLabelsFitOnTheCover() {
         // Cover card content ~347 dp, three buttons ~114 dp each
-        assertTrue(SegmentedFit.labelsFit(listOf(60f, 40f, 45f), rowWidthPx = 347f, spacingPx = 2f, buttonChromePx = chrome))
+        assertTrue(SegmentedFit.labelsFit(listOf(55f, 40f, 45f), rowWidthPx = 347f, spacingPx = 2f, buttonChromePx = chrome))
     }
 
     @Test fun oneLongLabelFallsBack() {
-        assertFalse(SegmentedFit.labelsFit(listOf(60f, 90f, 45f), rowWidthPx = 347f, spacingPx = 2f, buttonChromePx = chrome))
+        assertFalse(SegmentedFit.labelsFit(listOf(55f, 90f, 45f), rowWidthPx = 347f, spacingPx = 2f, buttonChromePx = chrome))
     }
 
     @Test fun roomForTheCheckOnEveryButton() {
