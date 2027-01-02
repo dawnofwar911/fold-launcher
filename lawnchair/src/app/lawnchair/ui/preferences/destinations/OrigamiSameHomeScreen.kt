@@ -67,7 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Origami: Home screen › Both screens (separate-layouts plan v2; since 1 Jan 16:15 modelled on
+ * Origami: Home screen › Foldable screens (separate-layouts plan v2; since 1 Jan 16:15 modelled on
  * One UI's Cover screen mirroring).
  *
  * - "Same home screen on both screens" (on by default). Off: the inner screen gets a fresh start,
@@ -165,7 +165,7 @@ fun SameHomeScreenSwitch(modifier: Modifier = Modifier) {
 }
 
 /**
- * Home screen › Both screens, shown only while each screen has its own home: copy the cover's
+ * Home screen › Foldable screens, shown only while each screen has its own home: copy the cover's
  * home to the inner screen. Asks with both screens as they would be after; a safety backup is
  * taken first and the Undo bar puts the inner screen back.
  */
@@ -182,7 +182,7 @@ fun InnerHomeCopyRow() {
     )
 }
 
-/** Home screen › Both screens, while separate: the inner screen back to its default view. */
+/** Home screen › Foldable screens, while separate: the inner screen back to its default view. */
 @Composable
 fun InnerHomeFreshRow() {
     val context = LocalContext.current
@@ -252,7 +252,7 @@ private object BottomCenter : PopupPositionProvider {
 }
 
 /**
- * The changes of Home screen › Both screens, run outside any one screen (an app-wide scope), so a
+ * The changes of Home screen › Foldable screens, run outside any one screen (an app-wide scope), so a
  * fold, an unfold or the Settings screen being rebuilt never stops one halfway: it finishes, or
  * its checked write rolls back. One change at a time ([busy]).
  */

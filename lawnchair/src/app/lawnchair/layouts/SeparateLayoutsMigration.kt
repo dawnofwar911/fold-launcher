@@ -62,7 +62,7 @@ import kotlinx.coroutines.withContext
  * 4. Undo ([undo]): the switch back on and the inner table as it was before (kept in
  *    [UNDO_TABLE]). Later, Backup & import › Undo restores the snapshot.
  *
- * **Replacing the inner layout while separate ([replaceInner], Home screen › Both screens):**
+ * **Replacing the inner layout while separate ([replaceInner], Home screen › Foldable screens):**
  * [Fill.COPY] copies every page, folder, app and widget of the cover as fully independent items
  * (widgets get new widget ids, [IndependentWidgets]); [Fill.FRESH] is step 2 again. Both take a
  * safety backup first, keep the inner rows they replace for [undoReplace], and never write the
@@ -194,7 +194,7 @@ object SeparateLayoutsMigration {
     }
 
     /**
-     * Home screen › Both screens: the inner layout replaced by [fill] while separate home screens
+     * Home screen › Foldable screens: the inner layout replaced by [fill] while separate home screens
      * are on. Safety backup first (nothing changes without it), then the checked write, then a
      * reload. Never throws; never writes the cover's table.
      */

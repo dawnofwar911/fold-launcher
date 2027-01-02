@@ -210,7 +210,7 @@ object HomePreviewSources {
     }
 
     /**
-     * Home screen › Both screens: the cover as it is and the inner screen as "Copy cover home to
+     * Home screen › Foldable screens: the cover as it is and the inner screen as "Copy cover home to
      * inner screen" ([copy]) or a fresh start would leave it, on the default wide inner grid.
      */
     suspend fun innerAfter(context: Context, copy: Boolean): HomePreview? = withContext(modelDispatcher) {

@@ -179,7 +179,7 @@ enum class GlancePlacement(
         @JvmStatic
         fun shownLayout(context: Context): Int {
             if (!SeparateLayouts.isOn(context)) return HomeLayouts.COVER
-            val screen = if (ScreenScope.isEnabled() || ScreenScope.isBuilding()) ScreenScope.effective() else ScreenScope.displayScreen()
+            val screen = if (ScreenScope.isSeparate() || ScreenScope.isBuilding()) ScreenScope.effective() else ScreenScope.displayScreen()
             return if (screen == ScreenScope.Screen.INNER) HomeLayouts.INNER else HomeLayouts.COVER
         }
 

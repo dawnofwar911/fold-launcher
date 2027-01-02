@@ -33,9 +33,12 @@ object GlanceHeights {
 
     private const val TAG = "GlancePlacement"
 
-    /** Whether the two screens keep a height each now ("Same settings on both screens" off). */
+    /**
+     * Whether the two screens keep a height each now ("Same settings on both screens" off, on a
+     * device that folds: [ScreenScope.isSeparate], not the stored switch).
+     */
     @JvmStatic
-    fun separate(): Boolean = ScreenScope.isEnabled() && ScreenScope.isPerScreen(GlanceHeightSplit.KEY)
+    fun separate(): Boolean = ScreenScope.isSeparate() && ScreenScope.isPerScreen(GlanceHeightSplit.KEY)
 
     /**
      * Stores [cover] on the cover and [inner] on the inner screen (null leaves that screen as it

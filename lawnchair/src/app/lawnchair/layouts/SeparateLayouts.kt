@@ -19,6 +19,7 @@ package app.lawnchair.layouts
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import app.lawnchair.preferences.FoldDevice
 import app.lawnchair.smartspace.glance.GlancePlacement
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
@@ -67,10 +68,37 @@ object SeparateLayouts {
         linkedWidgetIds = emptySet()
     }
 
-    /** Whether the switch is on (never, in M1: see [AVAILABLE]). */
+    /**
+     * The rule (pure): the stored switch counts only on a device that folds ([FoldDevice]). A phone
+     * that doesn't fold (or a foldable acting as one) is one screen with the cover's home screen;
+     * the stored switch and the inner layout are kept, so a backup from a foldable loses nothing.
+     */
+    @JvmStatic
+    fun effectiveOn(stored: Boolean, foldable: Boolean): Boolean = stored && foldable
+
+    @Volatile private var lastFoldable: Boolean? = null
+
+    /**
+     * Whether each screen has its own home screen now: the stored switch ([isStoredOn]) on a
+     * device that folds ([effectiveOn]). What the loader, binds and writes go by.
+     */
     @JvmStatic
     fun isOn(context: Context): Boolean {
         onForTest?.let { return it }
+        if (!AVAILABLE) return false
+        val foldable = FoldDevice.isFoldable
+        if (lastFoldable != foldable) {
+            // Whether it folds changed (Launcher3's device type, or Developer options › Act as a
+            // phone that doesn't fold): the prepared bind sets were made for the other answer
+            if (lastFoldable != null) bindSets.clear()
+            lastFoldable = foldable
+        }
+        return effectiveOn(isStoredOn(context), foldable)
+    }
+
+    /** The stored switch, whatever the device ("Same home screen on both screens" off). */
+    @JvmStatic
+    fun isStoredOn(context: Context): Boolean {
         if (!AVAILABLE) return false
         cached?.let { return it }
         val on = runCatching {

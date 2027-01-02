@@ -111,7 +111,7 @@ class SettingsScreenshotTest {
     @Config(qualifiers = INNER)
     fun home_inner_sameSettingsOff() = shoot("settings_home_inner_same_off", route = null, sameSettings = false)
 
-    // Home screen: "Both screens" group (Same settings / Same home screen) at the top (1 Jan)
+    // Home screen: "Foldable screens" group (Same settings / Same home screen) at the top (1 Jan)
 
     @Test
     fun homeScreen_cover() = shoot("home_screen_cover", page("home"))

@@ -10,7 +10,7 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   holding, or the one the Cover/Inner pill shows), which is also the screen the preview shows.
   The grey "Cover x · Inner y" line stays on Height; each screen's height and Undo work as before.
 
-### Home screen › Both screens, clearer switches (draft #117, 2 Jan 2027)
+### Home screen › Foldable screens, clearer switches (draft #117, 2 Jan 2027)
 - "Same home screen on both screens" is now **Inner screen uses cover home**, at the top of Both
   screens, with no grey line under it. While it's off, **Copy cover home** (pages, folders, apps
   and widgets) and **Start fresh** (dock and an empty page) sit right under it; Undo is as before.
@@ -18,6 +18,10 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   line "Also labels and dock".
 - Only the names and order change: on still means the inner screen follows the cover, and nothing
   stored changes.
+- The group is now called **Foldable screens**. On a phone that doesn't fold (or with Developer
+  options › Act as a phone that doesn't fold) the group and its search entries are hidden, home is
+  the cover's one layout and the Glance uses one height, even if a backup from a foldable had
+  separate home screens; the inner layout and its settings are kept.
 
 ### Phones that don't fold only see their own settings (2 Jan 2027)
 - On a phone or tablet that doesn't fold, Settings no longer shows anything meant for folding
@@ -185,7 +189,7 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - Turning off **Same home screen on both screens** no longer copies the cover to the inner screen
   as linked items. The inner screen starts fresh: its own copy of the dock, an empty page and the
   Glance. Backups first; Undo puts it back.
-- New under Home screen › Both screens while separate: **Copy cover home to inner screen** (every
+- New under Home screen › Foldable screens while separate: **Copy cover home to inner screen** (every
   page, folder, app and widget as its own copy; widgets get their own ids, one "allow widgets"
   prompt at most, "Tap to set up" for widgets with their own set-up) and **Start inner screen
   fresh**. Each shows both screens as they'd be after, takes a safety backup and has Undo.

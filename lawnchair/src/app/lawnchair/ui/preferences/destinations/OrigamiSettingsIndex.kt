@@ -440,7 +440,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_auto_update_label, OrigamiPageId.ABOUT_UPDATES, "auto_update", "updates, update, automatic, daily, notification, nightly"),
         // Settings home
         // The first row of Settings itself: the result clears the search, showing it on top
-        // Origami (1 Jan): both switches are at the top of Home screen ("Both screens")
+        // Origami (1 Jan): both switches are at the top of Home screen ("Foldable screens"; foldables only)
         e(R.string.bplus_same_label, OrigamiPageId.HOME, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen, per screen, split, undo", shownWhen = OrigamiRowCondition.FOLDABLE),
         e(R.string.sl_same_home_label, OrigamiPageId.HOME, "same_home", "same home screen, both screens, separate home screens, own home screen, cover screen mirroring, mirror, layout, apps and widgets, inner screen, cover screen, wide page", shownWhen = OrigamiRowCondition.FOLDABLE),
         OrigamiSearchEntry(R.string.origami_about_title, null, "about", "about, about origami, troubleshooting, version, build, build number, credits, licences, licenses, sister apps", route = About),

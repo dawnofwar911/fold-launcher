@@ -54,7 +54,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lawnchair.ui.preferences.components.previewWallpaper
 import app.lawnchair.util.FileAccessManager
 import app.lawnchair.util.FileAccessState
-import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.util.DisplayController
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
@@ -337,7 +336,8 @@ internal class HomePreviewShapes(val cover: Float, val inner: Float, val foldabl
         private const val INNER = 859f / 954f
 
         fun of(context: Context): HomePreviewShapes {
-            val foldable = runCatching { InvariantDeviceProfile.deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY }.getOrDefault(false)
+            // The one check (FoldDevice): a phone that doesn't fold, or a foldable acting as one, shows one screen
+            val foldable = runCatching { app.lawnchair.preferences.FoldDevice.isFoldable }.getOrDefault(false)
             val sizes = runCatching {
                 DisplayController.INSTANCE.get(context).info.supportedBounds.map { b ->
                     val w = minOf(b.bounds.width(), b.bounds.height()).toFloat()
