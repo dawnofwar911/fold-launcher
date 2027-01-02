@@ -76,39 +76,57 @@ object ScreenOnly {
     fun isScreenOnly(key: String?): Boolean = screenOf(key) != null
 
     /**
-     * Whether a row for [screen] (null: both screens) is shown in Settings. Since 1 Jan 2027 always
-     * (Alex: "see and edit inner-only settings from the cover"): a screen-only row is shown and
-     * editable on both screens, with a grey hint on the other one ([hintOn]). [enabled] and
-     * [editing] are kept for callers.
+     * Whether a row for [screen] (null: both screens) is shown in Settings. On a foldable always
+     * (Alex, 1 Jan 2027: "see and edit inner-only settings from the cover"): a screen-only row is
+     * shown and editable on both screens, with a grey hint on the other one ([hintOn]). [enabled]
+     * and [editing] are kept for callers.
      */
     @JvmStatic
     @Suppress("UNUSED_PARAMETER")
     fun applies(screen: Screen?, enabled: Boolean, editing: Screen): Boolean = true
 
-    /** [applies] for Settings' [ui] state. */
+    /**
+     * The rule with the device (pure): on a foldable ([oneScreen] null) every row; on a device
+     * that doesn't fold ([FoldDevice.oneScreen]: it has one screen, of that size) a row for both
+     * screens or for that screen only, and never a [foldOnly] one ([FoldDevice.FOLD_ONLY_KEYS]).
+     */
     @JvmStatic
-    fun applies(screen: Screen?, ui: ScreenScope.UiState): Boolean = applies(screen, ui.enabled, ui.editing)
+    fun appliesOn(screen: Screen?, oneScreen: Screen?, foldOnly: Boolean = false): Boolean =
+        oneScreen == null || (!foldOnly && (screen == null || screen == oneScreen))
 
-    /** Whether Settings shows the setting stored as [key] while editing [editing]: always (see [applies]). */
+    /** [applies] for Settings' [ui] state, on this device. */
     @JvmStatic
-    fun shownWhileEditing(key: String, editing: Screen): Boolean = applies(screenOf(key), enabled = true, editing = editing)
+    @Suppress("UNUSED_PARAMETER")
+    fun applies(screen: Screen?, ui: ScreenScope.UiState): Boolean = appliesOn(screen, FoldDevice.oneScreen())
 
-    /** Whether Settings shows the setting stored as [key] in [state]: always (see [applies]). */
+    /** Whether Settings shows the setting stored as [key] while editing [editing], on this device. */
     @JvmStatic
-    fun shown(key: String, state: ScreenScope.UiState): Boolean = applies(screenOf(key), state)
+    @Suppress("UNUSED_PARAMETER")
+    fun shownWhileEditing(key: String, editing: Screen): Boolean = shownOn(key, FoldDevice.oneScreen())
+
+    /** Whether Settings shows the setting stored as [key] in [state], on this device. */
+    @JvmStatic
+    @Suppress("UNUSED_PARAMETER")
+    fun shown(key: String, state: ScreenScope.UiState): Boolean = shownOn(key, FoldDevice.oneScreen())
+
+    /** [appliesOn] for the setting stored as [key] (pure). */
+    @JvmStatic
+    fun shownOn(key: String, oneScreen: Screen?): Boolean =
+        appliesOn(screenOf(key), oneScreen, foldOnly = ScreenScope.baseKeyOf(key) in FoldDevice.FOLD_ONLY_KEYS)
 
     /**
      * The screen a row's grey hint names while Settings is on [editing]: [screen] when the row is
      * used on one screen only and that is the other screen ("Inner screen" on the cover, "Cover
      * screen" on the inner one), else null (no hint: a row for both screens, or on its own screen).
+     * Never on a device that doesn't fold ([oneScreen] set): it has one screen.
      */
     @JvmStatic
-    fun hintOn(screen: Screen?, editing: Screen): Screen? =
-        if (screen != null && screen != editing) screen else null
+    fun hintOn(screen: Screen?, editing: Screen, oneScreen: Screen? = null): Screen? =
+        if (oneScreen == null && screen != null && screen != editing) screen else null
 
-    /** [hintOn] for Settings' [ui] state. */
+    /** [hintOn] for Settings' [ui] state, on this device. */
     @JvmStatic
-    fun hintOn(screen: Screen?, ui: ScreenScope.UiState): Screen? = hintOn(screen, ui.editing)
+    fun hintOn(screen: Screen?, ui: ScreenScope.UiState): Screen? = hintOn(screen, ui.editing, FoldDevice.oneScreen())
 
     /** [hintOn] for the setting stored as [key]. */
     @JvmStatic

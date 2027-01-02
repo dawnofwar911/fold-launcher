@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SlowMotionVideo
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Warning
@@ -114,15 +115,16 @@ internal fun OrigamiDeveloperPage() {
             }
         }
         OrigamiDevLogsGroup()
-        PreferenceGroup(heading = stringResource(R.string.origami_dev_section_unfold)) {
-            OrigamiAnchor("slow_unfold", icon = Icons.Outlined.SlowMotionVideo, screenOnly = ScreenScope.Screen.INNER) {
+        // A phone that doesn't fold never unfolds: its unfold rows are hidden and the group is "Motion"
+        PreferenceGroup(heading = stringResource(if (isFoldableDevice) R.string.origami_dev_section_unfold else R.string.origami_dev_section_motion)) {
+            OrigamiAnchor("slow_unfold", icon = Icons.Outlined.SlowMotionVideo, screenOnly = ScreenScope.Screen.INNER, foldOnly = true) {
                 SwitchPreference(
                     adapter = prefs.foldSlowUnfold.getAdapter(),
                     label = stringResource(R.string.origami_slow_unfold),
                     description = stringResource(R.string.origami_slow_unfold_summary),
                 )
             }
-            OrigamiAnchor("rest_toast", icon = Icons.Outlined.CenterFocusWeak, screenOnly = ScreenScope.Screen.INNER) {
+            OrigamiAnchor("rest_toast", icon = Icons.Outlined.CenterFocusWeak, screenOnly = ScreenScope.Screen.INNER, foldOnly = true) {
                 SwitchPreference(
                     adapter = prefs.debugRestCheckToast.getAdapter(),
                     label = stringResource(R.string.origami_dev_rest_toast),
@@ -137,16 +139,36 @@ internal fun OrigamiDeveloperPage() {
                 )
             }
         }
-        PreferenceGroup(heading = stringResource(R.string.origami_dev_section_screens)) {
-            OrigamiAnchor("force_profile") { OrigamiDevForceProfileRow() }
+        // Screens: only on a phone that folds (the act-as row stays while it's on, to turn it off)
+        if (app.lawnchair.preferences.FoldDevice.hardwareFolds) {
+            PreferenceGroup(heading = stringResource(R.string.origami_dev_section_screens)) {
+                OrigamiAnchor("force_profile", foldOnly = true) { OrigamiDevForceProfileRow() }
+                OrigamiAnchor("act_not_foldable", icon = Icons.Outlined.Smartphone) {
+                    val act = prefs.debugActNotFoldable.getAdapter()
+                    SwitchPreference(
+                        checked = act.state.value,
+                        onCheckedChange = { on ->
+                            act.onChange(on)
+                            // Every page (and the list pane beside it) draws again for the device it now is
+                            generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                                .filterIsInstance<android.app.Activity>().firstOrNull()?.recreate()
+                        },
+                        label = stringResource(R.string.origami_dev_act_not_foldable),
+                        description = stringResource(R.string.origami_dev_act_not_foldable_summary),
+                    )
+                }
+            }
         }
-        PreferenceGroup(heading = stringResource(R.string.origami_dev_section_dock)) {
-            OrigamiAnchor("dock_debug_strip", icon = Icons.Outlined.Visibility, screenOnly = ScreenScope.Screen.INNER) {
-                SwitchPreference(
-                    adapter = prefs.origamiDockDebugStrip.getAdapter(),
-                    label = stringResource(R.string.origami_dev_dock_strip),
-                    description = stringResource(R.string.origami_dev_dock_strip_summary),
-                )
+        // Origami Dock works on the inner screen only: no group on a phone that doesn't fold
+        if (app.lawnchair.ui.preferences.components.rememberScreenOnlyApplies(ScreenScope.Screen.INNER)) {
+            PreferenceGroup(heading = stringResource(R.string.origami_dev_section_dock)) {
+                OrigamiAnchor("dock_debug_strip", icon = Icons.Outlined.Visibility, screenOnly = ScreenScope.Screen.INNER) {
+                    SwitchPreference(
+                        adapter = prefs.origamiDockDebugStrip.getAdapter(),
+                        label = stringResource(R.string.origami_dev_dock_strip),
+                        description = stringResource(R.string.origami_dev_dock_strip_summary),
+                    )
+                }
             }
         }
         PreferenceGroup {

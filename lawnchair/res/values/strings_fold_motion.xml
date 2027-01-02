@@ -4,6 +4,8 @@
     <string name="fold_motion_heading">Motion</string>
     <string name="fold_animations_label">Fold animations</string>
     <string name="fold_animations_description">Home unfolds with the phone; folders open like a sheet</string>
+    <!-- On a phone that doesn't fold (nothing unfolds) -->
+    <string name="fold_animations_description_one_screen" translatable="false">Folders open like a sheet</string>
     <string name="fold_unfold_animation_label">Unfold animation</string>
     <string name="fold_unfold_style_paper">Paper unfold</string>
     <string name="fold_unfold_style_paper_description">The halves spring flat like a book, and icons spread from the hinge</string>

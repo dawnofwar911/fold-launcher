@@ -68,7 +68,7 @@ import com.android.launcher3.R
 @ReadOnlyComposable
 internal fun folderScreen(): ScreenScope.Screen? {
     val screen = LocalSettingsScreen.current ?: return null
-    if (!ScreenScope.isEnabled()) return null
+    if (!ScreenScope.isSeparate()) return null
     return if (screen == ScreenScope.effective()) null else screen
 }
 
@@ -88,7 +88,7 @@ internal fun applyPresetBothScreens(context: android.content.Context, preset: St
 
 /** The other screen a preset also sets (separate screens, style shared), else null. */
 internal fun otherScreenForPreset(): ScreenScope.Screen? {
-    if (!ScreenScope.isEnabled() || ScreenScope.isPerScreen(FoldFolderStyle.KEY_PRESET)) return null
+    if (!ScreenScope.isSeparate() || ScreenScope.isPerScreen(FoldFolderStyle.KEY_PRESET)) return null
     return if (ScreenScope.effective() == ScreenScope.Screen.INNER) ScreenScope.Screen.COVER else ScreenScope.Screen.INNER
 }
 
