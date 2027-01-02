@@ -87,11 +87,20 @@ class BcSmartspaceView @JvmOverloads constructor(
     private var shownTargets: List<SmartspaceTarget> = emptyList()
     private var panelView: GlanceWidePanelView? = null
 
-    // Origami (video 18350): a second panel and tiles for the card next to the one in front, so
-    // both slide with the swipe (GlancePagerMotion). Bound before they show; never faded.
+    // Origami (video 18350): a second panel for the card next to the one in front, so it slides
+    // in with its card's page (GlancePagerMotion). Bound before it shows; never faded.
     private var peerPanel: GlanceWidePanelView? = null
-    private var peerTiles: GlanceWideTilesView? = null
+    private var peerDetail: GlanceWideModel.Detail? = null
     private var peerIndex = -1
+
+    // Origami (videos 18485/18486): the tiles stay still during a swipe and crossfade to the new
+    // card's set once it settles; [peerTiles] is the incoming set of that crossfade
+    private var peerTiles: GlanceWideTilesView? = null
+    private var tilesCard = -1
+    private var tilesFade: Animator? = null
+
+    // The card box's width on the wide Glance (the pager spans card + panel)
+    private var wideCardWidth = 0
 
     // Origami: wide payloads and panel/tile rebinds that arrive mid-swipe wait for it to settle
     private var pendingWide: Triple<GlanceWideModel.Feed?, Int, Boolean>? = null
@@ -159,6 +168,8 @@ class BcSmartspaceView @JvmOverloads constructor(
                         android.util.Log.i(WIDE_TAG, GlancePagerMotion.handOffLine("a swipe started"))
                         it.end()
                     }
+                    // A tiles crossfade still running ends at once too (tiles never move mid-swipe)
+                    tilesFade?.end()
                     heldTargetsLogged = false
                 }
                 if (state == 0 && wideActive) settleWide()
@@ -740,16 +751,17 @@ class BcSmartspaceView @JvmOverloads constructor(
         android.util.Log.i(WIDE_TAG, "wide: $line")
     }
 
-    // Origami: the card the wide panel and tiles were last bound for (see [followSwipe])
+    // Origami: the card the wide panel was last bound for (see [followSwipe])
     private var wideFront = -1
 
     /**
-     * Origami: the wide Glance's panel and tiles move with the swipe (video 18350). Each is a window
-     * over its own box: the card in front's panel and tiles slide out by the pager's fraction of
-     * their width while the neighbour's ([peerPanel], [peerTiles]) slide in, so the whole strip
-     * follows the finger like the card does. Nothing fades, so no frame is blank or half drawn.
-     * When the two cards need different boxes, the front set changes at the halfway point instead
-     * (still sliding, never faded) and the Glance is laid out for the new one.
+     * Origami: the wide Glance's card and its detail panel move as one page (videos 18485/18486;
+     * before, card, panel and tiles each slid in their own box and it felt like three widgets). The
+     * pager spans card + panel (the hero) and each page is that wide, the card's text kept to the
+     * card box ([GlancePagerMotion.cardInset]); the panel slides by the pager's own stride, clipped
+     * to the pager's box, so it stays beside its card. The neighbour's panel ([peerPanel]) is bound
+     * before it comes in. The tiles don't move: they change after the swipe settles ([showTiles]).
+     * Nothing fades during the swipe, so no frame is blank or half drawn.
      */
     private fun followSwipe(position: Int, offset: Float) {
         val count = shownTargets.size
@@ -759,86 +771,78 @@ class BcSmartspaceView @JvmOverloads constructor(
         val onPair = wideFront == position || (o > 0f && wideFront == position + 1)
         if (!onPair) rebindFront(GlancePagerMotion.nearest(position, o, count))
         val peer = GlancePagerMotion.peerFor(wideFront, position, o, count)
-        // Bound before it shows (and, when its boxes differ, so the halfway swap has it drawn)
+        // Bound before it shows
         if (peer >= 0 && peerIndex != peer) bindPeer(peer)
-        val same = peer >= 0 && wideShape(peer) == wideShape(wideFront)
-        if (peer >= 0 && !same) {
-            val want = GlancePagerMotion.frontWhenShapesDiffer(position, o, count)
-            if (want != wideFront) rebindFront(want)
-        }
-        if (same) {
-            showPeer(true)
-            shiftSet(peerPanel, peerTiles, peerIndex, position, o)
-        } else {
-            showPeer(false)
-        }
-        shiftSet(panelView, tilesView, wideFront, position, o)
+        val peerShown = peer >= 0 && peerIndex == peer
+        showPeer(peerShown)
+        if (peerShown) shiftPanel(peerPanel, peerIndex, position, o)
+        shiftPanel(panelView, wideFront, position, o)
     }
 
-    /** The front panel and tiles bound to [index], laid out again only when the boxes change. */
+    /** The front panel bound to [index]: the neighbour's when it is already bound to it. */
     private fun rebindFront(index: Int): Boolean {
         if (index == wideFront) return true
-        val before = (wideDetail != null) to wideTiles.size
         val kept = promotePeer(index)
-        if (!kept) bindWide(index)
-        if (((wideDetail != null) to wideTiles.size) != before) requestLayout()
+        if (!kept) bindPanel(index)
         return kept
     }
 
     /**
-     * The neighbour's set, already bound and laid out for card [index], becomes the front set as
-     * it is drawn (the old front set becomes the neighbour's). False when it isn't bound to [index].
+     * The neighbour's panel, already bound and laid out for card [index], becomes the front panel
+     * as it is drawn (the old front panel becomes the neighbour's). False when it isn't bound to [index].
      */
     private fun promotePeer(index: Int): Boolean {
         val peerP = peerPanel ?: return false
-        val peerT = peerTiles ?: return false
         if (peerIndex != index || index !in shownTargets.indices) return false
         val previous = wideFront
+        val previousDetail = wideDetail
         peerPanel = panelView
         panelView = peerP
-        peerTiles = tilesView
-        tilesView = peerT
         wideFront = index
-        val (detail, tiles) = wideContent(index)
-        wideDetail = detail
-        wideTiles = tiles
+        wideDetail = peerDetail
+        peerDetail = previousDetail
         peerIndex = previous
-        peerP.visibility = if (detail != null) View.VISIBLE else View.GONE
-        peerT.visibility = if (tiles.isNotEmpty()) View.VISIBLE else View.GONE
+        peerP.visibility = if (wideDetail != null) View.VISIBLE else View.INVISIBLE
+        peerPanel?.visibility = View.INVISIBLE
         return true
     }
 
-    /** Slides a panel and tiles bound to card [index] to where the pager is, clipped to their boxes. */
-    private fun shiftSet(panel: View?, tiles: View?, index: Int, position: Int, offset: Float) {
-        val gap = resources.getDimensionPixelSize(R.dimen.glance_wide_gap).toFloat()
-        for (v in listOfNotNull(panel, tiles)) {
-            if (index < 0) continue
-            val shift = GlancePagerMotion.shift(index, position, offset, v.width + gap)
-            v.alpha = 1f
-            v.translationX = shift
-            if (shift == 0f) {
-                v.clipBounds = null
-            } else {
-                val (l, r) = GlancePagerMotion.clip(shift, v.width)
-                clipRect.set(l, 0, r, v.height)
-                v.clipBounds = clipRect
-            }
+    /** The front panel bound to card [index] (the tiles are left as they are). */
+    private fun bindPanel(index: Int) {
+        if (index !in shownTargets.indices) return
+        ensureWideViews()
+        wideFront = index
+        wideDetail = detailFor(index)
+        if (peerIndex == index) peerIndex = -1
+        val panel = panelView ?: return
+        panel.bind(wideDetail, wideTextColor, wideTintOnly())
+        panel.visibility = if (wideDetail != null) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** Slides a panel bound to card [index] with its card's page, clipped to the pager's box. */
+    private fun shiftPanel(panel: View?, index: Int, position: Int, offset: Float) {
+        val v = panel ?: return
+        if (index < 0) return
+        val stride = (viewPager.width + viewPager.pageMargin).toFloat()
+        val shift = GlancePagerMotion.shift(index, position, offset, stride)
+        v.alpha = 1f
+        v.translationX = shift
+        if (shift == 0f) {
+            v.clipBounds = null
+        } else {
+            val (l, r) = GlancePagerMotion.clip(shift, viewPager.left - v.left, viewPager.width)
+            clipRect.set(l, 0, r, v.height)
+            v.clipBounds = clipRect
         }
     }
 
-    /** The neighbour's panel and tiles: drawn while sliding in, otherwise kept laid out but hidden. */
+    /** The neighbour's panel: drawn while sliding in with its card, otherwise kept laid out but hidden. */
     private fun showPeer(show: Boolean) {
         val panel = peerPanel ?: return
-        val tiles = peerTiles ?: return
-        val panelOn = show && wideDetail != null
-        val tilesOn = show && wideTiles.isNotEmpty()
-        panel.visibility = if (panelOn) View.VISIBLE else View.INVISIBLE
-        tiles.visibility = if (tilesOn) View.VISIBLE else View.INVISIBLE
+        panel.visibility = if (show && peerDetail != null) View.VISIBLE else View.INVISIBLE
         if (!show) {
-            for (v in listOf<View>(panel, tiles)) {
-                v.translationX = 0f
-                v.clipBounds = null
-            }
+            panel.translationX = 0f
+            panel.clipBounds = null
         }
     }
 
@@ -852,10 +856,11 @@ class BcSmartspaceView @JvmOverloads constructor(
     }
 
     /**
-     * The swipe settled: the panel and tiles show the card in front, still. When the neighbour's
-     * set was sliding in for exactly that card it becomes the front set as drawn (no rebind, no
-     * blank frame); otherwise the front set is bound again. Anything held back mid-swipe
-     * ([wideDirty]) is bound now, and the next card's set is bound ahead of the next swipe.
+     * The swipe settled: the panel shows the card in front, still. When the neighbour's panel was
+     * sliding in for exactly that card it becomes the front panel as drawn (no rebind, no blank
+     * frame); otherwise it is bound again. Then the tiles change to that card's set with a short
+     * crossfade ([showTiles]). Anything held back mid-swipe ([wideDirty]) is bound now, and the
+     * next card's panel is bound ahead of the next swipe.
      */
     private fun settleWide() {
         val current = viewPager.currentItem
@@ -869,15 +874,77 @@ class BcSmartspaceView @JvmOverloads constructor(
             bindWide()
             requestLayout()
             how += ", held rebind applied"
+        } else {
+            showTiles(current, fade = true)
         }
+        updatePagerTouch()
         android.util.Log.i(WIDE_TAG, GlancePagerMotion.settledLine(current, how))
         preparePeer(current + 1)
     }
 
-    /** Binds the neighbour's panel and tiles for card [index] ahead of a swipe (kept hidden). */
+    /**
+     * The tiles for card [index]: the same cards are left alone; other cards in the same boxes
+     * crossfade in ([fade], after a swipe settles; [TILES_FADE_MS]); a different number of tiles is
+     * laid out again. Never called mid-swipe: the tiles stay still under the finger.
+     */
+    private fun showTiles(index: Int, fade: Boolean) {
+        tilesFade?.end()
+        val front = tilesView ?: return
+        val next = tilesFor(index)
+        val change = GlancePagerMotion.tilesChange(wideTiles.map { it.id }, next.map { it.id })
+        tilesCard = index
+        val tintOnly = wideTintOnly()
+        val back = peerTiles
+        if (change == GlancePagerMotion.TilesChange.CROSSFADE && fade && back != null &&
+            ValueAnimator.areAnimatorsEnabled() && isShown
+        ) {
+            android.util.Log.i(WIDE_TAG, GlancePagerMotion.tilesLine(change, index))
+            wideTiles = next
+            back.setTiles(next, wideTextColor, tintOnly)
+            back.alpha = 0f
+            back.visibility = View.VISIBLE
+            // The incoming set is the tiles from now on (taps, the next settle)
+            tilesView = back
+            peerTiles = front
+            tilesFade = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = TILES_FADE_MS
+                interpolator = Interpolators.LINEAR
+                addUpdateListener {
+                    val f = it.animatedValue as Float
+                    back.alpha = f
+                    front.alpha = 1f - f
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        back.alpha = 1f
+                        front.visibility = View.INVISIBLE
+                        front.alpha = 1f
+                        tilesFade = null
+                    }
+                })
+                start()
+            }
+            return
+        }
+        if (change != GlancePagerMotion.TilesChange.KEEP) android.util.Log.i(WIDE_TAG, GlancePagerMotion.tilesLine(change, index))
+        val relayout = next.size != wideTiles.size
+        wideTiles = next
+        front.setTiles(next, wideTextColor, tintOnly)
+        front.alpha = 1f
+        front.isVisible = next.isNotEmpty()
+        back?.visibility = View.INVISIBLE
+        if (relayout) requestLayout()
+    }
+
+    /** The pager leaves a touch that goes down on the front card's panel to the panel (GlanceCardPager). */
+    private fun updatePagerTouch() {
+        val pager = viewPager as? GlanceCardPager ?: return
+        pager.cardRight = if (wideActive && wideDetail != null) wideCardWidth else -1
+    }
+
+    /** Binds the neighbour's panel for card [index] ahead of a swipe (kept hidden). */
     private fun preparePeer(index: Int) {
         if (!wideActive || index !in shownTargets.indices || index == wideFront) return
-        if (wideShape(index) != wideShape(wideFront)) return
         if (peerIndex != index) bindPeer(index)
         showPeer(false)
     }
@@ -905,13 +972,14 @@ class BcSmartspaceView @JvmOverloads constructor(
                 addView(it, FrameLayout.LayoutParams(0, 0))
             }
         }
-        // The neighbour's set (see [followSwipe]): laid out with the front set, hidden at rest
+        // The neighbour's panel (see [followSwipe]): laid out with the front one, hidden at rest
         if (peerPanel == null) {
             peerPanel = GlanceWidePanelView(context).also {
                 it.visibility = View.INVISIBLE
                 addView(it, FrameLayout.LayoutParams(0, 0))
             }
         }
+        // The second tiles set: the incoming one of a crossfade ([showTiles]), hidden at rest
         if (peerTiles == null) {
             peerTiles = GlanceWideTilesView(context).also {
                 it.visibility = View.INVISIBLE
@@ -920,13 +988,20 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
     }
 
-    /** The panel and tiles card [index] shows, from the last decision. */
-    private fun wideContent(index: Int): Pair<GlanceWideModel.Detail?, List<SmartspaceTarget>> {
+    /** The panel card [index] shows, from the last decision. */
+    private fun detailFor(index: Int): GlanceWideModel.Detail? {
         val d = wideDecision
-        if (d.kind == GlanceWideModel.Kind.NONE || shownTargets.isEmpty()) return null to emptyList()
+        if (d.kind == GlanceWideModel.Kind.NONE || index !in shownTargets.indices) return null
+        val target = shownTargets[index]
+        return GlanceWideModel.capped(target.wide?.detail, d.room) ?: nowPlaying(target)
+    }
+
+    /** The tiles shown while card [index] is in front, from the last decision. */
+    private fun tilesFor(index: Int): List<SmartspaceTarget> {
+        val d = wideDecision
+        if (d.kind == GlanceWideModel.Kind.NONE || shownTargets.isEmpty()) return emptyList()
         val front = index.coerceIn(0, shownTargets.size - 1)
         val target = shownTargets[front]
-        val detail = GlanceWideModel.capped(target.wide?.detail, d.room) ?: nowPlaying(target)
         val idx = GlanceWideModel.tiles(
             ids = shownTargets.map { it.id },
             pinned = shownTargets.map { it.wide?.pinned ?: false },
@@ -935,7 +1010,7 @@ class BcSmartspaceView @JvmOverloads constructor(
             count = d.tileCount,
             mode = d.tileMode,
         )
-        return detail to idx.map { shownTargets[it] }
+        return idx.map { shownTargets[it] }
     }
 
     /**
@@ -962,23 +1037,20 @@ class BcSmartspaceView @JvmOverloads constructor(
         return shownTargets.filter { nowPlaying(it) != null }.mapTo(HashSet()) { it.id }
     }
 
-    /** What decides the boxes of card [index]: whether it has a panel, and how many tiles. */
-    private fun wideShape(index: Int): Pair<Boolean, Int> {
-        if (index < 0) return false to -1
-        val (detail, tiles) = wideContent(index)
-        return (detail != null) to tiles.size
+    /** The cards that have a panel: their page keeps the panel's room free ([GlancePagerMotion.cardInset]). */
+    private fun panelCardIds(): Set<String> {
+        if (wideDecision.kind == GlanceWideModel.Kind.NONE) return emptySet()
+        return shownTargets.indices.filter { detailFor(it) != null }.mapTo(HashSet()) { shownTargets[it].id }
     }
 
-    /** The neighbour's panel and tiles bound to card [index] (hidden until it slides in). */
+    /** The neighbour's panel bound to card [index] (hidden until it slides in). */
     private fun bindPeer(index: Int) {
         try {
             ensureWideViews()
             val panel = peerPanel ?: return
-            val tiles = peerTiles ?: return
-            val (detail, tileTargets) = wideContent(index)
-            val tintOnly = wideTintOnly()
-            panel.bind(detail, wideTextColor, tintOnly)
-            tiles.setTiles(tileTargets, wideTextColor, tintOnly)
+            val detail = detailFor(index)
+            panel.bind(detail, wideTextColor, wideTintOnly())
+            peerDetail = detail
             peerIndex = index
         } catch (e: RuntimeException) {
             // Never let the neighbour break the Glance: it just isn't drawn
@@ -988,35 +1060,42 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
     }
 
-    /** The panel and tiles for the card in front, from the last decision. */
+    /** The panel and tiles for the card in front, from the last decision (the tiles without a fade). */
     private fun bindWide(frontIndex: Int = viewPager.currentItem) {
         try {
             val d = wideDecision
             adapter.setMediaInPanel(mediaInPanelIds())
+            tilesFade?.end()
             if (d.kind == GlanceWideModel.Kind.NONE || shownTargets.isEmpty()) {
                 wideDetail = null
                 wideTiles = emptyList()
                 panelView?.isVisible = false
                 tilesView?.isVisible = false
+                peerTiles?.visibility = View.INVISIBLE
                 peerIndex = -1
                 showPeer(false)
                 return
             }
             val front = frontIndex.coerceIn(0, shownTargets.size - 1)
             wideFront = front
-            val (frontDetail, frontTiles) = wideContent(front)
-            wideDetail = frontDetail
-            wideTiles = frontTiles
-            // The neighbour's set may show other content now: bound again when next needed
+            wideDetail = detailFor(front)
+            // Mid-swipe (a layout change under the finger) the tiles stay on the set they show
+            val tilesIndex = if (scrollState != ViewPager.SCROLL_STATE_IDLE && tilesCard in shownTargets.indices) tilesCard else front
+            tilesCard = tilesIndex
+            wideTiles = tilesFor(tilesIndex)
+            // The neighbour's panel may show other content now: bound again when next needed
             if (peerIndex == front) peerIndex = -1
             ensureWideViews()
             val panel = panelView ?: return
             val tintOnly = wideTintOnly()
             panel.bind(wideDetail, wideTextColor, tintOnly)
-            panel.isVisible = wideDetail != null
+            panel.visibility = if (wideDetail != null) View.VISIBLE else View.INVISIBLE
             val tiles = tilesView ?: return
             tiles.setTiles(wideTiles, wideTextColor, tintOnly)
+            tiles.alpha = 1f
             tiles.isVisible = wideTiles.isNotEmpty()
+            peerTiles?.visibility = View.INVISIBLE
+            updatePagerTouch()
             logWide(d)
         } catch (e: RuntimeException) {
             android.util.Log.w(WIDE_TAG, "wide: binding failed, back to the usual card", e)
@@ -1058,8 +1137,16 @@ class BcSmartspaceView @JvmOverloads constructor(
         val contentW = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val contentH = (height - paddingTop - paddingBottom).coerceAtLeast(0)
         val gap = resources.getDimensionPixelSize(R.dimen.glance_wide_gap)
-        val g = GlanceWideModel.geometry(decision.kind, contentW, contentH, gap, decision.heroShare, wideTiles.size, wideDetail != null)
+        // Origami (videos 18485/18486): the boxes as for a card with a panel; the pager spans card +
+        // panel (the hero) whichever card is in front, each page keeping its panel's room free
+        val g = GlanceWideModel.geometry(decision.kind, contentW, contentH, gap, decision.heroShare, wideTiles.size, hasDetail = true)
         val card = g.card
+        val hero = g.detail?.let { GlanceWideModel.Box(card.left, card.top, it.right, card.bottom) } ?: card
+        wideCardWidth = card.width
+        adapter.setPanelInset(panelCardIds(), GlancePagerMotion.cardInset(true, hero.width, card.width))
+        if (viewPager.pageMargin != gap) viewPager.pageMargin = gap
+        // The front card's own box (the whole hero when it has no panel), for the pips
+        val frontCard = if (wideDetail != null) card else hero
 
         // Origami (2 Jan 2027): the wide card uses the bold 2-row layout once its box is ~80 dp tall
         // and the block fits (a 1-row wide Glance too), not only on a Glance 2 rows tall
@@ -1077,13 +1164,14 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
         val pagerHeight = if (tall) card.height else min(smartspaceHeight, card.height)
         (viewPager.layoutParams as FrameLayout.LayoutParams).apply {
-            this.width = card.width
+            this.width = hero.width
             this.height = pagerHeight
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            leftMargin = card.left
+            leftMargin = hero.left
             topMargin = card.top + (card.height - pagerHeight) / 2
         }
-        measureChild(indicator, makeMeasureSpec(card.width, MeasureSpec.AT_MOST), makeMeasureSpec(card.height, MeasureSpec.AT_MOST))
+        updatePagerTouch()
+        measureChild(indicator, makeMeasureSpec(frontCard.width, MeasureSpec.AT_MOST), makeMeasureSpec(card.height, MeasureSpec.AT_MOST))
         (indicator.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
             leftMargin = card.left
@@ -1096,7 +1184,9 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
         panelView?.let { p ->
             val box = g.detail
-            p.isVisible = box != null && wideDetail != null
+            // Laid out even when the front card has none (INVISIBLE), so it can take the next card's
+            // panel mid-swipe without waiting for a layout pass
+            p.visibility = if (box != null && wideDetail != null) View.VISIBLE else View.INVISIBLE
             (p.layoutParams as FrameLayout.LayoutParams).apply {
                 gravity = android.view.Gravity.TOP or android.view.Gravity.START
                 this.width = box?.width ?: 0
@@ -1107,7 +1197,7 @@ class BcSmartspaceView @JvmOverloads constructor(
         }
         tilesView?.let { t ->
             val boxes = g.tiles
-            t.isVisible = boxes.isNotEmpty()
+            t.isVisible = boxes.isNotEmpty() && wideTiles.isNotEmpty()
             val x = boxes.minOfOrNull { it.left } ?: 0
             val y = boxes.minOfOrNull { it.top } ?: 0
             t.setBoxes(boxes, x, y)
@@ -1119,7 +1209,7 @@ class BcSmartspaceView @JvmOverloads constructor(
                 topMargin = y
             }
         }
-        // The neighbour's set sits in the same boxes (it is only drawn when its boxes are the same)
+        // The neighbour's panel and the second tiles set sit in the same boxes
         panelView?.let { front -> peerPanel?.let { copyBox(front, it) } }
         tilesView?.let { front ->
             peerTiles?.let { peer ->
@@ -1148,9 +1238,14 @@ class BcSmartspaceView @JvmOverloads constructor(
     private fun leaveWide() {
         wideActive = false
         updatePageMotion()
+        tilesFade?.end()
         resetSwipeFollow()
         wideFront = -1
         peerIndex = -1
+        tilesCard = -1
+        (viewPager as? GlanceCardPager)?.cardRight = -1
+        if (viewPager.pageMargin != 0) viewPager.pageMargin = 0
+        adapter.setPanelInset(emptySet(), 0)
         indicator.isClickable = false
         pagerLpDefault?.let { def ->
             (viewPager.layoutParams as FrameLayout.LayoutParams).apply {
@@ -1311,7 +1406,8 @@ class BcSmartspaceView @JvmOverloads constructor(
             view?.isVisible = false
             return
         }
-        val boxes = listOfNotNull(g.card, g.detail.takeIf { wideDetail != null }) + g.tiles
+        // The pager's box (card + panel) whichever card is in front, so the plate doesn't change under a swipe
+        val boxes = listOfNotNull(g.card, g.detail) + g.tiles
         val left = boxes.minOf { it.left }
         val top = boxes.minOf { it.top }
         val right = boxes.maxOf { it.right }
@@ -1341,6 +1437,9 @@ class BcSmartspaceView @JvmOverloads constructor(
         // Fold: emphasized motion (out 150 ms, in 250 ms starting at once; Origami dropped the 100 ms delay).
         const val TRANSITION_OUT_MS = 150L
         const val TRANSITION_IN_MS = 250L
+
+        // Origami: the wide Glance's tiles crossfade to the new card's set after a swipe settles
+        const val TILES_FADE_MS = 150L
 
         // Fold: the height (x the 1-row card's) from which a 2-row Glance uses the tall layout
         const val TALL_MIN_HEIGHT_FACTOR = 1.3f

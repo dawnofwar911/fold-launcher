@@ -2,6 +2,18 @@
 
 Newest first. Builds ship on the fold-nightly; a stable tag only after Alex tests on his device.
 
+## Unreleased
+
+### Glance
+- **Wide Glance swipes as one page** (inner screen): the card and its detail panel now move
+  together, one page wide, like a single widget, instead of card, panel and tiles sliding in
+  their own boxes. The small tiles for the other cards stay still during the swipe and crossfade
+  to the new card's set once it settles. Swipes that start on the panel or tiles still change
+  the card, held updates still wait for the swipe to settle.
+- Text on a narrow wide card is no longer cut beside its pictures: a match card drops the crests
+  rather than showing "Man C…", and a panel's figures (Home / Sunday / Away) and the hours'
+  labels shrink together to fit their columns instead of "Ma… 4:3… Sp…".
+
 ## 1.0.0 (2 January 2027)
 
 The first stable release of Origami, a foldable-first launcher for the Galaxy Z Fold built on

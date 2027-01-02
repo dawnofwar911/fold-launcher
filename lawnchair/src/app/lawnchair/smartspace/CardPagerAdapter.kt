@@ -64,6 +64,24 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         }
     }
 
+    // Origami (videos 18485/18486): cards whose wide page also holds their detail panel, and the
+    // room kept for it (GlancePagerMotion.cardInset)
+    private var panelCards: Set<String> = emptySet()
+    private var panelInset = 0
+
+    /** Origami: the cards ([ids]) that keep [inset] px free at their end for their wide panel. */
+    fun setPanelInset(ids: Set<String>, inset: Int) {
+        if (ids == panelCards && inset == panelInset) return
+        panelCards = ids
+        panelInset = inset
+        for (i in 0 until holders.size()) {
+            val holder = holders.valueAt(i)
+            holder.card.setPanelInset(insetFor(holder.target))
+        }
+    }
+
+    private fun insetFor(target: SmartspaceTarget) = if (target.id in panelCards) panelInset else 0
+
     fun setTargets(newTargets: List<SmartspaceTarget>) {
         targets.clear()
         targets.addAll(newTargets)
@@ -131,6 +149,7 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         val card = viewHolder.card
         card.setTallReserveButtons(anyCardHasButtons()) // Fold
         card.setMediaInPanel(target.id in mediaInPanel, rebind = false) // Origami
+        card.setPanelInset(insetFor(target)) // Origami
         card.setSmartspaceTarget(target, smartspaceTargets.size > 1)
         card.setPrimaryTextColor(currentTextColor)
     }

@@ -113,6 +113,33 @@ object GlanceWideSpace {
         heroPx > 0 && heroPx >= minHeroPx && heroPx >= smallestBlockPx
 
     /**
+     * Whether the bold block's pictures (a match's crests, art) give way to its text: when any of
+     * its lines ([needs]: eyebrow, support and the headline at its smallest size, in px) would be
+     * cut with the pictures beside it ([roomWithVisuals] px). Text wins over pictures, so a narrow
+     * wide card shows "Man City v Spurs" whole instead of "Man C…" next to two crests (Alex,
+     * 2 Jan 2027, video 18486).
+     */
+    @JvmStatic
+    fun visualsGiveWay(roomWithVisuals: Int, needs: List<Float>): Boolean =
+        needs.any { it > roomWithVisuals }
+
+    /**
+     * One text size for a row of values sharing equal columns (a panel's figures, the hours'
+     * labels): [basePx] when the widest value ([widthsAtBase], measured at [basePx]) fits [room]
+     * px, else scaled down to fit in [stepPx] steps, never below [minPx] (it is then cut at that
+     * size). One size for the whole row, so the values stay in line (video 18486: "Ma… 4:3… Sp…").
+     */
+    @JvmStatic
+    fun sharedTextSize(basePx: Float, minPx: Float, stepPx: Float, widthsAtBase: List<Float>, room: Float): Float {
+        val widest = widthsAtBase.maxOrNull() ?: return basePx
+        if (widest <= 0f || widest <= room) return basePx
+        if (room <= 0f) return minPx
+        val raw = basePx * room / widest
+        val stepped = if (stepPx > 0f) kotlin.math.floor(raw / stepPx) * stepPx else raw
+        return stepped.coerceIn(minPx.coerceAtMost(basePx), basePx)
+    }
+
+    /**
      * The one row of a rows panel drawn as a big ticking countdown: the index of the only row with
      * an end time, when exactly one row has one and it is still ahead of [now]. Null otherwise
      * (no timer, several timers, or it has ended): the rows are drawn as rows.
