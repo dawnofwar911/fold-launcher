@@ -116,6 +116,7 @@ class GlanceWideTest {
             is Detail.Steps -> "steps"
             is Detail.Note -> "note"
             is Detail.Chart -> "chart"
+            is Detail.NowPlaying -> "now_playing"
         }
         assertEquals("$label: type", want["type"], type)
         val count = when (detail) {

@@ -606,6 +606,29 @@ class GlanceBoldView @JvmOverloads constructor(
         }
         val deficit = if (heightMode != MeasureSpec.UNSPECIFIED && heightLimit in 1 until wanted) wanted - heightLimit else 0
         if (deficit > 0) wanted = heightLimit
+        // Origami (2 Jan 2027): a short slot (the wide Glance's 80 dp hero) squeezes the headline
+        // first, then an empty progress track, then the eyebrow and supporting lines to their text
+        val fullSlots = app.lawnchair.smartspace.glance.wide.GlanceWideSpace.BoldSlots(
+            eyebrowSlot,
+            headlineSlot,
+            progressSlot,
+            supportSlot,
+            if (reserveButtons) buttonsSlot else 0,
+        )
+        val slots = if (deficit > 0) {
+            app.lawnchair.smartspace.glance.wide.GlanceWideSpace.squeezeBold(
+                limit = heightLimit - paddingTop - paddingBottom - headlineGap,
+                wanted = fullSlots,
+                headlineMin = (headlineMin * LINE_FACTOR).roundToInt(),
+                progressShown = progress.isVisible,
+                eyebrowMin = (eyebrow.textSize * LINE_FACTOR).roundToInt(),
+                supportMin = (support.textSize * LINE_FACTOR).roundToInt(),
+            )
+        } else {
+            fullSlots
+        }
+        fitSlot(eyebrow, slots.eyebrow)
+        fitSlot(support, slots.support)
         if (c != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val visualWidth = if (visual.isVisible && visual.childCount > 0) {
                 val size = if (visual.childCount > 1) visualPairSize else visualSize
@@ -614,10 +637,17 @@ class GlanceBoldView @JvmOverloads constructor(
                 0
             }
             val textWidth = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - visualWidth
-            val slot = max(headlineSlot - deficit, (headlineMin * LINE_FACTOR).roundToInt())
+            val slot = if (deficit > 0) slots.headline else max(headlineSlot - deficit, (headlineMin * LINE_FACTOR).roundToInt())
             fitHeadline(if (c.headlineIsDate) date else headline, textWidth, if (c.headlineIsDate) 1 else c.headlineMaxLines, slot)
         }
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(wanted, MeasureSpec.EXACTLY))
+    }
+
+    /** A one-line slot ([eyebrow], [support]) [height] px tall, its line height with it. Set inside onMeasure. */
+    private fun fitSlot(view: TextView, height: Int) {
+        val lp = view.layoutParams ?: return
+        if (lp.height != height) lp.height = height
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && height > 0 && view.lineHeight != height) view.lineHeight = height
     }
 
     /** Largest size from 40sp (30sp on two lines) down to 24sp that fits, then it ellipsizes. */

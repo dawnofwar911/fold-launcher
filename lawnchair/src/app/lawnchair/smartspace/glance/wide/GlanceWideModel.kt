@@ -89,6 +89,20 @@ object GlanceWideModel {
         }
 
         data class Chart(val chart: ChartData, override val caption: CharSequence? = null, val stats: List<Stat> = emptyList()) : Detail()
+
+        /**
+         * Origami only, never on the wire (2 Jan 2027): a player card's art (its bold visuals),
+         * title, artist and buttons, drawn in the panel area of the wide Glance when the app sent
+         * no panel for it ([GlanceWideSpace.nowPlayingPanel]). The card then leaves them out.
+         */
+        data class NowPlaying(
+            val art: Any?,
+            val title: CharSequence?,
+            val artist: CharSequence?,
+            val buttons: List<app.lawnchair.smartspace.glance.GlanceButton>,
+        ) : Detail() {
+            override val caption: CharSequence? get() = null
+        }
     }
 
     data class Row(
@@ -281,6 +295,7 @@ object GlanceWideModel {
             else -> detail.copy(chart = cappedChart(detail.chart, room.bars), stats = detail.stats.take(room.chartStats))
                 .takeIf { it.chart.values.size >= 2 }
         }
+        is Detail.NowPlaying -> detail
     }
 
     /** A bar chart cut to [bars] bars, its labels, highlight and marker kept inside. */
