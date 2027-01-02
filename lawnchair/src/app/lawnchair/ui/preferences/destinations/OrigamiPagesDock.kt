@@ -257,7 +257,7 @@ private fun OrigamiDockAppsGroup() {
     OrigamiDockPairsGroup()
 }
 
-/** Behaviour: Auto-hide after, Hide over the keyboard (the window list), Hide in full-screen apps and games, Haptics. */
+/** Behaviour: Auto-hide after, Hide over the keyboard (the window list) and its mode, Hide in full-screen apps and games, Haptics. */
 @Composable
 private fun OrigamiDockBehaviourGroup(serviceOn: Boolean) {
     val prefs = preferenceManager()
@@ -274,24 +274,29 @@ private fun OrigamiDockBehaviourGroup(serviceOn: Boolean) {
                 onSelect = { autoHide.onChange(DockAutoHide.CHOICES[it]) },
             )
         }
-        OrigamiAnchor("dock_keyboard_mode", segmented = true) {
-            val mode = prefs.origamiDockKeyboardMode.getAdapter()
-            val modes = DockKeyboardMode.entries
-            OrigamiSegmentedRow(
-                label = stringResource(R.string.origami_dock_keyboard_mode),
-                options = listOf(stringResource(R.string.origami_dock_keyboard_handle), stringResource(R.string.origami_dock_keyboard_hide)),
-                selected = modes.indexOf(DockKeyboardMode.of(mode.state.value)).coerceAtLeast(0),
-                onSelect = { mode.onChange(modes[it].id) },
-                enabled = prefs.origamiDockHideKeyboard.getAdapter().state.value,
-                note = stringResource(R.string.origami_dock_keyboard_mode_summary),
-            )
-        }
+        val hideKeyboard = prefs.origamiDockHideKeyboard.getAdapter()
         OrigamiAnchor("dock_hide_keyboard", icon = Icons.Outlined.Keyboard) {
             SwitchPreference(
-                adapter = prefs.origamiDockHideKeyboard.getAdapter(),
+                adapter = hideKeyboard,
                 label = stringResource(R.string.origami_dock_hide_keyboard),
                 description = stringResource(R.string.origami_dock_hide_keyboard_summary),
             )
+        }
+        // What happens over the keyboard only applies while Hide over the keyboard is on: hidden
+        // (not greyed) under that switch while it's off, keeping the stored mode (DESIGN.md 4.7)
+        ExpandAndShrink(visible = hideKeyboard.state.value) {
+            OrigamiAnchor("dock_keyboard_mode", segmented = true) {
+                val mode = prefs.origamiDockKeyboardMode.getAdapter()
+                val modes = DockKeyboardMode.entries
+                OrigamiSegmentedRow(
+                    label = stringResource(R.string.origami_dock_keyboard_mode),
+                    options = listOf(stringResource(R.string.origami_dock_keyboard_handle), stringResource(R.string.origami_dock_keyboard_hide)),
+                    selected = modes.indexOf(DockKeyboardMode.of(mode.state.value)).coerceAtLeast(0),
+                    onSelect = { mode.onChange(modes[it].id) },
+                    // Only for the side handle: the grey line never repeats the choice (DESIGN.md 4.3a)
+                    note = if (DockKeyboardMode.of(mode.state.value) == DockKeyboardMode.HANDLE) stringResource(R.string.origami_dock_keyboard_mode_summary) else null,
+                )
+            }
         }
         OrigamiAnchor("dock_hide_fullscreen", icon = Icons.Outlined.Fullscreen) {
             SwitchPreference(

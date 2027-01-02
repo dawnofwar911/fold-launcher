@@ -75,9 +75,11 @@ fun <T> ListPreference(
     description: String? = null,
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
+    // Origami: false for OrigamiSegmentedRow's own fallback (its labels didn't fit as buttons)
+    allowSegmented: Boolean = true,
 ) {
     // Origami: two or three short choices in an Origami row are connected buttons in the row
-    if (wantsSegmented()) {
+    if (allowSegmented && wantsSegmented()) {
         val labels = entries.map { it.label() }
         if (fitsSegmented(labels)) {
             OrigamiSegmentedRow(
