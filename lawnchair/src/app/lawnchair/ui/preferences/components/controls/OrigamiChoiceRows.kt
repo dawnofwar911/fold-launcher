@@ -83,8 +83,6 @@ fun OrigamiSegmentedRow(
     enabledOptions: List<Boolean> = options.map { true },
     note: String? = null,
 ) {
-    val msdl = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
-    val colors = MaterialTheme.colorScheme
     PreferenceTemplate(
         title = { Text(text = label) },
         modifier = modifier,
@@ -92,57 +90,83 @@ fun OrigamiSegmentedRow(
         takesRowIcon = false,
         description = {
             Column {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 4.dp),
-                ) {
-                    options.forEachIndexed { index, option ->
-                        val checked = index == selected
-                        ToggleButton(
-                            checked = checked,
-                            onCheckedChange = {
-                                if (!checked) {
-                                    msdl.playToken(MSDLToken.TAP_LOW_EMPHASIS)
-                                    onSelect(index)
-                                }
-                            },
-                            enabled = enabled && enabledOptions.getOrElse(index) { true },
-                            shapes = when (index) {
-                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                            },
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = colors.surfaceContainerHighest,
-                                contentColor = colors.onSurface,
-                                checkedContainerColor = colors.primary,
-                                checkedContentColor = colors.onPrimary,
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp),
-                        ) {
-                            if (checked) {
-                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text(
-                                text = option,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                OrigamiSegmentedButtons(
+                    options = options,
+                    selected = selected,
+                    onSelect = onSelect,
+                    enabled = enabled,
+                    enabledOptions = enabledOptions,
+                )
                 if (note != null) {
                     Text(text = note, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
                 }
             }
         },
     )
+}
+
+/**
+ * The connected buttons of an [OrigamiSegmentedRow], for a row that lays out its own title (Glance
+ * & Feed › Size and position: Height and Width, with the grey screen hint at the title's end).
+ * [showCheck] false: the chosen button is only filled, without the check (Alex 2 Jan 2027).
+ */
+@Composable
+fun OrigamiSegmentedButtons(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    enabledOptions: List<Boolean> = options.map { true },
+    showCheck: Boolean = true,
+) {
+    val msdl = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
+    val colors = MaterialTheme.colorScheme
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 4.dp),
+    ) {
+        options.forEachIndexed { index, option ->
+            val checked = index == selected
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = {
+                    if (!checked) {
+                        msdl.playToken(MSDLToken.TAP_LOW_EMPHASIS)
+                        onSelect(index)
+                    }
+                },
+                enabled = enabled && enabledOptions.getOrElse(index) { true },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = colors.surfaceContainerHighest,
+                    contentColor = colors.onSurface,
+                    checkedContainerColor = colors.primary,
+                    checkedContentColor = colors.onPrimary,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp),
+            ) {
+                if (checked && showCheck) {
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = option,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /** One tile of an [OrigamiTilePicker]: its name and its little picture. */
