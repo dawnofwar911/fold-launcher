@@ -330,6 +330,12 @@ internal class OrigamiAnchors(val target: String) {
     val rows = mutableStateMapOf<String, LayoutCoordinates>()
     var content: LayoutCoordinates? = null
     val pulse = Animatable(0f)
+
+    /** The page's scroll, for a preview pinned at its top ([OrigamiPinnedPreview]). */
+    var scroll: androidx.compose.foundation.ScrollState? = null
+
+    /** The height of a preview pinned at the page's top, in px (a search landing scrolls past it). */
+    var pinnedPx: Float = 0f
 }
 
 internal val LocalOrigamiAnchors = staticCompositionLocalOf<OrigamiAnchors?> { null }
@@ -491,6 +497,7 @@ fun OrigamiPageScreen(page: OrigamiPageId, anchor: String = "") {
     val navController = LocalNavController.current
     val scrollState = rememberScrollState()
     val anchors = remember(page, anchor) { OrigamiAnchors(anchor) }
+    anchors.scroll = scrollState
     val margin = with(LocalDensity.current) { 24.dp.toPx() }
     // Folded with a page that was opened on the inner screen's detail pane: back goes to the
     // Settings home rather than leaving Settings
@@ -529,7 +536,8 @@ fun OrigamiPageScreen(page: OrigamiPageId, anchor: String = "") {
             } else {
                 0f
             }
-            scrollState.animateScrollTo((y - margin).toInt().coerceAtLeast(0))
+            // A preview pinned at the page's top stays over the rows: land under it
+            scrollState.animateScrollTo((y - margin - anchors.pinnedPx).toInt().coerceAtLeast(0))
             anchors.pulse.snapTo(1f)
             anchors.pulse.animateTo(0f, tween(durationMillis = 1000))
         }

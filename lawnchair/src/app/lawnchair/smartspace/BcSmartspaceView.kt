@@ -61,6 +61,17 @@ class BcSmartspaceView @JvmOverloads constructor(
     // Fold: laid out for a 2-row Glance (bigger title, subtitle and buttons stacked, centred)
     private var tall = false
 
+    /**
+     * Origami: in Settings' previews, how many grid rows the Glance is drawn for (Size and
+     * position's preview follows the height being picked); 1 elsewhere.
+     */
+    var previewRows: Int = 1
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
     // Origami: glance-wide v1 (docs/contracts/glance-wide-v1.md). On the unfolded inner screen the
     // Glance follows Enhanced Glance's wide layout: the card in front (the pager, unchanged), its
     // detail panel beside it and tiles for the next cards. Origami only decides the size.
@@ -401,7 +412,7 @@ class BcSmartspaceView @JvmOverloads constructor(
      * or the "Move anywhere" widget), or the Glance height when it floats above every page.
      */
     private fun glanceRowSpan(): Int {
-        if (previewMode) return 1
+        if (previewMode) return previewRows
         var view: View = this
         while (true) {
             val parent = view.parent as? View
