@@ -6,12 +6,12 @@ name: Origami build
 # - Every push to main: APK also published to the rolling "fold-nightly" pre-release,
 #   so the phone (or Obtainium) can always grab the latest build from one link.
 #
-# Only changes that can reach the APK build one (.github/scripts/classify_changes.py decides):
-#   app    sources, resources, manifests, Gradle, submodules, signing, CI: unit tests + APK
-#          (+ fold-nightly on main), as before.
+# Only changes that can reach the APK build one. .github/scripts/classify_changes.py holds an
+# ALLOW-LIST of paths that never do; every other path counts as app-affecting:
 #   tests  only fold/tests/** (tests, fixtures, screenshot goldens) or **/src/test|androidTest/**:
 #          unit and screenshot tests run; no APK, no artifact, no nightly.
-#   docs   only docs/**, *.md, LICENSE/NOTICE, templates: a quick pass with no Gradle.
+#   docs   only docs/**, **/*.md, LICENSE, NOTICE, .github/ISSUE_TEMPLATE/**: a quick pass, no Gradle.
+#   app    anything else: unit tests + APK (+ fold-nightly on main), as before.
 # The one "build" job always runs and reports (no paths-ignore), so a docs-only PR gets a green
 # check instead of none; skipped steps show as skipped. What a change is compared with:
 #   pull request       the PR's base (the merge commit's first parent), so a PR with any app
