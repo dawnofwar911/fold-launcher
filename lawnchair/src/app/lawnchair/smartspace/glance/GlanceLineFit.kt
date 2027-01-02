@@ -58,12 +58,22 @@ class GlanceLineFit(private val view: TextView) {
         apply()
     }
 
-    /** The text for [roomPx]; the plain text when there are no parts or no room yet. */
+    /**
+     * The text for [roomPx]; the plain text when there is no room yet. Without parts a line joined
+     * like them is fitted by its pieces ([GlanceSubtitle.partsOf]); a piece still too wide is cut
+     * after a whole word ([GlanceSubtitle.wholeWords]), never mid-word (EG PR #69, 2 Jan 2027).
+     */
     fun textFor(roomPx: Int): CharSequence? {
-        val p = parts ?: return full
         if (roomPx <= 0) return full
         val paint = view.paint
-        return GlanceSubtitle.fit(p, roomPx.toFloat(), { Layout.getDesiredWidth(it, paint) }, lead)
+        val measure: (String) -> Float = { Layout.getDesiredWidth(it, paint) }
+        val p = parts ?: GlanceSubtitle.partsOf(full)
+        if (p == null) {
+            val plain = full ?: return null
+            if (Layout.getDesiredWidth(plain, paint) <= roomPx) return plain
+            return GlanceSubtitle.wholeWords(plain.toString(), roomPx.toFloat(), measure)
+        }
+        return GlanceSubtitle.wholeWords(GlanceSubtitle.fit(p, roomPx.toFloat(), measure, lead), roomPx.toFloat(), measure)
     }
 
     private fun apply(): Boolean {

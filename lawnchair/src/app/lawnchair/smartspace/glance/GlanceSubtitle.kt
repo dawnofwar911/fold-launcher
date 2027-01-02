@@ -66,6 +66,33 @@ object GlanceSubtitle {
     }
 
     /**
+     * Origami (EG PR #69, 2 Jan 2027): a plain line that came without parts but is joined like
+     * them ([SEPARATOR] between pieces) as parts, so it too loses whole pieces rather than being
+     * cut mid-word: the first piece is kept longest ([HIGH]), the later ones go first. Null when
+     * it is one piece.
+     */
+    fun partsOf(text: CharSequence?): List<Part>? {
+        val pieces = text?.toString()?.split(SEPARATOR)?.map { it.trim() }?.filter { it.isNotEmpty() } ?: return null
+        if (pieces.size < 2) return null
+        return pieces.mapIndexed { i, t -> Part(t, null, if (i == 0) HIGH else MEDIUM) }
+    }
+
+    /**
+     * The last resort for one piece still wider than [maxWidth]: cut after its last whole word that
+     * fits, with "…", never inside a word. [text] itself when it fits, or when not even its first
+     * word does (the view's own end "…" then).
+     */
+    fun wholeWords(text: String, maxWidth: Float, measure: (String) -> Float): String {
+        if (measure(text) <= maxWidth) return text
+        val words = text.split(' ').filter { it.isNotEmpty() }
+        for (n in words.size - 1 downTo 1) {
+            val cut = words.take(n).joinToString(" ").trimEnd(',', ';', ':', '·', '-', ' ') + "…"
+            if (measure(cut) <= maxWidth) return cut
+        }
+        return text
+    }
+
+    /**
      * The line that fits [maxWidth] (in [measure]'s units), from whole parts only. [lead] goes in
      * front and is always kept (a 2-row card's title rest); with a lead every part may go.
      *

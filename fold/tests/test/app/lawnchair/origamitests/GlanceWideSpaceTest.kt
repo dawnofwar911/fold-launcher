@@ -97,4 +97,37 @@ class GlanceWideSpaceTest {
         assertFalse("nothing to move", GlanceWideSpace.nowPlayingPanel(true, false, 0, 0))
         assertFalse("not a player", GlanceWideSpace.nowPlayingPanel(false, false, 1, 2))
     }
+
+    @Test fun picturesGiveWayToText() {
+        // Video 18486: "Man City v Spurs" (190 px at the smallest headline) beside two crests (120 px
+        // of a 260 px card): the crests go rather than "Man C…"
+        assertTrue(GlanceWideSpace.visualsGiveWay(roomWithVisuals = 140, needs = listOf(90f, 190f, 80f)))
+        // Everything fits beside them: they stay
+        assertFalse(GlanceWideSpace.visualsGiveWay(roomWithVisuals = 200, needs = listOf(90f, 190f, 80f)))
+        assertFalse(GlanceWideSpace.visualsGiveWay(roomWithVisuals = 200, needs = emptyList()))
+    }
+
+    @Test fun headlineWrapsToTwoLinesBeforeItIsCut() {
+        // EG PR #69: "Sun 4:30 …" / a long calendar title. At 24 sp on one line it fits: one line
+        assertEquals(1, GlanceWideSpace.headlineLines(wanted = 1, oneLineFitsAtMin = true, extraHeight = 8, spareHeight = 0))
+        // Too long at 24 sp, and the block has the 8 px two lines need over the slot: two lines
+        assertEquals(2, GlanceWideSpace.headlineLines(wanted = 1, oneLineFitsAtMin = false, extraHeight = 8, spareHeight = 40))
+        assertEquals(2, GlanceWideSpace.headlineLines(1, false, extraHeight = 0, spareHeight = 0))
+        // No height for a second line: one line, cut at the end (the last resort)
+        assertEquals(1, GlanceWideSpace.headlineLines(1, false, extraHeight = 8, spareHeight = 7))
+        // A card that already allows two lines keeps them
+        assertEquals(2, GlanceWideSpace.headlineLines(wanted = 2, oneLineFitsAtMin = false, extraHeight = 8, spareHeight = 0))
+    }
+
+    @Test fun rowValuesShrinkTogetherToFit() {
+        // Video 18486: "Man City" / "4:30 pm" / "Spurs" in 100 px columns at 60 px text
+        val widths = listOf(160f, 140f, 100f)
+        // Widest 160 in 100: 60 x 100/160 = 37.5, in 1 px steps 37
+        assertEquals(37f, GlanceWideSpace.sharedTextSize(60f, 30f, 1f, widths, 100f), 0.001f)
+        // Fits already: base size
+        assertEquals(60f, GlanceWideSpace.sharedTextSize(60f, 30f, 1f, widths, 160f), 0f)
+        // Never below the minimum (then it is cut at that size)
+        assertEquals(30f, GlanceWideSpace.sharedTextSize(60f, 30f, 1f, widths, 40f), 0f)
+        assertEquals(60f, GlanceWideSpace.sharedTextSize(60f, 30f, 1f, emptyList(), 10f), 0f)
+    }
 }
