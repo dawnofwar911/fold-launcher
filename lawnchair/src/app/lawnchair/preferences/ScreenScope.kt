@@ -29,6 +29,7 @@ import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.util.LawnchairWindowManagerProxy
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
 import java.util.concurrent.CopyOnWriteArrayList
@@ -191,7 +192,7 @@ object ScreenScope {
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
             FoldDevice.actNotFoldable = readActNotFoldable(sp)
-            FoldDevice.hingeGuess = runCatching { app.lawnchair.util.LawnchairWindowManagerProxy.isFoldable(app) }.getOrDefault(false)
+            FoldDevice.hingeGuess = runCatching { LawnchairWindowManagerProxy.isFoldable(app) }.getOrDefault(false)
             FoldDevice.addListener { onFoldDeviceChanged(null, "device type") }
             // Per-screen trim: the moved keys read per screen until its migration has run
             SettingScopes.trimPending = runCatching {
