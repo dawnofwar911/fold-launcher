@@ -278,6 +278,17 @@ Code: `lawnchair/src/app/lawnchair/smartspace/glance/wide/` (`GlanceWideModel` p
    Glance is laid out at the new size. Below 600 dp Origami logs
    `wide: none (narrow: N dp, wide needs the Glance at least 600 dp wide …)`.
 
+9. **Using the space** (2 Jan 2027, host-only, no wire change; `GlanceWideSpace`): panel text scales with the
+   panel's height (1.0x at 88 dp → 1.4x at 236 dp and up, 0.05 steps), figures / hours / steps spread across the
+   panel's width, the panel centred vertically; rows stay whole (FitColumn). The card uses the bold 2-row block
+   when its box is ≥ 80 dp and the block fits at its smallest (buttons reserved or the plate on can keep it
+   1-row); pips 4 dp under the block. A `rows` panel with exactly one row with a future `endsAt` draws that row as
+   a big ticking countdown (title as label, `sub` under it; other rows follow while whole rows fit). An `hourly`
+   `caption` is dropped when caption + hours don't fit the panel's height. A `FEATURE_MEDIA` / `_RESUME` card
+   with no `wide.detail` is drawn as a now-playing panel from its `bold.visuals[0]`, title, artist and
+   `glanceButtons` (same styles, roles and TalkBack text as the card's); the card then omits art and buttons.
+   `room` (4.1) is provider-computed: hosts cap to what they are sent.
+
 ## 6. Versioning and compatibility
 
 | Origami | Enhanced Glance | Result |
@@ -325,6 +336,10 @@ JVM test so it stays within 4.4.
 5. Tests against the fixtures (section 7). Changelog entry in `docs/LAUNCHER_API.md` ("v2: setHostSpace + wide").
 
 ## Changelog
+
+- **v1.3 (2 Jan 2027)**: no wire change. Host rendering notes 5.9 (Origami uses the space: scaled panel text,
+  bold card from 80 dp, single-timer countdown, now-playing panel, hourly caption dropped when short);
+  origami-core v0.5.1 marks fixture 01's `room` as provider-computed.
 
 - **v1.2 (31 Dec 2026)**: no wire change here. glance-settings v1 (`glance-settings-v1.md`) adds
   `settingsVersion` + `hostSettings` to the getHost reply (section 3.1), a `getHostSettings` call, and sends
