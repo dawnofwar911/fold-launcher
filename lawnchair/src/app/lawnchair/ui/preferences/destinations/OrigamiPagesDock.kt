@@ -158,7 +158,7 @@ internal fun OrigamiDockPage() {
     }
 }
 
-/** Show the dock: Trigger, Strip height, Strip width, Handle hint, Hold to open. */
+/** Show the dock: Trigger, Strip height, Strip width (bottom strip only), Handle hint, Hold to open. */
 @Composable
 private fun OrigamiDockShowGroup() {
     val prefs = preferenceManager()
@@ -179,25 +179,29 @@ private fun OrigamiDockShowGroup() {
                 note = if (bottom) null else stringResource(R.string.origami_dock_trigger_edge_note),
             )
         }
-        OrigamiAnchor("dock_strip_height") {
-            SliderPreference(
-                label = stringResource(R.string.origami_dock_strip_height),
-                adapter = prefs.origamiDockStripHeight.getAdapter(),
-                valueRange = DockGeometry.STRIP_HEIGHT_MIN_DP..DockGeometry.STRIP_HEIGHT_MAX_DP,
-                step = 2,
-                showUnit = "dp",
-                enabled = bottom,
-            )
+        // The strip size only applies to the bottom strip: hidden (not greyed) for a left/right
+        // edge handle, like other rows that don't apply; the stored values are kept.
+        ExpandAndShrink(visible = bottom) {
+            OrigamiAnchor("dock_strip_height") {
+                SliderPreference(
+                    label = stringResource(R.string.origami_dock_strip_height),
+                    adapter = prefs.origamiDockStripHeight.getAdapter(),
+                    valueRange = DockGeometry.STRIP_HEIGHT_MIN_DP..DockGeometry.STRIP_HEIGHT_MAX_DP,
+                    step = 2,
+                    showUnit = "dp",
+                )
+            }
         }
-        OrigamiAnchor("dock_strip_width") {
-            SliderPreference(
-                label = stringResource(R.string.origami_dock_strip_width),
-                adapter = prefs.origamiDockStripWidth.getAdapter(),
-                valueRange = DockGeometry.STRIP_WIDTH_MIN_PERCENT..DockGeometry.STRIP_WIDTH_MAX_PERCENT,
-                step = 5,
-                showUnit = "%",
-                enabled = bottom,
-            )
+        ExpandAndShrink(visible = bottom) {
+            OrigamiAnchor("dock_strip_width") {
+                SliderPreference(
+                    label = stringResource(R.string.origami_dock_strip_width),
+                    adapter = prefs.origamiDockStripWidth.getAdapter(),
+                    valueRange = DockGeometry.STRIP_WIDTH_MIN_PERCENT..DockGeometry.STRIP_WIDTH_MAX_PERCENT,
+                    step = 5,
+                    showUnit = "%",
+                )
+            }
         }
         OrigamiAnchor("dock_handle_hint", icon = Icons.Outlined.DragHandle) {
             SwitchPreference(
