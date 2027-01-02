@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import app.lawnchair.preferences.PerScreenPageKeys
 
@@ -89,6 +90,7 @@ fun PreferenceScaffold(
                     subtitle = null,
                     actions = { actions() },
                     scrollBehavior = scrollBehavior,
+                    pageBackground = containerColor,
                 )
             }
         },
@@ -114,4 +116,12 @@ object PreferenceScaffoldScroll {
 
     /** Whether the page's own header is placed inside its scrolling content. */
     fun headerScrollsWithContent(hasHeader: Boolean): Boolean = hasHeader
+
+    /**
+     * The header's colour at rest and once the page has scrolled (DESIGN.md 4.1): both are the
+     * page's background, single pane and both panes of the inner screen, status bar included.
+     * It used to turn surfaceContainerHighest when scrolled, so the unfolded Fold's open page had
+     * a different top from the list beside it (Alex, 2 Jan 2027).
+     */
+    fun headerColours(pageBackground: Color): Pair<Color, Color> = pageBackground to pageBackground
 }
