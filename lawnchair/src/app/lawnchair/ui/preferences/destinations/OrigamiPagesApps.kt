@@ -518,7 +518,8 @@ internal fun OrigamiGlancePage() {
         description = stringResource(id = R.string.smartspace_widget_toggle_description).takeIf { modeIsLawnchair },
     ) {
         Column {
-            if (modeIsLawnchair) SmartspacePreview()
+            // No Preview card here (Alex, 2 Jan 2027): the Glance's one preview is the live one on
+            // Size and position (DESIGN.md 4.6, one preview per screen)
             PreferenceGroup(heading = stringResource(R.string.origami_section_glance)) {
                 OrigamiAnchor("glance_provider", icon = Icons.Outlined.AutoAwesome) { SmartspaceProviderPreference(adapter = modeAdapter) }
                 // Origami set up but not the home app: Enhanced Glance uses its own settings until it is
