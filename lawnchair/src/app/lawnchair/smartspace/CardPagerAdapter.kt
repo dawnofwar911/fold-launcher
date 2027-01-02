@@ -47,7 +47,22 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
     }
 
     /** Fold: whether any card has buttons, so every 2-row Glance card reserves their row. */
-    private fun anyCardHasButtons() = smartspaceTargets.any { it.glanceButtons.isNotEmpty() }
+    private fun anyCardHasButtons() = smartspaceTargets.any { it.id !in mediaInPanel && it.glanceButtons.isNotEmpty() }
+
+    // Origami (2 Jan 2027): player cards whose art and buttons the wide Glance draws in its panel
+    private var mediaInPanel: Set<String> = emptySet()
+
+    /** Origami: the cards ([ids]) whose art and buttons are drawn in the wide Glance's panel instead. */
+    fun setMediaInPanel(ids: Set<String>) {
+        if (ids == mediaInPanel) return
+        mediaInPanel = ids
+        val reserve = anyCardHasButtons()
+        for (i in 0 until holders.size()) {
+            val holder = holders.valueAt(i)
+            holder.card.setTallReserveButtons(reserve)
+            holder.card.setMediaInPanel(holder.target.id in ids)
+        }
+    }
 
     fun setTargets(newTargets: List<SmartspaceTarget>) {
         targets.clear()
@@ -115,6 +130,7 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
         val target = smartspaceTargets[viewHolder.position]
         val card = viewHolder.card
         card.setTallReserveButtons(anyCardHasButtons()) // Fold
+        card.setMediaInPanel(target.id in mediaInPanel, rebind = false) // Origami
         card.setSmartspaceTarget(target, smartspaceTargets.size > 1)
         card.setPrimaryTextColor(currentTextColor)
     }

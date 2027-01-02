@@ -4,6 +4,27 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Wide At a Glance uses its space (2 Jan 2027)
+- On the unfolded inner screen, the wide Glance's detail panel now grows with the Glance: its text
+  is the usual size on a 1-row Glance and grows evenly up to 1.4x on a 2-row Glance (236 dp and
+  taller), with figures, hours and steps spread across the whole panel and the panel centred in its
+  box. Lists still show only whole rows.
+- The card beside the panel uses the big 2-row style (eyebrow, large headline, supporting line)
+  as soon as its box is about 80 dp tall and the block fits, so a 1-row wide Glance no longer shows
+  one small line with a big gap above the pips. The pips sit 4 dp under the card's text. When a
+  card keeps buttons (or the background plate is on) and the block can't fit, it stays the 1-row
+  card. On a short box the headline shrinks first, then an empty progress track goes, then the
+  small lines shrink to their text.
+- A list panel with exactly one timer shows it as a big ticking countdown with the timer's name
+  above it; the timer's buttons stay on the card.
+- A player card (now playing) with no panel from Enhanced Glance gets one: the album art on the
+  left, the title and artist, and its Prev / Play / Next buttons (as sent), read out by TalkBack
+  like the card's buttons. The card itself then leaves out the art and buttons.
+- An hourly forecast that is too short for its caption drops the caption instead of cutting the
+  hours.
+- A card replaced at the front now cross-fades straight away on every Glance (no 100 ms of empty
+  Glance between the old and the new card); the same card staying in front is never faded.
+
 ### Wide At a Glance swipes follow your finger (1 Jan 2027)
 - On the unfolded inner screen, swiping the wide At a Glance now slides the cards with your finger
   and settles them with a fling or snap, like a normal page. Before, cards faded in place, the

@@ -53,7 +53,11 @@ import kotlin.math.roundToInt
  * [tintOnly]: the small cards are a light tint only, no blur: the screen's Frosted glass is off, or
  * the wide Glance's one plate behind is the frosted layer (never a second blur). See GlanceWideTileLook.
  */
-internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly: Boolean = false) {
+/**
+ * [scale]: the panel's text scale for its height ([GlanceWideSpace.panelScale], 1.0 at 88 dp up to
+ * 1.4 at 236 dp); sizes given to [text] and [sdp] grow with it. Tiles keep 1.0.
+ */
+internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly: Boolean = false, val scale: Float = 1f) {
     val light = ColorUtils.calculateLuminance(text) > 0.5
     val secondary = ColorUtils.setAlphaComponent(text, 0xC0)
     val faint = ColorUtils.setAlphaComponent(text, 0x40)
@@ -61,6 +65,9 @@ internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly
     private val density = context.resources.displayMetrics.density
 
     fun dp(v: Float) = (v * density).roundToInt()
+
+    /** [v] dp grown with the panel's [scale] (icons and gaps that go with the text). */
+    fun sdp(v: Float) = (v * scale * density).roundToInt()
 
     fun tone(t: Tone): Int = when (t) {
         Tone.GOOD -> if (light) 0xFF96D8A0.toInt() else 0xFF2E7D32.toInt()
@@ -95,7 +102,7 @@ internal class GlanceWideStyle(val context: Context, val text: Int, val tintOnly
         // [fitted]: a line fitted from whole parts ([app.lawnchair.smartspace.glance.GlanceFitPlainTextView])
         (if (fitted) app.lawnchair.smartspace.glance.GlanceFitPlainTextView(context) else object : app.lawnchair.views.CustomTextView(context) {}).apply {
             if (light) setShadowLayer(dp(2f).toFloat(), 0f, dp(0.5f).toFloat(), 0x66000000)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, size * scale)
             setTextColor(color)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -176,7 +183,7 @@ internal class GlanceWideChartView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ws.secondary
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, context.resources.displayMetrics)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f * ws.scale, context.resources.displayMetrics)
     }
     private val rect = RectF()
 
@@ -288,6 +295,14 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
 
     private var bound: Detail? = null
     private var boundColor = 0
+    private var boundTintOnly = false
+
+    // Origami (2 Jan 2027): text scale for the panel's height (GlanceWideSpace.panelScale)
+    private var scale = 1f
+
+    // Hourly: the caption and the hours, so a short panel drops the caption (never clips the hours)
+    private var hourlyCaption: View? = null
+    private var hourlyRow: View? = null
 
     init {
         orientation = VERTICAL
@@ -296,17 +311,40 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    private var boundTintOnly = false
-
     fun bind(detail: Detail?, textColor: Int, tintOnly: Boolean = false) {
         if (detail == bound && textColor == boundColor && tintOnly == boundTintOnly && childCount > 0) return
         bound = detail
         boundColor = textColor
         boundTintOnly = tintOnly
+        rebuild()
+    }
+
+    /**
+     * The panel's box height in px, set by the host before it is measured: the text scales with
+     * it ([GlanceWideSpace.panelScale]); the panel is built again only when the scale step changes.
+     */
+    fun setPanelHeight(px: Int) {
+        val dp = px / resources.displayMetrics.density
+        val next = GlanceWideSpace.panelScale(dp)
+        if (next == scale) return
+        scale = next
+        if (bound != null) rebuild()
+    }
+
+    /** The scale the panel is drawn at (for logs). */
+    val textScale: Float get() = scale
+
+    private fun rebuild() {
         removeAllViews()
-        detail ?: return
-        val s = GlanceWideStyle(context, textColor, tintOnly)
-        detail.caption?.let { addView(s.text(12f, s.secondary).apply { text = it }, lp(bottom = s.dp(6f))) }
+        hourlyCaption = null
+        hourlyRow = null
+        val detail = bound ?: return
+        val s = GlanceWideStyle(context, boundColor, boundTintOnly, scale)
+        detail.caption?.let {
+            val caption = s.text(12f, s.secondary).apply { text = it }
+            addView(caption, lp(bottom = s.sdp(6f)))
+            if (detail is Detail.Hourly) hourlyCaption = caption
+        }
         when (detail) {
             is Detail.Rows -> addRows(detail, s)
             is Detail.Stats -> addStats(detail, s)
@@ -314,8 +352,31 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
             is Detail.Steps -> addSteps(detail, s)
             is Detail.Note -> addNote(detail, s)
             is Detail.Chart -> addChart(detail, s)
+            is Detail.NowPlaying -> addNowPlaying(detail, s)
         }
         contentDescription = describe(detail)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val caption = hourlyCaption
+        val hours = hourlyRow
+        if (caption != null && hours != null && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val w = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+            val exactW = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            caption.measure(exactW, free)
+            hours.measure(exactW, free)
+            val gap = (caption.layoutParams as? MarginLayoutParams)?.bottomMargin ?: 0
+            val keep = GlanceWideSpace.hourlyKeepsCaption(
+                MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom,
+                caption.measuredHeight,
+                gap,
+                hours.measuredHeight,
+            )
+            val visibility = if (keep) VISIBLE else GONE
+            if (caption.visibility != visibility) caption.visibility = visibility
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun lp(w: Int = LayoutParams.MATCH_PARENT, h: Int = LayoutParams.WRAP_CONTENT, weight: Float = 0f, bottom: Int = 0, top: Int = 0) =
@@ -324,57 +385,158 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
             topMargin = top
         }
 
+    private fun countdown(endsAt: Long, size: Float, color: Int, s: GlanceWideStyle, bold: Boolean = false): Chronometer =
+        Chronometer(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, size * s.scale)
+            setTextColor(color)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            if (s.light) setShadowLayer(s.dp(2f).toFloat(), 0f, s.dp(0.5f).toFloat(), 0x66000000)
+            isCountDown = true
+            base = SystemClock.elapsedRealtime() + (endsAt - System.currentTimeMillis())
+            start()
+        }
+
     private fun addRows(d: Detail.Rows, s: GlanceWideStyle) {
-        val column = FitColumn(context).apply { gap = s.dp(6f) }
-        for (row in d.rows) {
-            val line = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            row.stripe?.let { color ->
-                line.addView(
-                    View(context).apply { background = GradientDrawable().apply { cornerRadius = s.dp(2f).toFloat(); setColor(color) } },
-                    LayoutParams(s.dp(3f), s.dp(if (row.sub.isNullOrEmpty()) 16f else 30f)).apply { marginEnd = s.dp(8f) },
-                )
-            }
-            row.lead?.let { lead ->
-                line.addView(
-                    s.text(14f, if (row.accent) s.accent else s.secondary, tabular = true).apply { text = lead; minWidth = s.dp(40f) },
-                    LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = s.dp(8f) },
-                )
-            }
-            val texts = LinearLayout(context).apply { orientation = VERTICAL }
-            val title = if (row.check) "\u2610  ${row.title}" else row.title
-            texts.addView(s.text(15f, if (row.accent) s.accent else s.text, bold = row.accent).apply { text = title })
-            row.sub?.takeIf { it.isNotEmpty() }?.let { sub -> texts.addView(s.text(13f, s.secondary).apply { text = sub }) }
-            row.fraction?.let { f ->
-                texts.addView(FractionBar(context, f, s.accent, s.faint), LayoutParams(LayoutParams.MATCH_PARENT, s.dp(4f)).apply { topMargin = s.dp(3f) })
-            }
-            line.addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            val trailingColor = if (row.trailingAccent || row.accent) s.accent else s.secondary
-            if (row.endsAt != null && row.endsAt > System.currentTimeMillis()) {
-                line.addView(
-                    Chronometer(context).apply {
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                        setTextColor(trailingColor)
-                        fontFeatureSettings = "tnum"
-                        isCountDown = true
-                        base = SystemClock.elapsedRealtime() + (row.endsAt - System.currentTimeMillis())
-                        start()
-                    },
-                    LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = s.dp(8f) },
-                )
-            } else {
-                row.trailing?.let { t ->
-                    line.addView(
-                        s.text(14f, trailingColor, tabular = true).apply { text = t },
-                        LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = s.dp(8f) },
-                    )
-                }
-            }
-            column.addView(line)
+        val column = FitColumn(context).apply { gap = s.sdp(6f) }
+        // Origami (2 Jan 2027): one timer among the rows is drawn big, ticking, like a stat value
+        val big = GlanceWideSpace.singleCountdown(d.rows.map { it.endsAt }, System.currentTimeMillis())
+        big?.let { column.addView(bigCountdown(d.rows[it], s)) }
+        for ((i, row) in d.rows.withIndex()) {
+            if (i == big) continue
+            column.addView(rowLine(row, s))
         }
         addView(column, lp(h = 0, weight = 1f))
+    }
+
+    /** A single timer row: its title as the label, the time left large and ticking, its sub under it. */
+    private fun bigCountdown(row: GlanceWideModel.Row, s: GlanceWideStyle): View {
+        val block = LinearLayout(context).apply { orientation = VERTICAL }
+        val color = if (row.trailingAccent || row.accent) s.accent else s.text
+        block.addView(s.text(13f, s.secondary).apply { text = row.title })
+        block.addView(
+            countdown(row.endsAt ?: 0L, 34f, color, s, bold = true),
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = s.sdp(2f) },
+        )
+        row.sub?.takeIf { it.isNotEmpty() }?.let { sub -> block.addView(s.text(12f, s.secondary).apply { text = sub }) }
+        row.fraction?.let { f ->
+            block.addView(FractionBar(context, f, s.accent, s.faint), LayoutParams(LayoutParams.MATCH_PARENT, s.sdp(4f)).apply { topMargin = s.sdp(4f) })
+        }
+        return block
+    }
+
+    private fun rowLine(row: GlanceWideModel.Row, s: GlanceWideStyle): View {
+        val line = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.stripe?.let { color ->
+            line.addView(
+                View(context).apply { background = GradientDrawable().apply { cornerRadius = s.dp(2f).toFloat(); setColor(color) } },
+                LayoutParams(s.dp(3f), s.sdp(if (row.sub.isNullOrEmpty()) 16f else 30f)).apply { marginEnd = s.sdp(8f) },
+            )
+        }
+        row.lead?.let { lead ->
+            line.addView(
+                s.text(14f, if (row.accent) s.accent else s.secondary, tabular = true).apply { text = lead; minWidth = s.sdp(40f) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = s.sdp(8f) },
+            )
+        }
+        val texts = LinearLayout(context).apply { orientation = VERTICAL }
+        val title = if (row.check) "\u2610  ${row.title}" else row.title
+        texts.addView(s.text(15f, if (row.accent) s.accent else s.text, bold = row.accent).apply { text = title })
+        row.sub?.takeIf { it.isNotEmpty() }?.let { sub -> texts.addView(s.text(13f, s.secondary).apply { text = sub }) }
+        row.fraction?.let { f ->
+            texts.addView(FractionBar(context, f, s.accent, s.faint), LayoutParams(LayoutParams.MATCH_PARENT, s.sdp(4f)).apply { topMargin = s.sdp(3f) })
+        }
+        line.addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val trailingColor = if (row.trailingAccent || row.accent) s.accent else s.secondary
+        if (row.endsAt != null && row.endsAt > System.currentTimeMillis()) {
+            line.addView(
+                countdown(row.endsAt, 14f, trailingColor, s),
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = s.sdp(8f) },
+            )
+        } else {
+            row.trailing?.let { t ->
+                line.addView(
+                    s.text(14f, trailingColor, tabular = true).apply { text = t },
+                    LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = s.sdp(8f) },
+                )
+            }
+        }
+        return line
+    }
+
+    /**
+     * Origami (2 Jan 2027): a player card on the wide Glance: its art on the left of the panel,
+     * title and artist, and its buttons (Prev / Play / Next, whatever the app sent) under them,
+     * styled and read like the card's own buttons (#121 roles and TalkBack text).
+     */
+    private fun addNowPlaying(d: Detail.NowPlaying, s: GlanceWideStyle) {
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val art = (d.art as? Icon)?.let { icon -> runCatching { icon.loadDrawable(context) }.getOrNull() }
+        if (art != null) {
+            val size = s.sdp(56f)
+            row.addView(
+                ImageView(context).apply {
+                    setImageDrawable(art)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: android.graphics.Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, s.sdp(12f).toFloat())
+                        }
+                    }
+                    clipToOutline = true
+                },
+                LayoutParams(size, size).apply { marginEnd = s.sdp(12f) },
+            )
+        }
+        val texts = LinearLayout(context).apply { orientation = VERTICAL }
+        d.title?.takeIf { it.isNotBlank() }?.let { texts.addView(s.text(16f, bold = true).apply { text = it }) }
+        d.artist?.takeIf { it.isNotBlank() }?.let { texts.addView(s.text(13f, s.secondary).apply { text = it }) }
+        if (d.buttons.isNotEmpty()) {
+            val buttons = LinearLayout(context).apply { orientation = HORIZONTAL }
+            for ((i, button) in d.buttons.withIndex()) {
+                buttons.addView(
+                    mediaButton(button, s, buttons),
+                    LayoutParams(LayoutParams.WRAP_CONTENT, resources.getDimensionPixelSize(com.android.launcher3.R.dimen.glance_bold_button_height))
+                        .apply { if (i > 0) marginStart = s.dp(8f) },
+                )
+            }
+            texts.addView(buttons, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = s.sdp(8f) })
+        }
+        row.addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(row, lp())
+    }
+
+    private fun mediaButton(button: app.lawnchair.smartspace.glance.GlanceButton, s: GlanceWideStyle, parent: ViewGroup): TextView {
+        val view = android.view.LayoutInflater.from(context)
+            .inflate(com.android.launcher3.R.layout.glance_bold_button, parent, false) as TextView
+        app.lawnchair.smartspace.glance.GlanceButtonStyle.bindContent(view, button)
+        val radius = resources.getDimension(com.android.launcher3.R.dimen.glance_bold_button_height) / 2f
+        val fill = if (button.primary) {
+            app.lawnchair.smartspace.glance.GlanceButtonStyle.primaryFill(context, s.text)
+        } else {
+            ColorUtils.setAlphaComponent(s.accent, 0x47)
+        }
+        val label = if (button.primary) app.lawnchair.smartspace.glance.GlanceButtonStyle.onPrimary(context, fill) else s.text
+        view.setTextColor(label)
+        view.background = app.lawnchair.smartspace.glance.GlanceButtonStyle.pill(radius, fill, label)
+        app.lawnchair.smartspace.glance.GlanceButtonStyle.shadow(view, !button.primary)
+        app.lawnchair.smartspace.glance.GlanceButtonStyle.applyIcon(
+            view,
+            button,
+            label,
+            resources.getDimensionPixelSize(com.android.launcher3.R.dimen.glance_bold_button_icon_size),
+            resources.getDimensionPixelSize(com.android.launcher3.R.dimen.glance_bold_button_icon_gap),
+        )
+        view.setOnClickListener { app.lawnchair.smartspace.glance.GlanceButtons.press(it.context, button) }
+        return view
     }
 
     private fun figures(stats: List<GlanceWideModel.Stat>, s: GlanceWideStyle, boxed: Boolean): LinearLayout {
@@ -391,7 +553,7 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
             stat.label?.let { col.addView(s.text(12f, s.secondary).apply { text = it }) }
             col.addView(s.text(22f, if (stat.accent) s.accent else s.text, bold = true, tabular = true).apply { text = stat.value })
             stat.sub?.let { col.addView(s.text(12f, s.secondary).apply { text = it }) }
-            row.addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = s.dp(8f) })
+            row.addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = s.sdp(8f) })
         }
         return row
     }
@@ -413,7 +575,7 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
 
     private fun addStats(d: Detail.Stats, s: GlanceWideStyle) {
         addView(figures(d.stats, s, d.boxed), lp())
-        if (d.chips.isNotEmpty()) addView(chips(d.chips, s), lp(top = s.dp(8f)))
+        if (d.chips.isNotEmpty()) addView(chips(d.chips, s), lp(top = s.sdp(8f)))
     }
 
     private fun addHourly(d: Detail.Hourly, s: GlanceWideStyle) {
@@ -426,12 +588,13 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
             col.addView(s.text(12f, if (hour.now) s.accent else s.secondary, bold = hour.now).apply { text = hour.label; gravity = Gravity.CENTER })
             val icon = (hour.icon as? Icon)?.let { BcSmartSpaceUtil.getIconDrawable(it, context) }
             if (icon != null) {
-                col.addView(ImageView(context).apply { setImageDrawable(icon) }, LayoutParams(s.dp(24f), s.dp(24f)).apply { topMargin = s.dp(4f); bottomMargin = s.dp(4f) })
+                col.addView(ImageView(context).apply { setImageDrawable(icon) }, LayoutParams(s.sdp(24f), s.sdp(24f)).apply { topMargin = s.sdp(4f); bottomMargin = s.sdp(4f) })
             }
             col.addView(s.text(15f, tabular = true).apply { text = hour.temp; gravity = Gravity.CENTER })
             hour.extra?.let { col.addView(s.text(11f, s.secondary).apply { text = it; gravity = Gravity.CENTER }) }
             row.addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
+        hourlyRow = row
         addView(row, lp())
     }
 
@@ -452,8 +615,8 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
 
     private fun addNote(d: Detail.Note, s: GlanceWideStyle) {
         d.title?.let { addView(s.text(15f, bold = true).apply { text = it }, lp()) }
-        d.body?.let { addView(s.text(13f, s.secondary).apply { text = it; maxLines = 3 }, lp(top = s.dp(4f))) }
-        if (d.chips.isNotEmpty()) addView(chips(d.chips, s), lp(top = s.dp(8f)))
+        d.body?.let { addView(s.text(13f, s.secondary).apply { text = it; maxLines = 3 }, lp(top = s.sdp(4f))) }
+        if (d.chips.isNotEmpty()) addView(chips(d.chips, s), lp(top = s.sdp(8f)))
     }
 
     private fun addChart(d: Detail.Chart, s: GlanceWideStyle) {
@@ -462,13 +625,13 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            row.addView(GlanceWideChartView(context, d.chart, s), LayoutParams(s.dp(56f), s.dp(56f)).apply { marginEnd = s.dp(12f) })
+            row.addView(GlanceWideChartView(context, d.chart, s), LayoutParams(s.sdp(56f), s.sdp(56f)).apply { marginEnd = s.sdp(12f) })
             if (d.stats.isNotEmpty()) row.addView(figures(d.stats, s, boxed = false), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             addView(row, lp())
             return
         }
-        if (d.stats.isNotEmpty()) addView(figures(d.stats, s, boxed = false), lp(bottom = s.dp(6f)))
-        val h = if (d.chart.kind == ChartKind.SCALE || d.chart.kind == ChartKind.ARC) s.dp(24f) else 0
+        if (d.stats.isNotEmpty()) addView(figures(d.stats, s, boxed = false), lp(bottom = s.sdp(6f)))
+        val h = if (d.chart.kind == ChartKind.SCALE || d.chart.kind == ChartKind.ARC) s.sdp(24f) else 0
         addView(GlanceWideChartView(context, d.chart, s), if (h > 0) lp(h = h) else lp(h = 0, weight = 1f))
     }
 
@@ -479,6 +642,8 @@ class GlanceWidePanelView(context: Context) : LinearLayout(context) {
         is Detail.Steps -> d.steps.getOrNull(d.current) ?: ""
         is Detail.Note -> listOfNotNull(d.title, d.body).joinToString(". ")
         is Detail.Chart -> listOfNotNull(d.caption).joinToString() + d.stats.joinToString(". ") { "${it.label ?: ""} ${it.value}" }
+        // The buttons read themselves (role descriptions); the panel reads what is playing
+        is Detail.NowPlaying -> listOfNotNull(d.title, d.artist).joinToString(", ")
     }
 }
 
