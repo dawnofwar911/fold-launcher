@@ -11,8 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Whether this device folds (FoldDevice, the one check every fold option asks): only Launcher3's
- * multi-display type (a phone-sized and a tablet-sized state) folds; Developer options › Act as a
+ * Whether this device folds (FoldDevice, the one check every fold option asks): Launcher3's
+ * multi-display type (a phone-sized and a tablet-sized state) or hardware FoldHardware has seen
+ * fold (FoldHardwareTest: which signals); Developer options › Act as a
  * phone that doesn't fold turns a foldable into one screen, never the other way round. A device
  * that doesn't fold has one screen, named by its size. Which rows that hides: ScreenOnlyTest,
  * OrigamiSettingsIndexTest.
@@ -24,18 +25,23 @@ class FoldDeviceTest {
         FoldDevice.actNotFoldable = false
     }
 
-    @Test fun onlyAMultiDisplayDeviceFolds() {
-        // device type, act as a phone that doesn't fold, folds
+    @Test fun aMultiDisplayDeviceOrSeenFoldingHardwareFolds() {
+        data class Row(val type: Int, val hardwareSeen: Boolean, val act: Boolean, val folds: Boolean)
         val rows = listOf(
-            Triple(InvariantDeviceProfile.TYPE_MULTI_DISPLAY, false, true),
-            Triple(InvariantDeviceProfile.TYPE_MULTI_DISPLAY, true, false),
-            Triple(InvariantDeviceProfile.TYPE_PHONE, false, false),
-            Triple(InvariantDeviceProfile.TYPE_PHONE, true, false),
-            Triple(InvariantDeviceProfile.TYPE_TABLET, false, false),
-            Triple(InvariantDeviceProfile.TYPE_DESKTOP, false, false),
+            Row(InvariantDeviceProfile.TYPE_MULTI_DISPLAY, false, false, true),
+            Row(InvariantDeviceProfile.TYPE_MULTI_DISPLAY, false, true, false),
+            Row(InvariantDeviceProfile.TYPE_PHONE, false, false, false),
+            Row(InvariantDeviceProfile.TYPE_PHONE, false, true, false),
+            Row(InvariantDeviceProfile.TYPE_TABLET, false, false, false),
+            Row(InvariantDeviceProfile.TYPE_DESKTOP, false, false, false),
+            // Fold8 (2 Jan 2027, phone description on Look › Fold animations): hardware seen folding
+            // wins over a phone or tablet type, so a real foldable is never downgraded
+            Row(InvariantDeviceProfile.TYPE_PHONE, true, false, true),
+            Row(InvariantDeviceProfile.TYPE_TABLET, true, false, true),
+            Row(InvariantDeviceProfile.TYPE_PHONE, true, true, false),
         )
-        for ((type, act, folds) in rows) {
-            assertEquals("type $type act $act", folds, FoldDevice.decide(type, act))
+        for (r in rows) {
+            assertEquals(r.toString(), r.folds, FoldDevice.decide(r.type, r.hardwareSeen, r.act))
         }
     }
 

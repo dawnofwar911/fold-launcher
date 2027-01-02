@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.RoundedCorner
-import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SwipeDown
 import androidx.compose.material.icons.outlined.SwipeDownAlt
@@ -107,7 +106,6 @@ import app.lawnchair.ui.preferences.navigation.GeneralIconPack
 import app.lawnchair.ui.preferences.navigation.GeneralIconShape
 import app.lawnchair.ui.preferences.navigation.GeneralThemedIcons
 import app.lawnchair.ui.preferences.navigation.GlassBlur
-import app.lawnchair.util.isGestureNavContractCompatible
 import app.lawnchair.util.isOnePlusStock
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
@@ -208,8 +206,7 @@ internal fun OrigamiLookPage() {
                 label = stringResource(id = R.string.app_closing_animation),
             )
         }
-        // Moved from System › Advanced (Option C): it is an animation setting
-        OrigamiGestureNavContractRow()
+        // Use GestureNavContract API is in Developer options › Experimental (untested, Alex 2 Jan)
     }
 }
 
@@ -550,25 +547,4 @@ internal fun OrigamiTroubleshootingRows(developerPage: OrigamiPageId) {
             icon = Icons.Outlined.BugReport,
         )
     }
-}
-
-/** Look › Motion: GestureNavContract (was the only row of System › Advanced › Experimental). */
-@Composable
-internal fun OrigamiGestureNavContractRow() {
-    val gnc = preferenceManager().enableGnc.getAdapter()
-    OrigamiAnchor("gnc", icon = Icons.Outlined.Science) {
-        Column {
-            SwitchPreference(
-                adapter = gnc,
-                label = stringResource(id = R.string.gesturenavcontract_label),
-                description = stringResource(id = R.string.gesturenavcontract_description),
-                enabled = Utilities.ATLEAST_Q,
-            )
-            ExpandAndShrink(visible = gnc.state.value && !isGestureNavContractCompatible) {
-                WarningPreference(stringResource(R.string.gesturenavcontract_warning_incompatibility))
-            }
-        }
-    }
-    // "Taskbar on the phone" was on System › Advanced: removed (stage 1, Alex 31 Dec), it fights
-    // Origami Dock. Kept off by TaskbarOffMigration (value backed up first; Developer options › Restore settings).
 }
