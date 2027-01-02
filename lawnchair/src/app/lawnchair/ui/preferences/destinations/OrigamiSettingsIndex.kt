@@ -59,6 +59,8 @@ class OrigamiSearchEntry(
     val route: PreferenceRoute? = null,
     /** When the row is on its page at all; search leaves it out otherwise. */
     val shownWhen: OrigamiRowCondition = OrigamiRowCondition.ALWAYS,
+    /** Only on a phone that folds (FoldDevice.FOLD_ONLY_KEYS, the row's `foldOnly`), as well as [shownWhen]. */
+    val foldOnly: Boolean = false,
 ) {
     fun destination(): PreferenceRoute = route ?: OrigamiPage(page?.id ?: "", anchor)
 
@@ -113,8 +115,11 @@ enum class OrigamiRowCondition {
     /** Dock rows / pages: hidden on the inner screen when its Dock style sets them. */
     DOCK_ROWS_SHOWN,
     DOCK_PAGES_SHOWN,
-    /** A foldable (the Same settings on both screens switch). */
+    /** A foldable (FoldDevice.isFoldable): Same settings on both screens and every fold-only row. */
     FOLDABLE,
+
+    /** The hardware folds, whatever Developer options › Act as a phone that doesn't fold says (that row). */
+    HARDWARE_FOLDS,
 
     /** Origami's in-app updater works (the Origami build): About & troubleshooting › Updates. */
     UPDATER,
@@ -146,7 +151,8 @@ enum class OrigamiRowCondition {
         INNER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.INNER, ScreenScope.uiState.value)
         COVER_SCREEN -> ScreenOnly.applies(ScreenScope.Screen.COVER, ScreenScope.uiState.value)
         COVER_HELD -> ScreenScope.uiState.value.editing == ScreenScope.Screen.COVER
-        FOLDABLE -> com.android.launcher3.InvariantDeviceProfile.deviceType == com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+        FOLDABLE -> app.lawnchair.preferences.FoldDevice.isFoldable
+        HARDWARE_FOLDS -> app.lawnchair.preferences.FoldDevice.hardwareFolds
         DOCK_BACKGROUND -> runCatching { PreferenceManager.getInstance(context).hotseatBG.get() }.getOrDefault(true)
         DOCK_ROWS_SHOWN, DOCK_PAGES_SHOWN -> runCatching {
             val innerHeld = ScreenScope.uiState.value.editing == ScreenScope.Screen.INNER
@@ -181,7 +187,8 @@ object OrigamiSettingsIndex {
         keywords: String = "",
         route: PreferenceRoute? = null,
         shownWhen: OrigamiRowCondition = OrigamiRowCondition.ALWAYS,
-    ) = OrigamiSearchEntry(label, page, anchor, keywords, route, shownWhen)
+        foldOnly: Boolean = false,
+    ) = OrigamiSearchEntry(label, page, anchor, keywords, route, shownWhen, foldOnly)
 
     /** The condition a whole page needs (its row on the parent page has it too). */
     private fun pageCondition(page: OrigamiPageId): OrigamiRowCondition = when (page) {
@@ -198,12 +205,29 @@ object OrigamiSettingsIndex {
     private fun holds(context: Context): Map<OrigamiRowCondition, Boolean> =
         OrigamiRowCondition.entries.associateWith { it == OrigamiRowCondition.ALWAYS || it.holds(context) }
 
+    /** The condition a page for one screen only needs (ScreenOnly: on a phone that doesn't fold, only its own size). */
+    private fun screenCondition(page: OrigamiPageId): OrigamiRowCondition? = when (page.screenOnly) {
+        ScreenScope.Screen.INNER -> OrigamiRowCondition.INNER_SCREEN
+        ScreenScope.Screen.COVER -> OrigamiRowCondition.COVER_SCREEN
+        null -> null
+    }
+
     /**
-     * The entries of [all] that are on their pages with [holds]: the row's own condition and its
-     * page's, so Developer options' page and rows are left out while it is hidden (pure, tested).
+     * The entries of [all] that are on their pages with [holds]: the row's own condition, and its
+     * page's and every page above it, so Developer options' page and rows are left out while it
+     * is hidden, and a fold-only row or page (or Origami Dock on a phone that doesn't fold) on a
+     * device that doesn't fold (pure, tested).
      */
-    fun visible(all: List<OrigamiSearchEntry>, holds: Map<OrigamiRowCondition, Boolean>): List<OrigamiSearchEntry> =
-        all.filter { holds.getValue(it.shownWhen) && (it.page == null || holds.getValue(pageCondition(it.page))) }
+    fun visible(all: List<OrigamiSearchEntry>, holds: Map<OrigamiRowCondition, Boolean>): List<OrigamiSearchEntry> {
+        val foldable = holds[OrigamiRowCondition.FOLDABLE] != false
+        return all.filter { entry ->
+            holds.getValue(entry.shownWhen) && (!entry.foldOnly || foldable) &&
+                generateSequence(entry.page) { it.parent }.all { page ->
+                    holds.getValue(pageCondition(page)) && (!page.foldOnly || foldable) &&
+                        screenCondition(page)?.let { holds[it] } != false
+                }
+        }
+    }
 
     /** Every entry the Settings search can find: the pages and their rows. */
     val all: List<OrigamiSearchEntry> get() = pages + entries
@@ -228,7 +252,7 @@ object OrigamiSettingsIndex {
         e(R.string.fold_paper_page_dots_label, OrigamiPageId.HOME_GRID, "paper_dots", "page dots, page indicator"),
         e(R.string.page_indicator_height, OrigamiPageId.HOME_GRID, "page_indicator_height", "page dots, indicator height"),
         e(R.string.show_hotseat_title, OrigamiPageId.HOME_DOCK, "", "show dock, hotseat"),
-        e(R.string.fold_home_dock_style, OrigamiPageId.HOME_DOCK, "dock_style", "dock style, extended row, swipe-up tray, split dock, recents, two rows, pages, full width dock, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.fold_home_dock_style, OrigamiPageId.HOME_DOCK, "dock_style", "dock style, extended row, swipe-up tray, split dock, recents, two rows, pages, full width dock, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN, foldOnly = true),
         e(R.string.dock_icons, OrigamiPageId.HOME_DOCK, "dock_icons", "dock icons, dock columns"),
         e(R.string.dock_rows, OrigamiPageId.HOME_DOCK, "dock_rows", "dock rows", shownWhen = OrigamiRowCondition.DOCK_ROWS_SHOWN),
         e(R.string.dock_pages, OrigamiPageId.HOME_DOCK, "dock_pages", "dock pages", shownWhen = OrigamiRowCondition.DOCK_PAGES_SHOWN),
@@ -283,8 +307,8 @@ object OrigamiSettingsIndex {
         e(R.string.origami_apps_screen, OrigamiPageId.APPS, "apps_screen", "deck, apps on home, app drawer, lawn deck"),
         e(R.string.layout, OrigamiPageId.APPS, "drawer_style", "drawer style, list, folders, caddy"),
         e(R.string.app_drawer_folder, OrigamiPageId.APPS, "drawer_folders", "drawer folders", route = AppDrawerFolder),
-        e(R.string.fold_drawer_fold_aware_label, OrigamiPageId.APPS, "fold_aware", "fold-aware, two panes, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN),
-        e(R.string.fold_drawer_compact_cover_label, OrigamiPageId.APPS, "compact_cover", "compact rows, cover screen, row height", shownWhen = OrigamiRowCondition.COVER_SCREEN),
+        e(R.string.fold_drawer_fold_aware_label, OrigamiPageId.APPS, "fold_aware", "fold-aware, two panes, inner screen", shownWhen = OrigamiRowCondition.INNER_SCREEN, foldOnly = true),
+        e(R.string.fold_drawer_compact_cover_label, OrigamiPageId.APPS, "compact_cover", "compact rows, cover screen, row height", shownWhen = OrigamiRowCondition.COVER_SCREEN, foldOnly = true),
         e(R.string.app_drawer_columns, OrigamiPageId.APPS, "drawer_columns", "drawer columns"),
         e(R.string.row_height_label, OrigamiPageId.APPS, "drawer_row_height", "row height"),
         e(R.string.icon_sizes, OrigamiPageId.APPS, "drawer_icon_size", "drawer icon size"),
@@ -326,7 +350,7 @@ object OrigamiSettingsIndex {
         e(R.string.smartspace_mode_label, OrigamiPageId.GLANCE, "glance_provider", "glance provider, enhanced glance, smartspacer, google"),
         e(R.string.glance_placement, OrigamiPageId.GLANCE_SIZE, "glance_placement", "glance placement, position, top of first page, every page, move anywhere", shownWhen = OrigamiRowCondition.EG_GLANCE),
         e(R.string.origami_glance_size_and_position, OrigamiPageId.GLANCE, "glance_size", "glance size and position, glance height, two rows, three rows, dashboard, glance width, full width, wide, inner screen, cover screen, unfolded, both panels, glance plate, frosted glass", shownWhen = OrigamiRowCondition.EG_GLANCE),
-        e(R.string.glance_size_width, OrigamiPageId.GLANCE_SIZE, "glance_width", "glance width full width wide layouts inner screen unfolded tiles dashboard 600 dp, wide card, card and tiles, layout", shownWhen = OrigamiRowCondition.EG_GLANCE),
+        e(R.string.glance_size_width, OrigamiPageId.GLANCE_SIZE, "glance_width", "glance width full width wide layouts inner screen unfolded tiles dashboard 600 dp, wide card, card and tiles, layout", shownWhen = OrigamiRowCondition.EG_GLANCE, foldOnly = true),
         e(R.string.what_to_show, OrigamiPageId.GLANCE, "glance/cards", "glance cards, weather, battery, now playing, torch", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.smartspace_date_and_time, OrigamiPageId.GLANCE, "glance/date-time", "date, time, calendar, time format", shownWhen = OrigamiRowCondition.GLANCE_BUILT_IN),
         e(R.string.minus_one_enable, OrigamiPageId.GLANCE, "feed", "feed, discover, minus one, enhanced feed"),
@@ -357,7 +381,7 @@ object OrigamiSettingsIndex {
         e(R.string.glass_surface_sheets, OrigamiPageId.LOOK_GLASS, "glass_sheets", "glass sheets and dialogs"),
         e(R.string.font_label, OrigamiPageId.LOOK, "look/fonts", "fonts, origami sans"),
         e(R.string.fold_animations_label, OrigamiPageId.LOOK, "fold_animations", "fold animations, unfold animation, paper unfold, motion"),
-        e(R.string.fold_unfold_animation_label, OrigamiPageId.LOOK, "unfold_animation", "unfold animation, paper unfold", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.fold_unfold_animation_label, OrigamiPageId.LOOK, "unfold_animation", "unfold animation, paper unfold", shownWhen = OrigamiRowCondition.INNER_SCREEN, foldOnly = true),
         e(R.string.origami_folder_opening_speed, OrigamiPageId.HOME_FOLDERS, "folder_animation_speed", "folder animation speed, opening speed"),
         e(R.string.app_closing_animation, OrigamiPageId.LOOK, "closing_animation", "app closing animation"),
         // Gestures
@@ -424,10 +448,11 @@ object OrigamiSettingsIndex {
         e(R.string.origami_dev_log_tags, OrigamiPageId.ABOUT_DEVELOPER, "log_tags", "fold log, tags, verbose, logcat"),
         e(R.string.origami_dev_crash_notification, OrigamiPageId.ABOUT_DEVELOPER, "crash_notification", "crash, bug report, notification"),
         e(R.string.origami_dev_test_crash, OrigamiPageId.ABOUT_DEVELOPER, "test_crash", "crash, test"),
-        e(R.string.origami_slow_unfold, OrigamiPageId.ABOUT_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN),
-        e(R.string.origami_dev_rest_toast, OrigamiPageId.ABOUT_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN),
+        e(R.string.origami_slow_unfold, OrigamiPageId.ABOUT_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN, foldOnly = true),
+        e(R.string.origami_dev_rest_toast, OrigamiPageId.ABOUT_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN, foldOnly = true),
         e(R.string.origami_dev_frames_toast, OrigamiPageId.ABOUT_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
-        e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
+        e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen", foldOnly = true),
+        e(R.string.origami_dev_act_not_foldable, OrigamiPageId.ABOUT_DEVELOPER, "act_not_foldable", "not foldable, non-foldable, phone, other phones, simulate, hide fold options", shownWhen = OrigamiRowCondition.HARDWARE_FOLDS),
         e(R.string.origami_dev_dock_strip, OrigamiPageId.ABOUT_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_feed_status, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
         e(R.string.fold_debug_copy_feed, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),
@@ -443,7 +468,7 @@ object OrigamiSettingsIndex {
     private val pages: List<OrigamiSearchEntry> = OrigamiPageId.entries
         // About & troubleshooting is found by the Settings home's own entry (route About)
         .filter { it != OrigamiPageId.ABOUT }
-        .map { OrigamiSearchEntry(it.title, it, "", shownWhen = pageCondition(it)) }
+        .map { OrigamiSearchEntry(it.title, it, "", shownWhen = pageCondition(it), foldOnly = it.foldOnly) }
 
     fun search(context: Context, query: String, max: Int = 30): List<OrigamiSearchEntry> {
         val q = query.trim().lowercase()

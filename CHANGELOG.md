@@ -4,6 +4,19 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Phones that don't fold only see their own settings (2 Jan 2027)
+- On a phone or tablet that doesn't fold, Settings no longer shows anything meant for folding
+  phones: Same settings on both screens and the screens line under the search, Fold-aware layout
+  and Compact rows on the cover screen, the inner screen's Dock style, Glance width on the inner
+  screen, Unfold animation, and the unfold and screen rows in Developer options. Settings search
+  leaves them out too, no row says "Inner screen" or "Cover screen", and Origami Dock (which works
+  on inner-screen-sized screens) is only listed on a tablet. Fold animations says "Folders open
+  like a sheet" there. Nothing you set is changed: a backup from a foldable keeps everything.
+- A phone that doesn't fold uses one set of settings, even if a backup from a foldable had
+  separate settings for each screen turned on.
+- Developer options › Act as a phone that doesn't fold (foldables only): shows Origami as it looks
+  on other phones, for testing.
+
 ### Settings that don't apply now hide instead of greying out (2 Jan 2027)
 - These rows now slide away while they don't apply, and come back with your choice kept when they
   do: Dock › Over the keyboard (now under Hide over the keyboard, shown while that is on);

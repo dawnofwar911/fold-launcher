@@ -199,7 +199,8 @@ object FoldDebugReport {
         line("enhanced glance trust") { app.lawnchair.util.EnhancedAppIdentity.describe(context, eg, app.lawnchair.util.EnhancedAppPins.ENHANCED_GLANCE, "FoldGlance") }
         line("enhanced glance status") { "${egClient.status.value} usable=${egClient.isUsableNow()} read permission=${egClient.hasPermission()} cached cards shown=${egClient.showingCachedCards}" }
         line("enhanced feed installed") { packageVersion(context, app.lawnchair.util.EnhancedAppPins.ENHANCED_FEED_PACKAGE) }
-        line("per-screen settings") { "${ScreenScope.isEnabled()} (using ${ScreenScope.effective()})" }
+        line("foldable") { "${app.lawnchair.preferences.FoldDevice.isFoldable} (device type ${com.android.launcher3.InvariantDeviceProfile.deviceType}, act as not foldable ${app.lawnchair.preferences.FoldDevice.actNotFoldable})" }
+        line("per-screen settings") { "${ScreenScope.isEnabled()} separate=${ScreenScope.isSeparate()} (using ${ScreenScope.effective()})" }
         line("glass enabled") { prefs.glassBlurEnabled.get() }
         line("glass style") { prefs.glassBlurStyle.get() }
         line("live wallpaper capture") { LiveWallpaperCapture.canCapture(context) }

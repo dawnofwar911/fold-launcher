@@ -35,8 +35,9 @@ import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import com.android.launcher3.R
 
 /**
- * Whether a setting used only on [screen] (null: both) is shown in Settings now: always, on both
- * screens, since 1 Jan 2027 ([ScreenOnly.applies]).
+ * Whether a setting used only on [screen] (null: both) is shown in Settings now ([ScreenOnly.applies]):
+ * on a foldable always, on both screens (since 1 Jan 2027); on a device that doesn't fold only
+ * when its one screen is [screen]'s size (FoldDevice).
  */
 @Composable
 fun rememberScreenOnlyApplies(screen: ScreenScope.Screen?): Boolean {

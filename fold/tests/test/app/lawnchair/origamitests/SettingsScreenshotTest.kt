@@ -23,6 +23,7 @@ import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.lawnchair.preferences.FoldDevice
 import app.lawnchair.preferences.ScreenScope
 import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
@@ -39,6 +40,7 @@ import java.io.File
 import java.time.Duration
 import java.util.Locale
 import java.util.TimeZone
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,6 +81,11 @@ class SettingsScreenshotTest {
         RuntimeEnvironment.setFontScale(1.0f)
     }
 
+    @After
+    fun forgetTestDevice() {
+        FoldDevice.testDevice = null
+    }
+
     // Settings home
 
     @Test
@@ -87,6 +94,13 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = COVER_NIGHT)
     fun home_cover_dark() = shoot("settings_home_cover_dark", route = null)
+
+    /**
+     * A phone that doesn't fold (FoldDevice, Alex 2 Jan 2027): no Same settings switch, no screens
+     * caption, no Origami Dock entry (inner screen only), no empty card.
+     */
+    @Test
+    fun home_phoneThatDoesNotFold() = shoot("settings_home_phone", route = null, foldable = false)
 
     @Test
     @Config(qualifiers = INNER)
@@ -193,6 +207,7 @@ class SettingsScreenshotTest {
         route: PreferenceRoute?,
         sameSettings: Boolean = true,
         prefs: Map<String, Any> = emptyMap(),
+        foldable: Boolean = true,
     ) {
         val app = context
         @Suppress("DEPRECATION")
@@ -215,13 +230,14 @@ class SettingsScreenshotTest {
         }.commit()
 
         // ScreenScope is a process-wide object and Robolectric keeps it between tests: start it
-        // again on this test's app and display.
+        // again on this test's app and display (and device: it reads whether it folds at start).
+        actAsFoldable(app, foldable)
         resetScreenScope()
         ScreenScope.init(app)
         // Robolectric starts with no external storage dirs, so Environment.isExternalStorageManager()
         // (read by the Dock page's wallpaper preview via FileAccessManager) indexes an empty array.
         ShadowEnvironment.addExternalDir("origami-external")
-        actAsFoldable(app)
+        actAsFoldable(app, foldable)
 
         val intent = if (route != null) {
             PreferenceActivity.createIntent(app, route)
@@ -230,7 +246,7 @@ class SettingsScreenshotTest {
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         ActivityScenario.launch<PreferenceActivity>(intent).use {
-            actAsFoldable(app)
+            actAsFoldable(app, foldable)
             // Let the page settle on Robolectric's clock (paused looper: frames run only as it
             // advances): first frames, state read from storage, entry animations
             val looper = shadowOf(Looper.getMainLooper())
@@ -246,10 +262,14 @@ class SettingsScreenshotTest {
         }
     }
 
-    /** Origami's foldable rows (Cover | Inner pill, dock style, pair rows) are only on a foldable. */
-    private fun actAsFoldable(app: Context) {
+    /** Origami's foldable rows (Cover | Inner pill, dock style, pair rows) are only on a foldable ([foldable]); else a phone. */
+    private fun actAsFoldable(app: Context, foldable: Boolean) {
         InvariantDeviceProfile.INSTANCE.get(app)
-        InvariantDeviceProfile.deviceType = InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+        InvariantDeviceProfile.deviceType = if (foldable) InvariantDeviceProfile.TYPE_MULTI_DISPLAY else InvariantDeviceProfile.TYPE_PHONE
+        // Robolectric's display isn't a foldable: a profile rebuilt while the page settles (a
+        // migration reloading profiles) sets Launcher3's device type back, so FoldDevice is told
+        // what to be for the whole test instead
+        FoldDevice.testDevice = FoldDevice.TestDevice(foldable = foldable, oneScreen = ScreenScope.Screen.COVER)
     }
 
     private fun resetScreenScope() {

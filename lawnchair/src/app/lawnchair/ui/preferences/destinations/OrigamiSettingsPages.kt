@@ -134,6 +134,8 @@ enum class OrigamiPageId(
      * the rows that open it say "Inner screen" in grey ([ScreenOnlyGate]).
      */
     val screenOnly: ScreenScope.Screen? = null,
+    /** Only means something on a phone that folds: hidden on any other device (FoldDevice). */
+    val foldOnly: Boolean = false,
 ) {
     HOME("home", R.string.origami_entry_home),
     HOME_GRID("home/grid", R.string.grid, HOME),
@@ -162,7 +164,7 @@ enum class OrigamiPageId(
 
     LOOK("look", R.string.origami_card_look, perScreen = false),
     LOOK_ICON_DETAILS("look/icon-details", R.string.origami_page_icon_details, LOOK, perScreen = false),
-    LOOK_UNFOLD("look/unfold", R.string.fold_unfold_animation_label, LOOK, perScreen = false, screenOnly = ScreenScope.Screen.INNER),
+    LOOK_UNFOLD("look/unfold", R.string.fold_unfold_animation_label, LOOK, perScreen = false, screenOnly = ScreenScope.Screen.INNER, foldOnly = true),
     LOOK_FONTS("look/fonts", R.string.font_label, LOOK, perScreen = false),
     LOOK_GLASS("look/glass", R.string.glass_blur_label, LOOK),
 
@@ -366,12 +368,21 @@ fun OrigamiAnchor(
      */
     screenOnly: ScreenScope.Screen? = null,
     /**
+     * Only means something on a phone that folds (FoldDevice.FOLD_ONLY_KEYS): the row isn't
+     * drawn on any other device. Its search entry says [OrigamiRowCondition.FOLDABLE].
+     */
+    foldOnly: Boolean = false,
+    /**
      * B+: whether the row's own control may be split per screen while the screens are separate
      * ([SplitScreenRow]); false for rows that only open another page.
      */
     splittable: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    // A device that doesn't fold is one screen (FoldDevice, DESIGN.md 4.7): fold options and
+    // rows for the other size of screen aren't drawn; their values are kept
+    if (foldOnly && !app.lawnchair.preferences.FoldDevice.isFoldable) return
+    if (!app.lawnchair.ui.preferences.components.rememberScreenOnlyApplies(screenOnly)) return
     val page = LocalOrigamiPage.current
     val rowKeys = remember(page, key, keys) {
         keys ?: page?.let { OrigamiSettingsKeys.keysOf(it, key) }.orEmpty()
@@ -554,7 +565,7 @@ fun OrigamiNavRow(
     icon: ImageVector? = null,
 ) {
     // Its dot: a setting on the page it opens (or under it) differs; a page for one screen says so
-    OrigamiAnchor(anchor, icon = icon, keys = remember(page) { OrigamiSettingsKeys.keysUnder(page) }, screenOnly = page.screenOnly, splittable = false) {
+    OrigamiAnchor(anchor, icon = icon, keys = remember(page) { OrigamiSettingsKeys.keysUnder(page) }, screenOnly = page.screenOnly, foldOnly = page.foldOnly, splittable = false) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = page.route,
@@ -576,7 +587,7 @@ fun OrigamiRouteRow(
 ) {
     val opens = (destination as? OrigamiPage)?.let { OrigamiPageId.of(it.id) }
     val opensKeys = remember(opens) { opens?.let { OrigamiSettingsKeys.keysUnder(it) } }
-    OrigamiAnchor(anchor, icon = icon, keys = opensKeys, tone = tone, screenOnly = opens?.screenOnly, splittable = false) {
+    OrigamiAnchor(anchor, icon = icon, keys = opensKeys, tone = tone, screenOnly = opens?.screenOnly, foldOnly = opens?.foldOnly == true, splittable = false) {
         NavigationActionPreference(
             label = stringResource(label),
             destination = destination,

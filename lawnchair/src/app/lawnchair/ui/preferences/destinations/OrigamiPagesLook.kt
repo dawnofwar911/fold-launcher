@@ -189,13 +189,16 @@ internal fun OrigamiLookPage() {
             SwitchPreference(
                 adapter = foldAnimations,
                 label = stringResource(id = R.string.fold_animations_label),
-                description = stringResource(id = R.string.fold_animations_description),
+                // Nothing unfolds on a phone that doesn't fold: only the folders' sheet is said
+                description = stringResource(
+                    id = if (isFoldableDevice) R.string.fold_animations_description else R.string.fold_animations_description_one_screen,
+                ),
             )
         }
         // Unfold animation: a row now (settings review P15), inner screen only, while fold
         // animations are on; its old page stays for links. Folder animation speed moved to Folders.
         if (foldAnimations.state.value) {
-            OrigamiAnchor("unfold_animation", icon = Icons.Outlined.AutoStories, screenOnly = app.lawnchair.preferences.ScreenScope.Screen.INNER) {
+            OrigamiAnchor("unfold_animation", icon = Icons.Outlined.AutoStories, screenOnly = app.lawnchair.preferences.ScreenScope.Screen.INNER, foldOnly = true) {
                 UnfoldAnimationPreference()
             }
         }

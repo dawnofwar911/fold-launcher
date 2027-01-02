@@ -305,7 +305,8 @@ private fun GlassWallpaperGroup(prefs: PreferenceManager) {
         liveWallpaper = isLiveWallpaper(refresh = true)
         shizukuRunning = LiveWallpaperCapture.isShizukuRunning()
         val other = if (thisScreen == FoldScreenWallpapers.Screen.INNER) FoldScreenWallpapers.Screen.COVER else FoldScreenWallpapers.Screen.INNER
-        otherScreenLive = FoldScreenWallpapers.wasLive(context, other) == true
+        // A phone that doesn't fold has no other screen
+        otherScreenLive = app.lawnchair.preferences.FoldDevice.isFoldable && FoldScreenWallpapers.wasLive(context, other) == true
         onPauseOrDispose { }
     }
 

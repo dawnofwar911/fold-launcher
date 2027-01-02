@@ -66,6 +66,10 @@ golden shows. Each PR states tests added / changed / removed and the new total.
 - `FoldBindTimingTest`: the fold timing baseline (`FoldBindTiming`): one "fold timing:" line per
   fold with the configuration change's main-thread steps, the bind's first page, all pages and the
   first frame after it, for a relayout and a hidden rebuild.
+- `FoldDeviceTest`: whether this device folds (`FoldDevice`, the one check every fold option asks):
+  only Launcher3's multi-display type folds; Developer options › Act as a phone that doesn't fold
+  makes a foldable one screen (and keeps its own row); a device that doesn't fold names its one
+  screen by size (600 dp and up = inner).
 - `FoldMotionTest`: Fold animations (`FoldMotionTimeline`, `UnfoldTrigger`): the unfold reveal
   always ends at rest and its dim never hides home, the folder sheet ends flat and closing
   reverses it, an unfold plays once, only after a cover-to-inner move, within its window, and
@@ -172,7 +176,7 @@ golden shows. Each PR states tests added / changed / removed and the new total.
 - `OrigamiSettingsIndexTest`: Settings search (`OrigamiSettingsIndex.visible`): a row hidden while
   it doesn't apply (DESIGN.md 4.7) isn't found and comes back when it applies; a row blocked by
   something off its page (grey reason and a fix) is always found; hidden Developer options aren't
-  searched.
+  searched; on a device that doesn't fold no fold option is found, nor Origami Dock on a phone.
 - `OrigamiVersionTest`: a stable release names itself by its version only ("1.0.0", release
   link, no commit hash), nightlies keep "0.1.0-<sha> (build)", and "Latest build" follows the
   update channel (Stable: newest stable release or `/releases/latest`, Nightly: `fold-nightly`).
@@ -207,7 +211,8 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   drawer's two panes; the cover's compact drawer rows) have one value: they never differ between
   the screens, are shown and editable on both screens with a grey hint on the other one, and per-screen copies from earlier builds are folded into the one value from the
   screen they apply to; compact cover rows stay as they were when they stop depending on
-  fold-aware ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
+  fold-aware; on a device that doesn't fold there is one screen: only its own rows, no fold-only
+  ones, no hint ([docs/PER_SCREEN_SETTINGS.md](../../docs/PER_SCREEN_SETTINGS.md)).
 - `SeparateLayoutsBindTest`: separate home screens, the inner layout itself (`WideHome`,
   `LayoutBindSet`, `HomeLayouts.layoutForAddedItem`; plan M2): with Same home screen on every answer is
   today's (two paired panels, the cover's grid, today's Glance rows and width, every item bound, new items
@@ -244,8 +249,7 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   every row is its own control; separate, a per-screen row shows both values and opens the
   two-value dialog, shared / screen-only / pair rows and rows that open a page never split, and a
   row mixed with a shared setting or read outside the adapters (Folder style, colours) keeps its
-  control with both values under it; screen-only rows are hidden on the other screen whatever
-  the switch says.
+  control with both values under it (which screen-only rows are shown: `ScreenOnlyTest`).
 - `SettingsDiffersTest`: Settings' differs dots and "N settings differ" count (`ScreenEditState.differing` /
   `anyDiffers`, one table) compare what each screen reads, with an unset key read as its default: a toggle turned on and off again, a slider
   moved back (within 0.0001), a choice set back, and a Folder style made "Custom" and changed
@@ -255,8 +259,8 @@ golden shows. Each PR states tests added / changed / removed and the new total.
   troubleshooting): old page ids and rows open where they are now, sub-pages open above their entry's page (About's above
   About, build 380's Search bar above Search), and the one Undo row picks the newest undo.
 - `SettingsScreenshotTest`: screenshots of the real Settings pages (Robolectric + Roborazzi), compared
-  with the images in [screenshots/](screenshots/README.md): Settings home on the cover (light, dark)
-  and the inner screen's two panes (light, Same settings off), Home screen › Dock (cover, inner,
+  with the images in [screenshots/](screenshots/README.md): Settings home on the cover (light, dark),
+  on a phone that doesn't fold, and the inner screen's two panes (light, Same settings off), Home screen › Dock (cover, inner,
   inner dark, and the per-screen "Cover 5 · Inner 7" Dock icons row), App drawer, Search › Search
   bar, Glance & Feed › Size and position, Look › Glass & blur (inner), Origami Dock (cover, with
   "Applies to the inner screen"), Backup & import, About & troubleshooting and its Updates page

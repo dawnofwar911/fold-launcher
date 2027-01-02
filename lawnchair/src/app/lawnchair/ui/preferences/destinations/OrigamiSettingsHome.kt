@@ -463,7 +463,12 @@ fun OrigamiSettingsCards(
                 SameHomeScreenSwitch()
             }
         }
-        OrigamiEntry.entries.groupBy { it.card }.toSortedMap().values.forEach { group ->
+        // A page for the other size of screen (Origami Dock on a phone that doesn't fold) isn't
+        // listed, and a card with nothing left isn't drawn (FoldDevice)
+        val oneScreen = app.lawnchair.preferences.FoldDevice.oneScreen()
+        OrigamiEntry.entries
+            .filter { app.lawnchair.preferences.ScreenOnly.appliesOn(it.page.screenOnly, oneScreen, it.page.foldOnly) }
+            .groupBy { it.card }.toSortedMap().values.forEach { group ->
             EntryCard {
                 group.forEach { entry ->
                     // A page for one screen only says so in grey on the other one ("… · Inner screen")
