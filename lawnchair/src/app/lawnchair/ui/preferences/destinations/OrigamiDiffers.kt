@@ -79,7 +79,7 @@ internal object OrigamiDiffers {
      * screen keeps a key of its own for it.
      */
     fun differing(context: Context, dataStore: Preferences? = null): Set<String> {
-        if (!ScreenScope.isEnabled()) return emptySet()
+        if (!ScreenScope.isSeparate()) return emptySet()
         val out = ScreenScope.differingKeys(dataStore).filterTo(LinkedHashSet()) { it in OrigamiSettingsKeys.byKey }
         // Enhanced Glance hosting settings are hidden (upstream value used) while it isn't the source
         if (!EgGlanceState.isActive(context)) out.removeAll(EgGlanceGating.EG_ONLY_KEYS)

@@ -26,7 +26,6 @@ import app.lawnchair.preferences2.firstCached
 import app.lawnchair.util.OrigamiLookRules
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.DeviceProfile
-import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.Utilities
 import com.android.launcher3.views.ActivityContext
 
@@ -51,7 +50,7 @@ object FoldDrawerLayout {
 
     private fun prefs(context: Context) = PreferenceManager2.getInstance(context)
 
-    private fun isFoldable() = InvariantDeviceProfile.deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+    private fun isFoldable() = app.lawnchair.preferences.FoldDevice.isFoldable
 
     @JvmStatic
     fun isEnabled(context: Context): Boolean = runCatching {

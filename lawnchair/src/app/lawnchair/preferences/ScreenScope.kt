@@ -30,6 +30,7 @@ import app.lawnchair.preferences.scope.GlancePlateSplit
 import app.lawnchair.preferences.scope.PerScreenTrim
 import app.lawnchair.preferences.scope.SettingScopes
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.util.LawnchairWindowManagerProxy
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherPrefs
 import java.util.concurrent.CopyOnWriteArrayList
@@ -77,6 +78,9 @@ object ScreenScope {
 
     /** The switch, in the launcher's SharedPreferences (never per-screen). */
     const val KEY_ENABLED = "pref_foldPerScreenSettings"
+
+    /** Developer options shown (app.lawnchair.debug.DeveloperOptions.KEY_SHOWN). */
+    private const val KEY_DEVELOPER_SHOWN = "pref_enableDebugMenu"
 
     private const val TAG = "FoldScreenScope"
 
@@ -163,6 +167,10 @@ object ScreenScope {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val enabledListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+        if (key == FoldDevice.KEY_ACT_NOT_FOLDABLE || key == KEY_DEVELOPER_SHOWN) {
+            val act = readActNotFoldable(sp)
+            if (act != FoldDevice.actNotFoldable) onFoldDeviceChanged(act, "act as a phone that doesn't fold: $act")
+        }
         if (key == KEY_ENABLED) {
             val on = sp.getBoolean(KEY_ENABLED, false)
             if (on != enabled) {
@@ -184,6 +192,9 @@ object ScreenScope {
             val sp = LauncherPrefs.getPrefs(app)
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
+            FoldDevice.actNotFoldable = readActNotFoldable(sp)
+            FoldDevice.hingeGuess = runCatching { LawnchairWindowManagerProxy.isFoldable(app) }.getOrDefault(false)
+            FoldDevice.addListener { onFoldDeviceChanged(null, "device type") }
             // Per-screen trim: the moved keys read per screen until its migration has run
             SettingScopes.trimPending = runCatching {
                 sp.getInt(PerScreenTrim.KEY_DONE, 0) != PerScreenTrim.DONE
@@ -210,9 +221,39 @@ object ScreenScope {
         }
     }
 
-    /** Whether per-screen settings are on. */
+    /**
+     * Whether the stored switch says separate settings (what migrations and backups go by; a
+     * device that doesn't fold keeps it as it was). What is read now: [isSeparate].
+     */
     @JvmStatic
     fun isEnabled(): Boolean = enabled
+
+    /**
+     * Whether the screens have their own settings now: the switch is on and this is a foldable
+     * ([FoldDevice]). A device that doesn't fold is one screen, with the cover's (shared) values.
+     */
+    @JvmStatic
+    fun isSeparate(): Boolean = separate
+
+    /** [enabled] on a device that folds ([isSeparate]). */
+    private val separate: Boolean get() = enabled && FoldDevice.isFoldable
+
+    /**
+     * Whether this device folds changed (the developer option, [act] when it is that, or Launcher3's
+     * device type): every reader takes the new scope, and the launcher is rebuilt if its values changed.
+     */
+    private fun onFoldDeviceChanged(act: Boolean?, reason: String) {
+        val was = effective()
+        if (act != null) FoldDevice.actNotFoldable = act
+        Log.d(TAG, "foldable ${FoldDevice.isFoldable} ($reason)")
+        publish()
+        if (enabled && !suspended && !editing && was != effective() && LawnchairLauncher.instance != null) scheduleReapply()
+    }
+
+    /** The developer option, counted only while Developer options is shown. */
+    private fun readActNotFoldable(sp: SharedPreferences): Boolean = runCatching {
+        sp.getBoolean(FoldDevice.KEY_ACT_NOT_FOLDABLE, false) && sp.getBoolean(KEY_DEVELOPER_SHOWN, false)
+    }.getOrDefault(false)
 
     /**
      * Folds per-screen copies of settings used on one screen only into their one value, from the
@@ -235,7 +276,7 @@ object ScreenScope {
     @JvmStatic
     fun effective(): Screen {
         val forced = forcedScreen.get() ?: return stateFlow.value.screen
-        return if (enabled && !suspended) forced else Screen.COVER
+        return if (separate && !suspended) forced else Screen.COVER
     }
 
     // ---- Building for a screen ----
@@ -305,7 +346,8 @@ object ScreenScope {
         if (config.smallestScreenWidthDp >= 600) Screen.INNER else Screen.COVER
 
     private fun computeToken(): Token {
-        if (!enabled || suspended) return Token(false, Screen.COVER)
+        // A device that doesn't fold is one screen: the cover's (shared) values, whatever is stored
+        if (!separate || suspended) return Token(false, Screen.COVER)
         // Developer options › Force screen profile: the forced screen's settings, Settings open or not.
         // B+: Settings never picks a screen of its own (no peek): it shows the screen you're
         // holding, which is the one the launcher is on, so Settings can't change what it reads.
@@ -313,7 +355,12 @@ object ScreenScope {
         return Token(true, screen)
     }
 
-    private fun uiStateNow() = UiState(enabled, displayScreen, displayScreen)
+    /** Settings: on a device that doesn't fold, one screen (the cover's values, no split, no hint). */
+    private fun uiStateNow() = if (FoldDevice.isFoldable) {
+        UiState(enabled, displayScreen, displayScreen)
+    } else {
+        UiState(false, Screen.COVER, Screen.COVER)
+    }
 
     private fun publish() {
         val old = stateFlow.value
@@ -342,7 +389,7 @@ object ScreenScope {
         runOnMain {
             uiFlow.value = uiStateNow()
             listeners.forEach { runCatching { it.run() }.onFailure { e -> Log.e(TAG, "listener", e) } }
-            if (rebuild && enabled && LawnchairLauncher.instance != null) scheduleReapply()
+            if (rebuild && separate && LawnchairLauncher.instance != null) scheduleReapply()
         }
     }
 
@@ -433,9 +480,9 @@ object ScreenScope {
         if (editState.onPhysicalChanged()) Log.d(TAG, "peek ended by the fold ($source)")
         try {
             val wasEffective = effective()
-            if (editing && enabled && !suspended) noteFoldWhileEditing()
+            if (editing && separate && !suspended) noteFoldWhileEditing()
             publish()
-            if (enabled && !suspended && !editing && wasEffective != effective()) {
+            if (separate && !suspended && !editing && wasEffective != effective()) {
                 val differing = differingKeys()
                 val recreate = differing.filter { it in recreateKeys }
                 if (recreate.isEmpty()) {
@@ -691,7 +738,7 @@ object ScreenScope {
         editState.force(screen)
         Log.d(TAG, "forced screen profile: ${screen ?: "automatic"}")
         publish()
-        if (enabled && !suspended && was != effective()) {
+        if (separate && !suspended && was != effective()) {
             if (editing) editDiverged = true else scheduleReapply()
         }
     }
@@ -721,7 +768,7 @@ object ScreenScope {
         val diverged = editDiverged
         editDiverged = false
         publish()
-        if (diverged && enabled) scheduleReapply()
+        if (diverged && separate) scheduleReapply()
     }
 
     /**
@@ -1064,7 +1111,7 @@ object ScreenScope {
     /** A rebuild that came inside the cooldown, checked again once it has passed. */
     private val deferredRecreate = Runnable {
         try {
-            if (!enabled || suspended || editing || LawnchairLauncher.instance == null) return@Runnable
+            if (!separate || suspended || editing || LawnchairLauncher.instance == null) return@Runnable
             val current = effective()
             val differs = differingKeys().any { it in recreateKeys }
             if (FoldRecreate.needsCatchUp(launcherBuiltFor, current, differs)) {

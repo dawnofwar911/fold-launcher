@@ -438,15 +438,21 @@ internal fun OrigamiGlanceSizePage() {
     )
 }
 
-/** "Both screens" / "Inner screen" in grey, right of a choice's title. */
+/**
+ * "Both screens" / "Inner screen" in grey, right of a choice's title; none on a phone that
+ * doesn't fold (one screen, FoldDevice).
+ */
 @Composable
-private fun ScreenTagText(screen: ScreenScope.Screen?): String = stringResource(
-    when (screen) {
-        null -> R.string.glance_tag_both
-        ScreenScope.Screen.INNER -> R.string.bplus_inner_screen
-        ScreenScope.Screen.COVER -> R.string.bplus_cover_screen
-    },
-)
+private fun ScreenTagText(screen: ScreenScope.Screen?): String {
+    if (!isFoldableDevice) return ""
+    return stringResource(
+        when (screen) {
+            null -> R.string.glance_tag_both
+            ScreenScope.Screen.INNER -> R.string.bplus_inner_screen
+            ScreenScope.Screen.COVER -> R.string.bplus_cover_screen
+        },
+    )
+}
 
 /**
  * One choice on the size page: Origami's segmented row as it is ([OrigamiSegmentedRow], as App
@@ -469,14 +475,16 @@ private fun <T> SizeChoice(
             onSelect = { index -> options.getOrNull(index)?.let { onSelect(it.first) } },
             note = note,
         )
-        Text(
-            text = scope,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 18.dp, end = 16.dp),
-        )
+        if (scope.isNotEmpty()) {
+            Text(
+                text = scope,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 18.dp, end = 16.dp),
+            )
+        }
     }
 }
 

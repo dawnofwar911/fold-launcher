@@ -15,6 +15,9 @@
     <string name="origami_dev_section_logs" translatable="false">Logs</string>
     <string name="origami_dev_section_unfold" translatable="false">Unfold motion</string>
     <string name="origami_dev_section_screens" translatable="false">Screens</string>
+    <string name="origami_dev_section_motion" translatable="false">Motion</string>
+    <string name="origami_dev_act_not_foldable" translatable="false">Act as a phone that doesn\'t fold</string>
+    <string name="origami_dev_act_not_foldable_summary" translatable="false">Hides the foldable options and uses one set of settings. Nothing stored changes</string>
     <string name="origami_dev_section_dock" translatable="false">Origami Dock</string>
     <string name="origami_dev_dock_strip" translatable="false">Show trigger strip</string>
     <string name="origami_dev_dock_strip_summary" translatable="false">Tints the dock strip pink (green while touched) and logs touches</string>

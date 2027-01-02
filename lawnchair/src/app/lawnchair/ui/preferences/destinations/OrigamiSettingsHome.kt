@@ -455,8 +455,13 @@ fun OrigamiSettingsCards(
         modifier = modifier.padding(horizontal = 16.dp),
     ) {
         // Origami (1 Jan): "Same settings on both screens" and "Same home screen on both screens"
-        // moved to the top of Home screen ("Both screens"), like One UI's Cover screen mirroring
-        OrigamiEntry.entries.groupBy { it.card }.toSortedMap().values.forEach { group ->
+        // moved to the top of Home screen ("Foldable screens"), like One UI's Cover screen mirroring.
+        // A page for the other size of screen (Origami Dock on a phone that doesn't fold) isn't
+        // listed, and a card with nothing left isn't drawn (FoldDevice)
+        val oneScreen = app.lawnchair.preferences.FoldDevice.oneScreen()
+        OrigamiEntry.entries
+            .filter { app.lawnchair.preferences.ScreenOnly.appliesOn(it.page.screenOnly, oneScreen, it.page.foldOnly) }
+            .groupBy { it.card }.toSortedMap().values.forEach { group ->
             EntryCard {
                 group.forEach { entry ->
                     // A page for one screen only says so in grey on the other one ("… · Inner screen")

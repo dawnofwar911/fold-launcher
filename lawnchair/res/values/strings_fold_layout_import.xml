@@ -11,6 +11,8 @@
     <string name="fold_import_layout_use_grid_description">Your grid is %1$d x %2$d now. Off: items are moved to fit.</string>
     <string name="fold_import_layout_note_split">Made for the inner screen, so each page becomes a side-by-side pair.</string>
     <string name="fold_import_layout_note_made_for_inner">Made for the inner screen. Both screens share one layout, so it replaces both.</string>
+    <string name="fold_import_layout_note_made_for_inner_one_screen" translatable="false">Made for a folding phone\'s inner screen, so it may not fit this screen.</string>
+    <string name="fold_import_layout_note_made_for_cover_one_screen" translatable="false">Made for a folding phone\'s cover screen, so it may not fit this screen.</string>
     <string name="fold_import_layout_note_made_for_cover">Made for the cover screen. Both screens share one layout, so it replaces both.</string>
     <string name="fold_import_layout_note_glance">At a Glance keeps its place, and your dock search bar stays.</string>
     <string name="fold_import_layout_not_found">Not installed (skipped)</string>
