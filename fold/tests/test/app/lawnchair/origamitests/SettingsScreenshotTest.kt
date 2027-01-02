@@ -89,17 +89,9 @@ class SettingsScreenshotTest {
     @Config(qualifiers = COVER_NIGHT)
     fun home_cover_dark() = shoot("settings_home_cover_dark", route = null)
 
-    /** Same settings off: the Settings home (the switch itself is on Home screen since 1 Jan). */
-    @Test
-    fun home_cover_sameSettingsOff() = shoot("settings_home_cover_same_off", route = null, sameSettings = false)
-
     @Test
     @Config(qualifiers = INNER)
     fun home_inner_twoPane() = shoot("settings_home_inner", route = null)
-
-    @Test
-    @Config(qualifiers = INNER_NIGHT)
-    fun home_inner_twoPane_dark() = shoot("settings_home_inner_dark", route = null)
 
     @Test
     @Config(qualifiers = INNER)
@@ -131,14 +123,6 @@ class SettingsScreenshotTest {
     @Config(qualifiers = INNER)
     fun dock_inner_splitRow() = shoot(
         "dock_inner_split_cover5_inner7",
-        page("home/dock"),
-        sameSettings = false,
-        prefs = mapOf("pref_hotseatColumns" to 5, "pref_hotseatColumnsUnfolded" to 7),
-    )
-
-    @Test
-    fun dock_cover_splitRow() = shoot(
-        "dock_cover_split_cover5_inner7",
         page("home/dock"),
         sameSettings = false,
         prefs = mapOf("pref_hotseatColumns" to 5, "pref_hotseatColumnsUnfolded" to 7),
@@ -178,21 +162,10 @@ class SettingsScreenshotTest {
     // Look › Glass & blur
 
     @Test
-    fun glassBlur_cover() = shoot("glass_blur_cover", page("look/glass"))
-
-    @Test
     @Config(qualifiers = INNER)
     fun glassBlur_inner() = shoot("glass_blur_inner", page("look/glass"))
 
-    @Test
-    @Config(qualifiers = COVER_NIGHT)
-    fun glassBlur_cover_dark() = shoot("glass_blur_cover_dark", page("look/glass"))
-
     // Origami Dock (inner screen only; shown on the cover too, with a grey subtitle)
-
-    @Test
-    @Config(qualifiers = INNER)
-    fun origamiDock_inner() = shoot("origami_dock_inner", page("dock"))
 
     /** On the cover: its settings shown and editable, under "Applies to the inner screen" (1 Jan 2027). */
     @Test

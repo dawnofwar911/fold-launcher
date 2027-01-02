@@ -32,8 +32,9 @@ import org.junit.Test
 
 /**
  * Origami Dock build 282 (Alex on 281: not everywhere, no drag to split, drawer goes home, split
- * doesn't open): the keyboard side handle, overlay windows that aren't app switches, drag
- * targets, the did-it-split check, the split plan and shell commands, and the dock's drawer.
+ * doesn't open): overlay windows that aren't app switches, drag targets, the split plan and shell
+ * commands, and the dock's drawer. The keyboard handle is `DockKeyboardTest`, the hide rules
+ * `DockHideRulesTest`, the did-it-split check `DockSplitCheckTest`, task lists `DockTaskListTest`.
  */
 class OrigamiDockSplitTest {
 
@@ -42,58 +43,6 @@ class OrigamiDockSplitTest {
     private val h = 2504
     private val d = 2.625f
     private val dockTop = h - 65 - (8 * d).toInt() - (64 * d).toInt()
-
-    // ---- keyboard: side handle instead of hiding ----
-
-    private val showing = DockSignals(enabled = true, innerScreen = true, foreground = DockForeground.APP)
-
-    @Test fun keyboardUpKeepsTheStripWithTheSideHandle() {
-        assertNull(DockHideRules.reason(showing.copy(keyboardUp = true, keyboardHandle = true)))
-        assertEquals(DockHideReason.KEYBOARD, DockHideRules.reason(showing.copy(keyboardUp = true, keyboardHandle = false)))
-        // The dock's own drawer search never hides it
-        assertNull(DockHideRules.reason(showing.copy(keyboardUp = true, keyboardHandle = false, drawerOpen = true)))
-        // Everything else still hides
-        assertEquals(DockHideReason.KEYGUARD, DockHideRules.reason(showing.copy(keyboardUp = true, keyboardHandle = true, keyguardLocked = true)))
-        assertEquals(DockHideReason.ORIGAMI_HOME, DockHideRules.reason(showing.copy(keyboardHandle = true, foreground = DockForeground.ORIGAMI_HOME)))
-        assertEquals(DockHideReason.PIP, DockHideRules.reason(showing.copy(keyboardHandle = true, pipUp = true)))
-    }
-
-    @Test fun keyboardModeDefaultsToTheHandle() {
-        assertEquals(DockKeyboardMode.HANDLE, DockKeyboardMode.of(null))
-        assertEquals(DockKeyboardMode.HANDLE, DockKeyboardMode.of("junk"))
-        assertEquals(DockKeyboardMode.HIDE, DockKeyboardMode.of("hide"))
-    }
-
-    @Test fun sideHandleSitsOnTheEdgeAboveTheKeyboard() {
-        val kbTop = 1500
-        val r = DockKeyboardPlacement.handleRect(DockTrigger.BOTTOM, w, d, kbTop)
-        assertEquals(w, r.right)
-        assertEquals((24 * d).toInt(), r.width, 1)
-        assertEquals((96 * d).toInt(), r.height, 1)
-        assertTrue("above the keyboard", r.bottom <= kbTop - (16 * d).toInt())
-        assertTrue("below the status bar", r.top >= (40 * d).toInt())
-        val left = DockKeyboardPlacement.handleRect(DockTrigger.LEFT, w, d, kbTop)
-        assertEquals(0, left.left)
-        assertEquals(DockTrigger.RIGHT, DockKeyboardPlacement.handleTrigger(DockTrigger.BOTTOM))
-        assertEquals(DockTrigger.LEFT, DockKeyboardPlacement.handleTrigger(DockTrigger.LEFT))
-        // The dock then sits on the keyboard's top edge
-        assertEquals(h - kbTop, DockKeyboardPlacement.dockInset(h, kbTop, 65))
-        assertEquals(65, DockKeyboardPlacement.dockInset(h, h - 10, 65))
-    }
-
-    @Test fun keyboardTopFallsBackWhenItsBoundsLookWrong() {
-        assertEquals(1500, DockKeyboardPlacement.keyboardTop(1500, h, h))
-        val guess = (h * 0.55f).toInt()
-        assertEquals(guess, DockKeyboardPlacement.keyboardTop(0, h, h)) // whole screen
-        assertEquals(guess, DockKeyboardPlacement.keyboardTop(100, h, h)) // most of it
-        assertEquals(guess, DockKeyboardPlacement.keyboardTop(1500, 1500, h)) // empty
-    }
-
-    @Test fun anImmersiveAppsZeroInsetKeepsTheLastReading() {
-        assertEquals(65, DockInsets.effective(0, 65))
-        assertEquals(80, DockInsets.effective(80, 65))
-        assertEquals(0, DockInsets.effective(0, 0))
-    }
 
     // ---- front app: overlays aren't app switches ----
 
@@ -143,24 +92,6 @@ class OrigamiDockSplitTest {
         assertNull(DockDragRules.sideOf(DockDropTarget.FULL_SCREEN))
     }
 
-    // ---- did it split? ----
-
-    private fun app(l: Int, t: Int, r: Int, b: Int) = DockWindowBox(DockForegroundRules.WINDOW_APPLICATION, DockRect(l, t, r, b))
-
-    @Test fun splitCheckReadsTheWindowList() {
-        // Build 281: one full-screen window 600 ms after the adjacent launch
-        assertEquals(DockWindowsResult.FULL_SCREEN, DockSplitCheck.result(listOf(app(0, 0, w, h)), w, h))
-        assertEquals(DockWindowsResult.SPLIT, DockSplitCheck.result(listOf(app(0, 0, 1120, h), app(1136, 0, w, h)), w, h))
-        // Build 292: a divider with an app still full screen is the split animating in, not a split
-        assertEquals(
-            DockWindowsResult.SETTLING,
-            DockSplitCheck.result(listOf(app(0, 0, w, h), DockWindowBox(DockForegroundRules.WINDOW_SPLIT_DIVIDER, DockRect(1120, 0, 1136, h))), w, h),
-        )
-        assertEquals(DockWindowsResult.POPUP, DockSplitCheck.result(listOf(app(0, 0, w, h), app(300, 400, 1500, 1800)), w, h))
-        assertEquals(DockWindowsResult.UNKNOWN, DockSplitCheck.result(emptyList(), w, h))
-        assertEquals("2 app windows [0,0][1120,2504] [1136,0][2256,2504]", DockSplitCheck.describe(listOf(app(0, 0, 1120, h), app(1136, 0, w, h))))
-    }
-
     // ---- the plan and the shell ----
 
     @Test fun splitPlanIsPublicApisUnlessTheDeveloperOptionIsOn() {
@@ -202,29 +133,6 @@ class OrigamiDockSplitTest {
         assertEquals(0 to "ok\nmore", DockShellCommands.parseResult("exit=0\nok\nmore"))
         assertEquals(-1 to "", DockShellCommands.parseResult(null))
         assertEquals(255 to "", DockShellCommands.parseResult("exit=255"))
-    }
-
-    @Test fun taskListParsesBothShellFormats() {
-        val stack = """
-            RootTask id=12 bounds=[0,0][2256,2504] displayId=0 userId=0
-              taskId=812: com.android.chrome/com.google.android.apps.chrome.Main bounds=[0,0][2256,2504] userId=0 visible=true topActivity=ComponentInfo{com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity}
-            RootTask id=11 bounds=[0,0][2256,2504] displayId=0 userId=0
-              taskId=790: com.hark.android/com.hark.android.MainActivity bounds=[0,0][2256,2504] userId=0 visible=false topActivity=ComponentInfo{com.hark.android/com.hark.android.MainActivity}
-        """.trimIndent()
-        val tasks = DockTaskList.parse(stack)
-        assertEquals(listOf(812, 790), tasks.map { it.id })
-        assertEquals(true, DockTaskList.taskOf(tasks, "com.android.chrome")?.visible)
-        assertEquals(790, DockTaskList.taskOf(tasks, "com.hark.android")?.id)
-        assertNull(DockTaskList.taskOf(tasks, "com.whatsapp"))
-        val dump = """
-              * Task{e3f1a2 #812 type=standard A=10171:com.android.chrome U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
-              * Task{c0ffee #1 type=home A=10045:com.sec.android.app.launcher U=0 visible=false mode=fullscreen}
-              * Task{abc123 #790 type=standard A=10333:com.hark.android U=0 visible=false mode=fullscreen}
-        """.trimIndent()
-        val t2 = DockTaskList.parse(dump)
-        assertEquals(listOf(812, 790), t2.map { it.id })
-        assertEquals("com.hark.android", t2[1].pkg)
-        assertEquals(false, t2[1].visible)
     }
 
     // ---- the dock's drawer ----

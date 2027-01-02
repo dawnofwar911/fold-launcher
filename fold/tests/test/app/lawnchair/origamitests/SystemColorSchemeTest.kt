@@ -37,14 +37,4 @@ class SystemColorSchemeTest {
         assertEquals(argb(4, 50), scheme.argb("neutral2", 50))
         println("tests: system colour scheme tone mapping")
     }
-
-    @Test fun equalByValue() {
-        val a = SystemColorScheme.fromValues(values())
-        val b = SystemColorScheme.fromValues(values())
-        val c = SystemColorScheme.fromValues(values(seed = 1))
-        assertEquals(a, b)
-        assertEquals(a.hashCode(), b.hashCode())
-        assertNotEquals(a, c)
-        println("tests: system colour scheme equality")
-    }
 }

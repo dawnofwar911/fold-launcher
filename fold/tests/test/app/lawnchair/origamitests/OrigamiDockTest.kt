@@ -1,19 +1,26 @@
 package app.lawnchair.origamitests
 
 import app.lawnchair.dock.DockAutoHide
+import app.lawnchair.dock.DockDropPreview
+import app.lawnchair.dock.DockDropTarget
+import app.lawnchair.dock.DockDropZones
 import app.lawnchair.dock.DockForeground
 import app.lawnchair.dock.DockForegroundRules
 import app.lawnchair.dock.DockGeometry
 import app.lawnchair.dock.DockGesture
-import app.lawnchair.dock.DockHideReason
-import app.lawnchair.dock.DockHideRules
+import app.lawnchair.dock.DockHaptics
 import app.lawnchair.dock.DockLayout
+import app.lawnchair.dock.DockPair
 import app.lawnchair.dock.DockRecents
-import app.lawnchair.dock.DockSignals
+import app.lawnchair.dock.DockRect
+import app.lawnchair.dock.DockRunState
+import app.lawnchair.dock.DockRunning
+import app.lawnchair.dock.DockTask
 import app.lawnchair.dock.DockTrigger
 import app.lawnchair.dock.DockTriggerGesture
 import app.lawnchair.dock.DockTriggerGesture.Out
 import app.lawnchair.dock.MruEntry
+import app.lawnchair.preferences.TaskbarOff
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,58 +88,6 @@ class OrigamiDockTest {
         assertEquals(list, DockRecents.decode(DockRecents.encode(list)))
         assertTrue(DockRecents.decode(null).isEmpty())
         assertEquals(listOf(MruEntry("a", 1)), DockRecents.decode("a|1\nbroken\n|5\nb|x"))
-    }
-
-    // ---- hide rules ----
-
-    private val showing = DockSignals(enabled = true, innerScreen = true, foreground = DockForeground.APP)
-
-    @Test fun stripShowsOverAnAppOnTheInnerScreen() {
-        assertNull(DockHideRules.reason(showing))
-        assertNull(DockHideRules.reason(showing.copy(foreground = DockForeground.UNKNOWN)))
-        assertNull(DockHideRules.reason(showing.copy(foreground = DockForeground.ORIGAMI_OTHER)))
-    }
-
-    @Test fun everyHideRuleHides() {
-        assertEquals(DockHideReason.DISABLED, DockHideRules.reason(showing.copy(enabled = false)))
-        assertEquals(DockHideReason.FOLDED, DockHideRules.reason(showing.copy(innerScreen = false)))
-        assertEquals(DockHideReason.SCREEN_OFF, DockHideRules.reason(showing.copy(screenOn = false)))
-        assertEquals(DockHideReason.KEYGUARD, DockHideRules.reason(showing.copy(keyguardLocked = true)))
-        assertEquals(DockHideReason.TALKBACK, DockHideRules.reason(showing.copy(touchExploration = true)))
-        assertEquals(DockHideReason.ORIGAMI_HOME, DockHideRules.reason(showing.copy(foreground = DockForeground.ORIGAMI_HOME)))
-        assertEquals(DockHideReason.RECENTS, DockHideRules.reason(showing.copy(foreground = DockForeground.SYSTEM_RECENTS)))
-        assertEquals(DockHideReason.SHADE, DockHideRules.reason(showing.copy(shadeOpen = true)))
-        assertEquals(DockHideReason.KEYBOARD, DockHideRules.reason(showing.copy(keyboardUp = true)))
-        assertEquals(DockHideReason.PIP, DockHideRules.reason(showing.copy(pipUp = true)))
-        assertEquals(DockHideReason.GAME, DockHideRules.reason(showing.copy(foregroundIsGame = true)))
-    }
-
-    @Test fun foldedWinsOverEverythingButDisabled() {
-        val all = showing.copy(innerScreen = false, keyguardLocked = true, keyboardUp = true, pipUp = true)
-        assertEquals(DockHideReason.FOLDED, DockHideRules.reason(all))
-        assertEquals(DockHideReason.DISABLED, DockHideRules.reason(all.copy(enabled = false)))
-    }
-
-    @Test fun windowListOffMeansNoKeyboardOrPipHiding() {
-        // Hide over the keyboard off: the window list isn't read, the strip stays
-        val off = showing.copy(useWindowList = false, keyboardUp = true, pipUp = true)
-        assertNull(DockHideRules.reason(off))
-        assertNull(DockHideRules.reason(showing.copy(hideInGames = false, foregroundIsGame = true)))
-    }
-
-    @Test fun keyboardReturnWaits300ms() {
-        assertEquals(300L, DockHideRules.showDelayMs(DockHideReason.KEYBOARD, null))
-        assertEquals(0L, DockHideRules.showDelayMs(DockHideReason.SHADE, null))
-        assertEquals(0L, DockHideRules.showDelayMs(null, DockHideReason.KEYBOARD))
-    }
-
-    @Test fun innerScreenAndShadeChecks() {
-        assertTrue(DockHideRules.isInnerScreen(691))
-        assertTrue(DockHideRules.isInnerScreen(600))
-        assertFalse(DockHideRules.isInnerScreen(411))
-        assertTrue(DockHideRules.looksLikeShade(true, 2000, h))
-        assertFalse(DockHideRules.looksLikeShade(true, 120, h))
-        assertFalse(DockHideRules.looksLikeShade(false, h, h))
     }
 
     // ---- geometry ----
@@ -420,5 +375,68 @@ class OrigamiDockTest {
         assertFalse(DockForegroundRules.feedOverHome(feed, feed, DockForeground.APP))
         assertFalse(DockForegroundRules.feedOverHome("com.example", feed, DockForeground.ORIGAMI_HOME))
         assertFalse(DockForegroundRules.feedOverHome(feed, null, DockForeground.ORIGAMI_HOME))
+    }
+
+    // ---- running dots, haptics, drop preview, taskbar (stage 1) ----
+
+    @Test fun runningDots() {
+        val tasks = listOf(
+            DockTask(1, "com.spotify", visible = true),
+            DockTask(2, "com.whatsapp", visible = false),
+            DockTask(3, "com.sec.android.app.launcher", visible = false),
+            DockTask(4, "dev.x", visible = false, activity = "dev.x.MyLauncher"),
+        )
+        val homes = setOf("com.sec.android.app.launcher")
+        val s = DockRunning.states(listOf("com.spotify", "com.whatsapp", "com.maps", "com.sec.android.app.launcher", "dev.x"), tasks, setOf("com.front"), homes)
+        assertEquals(DockRunState.ON_SCREEN, s["com.spotify"])
+        assertEquals(DockRunState.RUNNING, s["com.whatsapp"])
+        assertEquals(DockRunState.NONE, s["com.maps"])
+        assertEquals(DockRunState.NONE, s["com.sec.android.app.launcher"])
+        assertEquals(DockRunState.NONE, s["dev.x"])
+        // Without Shizuku (no tasks): only the app in front
+        val front = DockRunning.states(listOf("com.front", "com.whatsapp"), emptyList(), setOf("com.front"), homes)
+        assertEquals(DockRunState.ON_SCREEN, front["com.front"])
+        assertEquals(DockRunState.NONE, front["com.whatsapp"])
+        assertTrue(DockRunning.alpha(DockRunState.ON_SCREEN) > DockRunning.alpha(DockRunState.RUNNING))
+        assertEquals(0f, DockRunning.alpha(DockRunState.NONE), 0f)
+    }
+
+    @Test fun pairDot() {
+        val p = DockPair("a", "b")
+        assertEquals(DockRunState.ON_SCREEN, DockRunning.pairState(p, mapOf("a" to DockRunState.ON_SCREEN, "b" to DockRunState.ON_SCREEN)))
+        assertEquals(DockRunState.RUNNING, DockRunning.pairState(p, mapOf("a" to DockRunState.ON_SCREEN)))
+        assertEquals(DockRunState.NONE, DockRunning.pairState(p, emptyMap()))
+    }
+
+    @Test fun haptics() {
+        assertTrue(DockHaptics.allowed(true, 1))
+        assertTrue(DockHaptics.allowed(true, null))
+        assertFalse(DockHaptics.allowed(true, 0))
+        assertFalse(DockHaptics.allowed(false, 1))
+        assertTrue(DockHaptics.crossesIntoHalf(DockDropTarget.CANCEL, DockDropTarget.LEFT))
+        assertTrue(DockHaptics.crossesIntoHalf(DockDropTarget.LEFT, DockDropTarget.RIGHT))
+        assertFalse(DockHaptics.crossesIntoHalf(DockDropTarget.LEFT, DockDropTarget.LEFT))
+        assertFalse(DockHaptics.crossesIntoHalf(DockDropTarget.LEFT, DockDropTarget.FULL_SCREEN))
+        assertFalse(DockHaptics.crossesIntoHalf(DockDropTarget.CANCEL, DockDropTarget.POPUP))
+        assertTrue(DockHaptics.revealTick(alreadyTicked = false))
+        assertFalse(DockHaptics.revealTick(alreadyTicked = true))
+    }
+
+    @Test fun dropPreviewArea() {
+        val zones = DockDropZones.of(2160, 1856, 2.625f, 1600, popupAvailable = false)
+        assertEquals(DockRect(0, 0, 1080, 1856 - 200), DockDropPreview.area(DockDropTarget.LEFT, zones, 2160, 1856, 200))
+        assertEquals(DockRect(1080, 0, 2160, 1856 - 200), DockDropPreview.area(DockDropTarget.RIGHT, zones, 2160, 1856, 200))
+        assertEquals(zones.full, DockDropPreview.area(DockDropTarget.FULL_SCREEN, zones, 2160, 1856, 200))
+        assertNull(DockDropPreview.area(DockDropTarget.CANCEL, zones, 2160, 1856, 200))
+        assertEquals((96 * 2.625f).toInt(), DockDropPreview.iconPx(DockRect(0, 0, 1080, 1656), 2.625f))
+        assertEquals(40, DockDropPreview.iconPx(DockRect(0, 0, 100, 100), 2.625f))
+    }
+
+    @Test fun taskbarOffOnlyWhenOnAndOnce() {
+        assertEquals(TaskbarOff.Plan.BACKUP_AND_TURN_OFF, TaskbarOff.plan(true, 0))
+        assertEquals(TaskbarOff.Plan.NOTHING, TaskbarOff.plan(false, 0))
+        assertEquals(TaskbarOff.Plan.NOTHING, TaskbarOff.plan(null, 0))
+        // After Restore settings put it back on, the step doesn't undo the restore
+        assertEquals(TaskbarOff.Plan.NOTHING, TaskbarOff.plan(true, TaskbarOff.DONE))
     }
 }

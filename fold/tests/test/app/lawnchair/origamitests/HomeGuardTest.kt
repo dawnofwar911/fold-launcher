@@ -67,6 +67,13 @@ class HomeGuardTest {
     @Test fun aRebuildThatNeverRevealedIsShownEvenWithHomeNotInFront() {
         val v = HomeGuard.evaluate(snap(showing = false, rebuild = true, decor = 0f))
         assertEquals(setOf(Fix.REVEAL_REBUILD, Fix.SHOW_WINDOW), v.fixes)
+        // the "home guard" log line names what hid home and what was fixed
+        val s = snap(rebuild = true, decor = 0f)
+        val fixed = HomeGuard.evaluate(s)
+        val line = HomeGuard.logLine(s, fixed, listOf("rebuild reveal forced"))
+        assertTrue(line, line.startsWith("home guard (+1500 ms after the fold to INNER): HOME WAS HIDDEN"))
+        assertTrue(line, line.contains("hidden for a per-screen rebuild 1600 ms"))
+        assertTrue(line, line.contains("fixed: rebuild reveal forced"))
     }
 
     @Test fun nothingElseIsJudgedWhenHomeIsNotInFront() {
@@ -126,14 +133,5 @@ class HomeGuardTest {
     @Test fun aMissingFirstBindIsBoundAgain() {
         val v = HomeGuard.evaluate(snap(firstBind = true))
         assertEquals(setOf(Fix.BIND_FROM_MEMORY), v.fixes)
-    }
-
-    @Test fun theLogLineNamesWhatHidHomeAndWhatWasFixed() {
-        val s = snap(rebuild = true, decor = 0f)
-        val v = HomeGuard.evaluate(s)
-        val line = HomeGuard.logLine(s, v, listOf("rebuild reveal forced"))
-        assertTrue(line, line.startsWith("home guard (+1500 ms after the fold to INNER): HOME WAS HIDDEN"))
-        assertTrue(line, line.contains("hidden for a per-screen rebuild 1600 ms"))
-        assertTrue(line, line.contains("fixed: rebuild reveal forced"))
     }
 }
