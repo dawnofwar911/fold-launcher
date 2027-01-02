@@ -26,10 +26,13 @@ import com.android.launcher3.InvariantDeviceProfile
  * Origami: whether this device folds (a cover and an inner screen), the one check every fold
  * option asks (docs/PER_SCREEN_SETTINGS.md, "Phones that don't fold"; DESIGN.md 4.7).
  *
- * A foldable is what Launcher3 calls [InvariantDeviceProfile.TYPE_MULTI_DISPLAY]: the default
- * display has both a phone-sized and a tablet-sized state (DisplayController), or it is tablet
- * sized and has a hinge sensor. A phone that doesn't fold, a tablet, a flip phone (its outside
- * screen never runs the launcher) and a desktop are not.
+ * A foldable is what Launcher3 calls [InvariantDeviceProfile.TYPE_MULTI_DISPLAY] (the default
+ * display has both a phone-sized and a tablet-sized state, DisplayController), or hardware that
+ * [app.lawnchair.util.FoldHardware] has ever seen fold (hinge feature or sensor, a foldable device
+ * state, a folding feature, two panel sizes) - whatever Launcher3's type says now, so a real
+ * foldable is never downgraded to a phone (2 Jan 2027: Look › Fold animations showed the phone
+ * description on Alex's Fold8). A phone that doesn't fold, a tablet, a flip phone (its outside
+ * screen never runs the launcher) and a desktop are not. Decisions are logged under "FoldDevice".
  *
  * On a device that doesn't fold everything is one screen ([oneScreen]):
  * - Settings hides every fold option (Same settings on both screens, the per-screen caption and
@@ -53,26 +56,28 @@ object FoldDevice {
     @JvmStatic
     var actNotFoldable: Boolean = false
 
-    /** The rule (pure): Launcher3's device type says it folds, and the developer option isn't on. */
-    @JvmStatic
-    fun decide(deviceType: Int, actNotFoldable: Boolean): Boolean =
-        !actNotFoldable && deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+    const val TAG = "FoldDevice"
 
     /**
-     * Until Launcher3 has worked out the device type ([onDeviceType], the first device profile),
-     * a hinge sensor is taken to mean a foldable ([hingeGuess], set by [ScreenScope] at start),
-     * so the per-screen settings read at start aren't the wrong screen's.
+     * The rule (pure): Launcher3's device type says it folds or the hardware has been seen to fold
+     * ([hardwareSeen]), and the developer option isn't on.
+     */
+    @JvmStatic
+    fun decide(deviceType: Int, hardwareSeen: Boolean, actNotFoldable: Boolean): Boolean =
+        !actNotFoldable && (hardwareSeen || deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY)
+
+    /**
+     * [app.lawnchair.util.FoldHardware] has seen this hardware fold ([onHardwareFolds]; [ScreenScope]
+     * asks at start, before Launcher3 has a device type). Never goes back to false.
      */
     @Volatile
     @JvmStatic
-    var hingeGuess: Boolean = false
+    var hardwareSeen: Boolean = false
+        private set
 
-    @Volatile private var typeKnown = false
+    @Volatile private var lastType: Int? = null
     @Volatile private var lastFoldable: Boolean? = null
     private val listeners = CopyOnWriteArrayList<Runnable>()
-
-    private fun deviceType(): Int =
-        if (typeKnown || !hingeGuess) InvariantDeviceProfile.deviceType else InvariantDeviceProfile.TYPE_MULTI_DISPLAY
 
     /**
      * Launcher3 has (re)worked out the device type ([InvariantDeviceProfile.deviceType], each
@@ -80,12 +85,27 @@ object FoldDevice {
      */
     @JvmStatic
     fun onDeviceType(type: Int) {
-        val was = lastFoldable ?: isFoldable
-        typeKnown = true
+        if (lastType != type) {
+            lastType = type
+            Log.d(TAG, "device type $type (multi-display ${type == InvariantDeviceProfile.TYPE_MULTI_DISPLAY}), hardware seen folding $hardwareSeen: foldable $isFoldable")
+        }
+        changed("device type $type")
+    }
+
+    /** The hardware folds ([app.lawnchair.util.FoldHardware]): from now on this device is a foldable. */
+    @JvmStatic
+    fun onHardwareFolds() {
+        if (hardwareSeen) return
+        hardwareSeen = true
+        changed("hardware folds")
+    }
+
+    private fun changed(reason: String) {
+        val was = lastFoldable
         val now = isFoldable
         lastFoldable = now
-        if (was != now) {
-            Log.d("FoldScreenScope", "device type $type: foldable $was -> $now")
+        if (was != null && was != now) {
+            Log.d(TAG, "foldable $was -> $now ($reason)")
             listeners.forEach { runCatching { it.run() } }
         }
     }
@@ -98,7 +118,7 @@ object FoldDevice {
 
     /** Whether the hardware folds, whatever the developer option says (that option's own row). */
     @JvmStatic
-    val hardwareFolds: Boolean get() = testDevice?.foldable ?: decide(deviceType(), actNotFoldable = false)
+    val hardwareFolds: Boolean get() = testDevice?.foldable ?: decide(InvariantDeviceProfile.deviceType, hardwareSeen, actNotFoldable = false)
 
     /**
      * Tests only: the device to act as (whether it folds, and the size of its one screen when it
@@ -113,7 +133,10 @@ object FoldDevice {
     /** Whether this device folds (cover and inner screen). */
     @JvmStatic
     val isFoldable: Boolean get() = testDevice?.let { it.foldable && !actNotFoldable }
-        ?: decide(deviceType(), actNotFoldable)
+        ?: decide(InvariantDeviceProfile.deviceType, hardwareSeen, actNotFoldable).also {
+            // What readers saw first, so a later change ([onDeviceType], [onHardwareFolds]) tells them
+            if (lastFoldable == null) lastFoldable = it
+        }
 
     /**
      * Settings that only mean something on a phone that folds, whatever the size of the screen:
