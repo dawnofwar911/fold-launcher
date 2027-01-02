@@ -24,12 +24,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.core.content.edit
+import androidx.window.layout.FoldingFeature
 import app.lawnchair.smartspace.provider.OnboardingProvider
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
 import app.lawnchair.ui.theme.EdgeToEdge
 import app.lawnchair.ui.theme.LawnchairTheme
+import app.lawnchair.util.FoldHardware
 import com.android.launcher3.LauncherPrefs
 import com.google.accompanist.adaptive.calculateDisplayFeatures
 import kotlinx.serialization.json.Json
@@ -53,9 +56,14 @@ class PreferenceActivity : ComponentActivity() {
         setContent {
             LawnchairTheme(origami = true) {
                 EdgeToEdge()
+                val displayFeatures = calculateDisplayFeatures(this)
+                // Origami: a folding feature means the hardware folds, whatever else said (FoldHardware)
+                LaunchedEffect(displayFeatures) {
+                    if (displayFeatures.any { it is FoldingFeature }) FoldHardware.noteFoldingFeature(this@PreferenceActivity)
+                }
                 Preferences(
                     windowSizeClass = calculateWindowSizeClass(this),
-                    displayFeatures = calculateDisplayFeatures(this),
+                    displayFeatures = displayFeatures,
                     startDestination = initialRoute,
                     intent = intent,
                 )

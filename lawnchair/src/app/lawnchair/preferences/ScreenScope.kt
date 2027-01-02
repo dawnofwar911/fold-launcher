@@ -193,7 +193,8 @@ object ScreenScope {
             rawSp = sp
             enabled = runCatching { sp.getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
             FoldDevice.actNotFoldable = readActNotFoldable(sp)
-            FoldDevice.hingeGuess = runCatching { LawnchairWindowManagerProxy.isFoldable(app) }.getOrDefault(false)
+            // Whether the hardware folds, before Launcher3 has a device type (FoldHardware tells FoldDevice)
+            runCatching { LawnchairWindowManagerProxy.isFoldable(app) }
             FoldDevice.addListener { onFoldDeviceChanged(null, "device type") }
             // Per-screen trim: the moved keys read per screen until its migration has run
             SettingScopes.trimPending = runCatching {
@@ -217,6 +218,7 @@ object ScreenScope {
             val token = computeToken()
             stateFlow.value = token
             uiFlow.value = uiStateNow()
+            noteDisplaySize(app)
             Log.d(TAG, "init: enabled=$enabled display=$displayScreen")
         }
     }
@@ -447,6 +449,25 @@ object ScreenScope {
         }
     }
 
+    /**
+     * Two panel sizes of the default display seen = a foldable, even if nothing else says so
+     * ([app.lawnchair.util.FoldHardware]). Only at start and on a display change.
+     */
+    private fun noteDisplaySize(context: Context) {
+        runCatching {
+            val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            display.getRealMetrics(metrics)
+            if (metrics.density <= 0f) return
+            val smallestDp = (minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density).toInt()
+            app.lawnchair.util.FoldHardware.noteDisplaySize(
+                context,
+                app.lawnchair.util.FoldHardware.DisplaySize(metrics.widthPixels, metrics.heightPixels, smallestDp),
+            )
+        }.onFailure { Log.w(TAG, "can't note the display size", it) }
+    }
+
     private var displayListenerRegistered = false
 
     /** The system swapping panels is the moment to switch, before the launcher draws there. */
@@ -459,6 +480,7 @@ object ScreenScope {
                 override fun onDisplayRemoved(displayId: Int) = Unit
                 override fun onDisplayChanged(displayId: Int) {
                     if (displayId != Display.DEFAULT_DISPLAY) return
+                    noteDisplaySize(app)
                     physicalScreen(app)?.let {
                         // Home guard: home is looked at 1.5 s after every fold change (HomeGuard)
                         runCatching { FoldMotion.onFoldChanged(it) }

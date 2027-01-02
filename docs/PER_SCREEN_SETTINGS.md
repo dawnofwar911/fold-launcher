@@ -385,8 +385,12 @@ Grid), and everything in the launcher database.
 ## Phones that don't fold
 
 `FoldDevice` is the one check every fold option asks: a foldable is Launcher3's
-`TYPE_MULTI_DISPLAY` (the default display has a phone-sized and a tablet-sized state, or a
-tablet-sized one with a hinge sensor); until Launcher3 has the device type, a hinge sensor counts.
+`TYPE_MULTI_DISPLAY` (the default display has a phone-sized and a tablet-sized state), or
+hardware `FoldHardware` has ever seen fold: the hinge angle feature, a hinge angle sensor, a
+device state with a foldable property (Android 15+), a Jetpack folding feature (Settings on the
+unfolded screen), or the default display seen at a phone size and a tablet size of a different
+shape. Once seen it is kept (device protected storage) and never downgraded, whatever Launcher3's
+type says later. Every decision is logged under `FoldDevice` (a Fold log tag).
 On anything else (a phone, a tablet, a flip phone, a desktop) everything is one screen:
 
 - `ScreenScope` is never separate (`isSeparate()`): every per-screen setting reads the cover's

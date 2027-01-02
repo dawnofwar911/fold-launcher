@@ -444,7 +444,6 @@ object OrigamiSettingsIndex {
         e(R.string.bplus_same_label, OrigamiPageId.HOME, "same_on_both", "same settings, both screens, cover screen mirroring, mirror, separate settings, inner screen, cover screen, per screen, split, undo", shownWhen = OrigamiRowCondition.FOLDABLE),
         e(R.string.sl_same_home_label, OrigamiPageId.HOME, "same_home", "same home screen, both screens, separate home screens, own home screen, cover screen mirroring, mirror, layout, apps and widgets, inner screen, cover screen, wide page", shownWhen = OrigamiRowCondition.FOLDABLE),
         OrigamiSearchEntry(R.string.origami_about_title, null, "about", "about, about origami, troubleshooting, version, build, build number, credits, licences, licenses, sister apps", route = About),
-        e(R.string.gesturenavcontract_label, OrigamiPageId.LOOK, "gnc", "gesture nav contract, experimental, animation, app to home, motion"),
         // Developer options (searched only while its main switch is on)
         e(R.string.origami_dev_log_tags, OrigamiPageId.ABOUT_DEVELOPER, "log_tags", "fold log, tags, verbose, logcat"),
         e(R.string.origami_dev_crash_notification, OrigamiPageId.ABOUT_DEVELOPER, "crash_notification", "crash, bug report, notification"),
@@ -452,6 +451,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_slow_unfold, OrigamiPageId.ABOUT_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN, foldOnly = true),
         e(R.string.origami_dev_rest_toast, OrigamiPageId.ABOUT_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN, foldOnly = true),
         e(R.string.origami_dev_frames_toast, OrigamiPageId.ABOUT_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
+        e(R.string.gesturenavcontract_label, OrigamiPageId.ABOUT_DEVELOPER, "gnc", "gesture nav contract, gesturenavcontract, experimental, animation, app to home, motion"),
         e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen", foldOnly = true),
         e(R.string.origami_dev_act_not_foldable, OrigamiPageId.ABOUT_DEVELOPER, "act_not_foldable", "not foldable, non-foldable, phone, other phones, simulate, hide fold options", shownWhen = OrigamiRowCondition.HARDWARE_FOLDS),
         e(R.string.origami_dev_dock_strip, OrigamiPageId.ABOUT_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip", shownWhen = OrigamiRowCondition.INNER_SCREEN),
