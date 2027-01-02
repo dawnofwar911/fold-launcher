@@ -182,6 +182,10 @@ class PreferenceManager @Inject constructor(
     // A toast with frames / janky / worst after an unfold or a feed swipe
     val debugFrameStatsToast = BoolPref("pref_debugFrameStatsToast", false)
 
+    // Developer options › Act as a phone that doesn't fold: Settings and per-screen values take the
+    // non-foldable path (FoldDevice); only while Developer options is shown
+    val debugActNotFoldable = BoolPref("pref_debugActNotFoldable", false)
+
     // Origami Dock (work/dock-design/DESIGN.md §9): a dock over apps on the inner screen, drawn by
     // OrigamiDockService (app.lawnchair.dock). "pref_origamiDock" keys are shared by both screens
     // (ScreenScope); the service reads them straight from the shared preferences and listens for

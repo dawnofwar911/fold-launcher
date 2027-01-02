@@ -64,7 +64,7 @@ fun HomeScreenGridPreferences(
         val hotseatColumnsAdapter = prefs.hotseatColumns.getAdapter()
         val hotseatColumnsUnfoldedAdapter = prefs.hotseatColumnsUnfolded.getAdapter()
         val increaseMaxGridSize = prefs.workspaceIncreaseMaxGridSize.getAdapter()
-        val isFoldable = InvariantDeviceProfile.deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+        val isFoldable = app.lawnchair.preferences.FoldDevice.isFoldable
         // Origami: dock icons have one home (Home screen › Dock); the preview shows the current dock
 
         val originalColumns = remember { columnsAdapter.state.value }

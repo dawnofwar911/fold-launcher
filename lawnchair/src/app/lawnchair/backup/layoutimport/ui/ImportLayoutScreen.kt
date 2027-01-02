@@ -201,12 +201,15 @@ private fun Notes(plan: Plan) {
     val notes = buildList {
         if (plan.splitForInner) add(stringResource(R.string.fold_import_layout_note_split))
         if (plan.displayMismatch) {
+            // A phone that doesn't fold has one screen: no "both screens share one layout"
+            val foldable = app.lawnchair.preferences.FoldDevice.isFoldable
             add(
                 stringResource(
-                    if (plan.file.display == LayoutFile.Display.INNER) {
-                        R.string.fold_import_layout_note_made_for_inner
-                    } else {
-                        R.string.fold_import_layout_note_made_for_cover
+                    when {
+                        plan.file.display == LayoutFile.Display.INNER && foldable -> R.string.fold_import_layout_note_made_for_inner
+                        plan.file.display == LayoutFile.Display.INNER -> R.string.fold_import_layout_note_made_for_inner_one_screen
+                        foldable -> R.string.fold_import_layout_note_made_for_cover
+                        else -> R.string.fold_import_layout_note_made_for_cover_one_screen
                     },
                 ),
             )
