@@ -16,15 +16,11 @@
 
 package app.lawnchair.origamitests
 
-import app.lawnchair.dock.DockDropPid
-import app.lawnchair.dock.DockDropTiming
 import app.lawnchair.dock.DockForegroundRules
-import app.lawnchair.dock.DockNoTask
 import app.lawnchair.dock.DockRect
 import app.lawnchair.dock.DockSplitMembers
 import app.lawnchair.dock.DockSplitReplace
 import app.lawnchair.dock.DockSplitSide
-import app.lawnchair.dock.DockSplitWatch
 import app.lawnchair.dock.DockTask
 import app.lawnchair.dock.DockTaskCache
 import app.lawnchair.dock.DockWindowBox
@@ -38,13 +34,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Origami Dock build 390 (Alex, 31 Dec 2026 21:20, "Dock works really well! Still could be
- * slightly quicker"): the drop read the task list again (~110–130 ms) although the drag's list was
- * 0–300 ms old, then read SystemUI's pid (~100 ms) after it; launch behind polled every 160 ms on
- * top of a ~130 ms read; SystemUI's after-check slept 1 s on the worker. The speed-ups change no
- * decision: the drag's list decides only when a fresh one agrees, and the guard rules stay.
+ * Origami Dock's drag task list reused at the drop (`DockTaskCache`, build 390: the drop read the
+ * task list again, ~110–130 ms, although the drag's list was 0–300 ms old). The drag's list
+ * decides only when it is young, the screen is the same and a fresh list agrees; the WMShell
+ * guard rules stay. The drop's timing line is `DockDropTimingTest`.
  */
-class OrigamiDockSpeedTest {
+class DockTaskCacheTest {
     private val homes = setOf("com.sec.android.app.launcher")
     private val origami = "dev.dawnofwar911.foldlauncher"
     private val spotify = "com.spotify.music"
@@ -123,39 +118,6 @@ class OrigamiDockSpeedTest {
         assertNotNull(DockTaskCache.agree(drag, drag + DockTask(9746, linkedin, true), linkedin))
     }
 
-    @Test fun thePidReadAtTheDropStandsInOnlyWhileFresh() {
-        assertTrue(DockDropPid.usable(startedAt = 1000, now = 1150, gapEndedAt = 0))
-        assertTrue(DockDropPid.usable(startedAt = 1000, now = 1000 + DockDropPid.MAX_AGE_MS, gapEndedAt = 0))
-        assertFalse(DockDropPid.usable(startedAt = 1000, now = 1001 + DockDropPid.MAX_AGE_MS, gapEndedAt = 0))
-        // a wait for the gap between WMShell calls ended after it: read again
-        assertFalse(DockDropPid.usable(startedAt = 1000, now = 1100, gapEndedAt = 1050))
-        assertTrue(DockDropPid.usable(startedAt = 1060, now = 1100, gapEndedAt = 1050))
-        assertFalse(DockDropPid.usable(startedAt = 0, now = 100, gapEndedAt = 0))
-    }
-
-    @Test fun theTimingLineAddsUp() {
-        val t = DockDropTiming(startedAt = 1000)
-        t.add(DockDropTiming.LIST, 2)
-        t.add(DockDropTiming.DECISION, 3)
-        t.add(DockDropTiming.PID, 100)
-        t.add(DockDropTiming.SHELL, 200)
-        t.add(DockDropTiming.SETTLE, 600)
-        t.add(DockDropTiming.PID, 10)
-        t.note("list from the drag, 116 ms old")
-        val line = t.line(now = 2000)
-        assertTrue(line, line.startsWith("timing: 1000 ms = list 2 + decision 3 + pid 110 + shell call 200 + settle 600 + other 85 ms"))
-        assertTrue(line, line.endsWith("(list from the drag, 116 ms old)"))
-        assertEquals(110L, t.ms(DockDropTiming.PID))
-    }
-
-    @Test fun theTimingLineNeverGoesNegative() {
-        val t = DockDropTiming(startedAt = 1000)
-        t.add(DockDropTiming.SHELL, 500)
-        t.add(DockDropTiming.GAP, -5)
-        assertTrue(t.line(now = 1200).contains("other 0"))
-        assertEquals(0L, t.ms(DockDropTiming.GAP))
-    }
-
     @Test fun theSafetyRulesStay() {
         // Only timing changed: the gap between WMShell calls, the after-check and the 15 s block stay
         assertEquals(1500L, DockWmShellGuard.MIN_GAP_MS)
@@ -174,9 +136,4 @@ class OrigamiDockSpeedTest {
         assertTrue(ready is DockSplitReplace.Behind.Ready)
     }
 
-    @Test fun thePollsAreQuicker() {
-        assertTrue(DockNoTask.BEHIND_POLL_MS <= 50)
-        assertTrue(DockSplitWatch.FIRST_READ_MS <= 200)
-        assertTrue(DockTaskCache.MAX_AGE_MS <= 1000)
-    }
 }
