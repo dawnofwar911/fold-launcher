@@ -11,8 +11,8 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
   as it is set. The two "Now" / "After" drawings that appeared between the controls are gone.
 - Placement is three choices on the page (Top of first page, Every page, Move anywhere) instead
   of a row that opened a dialog.
-- Height and Width use the same connected buttons as Origami's other choices, the chosen one
-  filled (no tick).
+- Height and Width use the same connected buttons as Origami's other choices (App drawer › Apps
+  screen), instead of chips.
 - Unchanged: picking a new height still shows what moves and waits for Apply (apps move, Undo on
   home), Cancel keeps everything, and the grey "Both screens" / "Inner screen" hints, the Full
   width line and the Move anywhere note stay.

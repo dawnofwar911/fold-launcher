@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,7 +82,7 @@ import app.lawnchair.ui.ModalBottomSheetContent
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.OrigamiRadioRow
-import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedButtons
+import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
@@ -184,21 +185,6 @@ private fun SizeCard(
 }
 
 /**
- * Height and Width's choices: the connected buttons Origami's other choices use (App drawer ›
- * Apps screen), the chosen one filled, without a check (Alex, 2 Jan 2027).
- */
-@Composable
-private fun <T> SizeButtons(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, onSelect: (T) -> Unit) {
-    OrigamiSegmentedButtons(
-        options = options.map { it.second },
-        selected = options.indexOfFirst { it.first == selected },
-        onSelect = { index -> options.getOrNull(index)?.let { onSelect(it.first) } },
-        enabled = enabled,
-        showCheck = false,
-    )
-}
-
-/**
  * Glance & Feed › Glance size (B+ stage 3, mockup work/settings-redesign-v2/04): Height (both
  * screens) and Width (inner screen; on the cover too, tagged) are picked first and shown in the live
  * preview pinned at the top (settings audit v3, 2 Jan 2027); nothing is saved and nothing on home
@@ -291,24 +277,26 @@ internal fun OrigamiGlanceSizePage() {
         }
     } else {
         PreferenceGroup(heading = stringResource(R.string.origami_glance_size_section)) {
-            SizeChoice(title = stringResource(R.string.glance_size_height), scope = ScreenTagText(null)) {
-                SizeButtons(rowOptions, draft.rows) { v ->
-                    android.util.Log.i("FoldGlance", "settings: size page pick height $v (stored ${draft.storedRows})")
-                    pickedRows = v
-                }
+            SizeChoice(
+                title = stringResource(R.string.glance_size_height),
+                scope = ScreenTagText(null),
+                options = rowOptions,
+                selected = draft.rows,
+            ) { v ->
+                android.util.Log.i("FoldGlance", "settings: size page pick height $v (stored ${draft.storedRows})")
+                pickedRows = v
             }
             if (showWidth) {
-                SizeChoice(title = stringResource(R.string.glance_size_width), scope = ScreenTagText(ScreenScope.Screen.INNER)) {
-                    SizeButtons(widthOptions, draft.width) { v ->
-                        android.util.Log.i("FoldGlance", "settings: size page pick width $v (stored ${draft.storedWidth})")
-                        pickedWidth = v
-                    }
-                    // Q2 (Alex 31 Dec): Full width is also "Enhanced Glance may use its wide layouts"
-                    Text(
-                        text = stringResource(R.string.origami_glance_full_width_wide),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // Q2 (Alex 31 Dec): Full width is also "Enhanced Glance may use its wide layouts"
+                SizeChoice(
+                    title = stringResource(R.string.glance_size_width),
+                    scope = ScreenTagText(ScreenScope.Screen.INNER),
+                    options = widthOptions,
+                    selected = draft.width,
+                    note = stringResource(R.string.origami_glance_full_width_wide),
+                ) { v ->
+                    android.util.Log.i("FoldGlance", "settings: size page pick width $v (stored ${draft.storedWidth})")
+                    pickedWidth = v
                 }
             }
         }
@@ -414,20 +402,35 @@ private fun ScreenTagText(screen: ScreenScope.Screen?): String = stringResource(
     },
 )
 
-/** One choice on the size page: its title, the screens it applies to in grey, then its chips. */
+/**
+ * One choice on the size page: Origami's segmented row as it is ([OrigamiSegmentedRow], as App
+ * drawer's), with the screens it applies to in grey at the end of its title.
+ */
 @Composable
-private fun SizeChoice(title: String, scope: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(text = scope, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        content()
+private fun <T> SizeChoice(
+    title: String,
+    scope: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    note: String? = null,
+    onSelect: (T) -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OrigamiSegmentedRow(
+            label = title,
+            options = options.map { it.second },
+            selected = options.indexOfFirst { it.first == selected },
+            onSelect = { index -> options.getOrNull(index)?.let { onSelect(it.first) } },
+            note = note,
+        )
+        Text(
+            text = scope,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 18.dp, end = 16.dp),
+        )
     }
 }
 
