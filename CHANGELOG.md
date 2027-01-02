@@ -8,12 +8,13 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 - These rows now slide away while they don't apply, and come back with your choice kept when they
   do: Dock › Over the keyboard (now under Hide over the keyboard, shown while that is on);
   Home screen › Add new apps to Home (now under Lock layout, shown while the layout is unlocked);
-  Glance & Feed › Size and position › Background plate (shown on a Glance 2 or 3 rows tall);
-  Developer options › Force screen profile (shown while the screens have separate settings).
+  Glance & Feed › Size and position › Background plate (shown on a Glance 2 or 3 rows tall).
   Settings search leaves them out while they're hidden.
-- Glance & Feed › Feed: with no feed app installed, the greyed Show feed switch is replaced by one
-  row, "No feed app installed · get Enhanced Feed", that opens the download. The switch comes back
-  once a feed app is installed.
+- Rows that wait on something outside their page now stay, with a short grey reason and a tap to
+  fix it, instead of sitting greyed out: Glance & Feed › Show feed with no feed app says
+  "Needs Enhanced Feed · Get it" and opens the download (or "Open it" when Enhanced Feed is
+  installed but not connected); Developer options › Force screen profile says it needs separate
+  settings for each screen and takes you to Settings, where Same settings on both screens is.
 - About › Updates › Update channel uses the same connected buttons as Origami's other choices,
   with the line on what each channel gets under them.
 

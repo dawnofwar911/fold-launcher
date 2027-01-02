@@ -45,11 +45,12 @@ class HiddenRowsSearchTest {
     @Test fun addNewAppsOnlyWhileTheLayoutIsUnlocked() =
         check(OrigamiRowCondition.HOME_UNLOCKED, OrigamiPageId.HOME, "add_to_home")
 
-    @Test fun forceScreenProfileOnlyWhileTheScreensAreSeparate() =
-        check(OrigamiRowCondition.SCREENS_SEPARATE, OrigamiPageId.ABOUT_DEVELOPER, "force_profile")
-
+    // Blocked by something not on their own page: shown with a grey reason and a fix, so found
     @Test fun theFeedRowIsAlwaysFound() {
-        // Show feed, or the row that gets a feed app in its place: one of them is always there
         assertTrue(found(OrigamiRowCondition.FEED_ON, OrigamiPageId.GLANCE, "feed"))
+    }
+
+    @Test fun forceScreenProfileIsAlwaysFoundWithDeveloperOptions() {
+        assertTrue(found(OrigamiRowCondition.FOLDABLE, OrigamiPageId.ABOUT_DEVELOPER, "force_profile"))
     }
 }

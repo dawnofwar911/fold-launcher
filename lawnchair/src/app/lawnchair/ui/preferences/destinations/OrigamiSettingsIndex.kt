@@ -101,9 +101,6 @@ enum class OrigamiRowCondition {
 
     /** The home layout isn't locked (Add new apps to Home; hidden while Lock layout is on). */
     HOME_UNLOCKED,
-
-    /** The screens have separate settings (Developer › Force screen profile; hidden while Same settings is on). */
-    SCREENS_SEPARATE,
     EG_GLANCE,
     /** Enhanced Glance is the source and the row's screen (the inner one) is being edited. */
     EG_GLANCE_INNER,
@@ -141,7 +138,6 @@ enum class OrigamiRowCondition {
             val prefs2 = PreferenceManager2.getInstance(context)
             !prefs2.lockHomeScreen.firstBlocking() && !prefs2.deckLayout.firstBlocking()
         }.getOrDefault(true)
-        SCREENS_SEPARATE -> ScreenScope.uiState.value.enabled
         GLANCE_BUILT_IN -> builtInGlanceContentShown(context)
         EG_GLANCE -> runCatching { EgGlanceState.isActive(context) }.getOrDefault(false)
         // Shown on both screens since 1 Jan 2027 (ScreenOnly.applies)
@@ -431,7 +427,7 @@ object OrigamiSettingsIndex {
         e(R.string.origami_slow_unfold, OrigamiPageId.ABOUT_DEVELOPER, "slow_unfold", "slow, unfold, animation, debug, screenshot, slow motion", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_rest_toast, OrigamiPageId.ABOUT_DEVELOPER, "rest_toast", "rest, unfold, landing, toast", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_frames_toast, OrigamiPageId.ABOUT_DEVELOPER, "frames_toast", "frames, jank, fps, frame rate, toast"),
-        e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen", shownWhen = OrigamiRowCondition.SCREENS_SEPARATE),
+        e(R.string.origami_dev_force_profile, OrigamiPageId.ABOUT_DEVELOPER, "force_profile", "screen profile, cover, inner, per screen"),
         e(R.string.origami_dev_dock_strip, OrigamiPageId.ABOUT_DEVELOPER, "dock_debug_strip", "dock, trigger strip, debug, touch, show strip", shownWhen = OrigamiRowCondition.INNER_SCREEN),
         e(R.string.origami_dev_feed_status, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "feed_status", "feed, overlay, enhanced feed, bound, trusted"),
         e(R.string.fold_debug_copy_feed, OrigamiPageId.ABOUT_DEVELOPER_TOOLS, "copy_feed", "feed, diagnostics, glass keys"),

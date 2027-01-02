@@ -72,14 +72,15 @@ import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.ModalBottomSheetContent
+import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
 import app.lawnchair.ui.preferences.components.controls.OrigamiSegmentedRow
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
-import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
 import app.lawnchair.ui.preferences.components.layout.OrigamiRowDecor
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
+import app.lawnchair.ui.preferences.navigation.Root
 import app.lawnchair.ui.util.bottomSheetHandler
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
@@ -136,13 +137,8 @@ internal fun OrigamiDeveloperPage() {
                 )
             }
         }
-        // Force screen profile only works while the screens have separate settings: the Screens
-        // group is hidden (not greyed) while Same settings on both screens is on (DESIGN.md 4.7)
-        val screens by ScreenScope.uiState.collectAsState()
-        ExpandAndShrink(visible = screens.enabled) {
-            PreferenceGroup(heading = stringResource(R.string.origami_dev_section_screens)) {
-                OrigamiAnchor("force_profile") { OrigamiDevForceProfileRow() }
-            }
+        PreferenceGroup(heading = stringResource(R.string.origami_dev_section_screens)) {
+            OrigamiAnchor("force_profile") { OrigamiDevForceProfileRow() }
         }
         PreferenceGroup(heading = stringResource(R.string.origami_dev_section_dock)) {
             OrigamiAnchor("dock_debug_strip", icon = Icons.Outlined.Visibility, screenOnly = ScreenScope.Screen.INNER) {
@@ -265,6 +261,21 @@ private fun OrigamiDevCheckRow(label: String, checked: Boolean, onChange: (Boole
  */
 @Composable
 private fun OrigamiDevForceProfileRow() {
+    val ui by ScreenScope.uiState.collectAsState()
+    if (!ui.enabled) {
+        // Needs separate settings for each screen, which is set on the Settings home, not here:
+        // the row stays with a grey reason and a tap that goes there (DESIGN.md 4.7)
+        val navController = LocalNavController.current
+        ClickablePreference(
+            label = stringResource(R.string.origami_dev_force_profile),
+            subtitle = stringResource(R.string.origami_dev_force_profile_needs_split),
+        ) {
+            navController.navigate(Root) {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+        return
+    }
     var forced by remember { mutableStateOf(ScreenScope.forcedProfile()) }
     val options = listOf(null, ScreenScope.Screen.COVER, ScreenScope.Screen.INNER)
     OrigamiSegmentedRow(

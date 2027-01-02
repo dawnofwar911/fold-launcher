@@ -564,21 +564,21 @@ internal fun OrigamiGlancePage() {
     }
     val feed = prefs2.enableFeed.getAdapter()
     PreferenceGroup(heading = stringResource(R.string.minus_one)) {
-        // Show feed is the group's main switch: with no feed app it is hidden (not greyed, stored
-        // value kept, DESIGN.md 4.7) and one row says why and gets Enhanced Feed in its place
-        ExpandAndShrink(visible = feedAvailable) {
+        // Show feed needs a feed app, which isn't a setting on this page: with none the row stays,
+        // with a grey reason and a tap that gets (or opens) Enhanced Feed (DESIGN.md 4.7)
+        if (feedAvailable) {
             OrigamiAnchor("feed", icon = Icons.Outlined.Newspaper) {
                 SwitchPreference(
                     adapter = feed,
                     label = stringResource(id = R.string.minus_one_enable),
                 )
             }
-        }
-        ExpandAndShrink(visible = !feedAvailable) {
+        } else {
             OrigamiAnchor("feed", icon = Icons.Outlined.Newspaper) {
+                val efInstalled = EnhancedAppLinks.installedVersion(context, EnhancedAppLinks.FEED_PACKAGE) != null
                 ClickablePreference(
                     label = stringResource(id = R.string.minus_one_enable),
-                    subtitle = stringResource(id = R.string.origami_feed_get),
+                    subtitle = stringResource(id = if (efInstalled) R.string.origami_feed_needs_open else R.string.origami_feed_needs_get),
                 ) {
                     EnhancedAppLinks.openSettingsOrDownload(context, EnhancedAppLinks.FEED_PACKAGE, EnhancedAppLinks.FEED_DOWNLOAD)
                 }
