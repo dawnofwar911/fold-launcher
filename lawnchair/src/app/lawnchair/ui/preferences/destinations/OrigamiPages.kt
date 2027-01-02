@@ -277,13 +277,15 @@ private fun OrigamiHomePage() {
     // of Home screen where One UI keeps Cover screen mirroring (moved off the Settings home, 1 Jan)
     if (isFoldableDevice) {
         PreferenceGroup(heading = stringResource(R.string.sl_both_screens_header)) {
-            OrigamiAnchor("same_on_both", splittable = false) { SameOnBothScreensSwitch() }
+            // Settings audit v3 (2 Jan 2027): "Inner screen uses cover home" first, its two
+            // actions right under it while it's off, then the grid and icons switch
             OrigamiAnchor("same_home", splittable = false) { SameHomeScreenSwitch() }
             // Only while each screen has its own home (1 Jan 16:15, like One UI)
             if (InnerHomeOps.separate(context).collectAsState().value) {
                 OrigamiAnchor("inner_copy", splittable = false) { InnerHomeCopyRow() }
                 OrigamiAnchor("inner_fresh", splittable = false) { InnerHomeFreshRow() }
             }
+            OrigamiAnchor("same_on_both", splittable = false) { SameOnBothScreensSwitch() }
         }
     }
     PreferenceGroup(heading = stringResource(R.string.layout)) {

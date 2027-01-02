@@ -4,6 +4,15 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### Home screen › Both screens, clearer switches (draft #117, 2 Jan 2027)
+- "Same home screen on both screens" is now **Inner screen uses cover home**, at the top of Both
+  screens, with no grey line under it. While it's off, **Copy cover home** (pages, folders, apps
+  and widgets) and **Start fresh** (dock and an empty page) sit right under it; Undo is as before.
+- "Same settings on both screens" is now **Inner screen uses cover grid and icons**, with the grey
+  line "Also labels and dock".
+- Only the names and order change: on still means the inner screen follows the cover, and nothing
+  stored changes.
+
 ### Glance size page: one live preview (2 Jan 2027)
 - Glance & Feed › Size and position now has one live preview at the top: the real At a Glance on
   your wallpaper, with a dimmed row of your apps under it. It stays at the top while you scroll

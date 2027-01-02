@@ -52,7 +52,7 @@
     <string name="origami_dev_force_cover" translatable="false">Cover</string>
     <string name="origami_dev_force_inner" translatable="false">Inner</string>
     <string name="origami_dev_force_profile_note" translatable="false">Settings and home use this screen\'s values (grid and sizes stay real). Back to Automatic on restart.</string>
-    <string name="origami_dev_force_profile_off" translatable="false">Off while Same settings on both screens is on</string>
+    <string name="origami_dev_force_profile_off" translatable="false">Off while Inner screen uses cover grid and icons is on</string>
 
     <string name="origami_dev_feed_status" translatable="false">Feed and overlay</string>
     <string name="origami_dev_feed_none" translatable="false">No feed app</string>

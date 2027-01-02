@@ -118,13 +118,8 @@ fun SameHomeScreenSwitch(modifier: Modifier = Modifier) {
             }
         },
         label = stringResource(R.string.sl_same_home_label),
-        description = stringResource(
-            when {
-                busy == InnerHomeOps.Kind.SEPARATE -> R.string.sl_busy
-                separate -> R.string.sl_same_home_off
-                else -> R.string.sl_same_home_on
-            },
-        ),
+        // Settings audit v3 (2 Jan 2027): the title says it, so no grey line (only while busy)
+        description = if (busy == InnerHomeOps.Kind.SEPARATE) stringResource(R.string.sl_busy) else null,
         enabled = busy == null,
         modifier = modifier,
     )

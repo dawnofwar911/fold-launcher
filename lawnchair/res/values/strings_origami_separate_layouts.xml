@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Origami: separate home screens for the cover and the inner screen (docs/plans/SEPARATE_LAYOUTS.md, M3). -->
 <resources>
-    <string name="sl_same_home_label" translatable="false">Same home screen on both screens</string>
+    <string name="sl_same_home_label" translatable="false">Inner screen uses cover home</string>
     <string name="sl_same_home_on" translatable="false">The cover and inner screen show the same apps and widgets</string>
     <string name="sl_same_home_off" translatable="false">Each screen has its own home screen</string>
     <string name="sl_separate_title" translatable="false">Separate home screens?</string>
@@ -28,10 +28,10 @@
     <string name="sl_make_separate_failed" translatable="false">Couldn\'t make a copy. The widget is unchanged.</string>
     <string name="sl_make_separate_undone" translatable="false">The widget is shared by both screens again</string>
     <!-- 1 Jan 16:15 (like One UI): the inner screen's own home, while separate is on -->
-    <string name="sl_copy_label" translatable="false">Copy cover home to inner screen</string>
+    <string name="sl_copy_label" translatable="false">Copy cover home</string>
     <string name="sl_copy_sub" translatable="false">Pages, folders, apps and widgets</string>
     <string name="sl_copy_text" translatable="false">Replaces the inner screen\'s home. The cover stays as it is.</string>
-    <string name="sl_fresh_label" translatable="false">Start inner screen fresh</string>
+    <string name="sl_fresh_label" translatable="false">Start fresh</string>
     <string name="sl_fresh_sub" translatable="false">Dock and an empty page</string>
     <string name="sl_fresh_text" translatable="false">The inner screen goes back to its dock and an empty page. The cover stays as it is.</string>
     <string name="sl_copy_busy" translatable="false">Copying…</string>
