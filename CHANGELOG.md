@@ -4,6 +4,16 @@ Newest first. Builds ship on the fold-nightly; a stable tag only after Alex test
 
 ## Unreleased (test bundle 5, settings redesign, 31 Dec 2026)
 
+### No new build for changes that don't reach the app (2 Jan 2027)
+- A change that only touches docs (docs/, any .md, LICENSE) or only tests (fold/tests: tests,
+  fixtures, screenshot goldens) no longer makes a new APK or fold-nightly. Tests-only changes still
+  run the unit and screenshot tests; docs-only changes get a quick check with no Gradle. So
+  "Check for updates" only offers a new nightly when the app itself changed, and the nightly's
+  build number can skip numbers. Anything else (code, resources, Gradle, signing, CI) builds as
+  before; when unsure, CI builds (.github/scripts/classify_changes.py).
+- A stable tag on a docs or tests-only commit takes its build number from the last nightly built
+  from the same app code, and fails clearly if there isn't one.
+
 ### Phones that don't fold only see their own settings (2 Jan 2027)
 - On a phone or tablet that doesn't fold, Settings no longer shows anything meant for folding
   phones: Same settings on both screens and the screens line under the search, Fold-aware layout

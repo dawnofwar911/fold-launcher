@@ -5,18 +5,29 @@ name: Origami build
 #   fold/** branches build through their PR only, so a commit isn't built twice.
 # - Every push to main: APK also published to the rolling "fold-nightly" pre-release,
 #   so the phone (or Obtainium) can always grab the latest build from one link.
+#
+# Only changes that can reach the APK build one (.github/scripts/classify_changes.py decides):
+#   app    sources, resources, manifests, Gradle, submodules, signing, CI: unit tests + APK
+#          (+ fold-nightly on main), as before.
+#   tests  only fold/tests/** (tests, fixtures, screenshot goldens) or **/src/test|androidTest/**:
+#          unit and screenshot tests run; no APK, no artifact, no nightly.
+#   docs   only docs/**, *.md, LICENSE/NOTICE, templates: a quick pass with no Gradle.
+# The one "build" job always runs and reports (no paths-ignore), so a docs-only PR gets a green
+# check instead of none; skipped steps show as skipped. What a change is compared with:
+#   pull request       the PR's base (the merge commit's first parent), so a PR with any app
+#                      change always builds, whatever its last push touched.
+#   push to main       the commit the current fold-nightly APK was built from (its asset name),
+#                      so an app change whose own run was cancelled or failed is still built by
+#                      the next push. No nightly / unreadable / not fetchable: app.
+#   workflow_dispatch  always app.
+# A skipped run never touches the fold-nightly release (what the in-app updater reads), so the
+# nightly keeps its last build number; run numbers still only go up.
 
 on:
   push:
     branches:
       - 'main'
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   workflow_dispatch:
 
 concurrency:
@@ -28,24 +39,84 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
+      kind: ${{ steps.changes.outputs.kind }}
       release_signed: ${{ steps.sign.outputs.RELEASE_SIGNED }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
+          # A pull request checks out its merge commit; its first parent is the base it merges into
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+
+      - name: What changed (app / tests / docs)
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -uo pipefail
+          python3 .github/scripts/classify_changes.py --self-test || exit 1
+          decide() {  # decide <kind> <why>
+            echo "kind=$1" >> "$GITHUB_OUTPUT"
+            echo "Change class: $1 ($2)"
+            {
+              echo "### Change class: \`$1\`"
+              echo "$2"
+              case "$1" in
+                app)   echo "Full build: unit tests, APK, signing, artifact (and the fold-nightly on a push to main)." ;;
+                tests) echo "Tests only: unit and screenshot tests run; APK build, signing, upload and fold-nightly skipped." ;;
+                docs)  echo "Docs only: quick pass, no Gradle; APK build, tests and fold-nightly skipped." ;;
+              esac
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          BASE=""
+          if [ "$EVENT" = "pull_request" ]; then
+            BASE=$(git rev-parse -q --verify HEAD^1) || decide app "merge commit has no first parent in the checkout"
+            WHY="pull request vs its base ${BASE::7}"
+          elif [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then
+            ASSET=$(gh release view fold-nightly --json assets --jq '[.assets[].name | select(startswith("Origami-") and endswith(".apk"))][0] // ""' 2>/dev/null || true)
+            SHA7=$(sed -nE 's/^Origami-.+-[0-9]+-([0-9a-f]{7,40})\.apk$/\1/p' <<< "$ASSET")
+            [ -n "$SHA7" ] || decide app "no fold-nightly APK to compare with ('$ASSET')"
+            BASE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA7" --jq .sha 2>/dev/null || true)
+            [ -n "$BASE" ] || decide app "fold-nightly commit $SHA7 not found"
+            git fetch -q --no-tags --depth=1 origin "$BASE" || decide app "fold-nightly commit ${BASE::7} not fetchable"
+            WHY="push vs the fold-nightly's commit ${BASE::7} ($ASSET)"
+          else
+            decide app "$EVENT: always a full build"
+          fi
+          git diff --name-only --no-renames "$BASE" HEAD > "$RUNNER_TEMP/changed.txt" || decide app "git diff ${BASE::7}..HEAD failed"
+          KIND=$(python3 .github/scripts/classify_changes.py --explain < "$RUNNER_TEMP/changed.txt") || decide app "classifier failed"
+          decide "$KIND" "$WHY: $(wc -l < "$RUNNER_TEMP/changed.txt") changed paths"
+
+      - name: Docs-only quick pass
+        if: steps.changes.outputs.kind == 'docs'
+        run: |
+          set -euo pipefail
+          # Nothing that can reach the APK changed: check the workflow files still parse and stop.
+          if python3 -c "import yaml" 2>/dev/null; then
+            for f in .github/workflows/*.yml; do python3 -c "import sys, yaml; yaml.safe_load(open(sys.argv[1]))" "$f"; echo "parses: $f"; done
+          fi
+          echo "Docs only: no Gradle, no APK, fold-nightly untouched."
+
       - uses: actions/setup-java@v6
+        if: steps.changes.outputs.kind == 'app' || steps.changes.outputs.kind == 'tests'
         with:
           distribution: 'zulu'
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+        if: steps.changes.outputs.kind == 'app' || steps.changes.outputs.kind == 'tests'
 
       # Origami unit tests (fold/tests: launcher-side logic). A failure fails
       # the build before any APK is made.
       - name: Unit tests
+        if: steps.changes.outputs.kind == 'app' || steps.changes.outputs.kind == 'tests'
         run: ./gradlew testLawnWithQuickstepFoldReleaseUnitTest --tests 'app.lawnchair.origamitests.*'
 
       - name: Unit test summary
-        if: always()
+        if: always() && (steps.changes.outputs.kind == 'app' || steps.changes.outputs.kind == 'tests')
         run: |
           shopt -s nullglob
           files=(build/test-results/testLawnWithQuickstepFoldReleaseUnitTest/*.xml)
@@ -74,7 +145,7 @@ jobs:
           PY
 
       - name: Upload unit test report
-        if: failure()
+        if: failure() && (steps.changes.outputs.kind == 'app' || steps.changes.outputs.kind == 'tests')
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-report
@@ -84,10 +155,12 @@ jobs:
           if-no-files-found: ignore
 
       - name: Build APK
+        if: steps.changes.outputs.kind == 'app'
         run: ./gradlew assembleLawnWithQuickstepFoldRelease
 
       # The fold flavor's floor is API 28 (v3-only signing can't install on Android 8.x).
       - name: Check APK minSdk
+        if: steps.changes.outputs.kind == 'app'
         run: |
           set -euo pipefail
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
@@ -103,6 +176,7 @@ jobs:
           [ "$SDK" = "28" ] || { echo "::error title=Wrong minSdk::expected minSdkVersion 28 for the fold flavor, got '$SDK'"; exit 1; }
 
       - name: Name APK
+        if: steps.changes.outputs.kind == 'app'
         run: |
           APK_NAME="Origami-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
           mkdir -p out
@@ -119,6 +193,7 @@ jobs:
       # Pull requests from forks get no secrets: their APK stays debug-signed and won't update Origami.
       # On a push to main missing secrets fail the build, and publish only runs on a release-signed APK.
       - name: Sign APK (release key from secrets, v3 lineage)
+        if: steps.changes.outputs.kind == 'app'
         id: sign
         env:
           KEYSTORE_B64: ${{ secrets.ORIGAMI_SIGNING_KEYSTORE_B64 }}
@@ -192,6 +267,7 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/origami-signing"
 
       - uses: actions/upload-artifact@v7
+        if: steps.changes.outputs.kind == 'app'
         with:
           name: ${{ env.APK_NAME }}
           path: out/*.apk
@@ -199,7 +275,8 @@ jobs:
   publish:
     needs: build
     # Only a release-signed APK is published (the build job fails on main without the secrets).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.release_signed == 'true'
+    # Only a run that built the APK (kind app) publishes; a tests/docs run leaves fold-nightly as it is.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.kind == 'app' && needs.build.outputs.release_signed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

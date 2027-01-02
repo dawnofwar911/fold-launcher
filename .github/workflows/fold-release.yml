@@ -9,8 +9,10 @@ name: Origami stable release
 # - Builds the tagged commit itself (with submodules). versionName is exactly the tag without
 #   "v" (1.0.0) and BuildConfig.IS_STABLE_RELEASE is true, so the app shows "Version 1.0.0" with
 #   no commit hash.
-# - Build number: the fold.yml run number of the nightly built from the tagged commit (else the
-#   newest fold.yml run), so a stable release orders with the nightlies in the updater.
+# - Build number: the fold.yml run number of the nightly built from the tagged commit, or, when
+#   that commit's run built nothing (docs or tests only, see classify_changes.py), of the newest
+#   published nightly from an ancestor with no app-affecting change since. So a stable release
+#   orders with the nightlies in the updater. No such nightly: the run fails (give build_number).
 # - APK name: Origami-<version>-<build>.apk (Origami-1.0.0-270.apk), no commit in it.
 # - Signed exactly like the nightly (v3 only, origami-release-2 with the rotation lineage), and
 #   apksigner verify --print-certs must show the same signer certificate before it is published.
@@ -85,6 +87,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.commit.outputs.SHA }}
+          TAG: ${{ steps.meta.outputs.TAG }}
           OVERRIDE: ${{ inputs.build_number }}
         run: |
           set -euo pipefail
@@ -92,14 +95,33 @@ jobs:
             [[ "$OVERRIDE" =~ ^[0-9]+$ ]] || { echo "::error::build_number must be a number"; exit 1; }
             N="$OVERRIDE"; SRC="override"
           else
-            N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fold.yml/runs?head_sha=$SHA&event=push&branch=main&per_page=50" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success") | .run_number] | max // empty')
-            SRC="nightly of $SHA"
-            if [[ -z "$N" ]]; then
-              # Not built as a nightly (tag off main, or its run was cancelled): newest fold.yml run
-              N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fold.yml/runs?per_page=1" --jq '.workflow_runs[0].run_number // empty')
-              SRC="newest fold.yml run"
-            fi
+            # The newest nightly that was actually built and published (its run's publish job
+            # succeeded; a tests/docs-only run of fold.yml skips it) from the tagged commit or an
+            # ancestor of it, as long as nothing app-affecting changed between that commit and the
+            # tag (.github/scripts/classify_changes.py). Usually that is the tagged commit's own
+            # nightly; after a docs or tests-only merge it is the last nightly before it, whose APK
+            # is built from the same code. Anything else fails: push the change to main so a
+            # nightly builds first, or give build_number.
+            [ -f .github/scripts/classify_changes.py ] || { echo "::error title=No classifier::.github/scripts/classify_changes.py is missing at $SHA; give build_number"; exit 1; }
+            N=""
+            while read -r RUN_NUMBER RUN_ID RUN_SHA; do
+              [[ -n "$RUN_SHA" ]] || continue
+              REL=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RUN_SHA...$SHA" --jq .status 2>/dev/null || true)
+              [[ "$REL" == "identical" || "$REL" == "ahead" ]] || continue   # not the tag or an ancestor of it
+              PUB=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select(.name == "publish" and .conclusion == "success")] | length')
+              [[ "$PUB" -gt 0 ]] || { echo "run $RUN_NUMBER (${RUN_SHA::7}): no nightly published (tests/docs-only), older"; continue; }
+              git fetch -q --no-tags --depth=1 origin "$RUN_SHA"
+              KIND=$(git diff --name-only --no-renames "$RUN_SHA" "$SHA" | python3 .github/scripts/classify_changes.py --explain)
+              if [[ "$KIND" == "app" ]]; then
+                echo "::error title=No nightly for this code::the newest nightly from an ancestor of $TAG is build $RUN_NUMBER (${RUN_SHA::7}), and app-affecting files changed since (listed above). Merge to main so fold.yml builds a nightly of it, then tag that commit, or run this workflow with build_number."
+                exit 1
+              fi
+              N="$RUN_NUMBER"
+              SRC="nightly $RUN_NUMBER from ${RUN_SHA::7} (${REL}; changes since: ${KIND})"
+              break
+            done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fold.yml/runs?event=push&branch=main&status=success&per_page=100" \
+              --jq '.workflow_runs | sort_by(-.run_number) | .[] | "\(.run_number) \(.id) \(.head_sha)"')
+            [[ -n "$N" ]] || { echo "::error title=No nightly found::no published fold.yml nightly among the last 100 successful main runs is $SHA or an ancestor of it; give build_number"; exit 1; }
           fi
           [[ -n "$N" && "$N" -gt 0 ]] || { echo "::error title=No build number::could not find a fold.yml run number"; exit 1; }
           echo "Build number $N ($SRC)"

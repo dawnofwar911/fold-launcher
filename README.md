@@ -46,7 +46,10 @@ rather than replacing it.
 
 ## Building
 
-CI builds the signed APK on every pull request (`.github/workflows/fold.yml`). Release signing is
+CI builds the signed APK on every pull request and push to main (`.github/workflows/fold.yml`),
+when the change can reach the app: a docs-only change gets a quick check with no Gradle, and a
+tests-only change (`fold/tests`) runs the tests without making an APK or a new fold-nightly
+(`.github/scripts/classify_changes.py` sorts the paths; unknown paths build). Release signing is
 APK Signature Scheme v3 only, with the private `origami-release-2` key and a proof-of-rotation
 lineage (`fold-ci` → `origami-release` → `origami-release-2`), all from GitHub Actions secrets; no
 key is in the repo. How and why is in [`fold/signing/README.md`](fold/signing/README.md).
